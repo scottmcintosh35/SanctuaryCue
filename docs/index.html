@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SanctuaryCue: free worship presentation software for Windows</title>
+<meta name="description" content="Free, open-source worship presentation software for churches: song lyrics with chords, Scripture with the KJV built in, countdowns, announcements, a foldback monitor, a phone remote and a livestream overlay.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SanctuaryCue: free worship presentation software">
+<meta property="og:description" content="Lyrics, Scripture, countdowns and announcements on your church's projector. Free for Windows.">
+<meta property="og:image" content="https://scottmcintosh35.github.io/SanctuaryCue/social-preview.png">
+<meta property="og:url" content="https://scottmcintosh35.github.io/SanctuaryCue/">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--bg:#121418;--panel:#1b1e23;--line:#2b3038;--text:#e9edf3;--muted:#9aa6b6;--acc:#e8a33d;--acc2:#f3bd67;--max:1120px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:var(--acc2)}
+img{max-width:100%;display:block}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+header.top{position:sticky;top:0;z-index:10;background:#121418e6;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:14px;height:60px}
+.logo{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;font-weight:700;font-size:19px}
+.logo img{width:30px;height:30px}
+nav.links{margin-left:auto;display:flex;gap:22px;font-size:15px}
+nav.links a{color:var(--muted);text-decoration:none}
+nav.links a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none;font-size:17px;border:1px solid var(--line);color:var(--text);background:var(--panel)}
+.btn:hover{border-color:#4a515c}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#1b1407}
+.btn.acc:hover{background:var(--acc2)}
+.btn.sm{padding:7px 14px;font-size:14px}
+.hero{position:relative;overflow:hidden;padding:84px 0 64px;text-align:center}
+.hero::before{content:"";position:absolute;inset:0;background:url(screenshots/output-countdown.png) center/cover;opacity:.38;filter:blur(2px)}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#12141800 0%,#121418 92%)}
+.hero .wrap{position:relative;z-index:1}
+.hero img.icon{width:96px;height:96px;margin:0 auto 18px;filter:drop-shadow(0 10px 30px #000a)}
+.hero h1{font-size:clamp(38px,6vw,62px);line-height:1.08;margin:0 0 16px;letter-spacing:-1px}
+.hero h1 span{color:var(--acc)}
+.hero p.lead{font-size:clamp(18px,2.2vw,22px);color:#d4dae3;max-width:720px;margin:0 auto 30px}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.small{font-size:14px;color:var(--muted);margin-top:16px}
+.demo{margin:8px auto 0;max-width:980px;border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px #000c}
+section{padding:72px 0}
+section h2{font-size:clamp(28px,3.6vw,38px);margin:0 0 10px;letter-spacing:-.5px}
+section p.sub{color:var(--muted);margin:0 0 36px;max-width:720px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 8px;font-size:19px;display:flex;align-items:center;gap:10px}
+.card h3 .ic{font-size:22px}
+.card p{margin:0;color:#c3cad5;font-size:16px}
+.card ul{margin:0;padding-left:18px;color:#c3cad5;font-size:16px}
+.card li{margin:3px 0}
+.shots{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.shots figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.shots figure.wide{grid-column:1/-1}
+.shots figcaption{padding:12px 16px;color:var(--muted);font-size:15px}
+.shots figcaption b{color:var(--text)}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.steps .card{position:relative;padding-top:48px}
+.steps .card::before{counter-increment:s;content:counter(s);position:absolute;top:16px;left:22px;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#1b1407;font-weight:700;font-size:15px;display:grid;place-items:center}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:10px}
+details summary{cursor:pointer;font-weight:600;font-size:17px}
+details p{color:#c3cad5;margin:10px 0 0}
+code{background:#0c0e11;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:15px}
+.band{background:linear-gradient(180deg,#171a1f,#121418);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dl{text-align:center}
+.dl .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;max-width:760px;margin:0 auto 18px;text-align:left}
+footer{padding:40px 0 60px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+footer p{margin:0;max-width:640px}
+@media (max-width:760px){
+  nav.links{display:none}
+  .shots{grid-template-columns:1fr}
+  .hero{padding:56px 0 40px}
+  section{padding:52px 0}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#"><img src="icon.svg" alt="">SanctuaryCue</a>
+    <nav class="links">
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#start">Getting started</a>
+      <a href="#faq">Questions</a>
+      <a href="https://github.com/scottmcintosh35/SanctuaryCue">GitHub</a>
+    </nav>
+    <a class="btn acc sm" href="https://github.com/scottmcintosh35/SanctuaryCue/releases/latest">Download</a>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <img class="icon" src="icon.svg" alt="SanctuaryCue icon">
+    <h1>Worship presentation,<br><span>free</span> for every church</h1>
+    <p class="lead">Put song lyrics, Scripture, announcements, pictures, videos and countdowns on your projector, with a confidence monitor for the band, a phone remote and a livestream overlay.</p>
+    <div class="cta">
+      <a class="btn acc" href="https://github.com/scottmcintosh35/SanctuaryCue/releases/latest">⬇ Download for Windows</a>
+      <a class="btn" href="#features">See what it does</a>
+    </div>
+    <p class="small">Free and open source (MIT license) · Windows 10 and 11 · No account, no subscription</p>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="demo"><img src="demo.gif" width="960" height="505" alt="SanctuaryCue in action: a countdown, a welcome slide, a hymn verse by verse, John 3:16 in two versions side by side, and a hymn brought up by its number"></div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Everything a Sunday needs</h2>
+    <p class="sub">Built for small and medium churches where one volunteer runs the service from one computer.</p>
+    <div class="grid">
+      <div class="card"><h3><span class="ic">🎵</span>Songs</h3><ul>
+        <li>Verses, choruses and arrangements</li>
+        <li>Chords on the foldback only, never the projector</li>
+        <li>Key, tempo and transposing</li>
+        <li>Type a hymn number to bring it up</li>
+        <li>SongSelect, ChordPro and EasyWorship import</li></ul></div>
+      <div class="card"><h3><span class="ic">📖</span>Scripture</h3><ul>
+        <li>King James Version built in, works offline</li>
+        <li>WEB, ASV, BBE, YLT and Darby online</li>
+        <li>Import Bible XML files you own</li>
+        <li>Two versions side by side</li>
+        <li>Fast references: <code>jn 3:16</code></li></ul></div>
+      <div class="card"><h3><span class="ic">🖥️</span>Screens</h3><ul>
+        <li>Projector, overflow / lobby screen and foldback</li>
+        <li>Foldback with clock, timer, next slide and sermon notes</li>
+        <li>Livestream lower-third overlay for OBS or vMix</li>
+        <li>Fade, cut, black, logo and clear</li></ul></div>
+      <div class="card"><h3><span class="ic">📢</span>Announcements</h3><ul>
+        <li>PowerPoint import with slide timers</li>
+        <li>"Stop at 10:59" ends the loop when service starts</li>
+        <li>Countdown to the service</li>
+        <li>Scrolling ticker and audience alerts</li></ul></div>
+      <div class="card"><h3><span class="ic">🎬</span>Media</h3><ul>
+        <li>Pictures, videos and audio</li>
+        <li>YouTube videos with start and stop times</li>
+        <li>12 free backgrounds and 6 video loops included</li>
+        <li>Themes and a full slide editor</li></ul></div>
+      <div class="card"><h3><span class="ic">🛟</span>Peace of mind</h3><ul>
+        <li>Phone remote over the church Wi-Fi</li>
+        <li>Undo and redo</li>
+        <li>Crash recovery puts the screens back</li>
+        <li>Automatic daily backups to USB or OneDrive</li>
+        <li>Printable run sheet and CCLI usage report</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="screenshots" class="band">
+  <div class="wrap">
+    <h2>Screenshots</h2>
+    <p class="sub">What the volunteer sees, and what the congregation and the band see.</p>
+    <div class="shots">
+      <figure class="wide"><img src="screenshots/main.png" alt="Main window" loading="lazy"><figcaption><b>The main window.</b> Schedule on the left, slides in the middle, Live and Next Up on the right, the library along the bottom.</figcaption></figure>
+      <figure><img src="screenshots/output-lyrics.png" alt="Lyrics on the projector" loading="lazy"><figcaption><b>Lyrics</b> on the projector.</figcaption></figure>
+      <figure><img src="screenshots/output-bible.png" alt="KJV and WEB side by side" loading="lazy"><figcaption><b>Two Bible versions</b> side by side.</figcaption></figure>
+      <figure><img src="screenshots/stage.png" alt="Foldback monitor with chords" loading="lazy"><figcaption><b>Foldback</b> for the band: chords, key, tempo and the next slide.</figcaption></figure>
+      <figure><img src="screenshots/output-ticker.png" alt="Scrolling announcement ticker" loading="lazy"><figcaption><b>Scrolling ticker</b> of announcements.</figcaption></figure>
+      <figure><img src="screenshots/output-countdown.png" alt="Countdown" loading="lazy"><figcaption><b>Countdown</b> before the service.</figcaption></figure>
+      <figure><img src="screenshots/editor.png" alt="Song editor" loading="lazy"><figcaption><b>Song editor</b> with chords in brackets.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>Getting started</h2>
+    <p class="sub">Most churches are ready for Sunday in an afternoon.</p>
+    <div class="steps">
+      <div class="card"><h3>Install it</h3><p>Download the installer and run it. If Windows says "Windows protected your PC", click <b>More info → Run anyway</b>.</p></div>
+      <div class="card"><h3>Connect the projector</h3><p>Press <b>Win+P → Extend</b>, then choose your screens in <b>🖥 Displays</b>. <b>▶ Screens</b> opens them.</p></div>
+      <div class="card"><h3>Build the service</h3><p>Add songs, Scripture, announcements and a countdown to the schedule. Bring songs in from SongSelect or EasyWorship.</p></div>
+      <div class="card"><h3>Run it</h3><p>Click a slide to show it, or use the arrow keys and Space. Press <b>?</b> any time for help.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq" class="band">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <p class="sub">&nbsp;</p>
+    <details><summary>Is it really free?</summary><p>Yes. SanctuaryCue is free and open source under the MIT license. There's no account, no subscription and no paid version. You may use it in as many churches and on as many computers as you like.</p></details>
+    <details><summary>Why does Windows warn me when I install it?</summary><p>The installer isn't code-signed yet, so Windows SmartScreen doesn't recognise it. Click <b>More info → Run anyway</b>. You can check the source code on GitHub.</p></details>
+    <details><summary>Do I still need a CCLI license?</summary><p>Yes. SanctuaryCue shows song credits and keeps a CCLI usage report, but your church needs its own licenses for the songs, Bible translations and media it projects. In the US that's usually a CCLI Church Copyright License and, for livestreams, a CCLI Streaming License.</p></details>
+    <details><summary>Does it need the internet?</summary><p>No. Songs, the built-in King James Version, imported Bibles, pictures and videos all work offline. Only the online Bible versions, YouTube and SongSelect need a connection.</p></details>
+    <details><summary>Can I move from EasyWorship?</summary><p>Yes. <b>Import from EasyWorship</b> brings over your song and presentation library from EasyWorship 6, 7 and 8, and SanctuaryCue opens saved EasyWorship schedules (.ewsx).</p></details>
+    <details><summary>What computer do I need?</summary><p>A Windows 10 or 11 PC with a second display output for the projector or TV. A third output lets you add a foldback monitor for the band.</p></details>
+    <details><summary>Where do I report a problem or suggest an idea?</summary><p>On the <a href="https://github.com/scottmcintosh35/SanctuaryCue/issues">GitHub Issues page</a>.</p></details>
+  </div>
+</section>
+
+<section class="dl" id="download">
+  <div class="wrap">
+    <h2>Download SanctuaryCue</h2>
+    <p class="sub" style="margin-left:auto;margin-right:auto">Pick the installer for the church computer, or the portable version to run from a USB stick.</p>
+    <div class="opts">
+      <div class="card"><h3>Installer</h3><p>Adds Start-menu and desktop shortcuts. Recommended.</p></div>
+      <div class="card"><h3>Portable</h3><p>Runs without installing, for example from a USB stick.</p></div>
+    </div>
+    <a class="btn acc" href="https://github.com/scottmcintosh35/SanctuaryCue/releases/latest">⬇ Go to the download page</a>
+    <p class="small">Both are on the download page, along with what's new in each version. <a href="https://github.com/scottmcintosh35/SanctuaryCue/blob/main/docs/USER-GUIDE.md">Read the user guide</a>.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>SanctuaryCue is free and open source under the <a href="https://github.com/scottmcintosh35/SanctuaryCue/blob/main/LICENSE">MIT license</a>. It is an independent project and is not affiliated with or endorsed by CCLI, SongSelect, EasyWorship, Microsoft or YouTube; those names are trademarks of their owners and are used only to describe compatibility.</p>
+    <p><a href="https://github.com/scottmcintosh35/SanctuaryCue">Source code on GitHub</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
