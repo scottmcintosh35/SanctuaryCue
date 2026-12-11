@@ -1,4 +1,6 @@
-# SanctuaryCue
+<p align="center"><img src="docs/icon.svg" width="128" height="128" alt="SanctuaryCue icon"></p>
+
+<h1 align="center">SanctuaryCue</h1>
 
 **Free worship presentation software for Windows.** Put song lyrics, Scripture, announcements, pictures, videos and countdowns on your church's projector, with a confidence monitor for the platform and band, a phone remote and a livestream overlay.
 

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>SanctuaryCue</title>
+  <rect width="256" height="256" rx="40" fill="#1b1e23"/>
+  <path fill="#e8a33d" d="M108 40h40v44h48v40h-48v92h-40v-92H60V84h48z"/>
+</svg>
