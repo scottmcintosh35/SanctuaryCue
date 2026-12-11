@@ -1,0 +1,137 @@
+# SanctuaryCue user guide
+
+A standalone desktop app. It runs on its own, with no browser needed.
+
+## Install
+- **SanctuaryCue Setup _version_.exe** (from the [Releases page](https://github.com/scottmcintosh35/SanctuaryCue/releases/latest)): installer with Start-menu and desktop shortcuts.
+- **SanctuaryCue-_version_-portable.exe**: runs without installing.
+
+Windows SmartScreen may warn because the app isn't code-signed. Click **More info → Run anyway**.
+
+## Sunday setup
+1. Connect the projector or TV as an **extended** display (Win+P → Extend).
+2. **🖥 Displays** chooses where each screen goes: **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor for the platform and band). Each one can use Auto, a specific display, or a window. **Identify displays** shows a number on every monitor. **▶ Screens** opens them all.
+   - Alternate output can use its own theme, its own aspect ratio, and hide backgrounds, alerts, the logo or the timer.
+   - Foldback layouts: current + next, current only (large), or what the audience sees + next. You can set the text size and turn the clock, timer, and song & section names on or off.
+3. Build the **Schedule** (left) by dragging items up from the library along the bottom: **Songs, Scriptures, Media, Presentations, Themes**. Drag the bar above the library to resize it.
+   - **Output: ON / OFF** (top of the Live panel) switches the projector off: it shows black while you keep working, and the console preview dims. Alternate output goes black too; Foldback keeps running and shows an OUTPUT OFF badge.
+4. Click a slide to send it live. With **Review before live** ticked, a click only *cues* the slide in the "Next up" preview. Press **Enter** or **Take live** to send it.
+
+| Key | Action |
+|---|---|
+| → / Space / PageDown | Next slide (flows into the next schedule item) |
+| ← / PageUp | Previous slide |
+| Enter | Take the cued / next slide live |
+| Esc | Clear all |
+| F2 / F3 | Clear text / background |
+| F4 | Logo screen |
+| F6 | Brand mark in the corner |
+| B | Fade to black |
+| T | Start / pause the timer |
+
+## Songs
+- **Editor side panel (1.6):** **Slide** (choose a theme from pictures, show/hide the words, song credit, background: theme / none / colour / gradient / image or video) · **Text** (any font installed on this computer, searchable, with recently used at the top; size **Auto** fills the slide or **Fixed**; colour, line spacing, alignment, bold, CAPS, shadow, outline, text box, margin) · **Transition** (Cut, Fade, Push, Rise, Zoom, Blur, Wipe, with duration and preview; advance on click or automatically) · **Layout** (aspect ratio, lines per slide, loop) · **Info**. Tick **Apply changes to items in schedules** before OK to make schedule items drop their own theme and lines-per-slide.
+- **Online → SongSelect** (Songs tab): **Open SongSelect in my web browser** opens CCLI's SongSelect site in your normal browser. Sign in with your CCLI account there, find a song and choose **Download → Lyrics**: when the file lands in your Downloads folder it is added to the library straight away, with title, authors, copyright, CCLI # and sections (SanctuaryCue watches for 3 hours after you click). Downloading a song again updates it. Needs a SongSelect subscription; SanctuaryCue never sees your password.
+- **Lyrics**: a blank line starts a new slide. Label sections `[Verse 1]`, `[Chorus]`, `[Bridge]`… A line of `---` forces a split.
+- **Reflow**: choose 1, 2, 3, 4 or 6 lines per slide, or whole stanzas. Set it globally (Settings), per song (Song info), or per schedule item (the Reflow menu above the slides).
+- **Arrangements**: in Song info, write lines like `Sunday: Verse 1, Chorus, Verse 2, Chorus, Bridge, Chorus`. Pick the arrangement per schedule item.
+- **✎ Editor** (also **Edit** in the library) opens a full-screen editor for songs, presentations and text slides:
+  - **Words**: type the lyrics; the big preview follows your cursor. Section chips jump to each [Verse] or [Chorus].
+  - **Slides**: thumbnails you can relabel, reorder, duplicate and delete.
+  - **Format**: theme, font, size, colour, alignment, bold/caps/shadow/text box, margin and background for this song only. **Revert to the theme** undoes it. Songs can show a title/author/copyright/CCLI footer on the first slide or every slide.
+  - **Transition**: always fade, always cut, or follow the live buttons. **Slide timing** can advance automatically every N seconds and loop (welcome loops, announcements).
+  - **Info**: author, copyright, CCLI #, lines per slide, arrangements.
+  - **Reflow** menu: break to a new slide at the cursor (Ctrl+Enter), merge with the previous slide (Ctrl+M), 1 / 2 / 4 lines or 1 stanza per slide.
+  - Undo/Redo (Ctrl+Z / Ctrl+Y), spelling check (right-click an underlined word for suggestions), Print the words (Ctrl+P), Apply / OK (Ctrl+S saves).
+- **SongSelect**: download a song's lyrics (`.txt`) or `.usr` file from SongSelect, then drop it onto SanctuaryCue. The title, authors, copyright, CCLI number and sections come across.
+- **CCLI reporting**: every song shown live is logged once per day. Use Settings → *Export CCLI usage report* (CSV).
+
+## Backgrounds behind the words
+- Drag a picture or video from **Media** onto a song, scripture, text or presentation **in the schedule** (the row shows “Drop: set background”) and it plays behind those words. Dropping it near the **top edge** of a row inserts it as its own cue instead.
+- You can also drop it onto the slide thumbnails in the middle. The row shows 🖼 / 🎞: click it, or ✕ next to the background name above the slides, to remove it. This background is for that schedule item only and wins over the theme's background.
+
+## Audio
+- **Media → ♪ Audio**: add audio files with **＋ Add audio** or drop them on the window. MP3, AAC / M4A, WAV, FLAC, OGG, Opus and WebM play as they are; uncompressed AIFF is converted to WAV automatically.
+- **Other formats** (WMA, ALAC, AC3, AMR, APE, WavPack…): install FFmpeg yourself (for example from ffmpeg.org), then Media → Audio → **Find ffmpeg.exe…** (or have ffmpeg on the PATH). Those files are then converted to AAC when you import them.
+- **Play** from the list (▶ or double-click), or add a track to the schedule with ＋ or by dragging it; double-click it in the schedule to play it. Audio never changes the screen, and the arrow keys skip over it.
+- The **Audio** panel on the right has play/pause, stop, a 3-second fade out, loop, seek and volume. **Play through** (in the Audio sidebar) sends audio to a chosen sound device, such as the sound desk.
+
+## Help
+Click **❓ Help** at the top (or press **?**) for a searchable guide: getting started, building a schedule, planning at home and presenting at church, moving from EasyWorship, going live, songs, scriptures, media, audio, YouTube, PowerPoint, countdown, themes, alerts, screens, phone remote, backup and keyboard shortcuts.
+
+## Sermon notes on the foldback
+The **Sermon notes** box on the right holds the preacher's notes for the current schedule. **✎ Notes…** lets you type, paste, or open a Word (.docx) or text file; lines starting with `#` (and Word headings) become headings. **Show on foldback** (or **N**) puts them on the left of the foldback screen, beside the current and next slide; **▲ / ▼** (or **[** and **]**) turn the pages, and the phone remote has the same buttons. The audience never sees them, and they travel with **💾 Save to file**.
+
+## Offline KJV, automatic backups and hymn numbers
+- **The King James Version is built in** and works with no internet. (Other public-domain versions are looked up online; imported Bible XML files work offline.)
+- **Automatic backups** (⚙ Settings → 🛟 Backups…): once a day the library is copied to a folder you choose, such as a USB stick or OneDrive; pictures, videos, audio and imported Bibles are copied once each and the last 14 days are kept. **Restore from a backup…** puts everything back, on this computer or a new one.
+- **Blank slide at the end of songs** (⚙ Settings, or per song in the editor): after the last verse the words clear before the next item.
+- **Hymn numbers**: give a song its number in the editor (Song details). Type the number anywhere in the main window and press Enter to bring the hymn up (Shift+Enter adds it to the schedule). The Songs tab has a # column and finds numbers in search.
+
+## Scrolling ticker and side-by-side Bibles
+- **Scrolling ticker** (right-hand panel): announcements, one per line, scroll along the bottom of the Output at slow, medium or fast speed until you hide them. *Hide at next item* takes it off by itself when the next item goes live (for example when the pre-service loop reaches its stop time). The phone remote can switch it on and off.
+- **Two Bible versions side by side**: in the Scriptures tab, pick a second version under *Side by side*. Each slide then shows both versions in two columns, each with its name above it.
+
+## Chords, key and tempo
+Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`), plus a key, tempo and time signature (song editor → Song details). Only the foldback shows the chords, above the words, with the key and tempo at the top; the audience sees just the words. Pick **Key** in the middle panel to play a song in another key for one schedule (the chords move with it). ChordPro files (.cho, .pro, .chopro) import with their chords. Foldback → **Chords** and **Key & tempo** in Displays turn them on or off.
+
+## Run sheet, undo and crash recovery
+- **🖨 Run sheet** prints the current schedule (or saves it as a PDF): every item with its song order, slide timers, stop times and notes, plus the sermon notes on their own page if you want them.
+- **↶ / ↷** (Ctrl+Z / Ctrl+Y) undo and redo the last 40 changes, such as a schedule item removed by accident.
+- If SanctuaryCue crashes or the computer restarts during a service, it reopens and goes back to the slide it was showing (with the screens open) after 15 seconds, unless you click **Start fresh**.
+
+## Closing the screens
+**▶ Screens** opens the Output (plus Alternate output and Foldback if switched on). While any of them is open the button reads **■ Close screens** and closes them all in one click.
+
+## Plan at home, present at church
+Build the schedule on any computer with SanctuaryCue, then click **💾 Save to file** (next to the schedule list). The `.sancue` file holds the schedule plus the songs, presentations, PowerPoint slides, themes, pictures, videos and audio it uses. At church, click **📂 Open schedule**, drag the file onto the window, or double-click it. Songs and presentations already on that computer are matched instead of duplicated, and if a schedule with the same name exists you choose whether to replace it or keep both. YouTube items stay links (internet needed).
+
+## EasyWorship
+- **Library:** **⇪ Import from EasyWorship…** (Songs or Presentations tab) reads EasyWorship 6/7/8's song and presentation databases on this PC, or from a copied `Databases\Data` folder, and adds what's new. EasyWorship isn't changed.
+- **Schedules:** **📂 Open schedule** (or drag-and-drop) opens EasyWorship `.ewsx` schedules: songs in EasyWorship's section order, scriptures, presentations (with slide timers and looping), pictures, videos and audio. The schedule file only names its media, so SanctuaryCue looks for those files in EasyWorship's Resources folder on the same PC; anything missing shows as a ⚠ line. EasyWorship themes and layouts aren't brought across.
+
+## PowerPoint
+Drag .pptx files onto the window, or click **⇪ Import PowerPoint…** on the Presentations tab. On a PC with Microsoft PowerPoint, SanctuaryCue opens the file in PowerPoint (hidden, read-only, macros off) and brings in every visible slide as a picture, so it looks exactly as designed. Each slide's speaker notes show on the foldback screen. Without PowerPoint, the words come in as editable text slides (.pptx only). Slide timers ("advance after N seconds"), *Loop continuously until Esc* and the transition length come across too, so a pre-service loop keeps running on its own. Change it in the middle panel: **Advance: PowerPoint timings / by hand / every N s** and **loop**. Animations and embedded videos aren't kept.
+
+## Free backgrounds
+SanctuaryCue comes with 12 backgrounds and 6 seamless 1080p video loops, made for SanctuaryCue and free to use. They're added to Media the first time it starts. If you delete them, **✦ Add the free backgrounds** in Media brings them back.
+
+## Countdown before the service
+Click **＋ Countdown** above the schedule. It goes at the top of the schedule, and its settings show in the middle panel:
+- count down **to a time of day** (e.g. 10:30, always correct however early you start it) or **for a number of minutes**;
+- the words shown with the clock ("Service begins in");
+- at zero: stay on 0:00, show a message ("Welcome!"), or go straight to the next item.
+
+Double-click it to put it on the screens. It uses the item's theme, and you can drag a picture or video from Media onto it for the background. The foldback screen shows the countdown too. The small **Timer** box on the right is still there for sermon timers.
+
+## YouTube
+Media → **▶ YouTube**. Click **＋ Add a YouTube link** (or press Ctrl+V on that tab) to paste a video's address, or **Browse YouTube…** and choose **＋ Add this video to SanctuaryCue** at the top of that window. Drag a video onto the schedule (or ＋), then double-click it to play.
+- It plays full screen on the Output with sound, through YouTube's own embedded player. It's muted on the Alternate output and foldback, and the previews show the thumbnail.
+- The middle panel has Pause, Mute, Restart and Stop, the playing time, **Start at / Stop at** times, and what happens when it ends: clear the video, show the logo, or go to the next item.
+- It streams from YouTube, so the computer needs internet during the service. YouTube may show an ad before some videos, and some owners don't allow their videos to play outside youtube.com (SanctuaryCue tells you when you add one of those). Videos aren't downloaded.
+
+## Alerts, brand and livestream
+- **Audience alert**: a lower-third bar on the screen. Templates use blanks, e.g. `Nursery: parent of #{number}…` asks you for the number. Alerts can hide automatically after 10 s, 30 s or 1 min.
+- **Stage message**: shown to the band and speaker only.
+- **Cut / Fade**: switch instantly between hard cuts and fades.
+- **Brand**: shows your logo (Media → **L**), or the church name, in the corner.
+- **Stream Overlay**: a separate window with lower-third lyrics on a green background. In OBS / vMix, add a *Window Capture* of it plus a *Chroma Key* filter, then layer it over your Mevo camera feed.
+
+## Phone remote
+Click **📱 Phone Remote** and tick *Allow phones…*. On a phone on the same Wi-Fi, open the address shown and enter the PIN. From the phone you can use Prev/Next, clear/black/logo/brand, alerts and the timer, and jump to any slide in the schedule. The first time, Windows asks about the firewall: allow **Private networks** only.
+
+## Scriptures
+Start typing a book and it fills in: `gen` → Genesis, `1 jn` → 1 John, `ps 23` → Psalms 23 (Tab or Enter accepts). Add a chapter and verses and the passage loads as you type, one verse per row. Click a verse to preview it, shift-click for a range, double-click to go live.
+**Bibles on this computer:** click **＋ Import** under *On this computer* (or use the top Import button, or drop files on the window) and pick Bible XML files, or a .zip of them. Zefania, OpenSong and numbered-book XML formats are supported. Imported Bibles work offline and stay on this PC (they are not part of Export, so keep the original files). ✕ removes one.
+The app remembers the last translation you used. Public-domain translations (KJV, WEB, ASV, BBE, YLT, Darby) are also available online, and **Paste a passage…** takes any text.
+References: `jn 3:16-18`, `rom 8:28,31`, `ps 23`, `jn 3:35-4:2`, `ruth 1-2`.
+
+## Presentations and themes
+- **Presentations** are reusable slide decks (welcome loops, announcements, sermon points) kept in the library.
+- **Themes** set the font, layout and background (gradients, images or video loops). Click a theme to apply it to the selected schedule item; ★ makes it the default. Edit themes there or in Settings.
+
+## Backup
+**Export** saves your songs, schedules, themes and settings as JSON. **Import** reads it back. Media files aren't included in the backup; to move one schedule with its media, use **💾 Save to file**.
+
+## Developing
+See [Building from source](../README.md#building-from-source).

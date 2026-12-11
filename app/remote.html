@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#121417">
+<title>SanctuaryCue Remote</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121417;color:#e6e8eb;font:16px/1.35 "Segoe UI",system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{background:#23272e;border:1px solid #2f343c;border-radius:10px;padding:12px 8px;cursor:pointer}
+button:active{transform:scale(.97)}
+button.on{background:#d94848;border-color:#d94848;color:#fff}
+button.acc{background:#e8a33d;border-color:#e8a33d;color:#1a1206;font-weight:700}
+input,select{background:#0e1013;border:1px solid #2f343c;border-radius:10px;padding:11px}
+.wrap{max-width:560px;margin:0 auto;padding:12px}
+.bar{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#9097a1;margin-bottom:8px}
+.bar b{color:#e6e8eb}
+.tm{font:700 20px ui-monospace,Consolas,monospace;color:#ffd166}.tm.neg{color:#ff5c5c}
+.card{background:#1b1e23;border:2px solid #2f343c;border-radius:12px;padding:10px 12px;margin-bottom:8px;white-space:pre-wrap}
+.card small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:#e8a33d;margin-bottom:4px}
+.cur{border-color:#d94848;font-size:19px;font-weight:600;min-height:90px}
+.nxt{color:#9aa;font-size:15px}
+.big{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin:8px 0}
+.big button{font-size:22px;padding:22px 8px}
+.tog{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.msg{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-bottom:6px}
+.sec{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#9097a1;margin:16px 0 6px}
+.item{background:#1b1e23;border:1px solid #2f343c;border-radius:10px;margin-bottom:6px;overflow:hidden}
+.item>.h{padding:12px;display:flex;gap:8px;align-items:center}
+.item>.h .k{font-size:10px;text-transform:uppercase;color:#9097a1;width:52px}
+.item.live{border-color:#d94848}
+.hdr{color:#e8a33d;font-weight:700;margin:14px 2px 6px}
+.slides{display:none;border-top:1px solid #2f343c}
+.item.open .slides{display:block}
+.slides div{padding:10px 12px 10px 20px;border-bottom:1px solid #23272e;font-size:14px;color:#c8ccd2}
+.slides div.live{background:#3a1d1d;color:#fff}
+#login{display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;min-height:100vh;padding:20px;text-align:center}
+#login input{font-size:32px;text-align:center;letter-spacing:10px;width:200px}
+.err{color:#ff7b7b;min-height:1.4em}
+</style>
+</head>
+<body>
+<div id="login">
+  <h2 style="margin:0">✝ SanctuaryCue Remote</h2>
+  <div style="color:#9097a1">Enter the PIN shown in SanctuaryCue → 📱 Phone Remote</div>
+  <input id="pin" inputmode="numeric" maxlength="8" autocomplete="off">
+  <button class="acc" id="go" style="width:200px">Connect</button>
+  <div class="err" id="err"></div>
+</div>
+<div class="wrap" id="app" hidden>
+  <div class="bar"><b id="svc"></b><span id="status"></span><span class="tm" id="tm"></span></div>
+  <div class="card cur"><small id="curLab">Live</small><div id="cur">—</div></div>
+  <div class="card nxt"><small>Next</small><div id="nxt">—</div></div>
+  <div class="big"><button data-c="prev">◀ Prev</button><button class="acc" data-c="next">Next ▶</button></div>
+  <div class="tog">
+    <button data-c="clear">Clear all</button><button data-c="clearText" data-f="clearText">Text</button><button data-c="clearBg" data-f="clearBg">Background</button>
+    <button data-c="logo" data-f="logo">Logo</button><button data-c="bug" data-f="bug">Brand</button><button data-c="black" data-f="black">Black</button>
+    <button data-c="output" data-f="outputOff" style="grid-column:span 3">Output off (projector shows black)</button>
+  </div>
+  <div class="sec">Alert</div>
+  <select id="tpl" style="width:100%;margin-bottom:6px"></select>
+  <div class="msg"><input id="msg" placeholder="Alert text"><button id="msgGo">Show</button><button data-c="hideMsg">Hide</button></div>
+  <div class="row"><button data-c="timer" style="width:100%">Timer start / pause</button></div>
+  <div class="row"><button data-c="ticker" data-f="tickerOn" style="width:100%">Scrolling ticker on / off</button></div>
+  <div class="sec">Sermon notes (foldback) <span id="npg" style="text-transform:none"></span></div>
+  <div class="row" style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px"><button data-c="notes" data-f="notesOn">Notes on foldback</button><button data-c="notesUp">▲</button><button data-c="notesDown">▼</button></div>
+  <div class="sec">Schedule</div>
+  <div id="items"></div>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let pin = localStorage.getItem('sanctuary-pin') || '';
+let st = null, gotAt = 0, sig = '', openId = null, polling = null;
+
+function showLogin(msg){ $('#app').hidden = true; $('#login').style.display = ''; $('#err').textContent = msg || ''; clearInterval(polling); polling = null; }
+async function api(path, body){
+  const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'x-pin': pin, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401) { showLogin('Wrong PIN'); throw new Error('pin'); }
+  if (r.status === 429) { showLogin('Too many attempts. Wait a minute.'); throw new Error('rate'); }
+  if (!r.ok) throw new Error(r.status);
+  return r.status === 204 ? null : r.json();
+}
+function cmd(c, extra){ api('/cmd', {cmd: c, ...(extra || {})}).then(() => setTimeout(poll, 150)).catch(() => {}); }
+async function poll(){
+  try { st = await api('/state'); gotAt = Date.now(); $('#status').textContent = ''; render(); }
+  catch (e) { if (e.message !== 'pin' && e.message !== 'rate') $('#status').textContent = '⚠ offline'; }
+}
+function fmt(ms){ const neg = ms < 0; let s = Math.round(Math.abs(ms)/1000); const m = Math.floor(s/60); s %= 60; return (neg ? '-' : '') + m + ':' + String(s).padStart(2, '0'); }
+function tickTimer(){
+  if (!st || !st.timer) return; const t = st.timer;
+  const ms = t.running ? t.endAt - st.serverNow - (Date.now() - gotAt) : t.remaining * 1000;
+  $('#tm').textContent = (t.label ? t.label + ' ' : '') + fmt(ms); $('#tm').classList.toggle('neg', ms < 0);
+}
+setInterval(tickTimer, 250);
+function render(){
+  $('#svc').textContent = st.service || '';
+  $('#curLab').textContent = 'Live' + (st.slide && st.slide.label ? ' · ' + st.slide.label : '');
+  $('#cur').textContent = st.slide ? (st.slide.text || '[' + (st.slide.label || 'media') + ']') : '—';
+  $('#nxt').textContent = st.next ? (st.next.text || '[' + (st.next.label || '') + ']') : '— end —';
+  document.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', !!(st.flags || {})[b.dataset.f]));
+  const np = document.getElementById('npg'); if (np) np.textContent = st.notes ? (st.notes.on ? `page ${st.notes.page}${st.notes.pages ? ' of ' + st.notes.pages : ''}` : '') : '(none written)';
+  const tplSig = JSON.stringify(st.templates || []);
+  if ($('#tpl').dataset.sig !== tplSig) { $('#tpl').dataset.sig = tplSig;
+    $('#tpl').innerHTML = '<option value="">Alert templates…</option>' + (st.templates || []).map(t => `<option>${esc(t)}</option>`).join(''); }
+  const s = JSON.stringify(st.items);
+  if (s !== sig) { sig = s;
+    $('#items').innerHTML = (st.items || []).map(it => it.type === 'header' ? `<div class="hdr">${esc(it.title)}</div>` :
+      `<div class="item" data-id="${esc(it.id)}"><div class="h"><span class="k">${esc(it.type)}</span><span>${esc(it.title)}</span></div>
+       <div class="slides">${it.slides.map((t, i) => `<div data-i="${i}">${i + 1}. ${esc(t)}</div>`).join('')}</div></div>`).join('');
+    document.querySelectorAll('.item .h').forEach(h => h.onclick = () => { const el = h.parentElement; openId = el.classList.toggle('open') ? el.dataset.id : null; });
+    document.querySelectorAll('.slides div').forEach(d => d.onclick = () => cmd('goto', {itemId: d.closest('.item').dataset.id, index: +d.dataset.i}));
+  }
+  document.querySelectorAll('.item').forEach(el => { const isLive = el.dataset.id === st.liveItem; el.classList.toggle('live', isLive);
+    if (el.dataset.id === openId) el.classList.add('open');
+    el.querySelectorAll('.slides div').forEach(d => d.classList.toggle('live', isLive && +d.dataset.i === st.liveIndex)); });
+  tickTimer();
+}
+async function connect(){
+  pin = $('#pin').value.trim() || pin; if (!pin) return;
+  try { await api('/state'); localStorage.setItem('sanctuary-pin', pin); $('#login').style.display = 'none'; $('#app').hidden = false;
+    poll(); clearInterval(polling); polling = setInterval(poll, 800); }
+  catch (e) { if (e.message !== 'pin' && e.message !== 'rate') $('#err').textContent = 'Cannot reach SanctuaryCue'; }
+}
+document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => cmd(b.dataset.c));
+$('#go').onclick = connect;
+$('#pin').onkeydown = e => { if (e.key === 'Enter') connect(); };
+$('#msgGo').onclick = () => { const t = $('#msg').value.trim(); if (t) cmd('msg', {text: t}); };
+$('#tpl').onchange = e => { let t = e.target.value; e.target.value = ''; if (!t) return;
+  for (const tok of [...new Set([...t.matchAll(/\{(\w+)\}/g)].map(m => m[1]))]) { const v = prompt(`Value for “${tok}”`); if (v === null) return; t = t.split(`{${tok}}`).join(v); }
+  $('#msg').value = t; };
+if (pin) { $('#pin').value = pin; connect(); }
+</script>
+</body>
+</html>

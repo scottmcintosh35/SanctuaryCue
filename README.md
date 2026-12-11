@@ -1,0 +1,152 @@
+# SanctuaryCue
+
+**Free worship presentation software for Windows.** Put song lyrics, Scripture, announcements, pictures, videos and countdowns on your church's projector, with a confidence monitor for the platform and band, a phone remote and a livestream overlay.
+
+SanctuaryCue is built for small and medium churches that run their services with one volunteer at one computer. It is free and open source (MIT license).
+
+### [⬇ Download the latest version](https://github.com/scottmcintosh35/SanctuaryCue/releases/latest)
+
+- **SanctuaryCue Setup _version_.exe**: the installer, with Start-menu and desktop shortcuts.
+- **SanctuaryCue-_version_-portable.exe**: runs without installing, for example from a USB stick.
+
+Windows 10 or 11. The app isn't code-signed yet, so Windows SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**.
+
+---
+
+## Screenshots
+
+**The main window:** schedule on the left, slides in the middle, Live and Next Up on the right, and the library along the bottom.
+
+![Main window](docs/screenshots/main.png)
+
+| What the congregation sees | Two Bible versions side by side |
+|---|---|
+| ![Lyrics on the projector](docs/screenshots/output-lyrics.png) | ![KJV and WEB side by side](docs/screenshots/output-bible.png) |
+| **Countdown before the service** | **Scrolling announcement ticker** |
+| ![Countdown](docs/screenshots/output-countdown.png) | ![Ticker](docs/screenshots/output-ticker.png) |
+
+**Foldback / confidence monitor** for the band and speaker: chords above the words, key and tempo, the clock, the timer and the next slide.
+
+![Foldback monitor with chords](docs/screenshots/stage.png)
+
+**Full-screen editor** for songs, presentations and text slides.
+
+![Song editor](docs/screenshots/editor.png)
+
+| Scriptures, with the KJV built in | Media, with free backgrounds and video loops |
+|---|---|
+| ![Scriptures tab](docs/screenshots/scriptures.png) | ![Media tab](docs/screenshots/media.png) |
+
+---
+
+## Features
+
+### Running the service
+- **Schedule** of songs, Scripture, text slides, presentations, pictures, videos, YouTube videos, countdowns and section headers. Drag items in from the library, reorder them, and give each one a **note** and a **thumbnail**.
+- **Click a slide to put it on the screen**, or tick *Review before live* to cue it first. The arrow keys, Space and Page Up/Down flow from one item to the next.
+- **Live controls:** Clear, clear text, clear background, logo screen, brand mark, fade to black, cut or fade transitions, and **Output ON/OFF**.
+- **Undo / Redo** (Ctrl+Z / Ctrl+Y) for schedule changes.
+- **Crash recovery:** if Windows or the app closes unexpectedly, SanctuaryCue offers to put back exactly what was on the screens.
+- **Printable run sheet** of the service (print or save as PDF), with notes, song keys and hymn numbers.
+- **Schedules saved to a file** (.sancue) that include their pictures, videos and audio, to move a service to another computer.
+
+### Screens
+- **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor), each on any display or in a window. *Identify displays* shows a number on every monitor.
+- The alternate output can use its own theme and aspect ratio, and hide backgrounds, alerts, the logo or the timer.
+- **Foldback layouts:** current + next, current only, or what the audience sees + next. Optional clock, timer, section names, **chords**, **key & tempo**, **sermon notes** and stage messages.
+- **Stream overlay:** lyrics as a lower third on a green background, for OBS or vMix (Window Capture + Chroma Key).
+
+### Songs
+- Lyrics with sections (`[Verse 1]`, `[Chorus]`…), **arrangements** (e.g. *Verse 1, Chorus, Verse 2, Chorus*), and **reflow** to 1, 2, 3, 4 or 6 lines per slide, or whole stanzas.
+- **Chords** in `[G]brackets` show only on the foldback, never on the projector. Each song has a **key, tempo and time signature**, and each schedule item can be **transposed** to another key.
+- **Hymn numbers:** type a number such as **245** on the keyboard during the service and press Enter to bring that hymn up.
+- Optional **blank slide after the last verse**, for every song or one song.
+- **Song credit / CCLI line** on the first slide or every slide, and a **CCLI usage report** for your license reporting.
+- **SongSelect:** open CCLI SongSelect in your web browser, and lyrics you download are added to your library automatically (needs your own SongSelect subscription).
+- **Import:** SongSelect .txt / .usr files, **ChordPro** files, plain text, and from **EasyWorship** 6, 7 and 8: the song and presentation library, and saved schedules (.ewsx).
+
+### Scripture
+- **King James Version built in.** It works with no internet.
+- Other public-domain versions online: WEB, ASV, BBE, YLT and Darby.
+- **Import Bible XML files** (Zefania, OpenSong and others) to use any Bible you have the rights to, offline.
+- **Two versions side by side** on one slide, for example KJV and WEB, or English and Spanish.
+- Fast references: `jn 3:16-18`, `rom 8:28,31`, `ps 23`. Book names complete as you type.
+
+### Presentations and media
+- **PowerPoint import** (.pptx/.ppt): slides become pictures, with each slide's text and notes. Slide timings and *loop until Esc* come across when PowerPoint is installed.
+- **Slide timer:** move to the next slide automatically every N seconds, with a different time for each slide if you like. A **"stop at" time of day** (e.g. 10:59) ends a looping announcement presentation and moves on to the next item when the service starts.
+- **Countdown** to a time of day or for a number of minutes. At zero it can hold, show a message, or go to the next item.
+- **Pictures and videos** as backgrounds or full-screen slides. 12 free backgrounds and 6 seamless 1080p video loops are included.
+- **YouTube** videos play full screen with sound (needs internet), with start and stop times.
+- **Audio** playback with fade out and loop, for walk-in music.
+- **Themes** for fonts, colours, layout, text box, shadow and backgrounds, plus a theme editor.
+
+### Messages and announcements
+- **Audience alerts** (lower third), with templates such as *"Nursery: parent of #{number}"*, that can hide themselves after a set time.
+- **Scrolling ticker** of announcements along the bottom of the screen. It can hide itself when the next item starts.
+- **Stage messages** that only the band and speaker see.
+- **Sermon notes** on the foldback, which the speaker can page through.
+
+### Phone remote
+- From a phone on the church Wi-Fi (with a PIN), use next/previous, clear, black, logo, alerts, the ticker, the timer, sermon notes, and jump to any slide.
+
+### Keeping your work safe
+- **Automatic daily backups** to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles, with one-click **restore**.
+- **Export / Import** of the whole library.
+
+### Help
+- Built-in **Help** (press `?`) with searchable topics, keyboard shortcuts, and a short tour for new volunteers.
+
+A longer walk-through of every feature is in the **[User guide](docs/USER-GUIDE.md)**.
+
+---
+
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| → / Space / Page Down | Next slide |
+| ← / Page Up | Previous slide |
+| Enter | Take the cued slide live |
+| Esc | Clear everything |
+| F2 / F3 | Clear text / clear background |
+| F4 / F6 | Logo screen / brand mark |
+| B | Fade to black |
+| T | Start / pause the timer |
+| N, [ and ] | Sermon notes on the foldback, previous / next page |
+| 0–9 then Enter | Bring up a hymn by its number |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| ? | Help |
+
+---
+
+## Building from source
+
+You need [Node.js](https://nodejs.org/) 20 or newer.
+
+```
+npm install
+npm start          # run SanctuaryCue
+npm run dist       # build the installer and portable exe into dist/
+```
+
+Build from a short folder path (e.g. `C:\src\SanctuaryCue`), because the Windows installer builder fails on very long paths.
+
+- `main.js` and `preload.js`: the Electron desktop shell (windows, displays, files, phone remote server, backups).
+- `app/index.html`: the main window and the output, foldback and stream screens.
+- `app/remote.html`: the phone remote page.
+- `easyworship.js`: reads EasyWorship libraries, using the [sql.js](https://github.com/sql-js/sql.js) SQLite reader.
+- `app/bibles/kjv.json`: the King James Version, from the public-domain text in [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases).
+- `app/stock/`: the free backgrounds, made for SanctuaryCue.
+
+Built with [Electron](https://www.electronjs.org/) and [electron-builder](https://www.electron.build/).
+
+---
+
+## License and credits
+
+SanctuaryCue is released under the [MIT License](LICENSE). The included backgrounds and video loops are covered by the same license, and the King James Version text is in the public domain.
+
+You need your own licenses for the songs, Bible translations and media you project. In the US this is usually a CCLI Church Copyright License and, for livestreams, a CCLI Streaming License.
+
+SanctuaryCue is an independent project. It is not affiliated with or endorsed by CCLI, SongSelect, EasyWorship, Microsoft or YouTube. Those names are trademarks of their owners and are used only to describe compatibility.
