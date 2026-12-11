@@ -6,7 +6,7 @@
 
 SanctuaryCue is built for small and medium churches that run their services with one volunteer at one computer. It is free and open source (MIT license).
 
-### [⬇ Download the latest version](https://github.com/scottmcintosh35/SanctuaryCue/releases/latest)
+### [⬇ Download the latest version](https://github.com/scottmcintosh35/SanctuaryCue/releases/latest) · [🌐 Website](https://scottmcintosh35.github.io/SanctuaryCue/)
 
 - **SanctuaryCue Setup _version_.exe**: the installer, with Start-menu and desktop shortcuts.
 - **SanctuaryCue-_version_-portable.exe**: runs without installing, for example from a USB stick.
