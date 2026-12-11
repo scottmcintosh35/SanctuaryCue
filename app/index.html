@@ -90,8 +90,14 @@ aside,section{min-height:0;overflow:auto;border-right:1px solid var(--line)}
 .box h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
 #preview,#cueView{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
 #preview{outline:2px solid var(--live)}
-#vidBar{display:flex;align-items:center;gap:5px;margin-top:6px}#vidBar[hidden]{display:none}
-#vbSeek{flex:1;min-width:50px}#vbVol{width:64px}#vbTime{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range],input[type=range]:focus{-webkit-appearance:none;appearance:none;height:18px;background:transparent!important;cursor:pointer;margin:0;vertical-align:middle;padding:0!important;border:0!important;box-shadow:none!important;outline:none}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--acc) 0 calc(7px + (100% - 14px) * var(--f, 0)),#3a404a 0)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-4px;border-radius:50%;background:#f2f4f7;border:0;box-shadow:0 1px 3px #0009}
+input[type=range]:hover::-webkit-slider-thumb{background:#fff;box-shadow:0 0 0 3px #e8a33d55}
+input[type=range]:disabled{opacity:.45;cursor:default}
+#vidBar{display:flex;flex-direction:column;gap:4px;margin-top:6px}#vidBar[hidden]{display:none}
+#vidBar .row{display:flex;align-items:center;gap:6px}#vidBar input[type=range]{width:100%;margin:0}#vidBar .grow{flex:1;min-width:0}
+#vbTime{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 #cueView{outline:2px solid var(--acc)}
 .clears{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
 .clears button{font-size:12px;padding:6px 1px}
@@ -312,6 +318,14 @@ body.noclock .clk,body.notimer .tm,body.notimer .tl{visibility:hidden}
 <script>
 "use strict";
 const VIEW = new URLSearchParams(location.search).get('view') || 'control';
+// sliders: keep the coloured fill in step with the dot, also when code sets the value
+{ const vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const rf = el => { if (!el || el.type !== 'range') return; const mn = el.min === '' ? 0 : +el.min, mx = el.max === '' ? 100 : +el.max;
+    el.style.setProperty('--f', mx > mn ? Math.max(0, Math.min(1, (el.valueAsNumber - mn) / (mx - mn))) : 0); };
+  Object.defineProperty(HTMLInputElement.prototype, 'value', {...vd, set(v){ vd.set.call(this, v); rf(this); }});
+  document.addEventListener('input', e => rf(e.target), true);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches('input[type=range]')) rf(n); n.querySelectorAll('input[type=range]').forEach(rf); } })
+    .observe(document.documentElement, {childList: true, subtree: true}); }
 const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('sanctuary-live') : null;
 const host = window.sanctuaryHost || null;   // desktop bridge (phone remote); absent in a plain browser
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -837,9 +851,9 @@ function renderVidBar(){
   const bar = $('#vidBar'); if (!bar) return;
   const on = live.bg && live.bg.kind === 'video' && !live.clearBg; bar.hidden = !on; if (!on) return; vidPayload();
   if (!bar.firstChild) {
-    bar.innerHTML = `<button id="vbPlay" class="sm" title="Pause or play the video on every screen"></button><button id="vbRe" class="sm" title="Start the video again from the beginning">⏮</button>
-      <input type="range" id="vbSeek" min="0" max="1000" value="0" title="Drag to jump to a point in the video"><span id="vbTime"></span>
-      <button id="vbMute" class="sm"></button><input type="range" id="vbVol" min="0" max="100" title="Video volume (on the Output screen)">`;
+    bar.innerHTML = `<div class="row"><span class="muted" style="font-size:11px;letter-spacing:.08em">VIDEO</span><button id="vbPlay" class="sm" title="Pause or play the video on every screen"></button><button id="vbRe" class="sm" title="Start the video again from the beginning">⏮</button><span id="vbTime" class="grow" style="text-align:right"></span></div>
+      <input type="range" id="vbSeek" min="0" max="1000" value="0" title="Drag to jump to a point in the video">
+      <div class="row"><button id="vbMute" class="sm"></button><input type="range" id="vbVol" min="0" max="100" class="grow" title="Video volume (on the Output screen)"></div>`;
     $('#vbPlay').onclick = () => { const v = vidCmd('get'); const play = !v || v.paused || v.ended; live.vid.paused = !play; vidCmd(play ? 'play' : 'pause'); tickVidBar(); };
     $('#vbRe').onclick = () => { vidCmd('seek', 0); live.vid.paused = false; vidCmd('play'); tickVidBar(); };
     const sk = $('#vbSeek'); sk.oninput = () => { sk._drag = true; const v = vidCmd('get'); if (v && v.duration) $('#vbTime').textContent = fmtVT(sk.value / 1000 * v.duration) + ' / ' + fmtVT(v.duration); };
