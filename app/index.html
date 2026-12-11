@@ -90,6 +90,8 @@ aside,section{min-height:0;overflow:auto;border-right:1px solid var(--line)}
 .box h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
 #preview,#cueView{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
 #preview{outline:2px solid var(--live)}
+#vidBar{display:flex;align-items:center;gap:5px;margin-top:6px}#vidBar[hidden]{display:none}
+#vbSeek{flex:1;min-width:50px}#vbVol{width:64px}#vbTime{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 #cueView{outline:2px solid var(--acc)}
 .clears{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
 .clears button{font-size:12px;padding:6px 1px}
@@ -387,7 +389,9 @@ function createStage(hostEl, mediaURL, opts = {}){
   const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
   const setAspect = a => { aspect = a; W = Math.round(1080 * (ASPECTS[a] || 16/9)); stage.style.width = W + 'px'; fit(); };
   new ResizeObserver(fit).observe(hostEl); fit();
-  const keys = {}; let timerState = null;
+  const keys = {}; let timerState = null, vidState = {};
+  const curVid = () => { const vs = L('bg').querySelectorAll('video'); return vs[vs.length - 1] || null; };
+  const applySound = v => { if (!v) return; v.muted = ytMode !== 'play' || !!vidState.muted; v.volume = Math.max(0, Math.min(1, vidState.vol ?? 1)); };
 
   const TR_IN = {slide: 'translateX(7%)', rise: 'translateY(7%)', zoom: 'scale(1.12)'}, TR_OUT = {slide: 'translateX(-7%)', rise: 'translateY(-7%)', zoom: 'scale(.9)'};
   function swap(layer, el, dur, mode){
@@ -427,6 +431,7 @@ function createStage(hostEl, mediaURL, opts = {}){
       Object.assign(f.style, {color: th.color, fontFamily: th.font, textShadow: th.shadow ? '0 2px 6px rgba(0,0,0,.9)' : 'none'}); d.appendChild(f); }
     return {d, b, avail: 1080 - pad - pb, size: th.size === 'auto' ? 260 : +th.size || 96};
   }
+  const S_vid_has = () => vidState && 'muted' in vidState;
   function autofit({b, avail, size}){
     let fs = size; b.style.fontSize = fs+'px';
     while ((b.offsetHeight > avail || b.scrollWidth > b.clientWidth + 2) && fs > 18) { fs -= fs > 120 ? 6 : 3; b.style.fontSize = fs+'px'; }
@@ -440,7 +445,8 @@ function createStage(hostEl, mediaURL, opts = {}){
       return f; }
     if (bg.kind === 'color') { const d = document.createElement('div'); d.className='bgfill'; d.style.background = bg.color; return d; }
     const url = await mediaURL(bg.mediaId); if (!url) return null;
-    if (bg.kind === 'video') { const v = document.createElement('video'); Object.assign(v, {src:url, autoplay:true, muted: !bg.audio, loop: bg.loop !== false, playsInline:true}); v.play().catch(()=>{}); return v; }
+    if (bg.kind === 'video') { const v = document.createElement('video'); Object.assign(v, {src:url, autoplay: !vidState.paused, loop: bg.loop !== false, playsInline:true});
+      if (!S_vid_has()) vidState = {muted: !bg.audio}; applySound(v); if (!vidState.paused) v.play().catch(()=>{}); return v; }
     const d = document.createElement('div'); d.className='bgfill'; d.style.backgroundImage = `url("${url}")`; if (bg.fit === 'contain') d.style.backgroundSize = 'contain'; return d;
   }
   async function brandEl(cls, info, textHTML){
@@ -468,12 +474,18 @@ function createStage(hostEl, mediaURL, opts = {}){
   });
 
   return {
+    vid(cmd, val){ const v = curVid(); if (!v) return null;
+      if (cmd === 'play') { if (v.ended) v.currentTime = 0; v.play().catch(()=>{}); }
+      else if (cmd === 'pause') v.pause();
+      else if (cmd === 'seek') v.currentTime = Math.max(0, Math.min(+val || 0, v.duration || +val || 0));
+      else if (cmd === 'sound') { vidState = {...vidState, ...val}; applySound(v); }
+      return v; },
     yt(func, args){ if (ytMode === 'thumb' || (ytMode === 'mute' && func === 'unMute')) return;
       L('bg').querySelectorAll('iframe').forEach(f => ytPost(f, {event: 'command', func, args: args || []})); },
     async render(S){
       const dur = S.transition ?? 400;
       if ((S.aspect || '16:9') !== aspect) { setAspect(S.aspect || '16:9'); keys.txt = null; }
-      timerState = S.timer; tickTimer();
+      timerState = S.timer; tickTimer(); vidState = S.vid || {}; applySound(curVid());
       const bgKey = S.clearBg ? 'x' : JSON.stringify(S.bg);
       if (keys.bg !== bgKey) { keys.bg = bgKey; const el = S.clearBg ? null : await bgEl(S.bg); if (keys.bg === bgKey) swap(L('bg'), el, dur, S.trMode); }
       const showTxt = !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
@@ -541,6 +553,7 @@ function runOutput(variant){
   listen(d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
     if (d.type === 'yt') return st.yt(d.func, d.args);
+    if (d.type === 'vid') return st.vid(d.cmd, d.val);
     if (d.type !== 'live') return;
     let S = d.live; const a = (S.screens && S.screens.alt) || {};
     const aspect = alt ? a.aspect : S.aspect;
@@ -582,7 +595,7 @@ function runStageDisplay(){
     if (S && S.slide && S.slide.cd) $('.cur').textContent = sdText(S.slide); };
   const sdText = sl => sl.cd ? [sl.text, cdText(sl.cd)].filter(Boolean).join('\n') : sl.text2 ? `${sl.tr1}: ${sl.text}\n\n${sl.tr2}: ${sl.text2}` : sl.text || sl.notes || '[' + (sl.yt ? 'YouTube: ' + (sl.ytTitle || '') : sl.label || 'Media') + ']';
   setInterval(tick, 250); tick();
-  listen(d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type !== 'live') return; S = d.live;
+  listen(d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type === 'vid') return mir && mir.vid(d.cmd, d.val); if (d.type !== 'live') return; S = d.live;
     const f = {layout:'current-next', clock:true, timer:true, labels:true, chords:true, keyInfo:true, scale:100, ...((S.screens && S.screens.foldback) || {})};
     $('.sdkey').textContent = f.keyInfo && S.songInfo ? S.songInfo : '';
     const B = document.body; B.dataset.layout = f.layout; B.classList.toggle('noclock', !f.clock); B.classList.toggle('notimer', !f.timer);
@@ -814,13 +827,47 @@ const slideAt = p => { const it = p && findItem(p.itemId); return it ? slidesFor
 /* --- live output plumbing --- */
 const outWins = new Set();
 function send(msg){ try { bc && bc.postMessage(msg); } catch {} for (const w of outWins) { if (w.closed) outWins.delete(w); else try { w.postMessage(msg, '*'); } catch {} } }
+function vidPayload(){ const b = live.bg;
+  if (!b || b.kind !== 'video') { live.vid = null; return null; }
+  const k = JSON.stringify(b); if (!live.vid || live.vid.k !== k) live.vid = {k, muted: !b.audio, paused: false};
+  return {muted: live.vid.muted, paused: live.vid.paused, vol: db.settings.videoVol ?? 1}; }
+const vidCmd = (cmd, val) => { send({type: 'vid', cmd, val}); return previewStage && previewStage.vid(cmd, val); };
+const fmtVT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function renderVidBar(){
+  const bar = $('#vidBar'); if (!bar) return;
+  const on = live.bg && live.bg.kind === 'video' && !live.clearBg; bar.hidden = !on; if (!on) return; vidPayload();
+  if (!bar.firstChild) {
+    bar.innerHTML = `<button id="vbPlay" class="sm" title="Pause or play the video on every screen"></button><button id="vbRe" class="sm" title="Start the video again from the beginning">⏮</button>
+      <input type="range" id="vbSeek" min="0" max="1000" value="0" title="Drag to jump to a point in the video"><span id="vbTime"></span>
+      <button id="vbMute" class="sm"></button><input type="range" id="vbVol" min="0" max="100" title="Video volume (on the Output screen)">`;
+    $('#vbPlay').onclick = () => { const v = vidCmd('get'); const play = !v || v.paused || v.ended; live.vid.paused = !play; vidCmd(play ? 'play' : 'pause'); tickVidBar(); };
+    $('#vbRe').onclick = () => { vidCmd('seek', 0); live.vid.paused = false; vidCmd('play'); tickVidBar(); };
+    const sk = $('#vbSeek'); sk.oninput = () => { sk._drag = true; const v = vidCmd('get'); if (v && v.duration) $('#vbTime').textContent = fmtVT(sk.value / 1000 * v.duration) + ' / ' + fmtVT(v.duration); };
+    sk.onchange = () => { const v = vidCmd('get'); sk._drag = false; if (v && v.duration) vidCmd('seek', sk.value / 1000 * v.duration); };
+    $('#vbMute').onclick = () => { live.vid.muted = !live.vid.muted; vidCmd('sound', {muted: live.vid.muted}); renderVidBar();
+      toast(live.vid.muted ? 'Video sound off' : 'Video sound on: it plays from the Output screen'); };
+    const vol = $('#vbVol'); vol.oninput = () => { db.settings.videoVol = vol.value / 100; if (live.vid.muted && vol.value > 0) { live.vid.muted = false; renderVidBar(); }
+      vidCmd('sound', {vol: db.settings.videoVol, muted: live.vid.muted}); };
+    vol.onchange = () => save();
+  }
+  $('#vbMute').textContent = live.vid.muted ? '🔇' : '🔊';
+  $('#vbMute').title = live.vid.muted ? 'Sound is off: click to play the video sound through the Output screen' : 'Sound is on (from the Output screen): click to mute';
+  $('#vbVol').value = Math.round((db.settings.videoVol ?? 1) * 100); tickVidBar();
+}
+function tickVidBar(){
+  const bar = $('#vidBar'); if (!bar || bar.hidden || !previewStage) return;
+  const v = previewStage.vid('get'), sk = $('#vbSeek');
+  $('#vbPlay').textContent = v && !v.paused && !v.ended ? '⏸' : '▶';
+  if (v && !sk._drag) { sk.value = v.duration ? Math.round(v.currentTime / v.duration * 1000) : 0; $('#vbTime').textContent = fmtVT(v.currentTime) + (v.duration ? ' / ' + fmtVT(v.duration) : ''); }
+}
+if (VIEW === 'control') setInterval(tickVidBar, 300);
 function livePayload(){
   const it = findItem(live.itemId), sl = live.slides[live.index] || null;
   const np = live.itemId ? nextPos(live.itemId, live.index, 1) : null; const nx = slideAt(np);
   const next = nx ? (nx.blank ? {label: 'Blank', text: '(blank screen)'} : nx.text ? nx : {label: itemTitle(findItem(np.itemId)), text: ''}) : null;
   const brand = {mediaId: db.settings.logoMediaId, text: db.settings.churchName};
   const sc = db.settings.screens;
-  return {outputOff: live.outputOff, slide: sl && sl.cd ? {...sl, cd: {...sl.cd, endAt: live.cdEnd}} : sl, next, theme: itemTheme(it), bg: live.bg, clearText: live.clearText, clearBg: live.clearBg, black: live.black,
+  return {vid: vidPayload(), outputOff: live.outputOff, slide: sl && sl.cd ? {...sl, cd: {...sl.cd, endAt: live.cdEnd}} : sl, next, theme: itemTheme(it), bg: live.bg, clearText: live.clearText, clearBg: live.clearBg, black: live.black,
     message: live.message, ticker: live.ticker, stageMsg: live.stageMsg, notes: live.notesOn && notesDoc() ? {...notesDoc(), page: live.notesPage} : null, timer: live.timer, transition: it ? itemTransition(it) : +db.settings.transition || 0, trMode: it ? itemTrMode(it) : '',
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
@@ -1271,6 +1318,9 @@ function openScreen(r, reopen){
   syncScreens(); const [view, name] = SCREEN_WIN[r];
   if (screenOpen(r)) { if (!reopen) return winByName[name].focus(); closeScreen(r); setTimeout(() => openWin(view, name, 'width=960,height=540'), 300); }
   else openWin(view, name, 'width=960,height=540');
+  // a screen opened while a video plays jumps to the same point as the preview
+  for (const ms of [1500, 3000]) setTimeout(() => { const v = live.bg && live.bg.kind === 'video' && !live.clearBg && previewStage && previewStage.vid('get');
+    if (v && v.duration) send({type: 'vid', cmd: 'seek', val: v.currentTime + 0.05}); }, ms);
 }
 function openScreens(){ const sc = db.settings.screens; openScreen('output'); if (sc.alt.enabled) openScreen('alt'); if (sc.foldback.enabled) openScreen('foldback'); setTimeout(renderScreensBtn, 400); }
 const anyScreenOpen = () => Object.keys(SCREEN_WIN).some(screenOpen);
@@ -1339,6 +1389,7 @@ function buildControl(){
       <aside id="right">
         <div class="box"><h3><span>Live<span id="offBadge" class="offbadge" hidden>OUTPUT OFF</span></span><span class="row"><button class="sm" id="outToggle" title="Turn the projector output on or off">Output: ON</button><span id="clock"></span></span></h3>
           <div id="preview"></div>
+          <div id="vidBar" hidden></div>
           <div class="clears">
             <button data-clr="all">Clear<span class="kbd">Esc</span></button>
             <button data-clr="clearText">Text<span class="kbd">F2</span></button>
@@ -1520,6 +1571,7 @@ function undoRedo(dir){
 function renderUndoBtns(){ const u = $('#undoB'), r = $('#redoB'); if (!u) return; u.disabled = !UNDO.past.length; r.disabled = !UNDO.future.length; }
 function renderHeader(){ $('#svcSel').innerHTML = db.services.map(s => `<option value="${s.id}" ${s.id === svc().id ? 'selected' : ''}>${esc(s.name)}</option>`).join(''); }
 function renderRightState(){
+  renderVidBar();
   if ($('#outToggle')) { $('#outToggle').textContent = live.outputOff ? 'Output: OFF' : 'Output: ON'; $('#outToggle').classList.toggle('on', live.outputOff);
     $('#offBadge').hidden = !live.outputOff; $('#preview').classList.toggle('off', live.outputOff); }
   document.querySelectorAll('[data-clr]').forEach(b => { const k = b.dataset.clr; b.classList.toggle('on', k !== 'all' && !!live[k]); });
@@ -3189,7 +3241,7 @@ function renderSlides(){
       <option value="0">Slide timer: off</option>${[3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120].map(n => `<option value="${n}">Slide timer: ${n < 60 ? n + ' s' : n / 60 + ' min'}</option>`).join('')}${tm.auto && ![3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120].includes(+tm.auto) ? `<option value="${+tm.auto}">Slide timer: ${+tm.auto} s</option>` : ''}<option value="custom">Slide timer: other…</option></select>
       <label class="chk" title="After the last slide, start again from the first"><input type="checkbox" id="itTLoop" ${tm.loop ? 'checked' : ''}> loop</label>`)(docOf(it).timing || {}) : ''}
     ${it.type === 'presentation' || it.type === 'text' ? `<label class="chk" title="At this time of day the presentation stops and the next item in the schedule goes live (e.g. 11:00 when the service starts). Leave empty to keep going until you click something else.">stop at <input type="time" id="itStop" value="${esc(it.stopAt || '')}" style="width:auto"></label>` : ''}
-    ${it.type !== 'media' ? `<select id="itTheme">${themeOptions(it.themeId || '')}</select>` : '<label class="chk"><input type="checkbox" id="itLoop"> loop</label><label class="chk"><input type="checkbox" id="itAudio"> audio</label>'}
+    ${it.type !== 'media' ? `<select id="itTheme">${themeOptions(it.themeId || '')}</select>` : '<label class="chk"><input type="checkbox" id="itLoop"> loop</label><label class="chk" title="Play the sound of the video through the Output screen (you can also turn it on or off while it plays, under the Live preview)"><input type="checkbox" id="itAudio"> sound</label>'}
     ${s || (it.type === 'presentation' && !pres(it.presId)?.pptx) || it.type === 'text' ? '<button id="itEdit" title="Open the editor: words, slides, formatting, timing">✎ Editor</button>' : ''}
     ${takesBg(it) ? (it.bgMediaId && mediaItem(it.bgMediaId) ? `<span class="bgchip" title="Background for this item. Drag another picture or video from Media to change it."><span>${mediaItem(it.bgMediaId).type === 'video' ? '🎞' : '🖼'} ${esc(mediaItem(it.bgMediaId).name)}</span><button class="sm" id="itBgX" title="Remove the background">✕</button></span>` : '<span class="muted" style="font-size:12px">Drag a picture or video from Media here to set the background</span>') : ''}`;
   if ($('#itBgX')) $('#itBgX').onclick = () => setItemBg(it, null);
