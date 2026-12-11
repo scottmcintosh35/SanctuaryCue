@@ -15,6 +15,14 @@ Windows 10 or 11. The app isn't code-signed yet, so Windows SmartScreen may say 
 
 ---
 
+## See it in action
+
+A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in two versions side by side, and a hymn brought up by typing its number:
+
+![SanctuaryCue demo](docs/demo.gif)
+
+---
+
 ## Screenshots
 
 **The main window:** schedule on the left, slides in the middle, Live and Next Up on the right, and the library along the bottom.
