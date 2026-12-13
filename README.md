@@ -8,10 +8,10 @@ SanctuaryCue is built for small and medium churches that run their services with
 
 ### [⬇ Download the latest version](https://github.com/scottmcintosh35/SanctuaryCue/releases/latest) · [🌐 Website](https://scottmcintosh35.github.io/SanctuaryCue/)
 
-- **SanctuaryCue Setup _version_.exe**: the installer, with Start-menu and desktop shortcuts.
+- **SanctuaryCue-Setup-_version_.exe**: the installer, with Start-menu and desktop shortcuts. The installed app updates itself.
 - **SanctuaryCue-_version_-portable.exe**: runs without installing, for example from a USB stick.
 
-Windows 10 or 11. The app isn't code-signed yet, so Windows SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**.
+Windows 10 or 11. The app isn't code-signed yet, so Windows SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**. Each release has a **SHA256SUMS.txt** file so you can check that your download is genuine (`Get-FileHash` in PowerShell).
 
 ---
 
@@ -60,6 +60,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Click a slide to put it on the screen**, or tick *Review before live* to cue it first. The arrow keys, Space and Page Up/Down flow from one item to the next.
 - **Live controls:** Clear, clear text, clear background, logo screen, brand mark, fade to black, cut or fade transitions, and **Output ON/OFF**.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y) for schedule changes.
+- **✓ Pre-service check:** one click lists anything missing before you go live: songs, pictures, videos, audio, backgrounds, PowerPoint slides, a disconnected projector, fonts that aren't installed, YouTube videos that won't play, sound outputs and backups. It also runs by itself when the screens open.
 - **Crash recovery:** if Windows or the app closes unexpectedly, SanctuaryCue offers to put back exactly what was on the screens.
 - **Arrange the window your way:** resize the Schedule and its pictures, make the slides bigger or smaller, and drag the right-hand boxes into any order or hide the ones you don't use.
 - **Printable run sheet** of the service (print or save as PDF), with notes, song keys and hymn numbers.
@@ -109,6 +110,8 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 ### Keeping your work safe
 - **Automatic daily backups** to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles, with one-click **restore**.
 - **Export / Import** of the whole library.
+- **Automatic updates:** new versions download in the background and install when you close SanctuaryCue, never in the middle of a service.
+- **Diagnostic log** of start-ups, screens, crashes and errors (never song words), with *Save the log to send…* for getting help.
 
 ### Help
 - Built-in **Help** (press `?`) with searchable topics, keyboard shortcuts, and a short tour for new volunteers.
@@ -147,9 +150,11 @@ npm start          # run SanctuaryCue
 npm run dist       # build the installer and portable exe into dist/
 ```
 
+GitHub Actions builds every change (*Build check*). Pushing a version tag such as `v1.17.0` builds the installer, the portable copy, checksums and the update file into a **draft** release, which is published by hand after testing.
+
 Build from a short folder path (e.g. `C:\src\SanctuaryCue`), because the Windows installer builder fails on very long paths.
 
-- `main.js` and `preload.js`: the Electron desktop shell (windows, displays, files, phone remote server, backups).
+- `main.js` and `preload.js`: the Electron desktop shell (windows, displays, files, phone remote server, backups, updates, the diagnostic log).
 - `app/index.html`: the main window and the output, foldback and stream screens.
 - `app/remote.html`: the phone remote page.
 - `easyworship.js`: reads EasyWorship libraries, using the [sql.js](https://github.com/sql-js/sql.js) SQLite reader.

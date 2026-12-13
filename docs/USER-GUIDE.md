@@ -3,10 +3,10 @@
 A standalone desktop app. It runs on its own, with no browser needed.
 
 ## Install
-- **SanctuaryCue Setup _version_.exe** (from the [Releases page](https://github.com/scottmcintosh35/SanctuaryCue/releases/latest)): installer with Start-menu and desktop shortcuts.
+- **SanctuaryCue-Setup-_version_.exe** (from the [Releases page](https://github.com/scottmcintosh35/SanctuaryCue/releases/latest)): installer with Start-menu and desktop shortcuts. The installed app keeps itself up to date (see [Updates](#updates-and-the-diagnostic-log)).
 - **SanctuaryCue-_version_-portable.exe**: runs without installing.
 
-Windows SmartScreen may warn because the app isn't code-signed. Click **More info → Run anyway**.
+Windows SmartScreen may warn because the app isn't code-signed. Click **More info → Run anyway**. Each release lists SHA256 checksums in **SHA256SUMS.txt**, so you can check the download is the genuine file (`Get-FileHash` in PowerShell).
 
 ## Sunday setup
 1. Connect the projector or TV as an **extended** display (Win+P → Extend).
@@ -15,7 +15,8 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
    - Foldback layouts: current + next, current only (large), or what the audience sees + next. You can set the text size and turn the clock, timer, and song & section names on or off.
 3. Build the **Schedule** (left) by dragging items up from the library along the bottom: **Songs, Scriptures, Media, Presentations, Themes**. Drag the bar above the library to resize it.
    - **Output: ON / OFF** (top of the Live panel) switches the projector off: it shows black while you keep working, and the console preview dims. Alternate output goes black too; Foldback keeps running and shows an OUTPUT OFF badge.
-4. Click a slide to send it live. With **Review before live** ticked, a click only *cues* the slide in the "Next up" preview. Press **Enter** or **Take live** to send it.
+4. Before people arrive, click **✓ Check** (see [Before the service](#before-the-service-check)).
+5. Click a slide to send it live. With **Review before live** ticked, a click only *cues* the slide in the "Next up" preview. Press **Enter** or **Take live** to send it.
 
 | Key | Action |
 |---|---|
@@ -142,6 +143,19 @@ References: `jn 3:16-18`, `rom 8:28,31`, `ps 23`, `jn 3:35-4:2`, `ruth 1-2`.
 ## Presentations and themes
 - **Presentations** are reusable slide decks (welcome loops, announcements, sermon points) kept in the library.
 - **Themes** set the font, layout and background (gradients, images or video loops). Click a theme to apply it to the selected schedule item; ★ makes it the default. Edit themes there or in Settings.
+
+## Before the service: ✓ Check
+**✓ Check** (next to Run sheet) looks over the schedule and the computer and lists what to fix:
+- **✕ problems:** a missing song, picture, video, audio file, PowerPoint slide or background; a display chosen in 🖥 Displays that isn't connected; no internet for a YouTube video, or a YouTube video that can no longer play.
+- **! things to look at:** a song with no words, a countdown to a time that has passed, a font that isn't installed, more screens switched on than displays, a sound output that isn't plugged in, a failed or week-old backup.
+
+Click a line to jump to that schedule item. The check also runs by itself at start-up, when you switch schedules and when you open the screens; a red number on **✓ Check** means it found something.
+
+## Updates and the diagnostic log
+- The installed app looks for a new version on GitHub at start-up and every few hours, and downloads it in the background. A blue **⬆ Update to …** button then appears. The update **installs the next time you close SanctuaryCue**: nothing restarts during a service. Click the button and **Restart and install** to install it now.
+- ⚙ Settings → **Updates and troubleshooting** shows your version, has **Check now**, and can switch automatic checks off.
+- The portable copy can't update itself; it tells you when a new version is out.
+- SanctuaryCue keeps a **diagnostic log** of start-ups, screens, displays connecting and disconnecting, crashes and errors (never song words or anything you type). If something goes wrong, ⚙ Settings → **Save the log to send…** saves a copy to send to whoever is helping you, or to attach to a GitHub issue.
 
 ## Backup
 **Export** saves your songs, schedules, themes and settings as JSON. **Import** reads it back. Media files aren't included in the backup; to move one schedule with its media, use **💾 Save to file**.

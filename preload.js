@@ -40,5 +40,12 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   backupPick: () => ipcRenderer.invoke('backup-pick'),
   backupGet: (root, sub, name) => ipcRenderer.invoke('backup-get', root, sub, name),
   runSheet: (html, name, action) => ipcRenderer.invoke('run-sheet', html, name, action),
-  onOpenFiles: cb => ipcRenderer.on('open-files', () => cb())
+  onOpenFiles: cb => ipcRenderer.on('open-files', () => cb()),
+  log: (level, msg) => ipcRenderer.send('log', level, String(msg).slice(0, 1500)),
+  logOpen: () => ipcRenderer.invoke('log-open'),
+  logSave: () => ipcRenderer.invoke('log-save'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateState: () => ipcRenderer.invoke('update-state'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  onUpdate: cb => ipcRenderer.on('update-state', (_e, s) => cb(s))
 });

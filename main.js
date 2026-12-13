@@ -11,6 +11,36 @@ const ew = require('./easyworship');
 
 let mainWin = null;
 
+/* ---------------- diagnostic log ---------------- */
+// A plain text file to send when something goes wrong: start-up details, screens, crashes and errors.
+// It never holds song words, the remote PIN or anything typed into the app.
+const logFile = () => path.join(app.getPath('logs'), 'sanctuarycue.log');
+let logOpen = false, logRecent = new Map(), logCount = 0, logMinute = 0;
+function log(level, msg) {
+  const text = String(msg == null ? '' : msg).replace(/\s+/g, ' ').trim().slice(0, 1500);
+  const now = Date.now(), last = logRecent.get(text);
+  if (last && now - last < 10000) return;          // the same message over and over
+  logRecent.set(text, now); if (logRecent.size > 200) logRecent.clear();
+  if (Math.floor(now / 60000) !== logMinute) { logMinute = Math.floor(now / 60000); logCount = 0; }
+  if (++logCount > 120) return;                      // never flood the disk
+  try {
+    if (!logOpen) {
+      fs.mkdirSync(path.dirname(logFile()), { recursive: true });
+      const f = logFile();
+      if (fs.existsSync(f) && fs.statSync(f).size > 2e6) fs.renameSync(f, f.replace(/\.log$/, '.old.log'));
+      logOpen = true;
+    }
+    fs.appendFileSync(logFile(), `${new Date().toISOString()} ${String(level).toUpperCase().padEnd(5)} ${text}\n`);
+  } catch {}
+}
+function systemSummary() {
+  const ds = screen.getAllDisplays().map(d => `${d.size.width}x${d.size.height}@${d.scaleFactor}${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}`).join(', ');
+  return `SanctuaryCue ${app.getVersion()}${process.env.PORTABLE_EXECUTABLE_DIR ? ' portable' : ''} · Electron ${process.versions.electron} · Chrome ${process.versions.chrome} · Windows ${os.release()} ${process.arch} · ${Math.round(os.totalmem() / 1073741824)} GB · displays: ${ds} · ${gpuStatus()}`;
+}
+function gpuStatus() { try { const g = app.getGPUFeatureStatus(); return `graphics: compositing ${g.gpu_compositing}, video decode ${g.video_decode}`; } catch { return ''; } }
+process.on('uncaughtExceptionMonitor', err => log('error', 'main: ' + (err && err.stack || err)));
+process.on('unhandledRejection', err => log('error', 'main (promise): ' + (err && err.stack || err)));
+
 /* ---------------- windows ---------------- */
 const webPreferences = { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') };
 
@@ -60,6 +90,7 @@ function createMain() {
   // If the console page crashes, close the screens and reload it: the page offers to go back to the slide it was on.
   mainWin.webContents.on('render-process-gone', (_e, d) => {
     if (!d || d.reason === 'clean-exit') return;
+    log('error', `console page stopped (${d.reason}, code ${d.exitCode}): closing the screens and reloading`);
     for (const w of BrowserWindow.getAllWindows()) if (w !== mainWin && w !== ssWin && w !== ytWin && !w.isDestroyed()) w.close();
     setTimeout(() => { if (mainWin && !mainWin.isDestroyed()) mainWin.reload(); }, 600);
   });
@@ -74,7 +105,12 @@ function createMain() {
   // Dropped files must never navigate the console away.
   mainWin.webContents.on('will-navigate', e => e.preventDefault());
   // Screens stay on SanctuaryCue's page and open nothing else.
-  mainWin.webContents.on('did-create-window', w => {
+  mainWin.webContents.on('console-message', e => { if (e.level === 'error') log('error', `console: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
+  mainWin.webContents.on('did-create-window', (w, det) => {
+    const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stream': 'Stream overlay' })[det && det.frameName] || 'window';
+    const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}`);
+    w.on('closed', () => log('info', `${name} closed`));
+    w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
     const appPage = path.join(__dirname, 'app', 'index.html').replace(/\\/g, '/').toLowerCase();
     w.webContents.on('will-navigate', (e, url) => {
       let p = ''; try { p = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '').toLowerCase(); } catch {}
@@ -82,7 +118,7 @@ function createMain() {
     });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     // a screen that crashes on its own reloads and picks up the live slide again
-    w.webContents.on('render-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit' && !w.isDestroyed() && mainWin && !mainWin.webContents.isCrashed()) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 400); });
+    w.webContents.on('render-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit') log('error', `${name} stopped (${d.reason}): reloading it`); if (d && d.reason !== 'clean-exit' && !w.isDestroyed() && mainWin && !mainWin.webContents.isCrashed()) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 400); });
   });
 
   // Right-click menu: spelling suggestions in the editors, plus cut / copy / paste.
@@ -134,7 +170,7 @@ function startRemote() {
     if (f && f.until > Date.now()) { res.writeHead(429); return res.end('Too many attempts, wait a minute'); }
     if (req.headers['x-pin'] !== C.pin) {
       const n = (f?.n || 0) + 1;
-      failures.set(ip, { n, until: n >= 8 ? Date.now() + 60000 : 0 });
+      failures.set(ip, { n, until: n >= 8 ? Date.now() + 60000 : 0 }); if (n === 3 || n === 8) log('warn', `phone remote: ${n} wrong PINs from ${ip}`);
       res.writeHead(401); return res.end('Wrong PIN');
     }
     failures.delete(ip);
@@ -153,13 +189,13 @@ function startRemote() {
     }
     res.writeHead(404); res.end();
   });
-  server.on('error', e => {
+  server.on('error', e => { log('error', `phone remote: ${e.code || ''} ${e.message}`);
     server = null;
     if (mainWin) mainWin.webContents.send('remote-error', e.code === 'EADDRINUSE' ? `port ${C.port} is already in use` : e.message);
   });
-  server.listen(C.port, '0.0.0.0');
+  server.listen(C.port, '0.0.0.0', () => log('info', `phone remote on, port ${C.port}`));
 }
-function stopRemote() { if (server) server.close(); server = null; }
+function stopRemote() { if (server) { server.close(); log('info', 'phone remote off'); } server = null; }
 
 const fromMain = e => mainWin && e.sender === mainWin.webContents;
 ipcMain.on('remote-state', (e, s) => { if (fromMain(e)) remoteState = s; });
@@ -539,12 +575,66 @@ ipcMain.handle('ew-library', async (e, pick) => {
   try { return await ew.readLibrary(dir); } catch (err) { return { error: err.message, dir }; }
 });
 
+/* ---------------- diagnostic log: from the page, and for the user ---------------- */
+ipcMain.on('log', (e, level, msg) => { if (fromMain(e) && ['info', 'warn', 'error'].includes(level)) log(level, msg); });
+ipcMain.handle('log-open', e => { if (!fromMain(e)) return; log('info', 'log folder opened'); shell.showItemInFolder(logFile()); });
+ipcMain.handle('log-save', async e => {
+  if (!fromMain(e)) return null;
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await dialog.showSaveDialog(mainWin, { title: 'Save the diagnostic log', defaultPath: path.join(app.getPath('documents'), `SanctuaryCue log ${day}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] });
+  if (r.canceled || !r.filePath) return { canceled: true };
+  let text = `${systemSummary()}\nSaved ${new Date().toString()}\n\n`;
+  for (const f of [logFile().replace(/\.log$/, '.old.log'), logFile()]) { try { text += fs.readFileSync(f, 'utf8'); } catch {} }
+  fs.writeFileSync(r.filePath, text); return { path: r.filePath };
+});
+
+/* ---------------- automatic updates ---------------- */
+// Looks on GitHub for a newer version and downloads it in the background. It never restarts by itself:
+// the new version installs when SanctuaryCue closes, or straight away if the operator clicks Restart.
+// The portable copy can't replace itself, so it only says that a new version is out.
+const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
+let updater = null, upd = { state: 'idle' };
+function sendUpd(patch) { upd = { ...upd, ...patch }; if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('update-state', updState()); }
+const updState = () => ({ ...upd, current: app.getVersion(), portable: PORTABLE, packaged: app.isPackaged });
+function getUpdater() {
+  if (updater || !app.isPackaged) return updater;
+  try { updater = require('electron-updater').autoUpdater; } catch (err) { log('error', 'updater: ' + err.message); return null; }
+  updater.autoDownload = !PORTABLE; updater.autoInstallOnAppQuit = !PORTABLE; updater.allowPrerelease = false; updater.allowDowngrade = false; updater.disableWebInstaller = true;
+  updater.logger = { info: m => log('info', 'update: ' + m), warn: m => log('warn', 'update: ' + m), error: m => log('error', 'update: ' + m), debug: () => {} };
+  updater.on('checking-for-update', () => sendUpd({ state: 'checking', error: '' }));
+  updater.on('update-available', i => sendUpd({ state: PORTABLE ? 'portable' : 'downloading', latest: i.version, percent: 0 }));
+  updater.on('update-not-available', () => sendUpd({ state: 'none', checked: Date.now() }));
+  updater.on('download-progress', p => sendUpd({ state: 'downloading', percent: Math.round(p.percent || 0) }));
+  updater.on('update-downloaded', i => sendUpd({ state: 'ready', latest: i.version }));
+  updater.on('error', err => sendUpd({ state: 'error', error: String(err && err.message || err).split('\n')[0].slice(0, 200) }));
+  return updater;
+}
+ipcMain.handle('update-check', async e => {
+  if (!fromMain(e)) return null;
+  if (['checking', 'downloading', 'ready'].includes(upd.state)) return updState();
+  const u = getUpdater(); if (!u) return updState();
+  try { await u.checkForUpdates(); } catch (err) { sendUpd({ state: 'error', error: String(err.message || err).split('\n')[0].slice(0, 200) }); }
+  return updState();
+});
+ipcMain.handle('update-state', e => fromMain(e) ? updState() : null);
+ipcMain.handle('update-install', e => {
+  if (!fromMain(e) || upd.state !== 'ready' || !updater) return false;
+  log('info', `restarting to install ${upd.latest}`);
+  setTimeout(() => updater.quitAndInstall(true, true), 300); return true;
+});
+
 /* ---------------- app lifecycle ---------------- */
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (_e, argv) => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.focus(); } sendOpenFiles(fileArgs(argv)); });
   app.whenReady().then(() => {
+    log('info', '---- started: ' + systemSummary().replace(/ · graphics:.*$/, ''));
+    setTimeout(() => log('info', gpuStatus()), 8000);   // the graphics process is only ready after a few seconds
+    screen.on('display-added', (_e, d) => log('info', `display connected: ${d.size.width}x${d.size.height}`));
+    screen.on('display-removed', (_e, d) => log('warn', `display disconnected: ${d.size.width}x${d.size.height}`));
+    app.on('child-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit') log('error', `${d.type} process stopped (${d.reason}, code ${d.exitCode})`); });
+    app.on('before-quit', () => log('info', 'closing'));
     loadCfg();
     youtubeEmbedReferer();
     Menu.setApplicationMenu(Menu.buildFromTemplate([

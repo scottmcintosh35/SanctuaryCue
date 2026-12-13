@@ -1,13 +1,13 @@
 {
   "name": "sanctuarycue",
   "productName": "SanctuaryCue",
-  "version": "1.16.3",
+  "version": "1.17.0",
   "description": "Worship presentation software: lyrics, scripture, media, stage display and timers",
   "main": "main.js",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable nsis"
+    "dist": "electron-builder --win nsis portable --publish never"
   },
   "build": {
     "appId": "org.sanctuarycue.presenter",
@@ -24,7 +24,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "SanctuaryCue-Setup-${version}.${ext}"
     },
     "portable": {
       "artifactName": "SanctuaryCue-${version}-portable.exe"
@@ -35,13 +36,22 @@
         "name": "SanctuaryCue schedule",
         "description": "SanctuaryCue schedule"
       }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "scottmcintosh35",
+        "repo": "SanctuaryCue",
+        "releaseType": "draft"
+      }
     ]
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "sql.js": "^1.17.0"
   },
   "author": "scottmcintosh35",

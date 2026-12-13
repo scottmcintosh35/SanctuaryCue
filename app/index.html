@@ -124,6 +124,12 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 /* modal */
 #modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:50}
 #modal.open{display:flex}
+.pf{list-style:none;padding:0;margin:10px 0 4px}.pf li{display:flex;gap:10px;align-items:flex-start;padding:7px 9px;border-radius:6px;line-height:1.35}
+.pf li+li{border-top:1px solid #ffffff0d}.pf li[data-it]{cursor:pointer}.pf li[data-it]:hover{background:#ffffff12}
+.pf .i{flex:none;width:18px;text-align:center;font-weight:700}.pf .bad .i{color:#ff6b6b}.pf .warn .i{color:#e8a33d}.pf .ok .i{color:#5fcf80}.pf .info .i{color:#8aa4c8}
+.pfsum{font-size:16px;font-weight:600;margin:2px 0 0}.pfsum.bad{color:#ff8a8a}.pfsum.warn{color:#f0b55a}.pfsum.ok{color:#6fdc8f}
+#svcCheck{position:relative}#svcCheck[data-n]::after{content:attr(data-n);position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#d64545;color:#fff;font:700 10px/16px 'Segoe UI',Arial,sans-serif;text-align:center}
+#updBtn{background:#2f6db5;border-color:#2f6db5;color:#fff}
 #modal .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;width:min(820px,94vw);max-height:90vh;overflow:auto;padding:18px}
 #modal h2{margin:0 0 6px;font-size:18px}
 .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
@@ -1439,7 +1445,7 @@ function buildControl(){
     <header>
       <h1>✝ Sanctuary<span>Cue</span></h1>
       <select id="svcSel" title="Schedule"></select>
-      <button id="svcNew" class="sm">＋ Schedule</button><button id="svcRen" class="sm">Rename</button><button id="svcDel" class="sm">Delete</button><button id="svcSave" class="sm" title="Save this schedule, with its songs, presentations and media, to one file you can open on another computer">💾 Save to file</button><button id="svcOpen" class="sm" title="Open a schedule file: SanctuaryCue (.sancue) or EasyWorship (.ewsx)">📂 Open schedule</button><input type="file" id="svcFile" accept=".sancue,.ewsx,.ewp,.ewpx" hidden><button id="svcPrint" class="sm" title="Print the schedule, with notes, song orders and timings, for the pastor and team">🖨 Run sheet</button><button id="undoB" class="sm" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redoB" class="sm" title="Redo (Ctrl+Y)" disabled>↷</button>
+      <button id="svcNew" class="sm">＋ Schedule</button><button id="svcRen" class="sm">Rename</button><button id="svcDel" class="sm">Delete</button><button id="svcSave" class="sm" title="Save this schedule, with its songs, presentations and media, to one file you can open on another computer">💾 Save to file</button><button id="svcOpen" class="sm" title="Open a schedule file: SanctuaryCue (.sancue) or EasyWorship (.ewsx)">📂 Open schedule</button><input type="file" id="svcFile" accept=".sancue,.ewsx,.ewp,.ewpx" hidden><button id="svcPrint" class="sm" title="Print the schedule, with notes, song orders and timings, for the pastor and team">🖨 Run sheet</button><button id="svcCheck" class="sm" title="Pre-service check: missing songs, pictures, videos and audio, the screens, fonts, sound and backups">✓ Check</button><button id="undoB" class="sm" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redoB" class="sm" title="Redo (Ctrl+Y)" disabled>↷</button>
       <div class="grow"></div>
       <button class="acc" id="openOut" title="Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays">▶ Screens</button>
       <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback">🖥 Displays</button>
@@ -1447,6 +1453,7 @@ function buildControl(){
       <button id="remoteBtn">📱 Phone Remote</button>
       <button id="settingsBtn">⚙ Settings</button>
       <button id="exportBtn">Export</button><button id="importBtn">Import</button>
+      <button id="updBtn" hidden></button>
       <button id="helpBtn" title="How to use SanctuaryCue (?)">❓ Help</button>
       <input type="file" id="importFile" accept=".sancue,.ewsx,.ewp,.ewpx,.json,.txt,.usr,.cho,.crd,.pro,.chopro,.chordpro,.xml,.zip,.pptx,.ppt,.pptm,.ppsx,.pps,.odp,image/*,video/*,audio/*,.wma,.aif,.aiff,.aifc,.ac3,.eac3,.amr,.ape,.wv,.mp2,.caf,.mka,.dts,.opus,.flac" multiple hidden>
     </header>
@@ -1522,12 +1529,12 @@ function buildControl(){
   cueStage = createStage($('#cueView'), opMediaURL);
 
   // header
-  $('#openOut').onclick = () => anyScreenOpen() ? closeScreens() : openScreens();
+  $('#openOut').onclick = () => { if (anyScreenOpen()) return closeScreens(); openScreens(); setTimeout(() => preflightBadge(true), 1800); };
   $('#displaysBtn').onclick = openDisplays;
   syncScreens();
   $('#openStream').onclick = () => openWin('stream', 'sanctuary-stream', 'width=1280,height=720');
   $('#remoteBtn').onclick = openRemote;
-  $('#svcSel').onchange = e => { db.currentServiceId = e.target.value; save(); ui.selItemId = null; renderAll(); };
+  $('#svcSel').onchange = e => { db.currentServiceId = e.target.value; save(); ui.selItemId = null; renderAll(); preflightBadge(); };
   $('#svcNew').onclick = async () => { const name = await ask('Schedule name', 'Service ' + new Date().toLocaleDateString()); if (!name) return;
     const s = {id:uid(), name, items:[]}; db.services.push(s); db.currentServiceId = s.id; save(); renderAll(); };
   $('#svcRen').onclick = async () => { const s = svc(); const n = await ask('Rename schedule', s.name); if (n) { s.name = n; save(); renderHeader(); } };
@@ -1537,7 +1544,7 @@ function buildControl(){
   $('#helpBtn').onclick = () => openHelp();
   $('#exportBtn').onclick = () => { download(`sanctuarycue-library-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(db, null, 2), 'application/json'); toast('Exported library (media files are not included)'); };
   $('#importBtn').onclick = () => $('#importFile').click();
-  $('#svcPrint').onclick = openRunSheet; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
+  $('#svcPrint').onclick = openRunSheet; $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
   $('#svcSave').onclick = () => saveScheduleFile().catch(e => modal('Could not save the schedule', `<p>${esc(e.message)}</p>`));
   $('#svcOpen').onclick = () => $('#svcFile').click();
   $('#svcFile').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
@@ -1645,6 +1652,10 @@ function buildControl(){
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
   setTimeout(offerRecovery, 900);
   setTimeout(() => { if (backupDue()) runBackup(false); }, 30000);
+  setTimeout(() => preflightBadge(), 2500);
+  if (host && host.updateCheck) { host.onUpdate(renderUpd); host.updateState().then(renderUpd);
+    const auto = () => { if (db.settings.autoUpdate !== false) host.updateCheck(); };
+    setTimeout(auto, 20000); setInterval(auto, 6 * 3600e3); }
     host.onYtAdd?.(async u => { if (!parseYt(u)) return toast('Open a video in the YouTube window first, then choose “Add this video”'); const y = await addYoutube(u); if (y) { ui.tab = 'media'; ui.mediaF = 'youtube'; renderLeft(); } }); }
 
   renderAll(); broadcast();
@@ -3077,7 +3088,7 @@ async function runBackup(manual){
     for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) { await host.backupPut(st.backupRoot, 'bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); n++; } }
     localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n}));
     if (manual) toast(`Backed up${n ? `, including ${n} new picture/video/audio file${n === 1 ? '' : 's'}` : ''}`);
-  } catch (err) { localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, error: err.message}));
+  } catch (err) { localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, error: err.message})); host.log?.('warn', 'backup failed: ' + err.message);
     toast(`Backup failed: ${err.message}${/folder/.test(err.message) ? '' : ' (is the USB stick plugged in?)'}`); }
   finally { runBackup.busy = false; renderBackupInfo(); }
 }
@@ -3432,6 +3443,7 @@ const HELP = [
    <li>Click <b>▶ Screens</b> to open the Output on the projector. Click it again (it then says <b>■ Close screens</b>) to close them.</li>
    <li><b>Double-click</b> a schedule item to put its first slide on the screens, then press ${K('→')} or ${K('Space')} to go to the next slide.</li>
    <li>Press ${K('Esc')} to clear everything, or ${K('B')} for a black screen.</li></ol>
+  <div class="tip">Before each service, click <b>✓ Check</b>: it lists anything missing (songs, pictures, videos, the projector) while there is still time to fix it. See <i>Before the service</i>.</div>
   <div class="tip">Tip: the big preview at the top right always shows exactly what the audience sees. <b>Output: ON/OFF</b> blanks every audience screen while you keep working.</div>
   <div class="tip">Planning at home? Build the schedule on your own computer, click <b>💾 Save to file</b>, and open that file on the church computer. See <i>Planning at home, presenting at church</i>.</div>
   <div class="tip">Coming from EasyWorship? <b>⇪ Import from EasyWorship…</b> (Songs or Presentations tab) copies your song library, and <b>📂 Open schedule</b> opens EasyWorship schedules (.ewsx).</div>`],
@@ -3480,6 +3492,13 @@ const HELP = [
    <li><b>Clear</b> buttons: ${K('Esc')} everything, ${K('F2')} the words, ${K('F3')} the background, ${K('F4')} the logo screen, ${K('F6')} the small brand mark, ${K('B')} black.</li>
    <li><b>Cut / Fade</b> sets how slides change; songs can have their own transition in the editor.</li>
    <li><b>Output: ON/OFF</b> sends black to every audience screen; the foldback keeps working.</li></ul>`],
+ ['check', 'Before the service: ✓ Check', `<h3>Before the service: ✓ Check</h3>
+  <p>Click <b>✓ Check</b> (top left, next to Run sheet) before people arrive. It looks over the whole schedule and the computer and lists anything to fix, so nothing goes wrong in front of the congregation.</p><ul>
+   <li><b style="color:#ff6b6b">✕ Problems to fix:</b> a song, picture, video, audio file or PowerPoint slide that is missing; a background that is missing; a display chosen in 🖥 Displays that isn't connected; no internet for a YouTube video, or a YouTube video that can't be played any more.</li>
+   <li><b style="color:#e8a33d">! Things to look at:</b> a song with no words, a countdown to a time that has already passed, a font that isn't installed on this computer, more screens switched on than displays connected, a sound output that isn't plugged in, or a backup that failed or is over a week old.</li>
+   <li>Click a line about a schedule item to jump to that item.</li>
+   <li>The check also runs by itself when SanctuaryCue starts, when you switch schedules and when you open the screens. If it finds a problem, <b>✓ Check</b> shows a red number.</li></ul>
+  <div class="tip">Scripture text is saved inside the schedule, so Bible verses always show, even on a computer without that Bible.</div>`],
  ['songs', 'Songs', `<h3>Songs</h3><ul>
    <li><b>＋ New song</b> opens the editor. Type or paste the lyrics; put a label such as <i>[Verse 1]</i>, <i>[Chorus]</i> or <i>Bridge</i> on its own line above each section, and leave a blank line between slides.</li>
    <li><b>Arrangements</b> set the order the sections are sung in (for example V1 C V2 C B C) without retyping them; pick the arrangement in the middle panel.</li>
@@ -3591,6 +3610,16 @@ const HELP = [
    <li><b>Export</b> saves your songs, schedules, presentations, themes and settings to one file. <b>Import</b> that file on another computer to bring them back.</li>
    <li>Pictures, videos, audio and Bibles aren't inside the export file; add them again on the new computer.</li>
    <li>To take <i>one schedule</i> to another computer, use <b>💾 Save to file</b> instead: that file does include the pictures, videos and audio the schedule uses.</li></ul>`],
+ ['updates', 'Updates and the diagnostic log', `<h3>Updates and the diagnostic log</h3>
+  <h4>New versions</h4><ul>
+   <li>SanctuaryCue looks for a new version on GitHub when it starts and every few hours. A new version downloads quietly in the background.</li>
+   <li>When it is ready, a blue <b>⬆ Update to …</b> button appears at the top. You don't have to do anything: <b>it installs the next time you close SanctuaryCue</b>. Nothing ever restarts by itself during a service.</li>
+   <li>To install it straight away, click the blue button, then <b>Restart and install</b>.</li>
+   <li>⚙ Settings → <b>Updates and troubleshooting</b> shows your version, has <b>Check now</b>, and lets you switch automatic checks off.</li>
+   <li>The <b>portable</b> copy can't update itself: the button says a new version is out and opens the download page.</li></ul>
+  <h4>The diagnostic log</h4><ul>
+   <li>SanctuaryCue keeps a small log of start-ups, screens opening and closing, displays connecting and disconnecting, crashes and errors. It never records song words or anything you type.</li>
+   <li>If something goes wrong, open ⚙ Settings → <b>Save the log to send…</b> and send that file to whoever is helping you (or attach it to an issue on GitHub). <b>📄 Open the diagnostic log</b> shows the file itself.</li></ul>`],
  ['keys', 'Keyboard shortcuts', `<h3>Keyboard shortcuts</h3><table>
    <tr><td>${K('→')} ${K('↓')} ${K('Space')} ${K('Page Down')}</td><td>Next slide</td></tr>
    <tr><td>${K('←')} ${K('↑')} ${K('Page Up')}</td><td>Previous slide</td></tr>
@@ -3618,6 +3647,127 @@ function openHelp(topic){
   $('#hBody', m).onclick = e => { const l = e.target.closest('[data-help]'); if (!l) return; e.preventDefault(); cur = l.dataset.help; $('#hQ', m).value = ''; draw(); $('#hBody', m).scrollTop = 0; };
   $('#hQ', m).oninput = draw; draw(); $('#hQ', m).focus();
 }
+/* --- automatic updates (the download itself happens in the desktop shell) --- */
+let updS = null;
+const RELEASES = 'https://github.com/scottmcintosh35/SanctuaryCue/releases/latest';
+function updText(s){
+  if (!s) return '';
+  if (!s.packaged) return '(updates work in the installed app)';
+  switch (s.state) {
+    case 'checking': return 'Checking…';
+    case 'downloading': return `Downloading version ${s.latest}… ${s.percent || 0}%`;
+    case 'ready': return `Version ${s.latest} has downloaded: it installs when you close SanctuaryCue.`;
+    case 'portable': return `Version ${s.latest} is out. This is the portable copy, so download the new one from GitHub.`;
+    case 'none': return `Up to date (checked ${new Date(s.checked).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}).`;
+    case 'error': return 'Could not check for updates' + (/ENOTFOUND|ERR_INTERNET|net::/i.test(s.error) ? ': no internet connection.' : `: ${s.error}`);
+    default: return '';
+  }
+}
+function renderUpd(s){
+  if (s) updS = s; s = updS; if (!s) return;
+  const b = $('#updBtn'); if (b) { const show = s.state === 'ready' || s.state === 'portable'; b.hidden = !show;
+    if (show) { b.textContent = s.state === 'ready' ? `⬆ Update to ${s.latest}` : `⬆ ${s.latest} is out`;
+      b.title = s.state === 'ready' ? 'A new version has downloaded. It installs when you close SanctuaryCue, or click to restart now.' : 'A new version is out: click to open the download page'; } }
+  const i = $('#updInfo'); if (i) i.textContent = updText(s);
+}
+function updClick(){
+  const s = updS; if (!s) return;
+  if (s.state === 'portable') { window.open(RELEASES); return; }
+  if (s.state !== 'ready') return;
+  const busy = anyScreenOpen();
+  modal(`Install version ${s.latest}`, `<p style="margin-top:0">Version <b>${esc(s.latest)}</b> has downloaded. It installs by itself the next time you close SanctuaryCue, so you don't have to do anything.</p>
+    <p>Or restart now: SanctuaryCue closes, installs it and opens again. ${busy ? '<b>The screens are open, so they will go dark for a moment.</b> Better to wait until after the service.' : 'It takes about half a minute.'}</p>
+    <p class="muted" style="font-size:12px">What's new: <a href="#" id="updNotes" style="color:var(--acc)">the release notes on GitHub</a></p>`, () => { host.updateInstall(); }, 'Restart and install');
+  $('#updNotes').onclick = e => { e.preventDefault(); window.open(RELEASES); };
+}
+
+/* --- pre-service check: is everything there before we go live? --- */
+const FONT_GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|inherit|initial)$/i;
+const firstFont = css => String(css || '').split(',')[0].trim().replace(/^["']|["']$/g, '');
+const SCREEN_NAMES = {output: 'Output', alt: 'Alternate output', foldback: 'Foldback'};
+async function preflight(full){
+  const out = [], add = (lvl, text, itemId) => out.push({lvl, text, itemId});
+  const s = svc(), items = (s && s.items || []).filter(i => i.type !== 'header');
+  if (!items.length) add('warn', 'This schedule is empty.');
+  const blobs = new Map(), hasBlob = async id => { if (!id) return false; if (!blobs.has(id)) { let b = null; try { b = await idb.get(id); } catch {} blobs.set(id, !!(b && b.size)); } return blobs.get(id); };
+  const fontUse = new Map(), useFont = (css, it) => { const f = firstFont(css); if (f && !FONT_GENERIC.test(f) && !fontUse.has(f)) fontUse.set(f, it); };
+  let ytItems = [], checked = 0;
+  for (const it of items) {
+    const t = itemTitle(it), q = `“${t}”`;
+    if (/^\(missing /.test(t)) { add('bad', `A schedule item points to a ${t.slice(9, -1)} that is no longer in the library. Remove it, or add it again.`, it.id); continue; }
+    checked++;
+    if (it.type === 'song' || it.type === 'text' || (it.type === 'presentation' && !pres(it.presId).pptx)) { if (!slidesFor(it).length) add('warn', `${q} has no words.`, it.id); }
+    if (it.type === 'presentation' && pres(it.presId).pptx) { let k = 0; for (const x of pres(it.presId).pptx.slides) if (!(await hasBlob(x.mediaId))) k++;
+      if (k) add('bad', `${q}: ${k} slide picture${k === 1 ? ' is' : 's are'} missing. Import the PowerPoint again.`, it.id); }
+    if (it.type === 'media' && !(await hasBlob(it.mediaId))) add('bad', `${q}: the picture or video file is missing. Add it to Media again.`, it.id);
+    if (it.type === 'audio' && !(await hasBlob(it.audioId))) add('bad', `${q}: the audio file is missing. Add it to Media again.`, it.id);
+    if (it.type === 'youtube') ytItems.push(it);
+    if (it.type === 'countdown' && it.mode === 'time') { const [hh, mm] = String(it.time || '').split(':').map(Number), d = new Date(); d.setHours(hh, mm || 0, 0, 0);
+      if (!isNaN(hh) && d < new Date()) add('warn', `${q}: that time has already passed today, so it will show 0:00.`, it.id); }
+    if (it.bgMediaId) { const m = mediaItem(it.bgMediaId); if (!m || !(await hasBlob(m.id))) add('bad', `${q}: its background picture or video is missing.`, it.id); }
+    const tb = themeBg(it); if (tb && tb.mediaId && !(await hasBlob(tb.mediaId))) add('bad', `${q}: the theme's background picture or video is missing.`, it.id);
+    if (it.type !== 'media' && it.type !== 'audio' && it.type !== 'youtube') useFont(itemTheme(it).font, it);
+  }
+  if (ytItems.length) {
+    if (!navigator.onLine) add('bad', `There is no internet connection, so ${ytItems.length === 1 ? 'the YouTube video' : `the ${ytItems.length} YouTube videos`} won't play.`, ytItems[0].id);
+    else if (full && host && host.ytInfo) for (const it of ytItems) { const y = ytItem(it.ytId), r = await host.ytInfo(y.vid).catch(() => ({error: 'offline'}));
+      if (r && r.error === 'offline') { add('bad', 'YouTube can\'t be reached, so YouTube videos won\'t play.', it.id); break; }
+      if (r && (r.error === 'noembed' || r.error === 'notfound')) add('bad', `“${y.title}”: ${r.error === 'noembed' ? 'its owner no longer lets it play outside youtube.com' : 'the video has been removed from YouTube'}.`, it.id); }
+  }
+  // fonts
+  if (host && host.fonts && fontUse.size) { let have = []; try { have = (await host.fonts()).map(f => String(typeof f === 'string' ? f : f.family || f.name || '').toLowerCase()); } catch {}
+    if (have.length) { const hs = new Set(have); for (const [f, it] of fontUse) if (!hs.has(f.toLowerCase())) add('warn', `The font “${f}” isn't installed on this computer, so another font will be used (first in ${`“${itemTitle(it)}”`}).`, it.id); } }
+  // screens
+  const sc = db.settings.screens || {}, roles = ['output', ...['alt', 'foldback'].filter(r => sc[r] && sc[r].enabled)];
+  if (host && host.displays) { let ds = []; try { ds = await host.displays(); } catch {}
+    const ext = ds.filter(d => !d.primary), ids = new Set(ds.map(d => d.id)); let auto = 0, scrBad = false;
+    for (const r of roles) { const d = String((sc[r] || {}).display || 'auto');
+      if (d === 'auto') auto++;
+      else if (d !== 'window' && !ids.has(d)) scrBad = true, add('bad', `The display chosen for ${SCREEN_NAMES[r]} isn't connected, so ${SCREEN_NAMES[r]} will open as a window. Check the cable, or choose again in 🖥 Displays.`); }
+    const taken = roles.map(r => String((sc[r] || {}).display || 'auto')).filter(d => d !== 'auto' && d !== 'window').length;
+    if (auto && ext.length - taken < auto) add('warn', !ext.length ? 'Only one display is connected: the screens will open as windows on this monitor. Is the projector plugged in and switched on?' : `${ext.length} extra display${ext.length === 1 ? ' is' : 's are'} connected but ${roles.length} screens are switched on, so ${auto - Math.max(0, ext.length - taken)} will open as a window.`);
+    else if (ds.length && !scrBad) add('ok', `Screens: ${roles.map(r => SCREEN_NAMES[r]).join(', ')}; ${ds.length} display${ds.length === 1 ? '' : 's'} connected.`);
+  }
+  if (!anyScreenOpen()) add('info', 'The screens aren\'t open yet: ▶ Screens opens them.');
+  // sound
+  if (db.settings.audioSink && navigator.mediaDevices) { let devs = []; try { devs = await navigator.mediaDevices.enumerateDevices(); } catch {}
+    if (devs.length && !devs.some(d => d.kind === 'audiooutput' && d.deviceId === db.settings.audioSink)) add('warn', 'The sound output chosen for audio cues isn\'t connected, so the default speakers will be used.'); }
+  // backups
+  let l = null; try { l = JSON.parse(localStorage.getItem(BK_LAST) || 'null'); } catch {}
+  if (!db.settings.backupRoot) add('info', 'Backups aren\'t set up. ⚙ Settings → 🛟 Backups copies everything to a USB stick or OneDrive once a day.');
+  else if (l && !l.ok) add('warn', `The last backup failed: ${l.error}`);
+  else if (!l || Date.now() - l.t > 8 * 864e5) add('warn', 'There hasn\'t been a backup for over a week. Is the backup USB stick plugged in?');
+  // updates
+  if (updS && updS.state === 'ready') add('info', `Version ${updS.latest} has downloaded. It installs when you close SanctuaryCue, after the service.`);
+  const bad = out.filter(x => x.lvl === 'bad').length, warn = out.filter(x => x.lvl === 'warn').length;
+  if (checked && !out.some(x => x.itemId && (x.lvl === 'bad' || x.lvl === 'warn'))) out.unshift({lvl: 'ok', text: `All ${checked} item${checked === 1 ? '' : 's'} in “${s.name}”: the songs, pictures, videos and audio are all there.`});
+  return {items: out, bad, warn, checked};
+}
+async function preflightBadge(tell){
+  const b = $('#svcCheck'); if (!b) return;
+  const r = await preflight(false); if (r.bad) b.dataset.n = r.bad; else delete b.dataset.n;
+  b.title = r.bad ? `Pre-service check: ${r.bad} problem${r.bad === 1 ? '' : 's'} to fix. Click to see ${r.bad === 1 ? 'it' : 'them'}.` : 'Pre-service check: missing songs, pictures, videos and audio, the screens, fonts, sound and backups';
+  if (tell && r.bad) toast(`The pre-service check found ${r.bad} problem${r.bad === 1 ? '' : 's'}: click ✓ Check to see ${r.bad === 1 ? 'it' : 'them'}`);
+  return r;
+}
+function openPreflight(){
+  const m = modal('Pre-service check', '<p class="muted" style="margin:0">Checking…</p>'), body = m.querySelector('.mb');
+  const ICON = {bad: '✕', warn: '!', ok: '✓', info: 'i'};
+  const run = async () => {
+    body.innerHTML = '<p class="muted" style="margin:0">Checking…</p>';
+    const r = await preflight(true);
+    const sum = r.bad ? `${r.bad} problem${r.bad === 1 ? '' : 's'} to fix${r.warn ? `, and ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : ''}` : r.warn ? `Ready, with ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : 'Ready to go';
+    body.innerHTML = `<p class="pfsum ${r.bad ? 'bad' : r.warn ? 'warn' : 'ok'}">${r.bad ? '✕' : r.warn ? '!' : '✓'} ${sum}</p>
+      <ul class="pf">${r.items.sort((a, b) => ['bad', 'warn', 'ok', 'info'].indexOf(a.lvl) - ['bad', 'warn', 'ok', 'info'].indexOf(b.lvl)).map(x => `<li class="${x.lvl}" ${x.itemId ? `data-it="${x.itemId}" title="Click to show this item"` : ''}><span class="i">${ICON[x.lvl]}</span><span>${esc(x.text)}</span></li>`).join('')}</ul>
+      <div class="row"><button class="sm" id="pfAgain">↻ Check again</button><span class="muted" style="font-size:12px">Checked ${new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</span></div>`;
+    body.querySelectorAll('[data-it]').forEach(li => li.onclick = () => { ui.selItemId = li.dataset.it; m.classList.remove('open'); renderService(); renderSlides(); });
+    $('#pfAgain', body).onclick = run;
+    const b = $('#svcCheck'); if (r.bad) b.dataset.n = r.bad; else delete b.dataset.n;
+    host && host.log && host.log(r.bad ? 'warn' : 'info', `pre-service check: ${sum}` + (r.bad || r.warn ? ': ' + r.items.filter(x => x.lvl === 'bad' || x.lvl === 'warn').map(x => x.text).join(' | ') : ''));
+  };
+  run();
+}
+
 function openSettings(focusTheme){
   const st = db.settings; let tid = focusTheme && db.themes.some(t => t.id === focusTheme) ? focusTheme : st.defaultThemeId;
   const m = modal('Settings & Themes', `
@@ -3634,6 +3784,11 @@ function openSettings(focusTheme){
     </div>
     <div class="row" style="margin-top:10px"><button id="stBk" title="Automatic daily backups to a USB stick or cloud folder">🛟 Backups…</button><button id="stCcli">Export CCLI usage report (${db.ccliLog.length} entries)</button><button id="stCcliClr" class="sm">Clear log</button></div>
     <label>Alert templates (one per line; {word} = blank to fill in)</label><textarea id="stTpl" rows="4">${esc(st.msgTemplates.join('\n'))}</textarea>
+    ${host && host.updateCheck ? `<h2 style="margin-top:18px">Updates and troubleshooting</h2>
+    <div class="row" style="align-items:center;flex-wrap:wrap"><span>You have version <b id="stVer">…</b></span><span class="muted" id="updInfo"></span></div>
+    <div class="row" style="align-items:center;flex-wrap:wrap"><label class="chk"><input type="checkbox" id="stUpd" ${st.autoUpdate !== false ? 'checked' : ''}> Look for new versions automatically</label><button class="sm" id="stUpdNow">Check now</button></div>
+    <div class="row" style="flex-wrap:wrap"><button class="sm" id="stLogOpen" title="Show the diagnostic log file in File Explorer">📄 Open the diagnostic log</button><button class="sm" id="stLogSave" title="Save a copy of the log, with this computer's details, to send to whoever is helping you">Save the log to send…</button></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">New versions download in the background and install when you close SanctuaryCue; nothing restarts during a service. The log records start-ups, screens, crashes and errors (never song words or anything you type), to help find the cause when something goes wrong.</p>` : ''}
     <h2 style="margin-top:18px">Theme editor</h2>
     <div class="row"><select id="thSel"></select><button class="sm" id="thNew">＋ New</button><button class="sm" id="thDup">Duplicate</button><button class="sm" id="thDel">Delete</button></div>
     <div class="grid2" id="thForm"></div>
@@ -3645,6 +3800,12 @@ function openSettings(focusTheme){
     save(); renderAll(); renderTemplates(); refreshLive(); });
   m.querySelector('[data-x]').addEventListener('click', () => { renderAll(); refreshLive(); });
   $('#stCcli', m).onclick = exportCcli; $('#stBk', m).onclick = openBackups;
+  if ($('#stUpd', m)) {
+    host.updateState().then(s => { $('#stVer', m).textContent = s.current; renderUpd(s); });
+    $('#stUpd', m).onchange = e => { db.settings.autoUpdate = e.target.checked; save(); };
+    $('#stUpdNow', m).onclick = async () => { $('#updInfo', m).textContent = 'Checking…'; renderUpd(await host.updateCheck()); };
+    $('#stLogOpen', m).onclick = () => host.logOpen();
+    $('#stLogSave', m).onclick = async () => { const r = await host.logSave(); if (r && r.path) toast('Saved: ' + r.path.split(/[\\/]/).pop()); }; }
   $('#stCcliClr', m).onclick = () => { if (confirm('Clear the CCLI usage log? Export it first if you still need it.')) { db.ccliLog = []; save(); $('#stCcli', m).textContent = 'Export CCLI usage report (0 entries)'; } };
   const prev = createStage($('#thPrev', m), opMediaURL);
   const pv = () => ({slide:{text:'Amazing grace! How sweet the sound\nThat saved a wretch like me!'}, theme:{...theme(tid)}, bg: (theme(tid).bg && theme(tid).bg.kind !== 'none') ? theme(tid).bg : live.bg, transition:0, timer:live.timer});

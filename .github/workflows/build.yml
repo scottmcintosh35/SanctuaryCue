@@ -1,0 +1,37 @@
+# Builds SanctuaryCue on every change to the app, so a broken build shows up straight away.
+# Nothing is published: the unpacked app is kept for 7 days as a download on the run's page.
+name: Build check
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'main.js', 'preload.js', 'easyworship.js', 'package.json', 'package-lock.json', '.github/workflows/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Check the scripts parse
+        shell: bash
+        run: |
+          for f in main.js preload.js easyworship.js; do node --check "$f"; done
+          sed -n '/^<script>/,/^<\/script>/p' app/index.html | sed '1d;$d' > page.js
+          node -e "new Function(require('fs').readFileSync('page.js','utf8'))"
+      - name: Build
+        run: npx electron-builder --win --dir --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SanctuaryCue-unpacked
+          path: dist/win-unpacked
+          retention-days: 7

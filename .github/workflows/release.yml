@@ -1,0 +1,42 @@
+# Pushing a version tag (for example v1.17.0) builds the installer and the portable copy and puts them,
+# with SHA256 checksums and the files automatic updates need, in a DRAFT release.
+# Nothing reaches users until the draft is checked and published by hand.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: The tag must match the version in package.json
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1; }
+      - name: Build
+        run: npx electron-builder --win nsis portable --publish never
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -Filter *.exe | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+      - name: Draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          gh release create "$GITHUB_REF_NAME" --draft --title "SanctuaryCue $v" --notes "Release notes to follow." \
+            "dist/SanctuaryCue-Setup-$v.exe" "dist/SanctuaryCue-Setup-$v.exe.blockmap" "dist/SanctuaryCue-$v-portable.exe" dist/latest.yml dist/SHA256SUMS.txt
