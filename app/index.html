@@ -52,6 +52,8 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .list .it.hdr{font-weight:700;color:var(--acc)}
 #svcList .it:not(.hdr){padding:4px 6px}
 .list .it .th{flex:none;width:72px;aspect-ratio:16/9;border-radius:4px;background:#000 center/cover no-repeat;border:1px solid var(--line);overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;font-size:4.5px;line-height:1.15;white-space:pre-wrap;padding:2px;color:#fff;text-shadow:0 0 2px #000}
+#svcPane .it .th{width:var(--sthw,72px);font-size:calc(4.5px * var(--sthk,1));padding:calc(2px * var(--sthk,1))}
+.sthz{display:flex;align-items:center;gap:8px}.sthbtns{display:flex;gap:2px;margin-top:-3px}.sthbtns button{padding:0 7px;min-width:22px;line-height:18px;font-size:13px}
 .list .it .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .list .it .col{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .list .it .col .k{width:auto}
@@ -1450,7 +1452,7 @@ function buildControl(){
     </header>
     <main>
       <aside id="left"><div id="splitV" title="Drag to make the Schedule wider or narrower (double-click to reset)"></div>
-        <div id="svcBox"><div class="boxhead"><span>Schedule</span><span>drag items here</span></div><div id="svcPane" class="pane"></div></div>
+        <div id="svcBox"><div class="boxhead"><span>Schedule</span><span class="sthz"><span>drag items here</span><span class="sthbtns" title="Picture size (or hold Ctrl and turn the mouse wheel over the schedule)"><button id="sthDown" class="sm" title="Smaller pictures">−</button><button id="sthUp" class="sm" title="Bigger pictures">＋</button></span></span></div><div id="svcPane" class="pane"></div></div>
       </aside>
       <section id="center"><div id="centerHead"></div><div id="slides"></div>
         <div id="slideZoom" title="Slide size (or hold Ctrl and turn the mouse wheel over the slides)"><span>Slide size</span><button id="szDown" class="sm" title="Smaller slides">−</button><input type="range" id="szRange" min="120" max="520" step="10"><button id="szUp" class="sm" title="Bigger slides">＋</button></div></section>
@@ -1544,6 +1546,13 @@ function buildControl(){
   $('#outToggle').onclick = toggleOutput; wireAudioBar();
   const mainEl = $('main'); mainEl.style.setProperty('--libh', (db.settings.libHeight || 340) + 'px');
   initPanels();
+  // Schedule picture size
+  const setSthW = (w, keep) => { w = Math.max(40, Math.min(240, Math.round(w / 8) * 8)); db.settings.schedThumb = w;
+    const sp = $('#svcPane'); sp.style.setProperty('--sthw', w + 'px'); sp.style.setProperty('--sthk', (w / 72).toFixed(3));
+    $('#sthDown').disabled = w <= 40; $('#sthUp').disabled = w >= 240; if (!keep) save(); };
+  setSthW(db.settings.schedThumb || 72, true);
+  $('#sthDown').onclick = () => setSthW((db.settings.schedThumb || 72) - 24); $('#sthUp').onclick = () => setSthW((db.settings.schedThumb || 72) + 24);
+  $('#svcPane').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setSthW((db.settings.schedThumb || 72) + (e.deltaY < 0 ? 16 : -16)); }, {passive: false});
   // Schedule column width: drag its right edge
   const setLeftW = w => { w = Math.round(Math.max(200, Math.min(Math.min(700, window.innerWidth - 400 - 320), w))); db.settings.leftWidth = w; mainEl.style.setProperty('--leftw', w + 'px'); };
   setLeftW(db.settings.leftWidth || 320);
