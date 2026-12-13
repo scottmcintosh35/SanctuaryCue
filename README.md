@@ -17,7 +17,7 @@ Windows 10 or 11. The app isn't code-signed yet, so Windows SmartScreen may say 
 
 ## See it in action
 
-A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in two versions side by side, and a hymn brought up by typing its number:
+A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and smaller slides, John 3:16 in two versions side by side, a hymn brought up by typing its number, the video controls, and moving a box to a new place:
 
 ![SanctuaryCue demo](docs/demo.gif)
 
@@ -39,9 +39,13 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 
 ![Foldback monitor with chords](docs/screenshots/stage.png)
 
-**Full-screen editor** for songs, presentations and text slides.
+**Full-screen editor** for songs, presentations and text slides. Here the words have a gold shadow glow and a blue outline, set in the Text tab.
 
-![Song editor](docs/screenshots/editor.png)
+![Song editor with shadow and outline settings](docs/screenshots/editor.png)
+
+**Live controls:** the video bar (pause, restart, position, sound and volume) under the Live preview. Every box on the right can be dragged by its ⠿ grip into a new place, or hidden with ×.
+
+<img src="docs/screenshots/live-controls.png" width="372" alt="Live box with video controls and movable boxes">
 
 | Scriptures, with the KJV built in | Media, with free backgrounds and video loops |
 |---|---|

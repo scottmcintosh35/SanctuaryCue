@@ -58,6 +58,8 @@ section p.sub{color:var(--muted);margin:0 0 36px;max-width:720px}
 .shots figure.wide{grid-column:1/-1}
 .shots figcaption{padding:12px 16px;color:var(--muted);font-size:15px}
 .shots figcaption b{color:var(--text)}
+.shots figure.side{display:flex;align-items:center;gap:8px}.shots figure.side img{flex:none;width:372px;max-width:45%;height:auto}.shots figure.side figcaption{font-size:16px;padding:20px 24px}
+@media (max-width:760px){.shots figure.side{flex-direction:column}.shots figure.side img{max-width:100%}}
 .steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
 .steps .card{position:relative;padding-top:48px}
 .steps .card::before{counter-increment:s;content:counter(s);position:absolute;top:16px;left:22px;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#1b1407;font-weight:700;font-size:15px;display:grid;place-items:center}
@@ -110,7 +112,7 @@ footer p{margin:0;max-width:640px}
 </div>
 
 <div class="wrap">
-  <div class="demo"><img src="demo.gif" width="960" height="505" alt="SanctuaryCue in action: a countdown, a welcome slide, a hymn verse by verse, John 3:16 in two versions side by side, and a hymn brought up by its number"></div>
+  <div class="demo"><img src="demo.gif" width="960" height="505" alt="SanctuaryCue in action: a countdown, a welcome slide, a hymn verse by verse, changing the slide size, John 3:16 in two versions side by side, a hymn brought up by its number, the video controls, and moving a box"></div>
 </div>
 
 <section id="features">
@@ -168,7 +170,8 @@ footer p{margin:0;max-width:640px}
       <figure><img src="screenshots/stage.png" alt="Foldback monitor with chords" loading="lazy"><figcaption><b>Foldback</b> for the band: chords, key, tempo and the next slide.</figcaption></figure>
       <figure><img src="screenshots/output-ticker.png" alt="Scrolling announcement ticker" loading="lazy"><figcaption><b>Scrolling ticker</b> of announcements.</figcaption></figure>
       <figure><img src="screenshots/output-countdown.png" alt="Countdown" loading="lazy"><figcaption><b>Countdown</b> before the service.</figcaption></figure>
-      <figure><img src="screenshots/editor.png" alt="Song editor" loading="lazy"><figcaption><b>Song editor</b> with chords in brackets.</figcaption></figure>
+      <figure><img src="screenshots/editor.png" alt="Song editor" loading="lazy"><figcaption><b>Song editor</b> with chords in brackets, and adjustable shadow and outline.</figcaption></figure>
+      <figure class="wide side"><img src="screenshots/live-controls.png" width="372" height="560" alt="Live box with video controls and movable boxes" loading="lazy"><figcaption><b>Live controls.</b> When a video is playing, the bar under the Live preview pauses it, starts it again, jumps to any point, and turns the sound and volume up or down on every screen. The sound only comes from the projector, so you never hear it twice.<br><br>Every box on the right (Live, Audio, Next up, alerts, ticker, stage message, sermon notes, timer) can be dragged by its <b>⠿</b> grip into a new place, or hidden with <b>×</b>. The Schedule, its pictures and the slides can be resized too.</figcaption></figure>
     </div>
   </div>
 </section>
