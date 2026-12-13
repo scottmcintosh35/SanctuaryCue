@@ -91,6 +91,13 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .empty{padding:40px;text-align:center;color:var(--dim)}
 /* right */
 #right{padding:10px;display:flex;flex-direction:column;gap:10px;background:var(--panel)}
+.box[data-panel]>h3{justify-content:flex-start;gap:6px}.box[data-panel]>h3>.ptitle{margin-right:auto;min-width:0}
+.pgrip{cursor:grab;color:#6b7480;font-size:14px;line-height:1;letter-spacing:0;padding:0 2px;user-select:none}.pgrip:hover{color:var(--acc)}
+.phide{border:0;background:none;color:#6b7480;padding:0 2px;font-size:15px;line-height:1;cursor:pointer;min-width:0}.phide:hover{color:#ff6b6b}
+.box[data-panel].pdragging{opacity:.45;outline:2px dashed var(--acc);outline-offset:-2px}
+.box[data-panel].phidden{display:none}
+#panelsBtn{align-self:center;font-size:12px;color:var(--dim);background:none;border:1px dashed var(--line);padding:4px 12px}#panelsBtn:hover{color:var(--text);border-color:var(--acc)}
+.pnlist label{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 .box{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px}
 .box h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
 #preview,#cueView{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
@@ -1313,6 +1320,40 @@ async function importFilesNow(files){
 /* CONTROL view — UI                                                   */
 /* ------------------------------------------------------------------ */
 function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2400); }
+/* right-hand boxes: drag to reorder, × to hide, "Arrange boxes" to bring them back */
+const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer']];
+const panelEl = id => document.querySelector(`#right .box[data-panel="${id}"]`);
+function panelCfg(){ const c = db.settings.panels ||= {}; c.order = (c.order || []).filter(id => PANELS.some(p => p[0] === id)); for (const [id] of PANELS) if (!c.order.includes(id)) c.order.push(id); c.hidden ||= []; return c; }
+function applyPanels(){ const c = panelCfg(), R = $('#right'), btn = $('#panelsBtn');
+  for (const id of c.order) { const el = panelEl(id); if (el) R.insertBefore(el, btn); el?.classList.toggle('phidden', c.hidden.includes(id)); }
+  btn.textContent = c.hidden.length ? `⚙ Arrange boxes (${c.hidden.length} hidden)` : '⚙ Arrange boxes'; }
+function initPanels(){
+  let dragId = null;
+  for (const [id, name] of PANELS) { const box = panelEl(id); if (!box) continue; const h = box.querySelector('h3');
+    const first = h.firstElementChild; if (first && first.tagName === 'SPAN' && h.childNodes[0] === first) first.classList.add('ptitle');
+    else { const s = document.createElement('span'); s.className = 'ptitle'; while (h.firstChild) s.appendChild(h.firstChild); h.appendChild(s); }
+    const g = document.createElement('span'); g.className = 'pgrip'; g.textContent = '⠿'; g.title = 'Drag to move this box'; g.draggable = true; h.prepend(g);
+    const x = document.createElement('button'); x.className = 'phide'; x.textContent = '×'; x.title = `Hide ${name} (bring it back with "Arrange boxes" at the bottom)`; h.appendChild(x);
+    x.onclick = () => { const c = panelCfg(); if (!c.hidden.includes(id)) c.hidden.push(id); applyPanels(); save(); toast(`${name} hidden: "Arrange boxes" at the bottom brings it back`); };
+    g.ondragstart = e => { dragId = id; e.dataTransfer.setData('text/x-sc-panel', id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setDragImage(box, 20, 14); setTimeout(() => box.classList.add('pdragging'), 0); };
+    g.ondragend = () => { box.classList.remove('pdragging'); if (!dragId) return; dragId = null;
+      panelCfg().order = [...document.querySelectorAll('#right .box[data-panel]')].map(b => b.dataset.panel); save(); }; }
+  const R = $('#right');
+  R.addEventListener('dragover', e => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    const me = panelEl(dragId), vis = [...R.querySelectorAll('.box[data-panel]:not(.phidden)')].filter(b => b !== me);
+    const after = vis.find(b => { const r = b.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    const ref = after || $('#panelsBtn'); if (me.nextElementSibling !== ref) R.insertBefore(me, ref); });
+  R.addEventListener('drop', e => { if (dragId) { e.preventDefault(); e.stopPropagation(); } });
+  $('#panelsBtn').onclick = openPanels;
+  applyPanels();
+}
+function openPanels(){
+  const c = panelCfg(), m = modal('Arrange boxes', `<p class="muted" style="margin-top:0">Tick the boxes you want on the right-hand side. To move a box, drag it by the <b>⠿</b> in its top-left corner. To hide one quickly, click the <b>×</b> in its top-right corner.</p>
+    <div class="pnlist">${c.order.map(id => `<label><input type="checkbox" data-pn="${id}" ${c.hidden.includes(id) ? '' : 'checked'}>${esc(PANELS.find(p => p[0] === id)[1])}</label>`).join('')}</div>
+    <button id="pnReset" style="margin-top:12px">Reset: show all, in the original order</button>`);
+  m.querySelectorAll('[data-pn]').forEach(cb => cb.onchange = () => { const c = panelCfg(); c.hidden = c.hidden.filter(x => x !== cb.dataset.pn); if (!cb.checked) c.hidden.push(cb.dataset.pn); applyPanels(); save(); });
+  $('#pnReset', m).onclick = () => { db.settings.panels = {}; applyPanels(); save(); m.classList.remove('open'); toast('Boxes reset'); };
+}
 function modal(title, bodyHTML, onSave, saveLabel = 'Save'){
   const m = $('#modal');
   m.innerHTML = `<div class="card"><h2>${esc(title)}</h2><div class="mb">${bodyHTML}</div><div class="foot"><button data-x>${onSave ? 'Cancel' : 'Close'}</button>${onSave ? `<button class="acc" data-s>${esc(saveLabel)}</button>` : ''}</div></div>`;
@@ -1402,8 +1443,9 @@ function buildControl(){
       <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback">🖥 Displays</button>
       <button id="openStream" title="Green-screen lower thirds for OBS / vMix / your livestream">Stream Overlay</button>
       <button id="remoteBtn">📱 Phone Remote</button>
-      <button id="helpBtn" title="How to use SanctuaryCue (?)">❓ Help</button><button id="settingsBtn">⚙ Settings</button>
+      <button id="settingsBtn">⚙ Settings</button>
       <button id="exportBtn">Export</button><button id="importBtn">Import</button>
+      <button id="helpBtn" title="How to use SanctuaryCue (?)">❓ Help</button>
       <input type="file" id="importFile" accept=".sancue,.ewsx,.ewp,.ewpx,.json,.txt,.usr,.cho,.crd,.pro,.chopro,.chordpro,.xml,.zip,.pptx,.ppt,.pptm,.ppsx,.pps,.odp,image/*,video/*,audio/*,.wma,.aif,.aiff,.aifc,.ac3,.eac3,.amr,.ape,.wv,.mp2,.caf,.mka,.dts,.opus,.flac" multiple hidden>
     </header>
     <main>
@@ -1413,7 +1455,7 @@ function buildControl(){
       <section id="center"><div id="centerHead"></div><div id="slides"></div>
         <div id="slideZoom" title="Slide size (or hold Ctrl and turn the mouse wheel over the slides)"><span>Slide size</span><button id="szDown" class="sm" title="Smaller slides">−</button><input type="range" id="szRange" min="120" max="520" step="10"><button id="szUp" class="sm" title="Bigger slides">＋</button></div></section>
       <aside id="right">
-        <div class="box"><h3><span>Live<span id="offBadge" class="offbadge" hidden>OUTPUT OFF</span></span><span class="row"><button class="sm" id="outToggle" title="Turn the projector output on or off">Output: ON</button><span id="clock"></span></span></h3>
+        <div class="box" data-panel="live"><h3><span>Live<span id="offBadge" class="offbadge" hidden>OUTPUT OFF</span></span><span class="row"><button class="sm" id="outToggle" title="Turn the projector output on or off">Output: ON</button><span id="clock"></span></span></h3>
           <div id="preview"></div>
           <div id="vidBar" hidden></div>
           <div class="clears">
@@ -1427,41 +1469,42 @@ function buildControl(){
           <div class="row" style="margin-top:8px"><button id="prevBtn" class="grow">◀ Prev</button><button id="nextBtn" class="grow">Next ▶</button>
             <span class="seg" title="Transition"><button id="trCut">Cut</button><button id="trFade">Fade</button></span></div>
         </div>
-        <div class="box" id="audBox"><h3><span>Audio</span><span id="audName" class="muted" style="text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%"></span></h3>
+        <div class="box" data-panel="audio" id="audBox"><h3><span>Audio</span><span id="audName" class="muted" style="text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%"></span></h3>
           <div class="row"><button id="audPlay" class="grow">▶ Play</button><button id="audStop" title="Stop and go back to the start">■ Stop</button><button id="audFade" title="Fade out over 3 seconds">Fade out</button><label class="chk"><input type="checkbox" id="audLoop">Loop</label></div>
           <input type="range" id="audSeek" min="0" max="1000" value="0" style="width:100%;margin-top:6px">
           <div class="row"><span class="muted" title="Volume">🔊</span><input type="range" id="audVol" min="0" max="100" class="grow"><span id="audTime" class="muted" style="font-variant-numeric:tabular-nums"></span></div>
         </div>
-        <div class="box"><h3><span id="cueTitle">Next up</span><label class="chk"><input type="checkbox" id="reviewChk"> Review before live</label></h3>
+        <div class="box" data-panel="next"><h3><span id="cueTitle">Next up</span><label class="chk"><input type="checkbox" id="reviewChk"> Review before live</label></h3>
           <div id="cueView"></div>
           <div class="row" style="margin-top:6px"><span id="cueLabel" class="muted grow"></span><button id="takeBtn" class="acc">Take live ⏎</button></div>
         </div>
-        <div class="box"><h3>Audience alert</h3>
+        <div class="box" data-panel="alert"><h3>Audience alert</h3>
           <div class="row"><select id="msgTpl" class="grow"></select><button class="sm" id="msgSave" title="Save the current text as a template">★ Save</button></div>
           <div class="row" style="margin-top:6px"><input id="msgIn" class="grow" placeholder="Type an alert…">
             <select id="msgDur" title="Hide automatically"><option value="0">Until hidden</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option></select></div>
           <div class="row" style="margin-top:6px"><button id="msgShow" class="grow">Show</button><button id="msgHide" class="grow">Hide</button></div>
         </div>
-        <div class="box"><h3><span>Scrolling ticker</span><span class="muted" id="tkInfo" style="text-transform:none;letter-spacing:0"></span></h3>
+        <div class="box" data-panel="ticker"><h3><span>Scrolling ticker</span><span class="muted" id="tkInfo" style="text-transform:none;letter-spacing:0"></span></h3>
           <textarea id="tkIn" rows="2" style="width:100%;resize:vertical" placeholder="One announcement per line, e.g.&#10;Christmas program Sunday Dec 20 at 6 pm"></textarea>
           <div class="row" style="margin-top:6px"><select id="tkSpeed" title="Speed"><option value="slow">Slow</option><option value="medium">Medium</option><option value="fast">Fast</option></select>
             <label class="chk grow" title="Takes the ticker off when you go to the next item, e.g. when the pre-service loop ends"><input type="checkbox" id="tkAuto"> hide at next item</label></div>
           <div class="row" style="margin-top:6px"><button id="tkShow" class="grow">Show ticker</button><button id="tkHide" class="grow">Hide</button></div>
         </div>
-        <div class="box"><h3>Stage message (band / speaker only)</h3>
+        <div class="box" data-panel="stage"><h3>Stage message (band / speaker only)</h3>
           <div class="row"><input id="smIn" class="grow" placeholder="e.g. Wrap up — 2 minutes"><button id="smShow">Send</button><button id="smHide">Clear</button></div>
         </div>
-        <div class="box"><h3><span>Sermon notes (foldback)</span><span class="muted" id="snInfo" style="text-transform:none;letter-spacing:0"></span></h3>
+        <div class="box" data-panel="notes"><h3><span>Sermon notes (foldback)</span><span class="muted" id="snInfo" style="text-transform:none;letter-spacing:0"></span></h3>
           <div class="row"><button id="snEdit" title="Write, paste or open the notes for this schedule">✎ Notes…</button><button id="snShow" class="grow" title="Show the notes on the foldback screen (N)">Show on foldback</button></div>
           <div class="row" style="margin-top:6px"><button id="snUp" class="grow" title="Previous page ( [ )">▲ Page up</button><button id="snDown" class="grow" title="Next page ( ] )">▼ Page down</button><button id="snTop" title="Back to the first page">⤒</button></div>
         </div>
-        <div class="box"><h3><span>Timer</span><label class="chk"><input type="checkbox" id="tmOut"> on output</label></h3>
+        <div class="box" data-panel="timer"><h3><span>Timer</span><label class="chk"><input type="checkbox" id="tmOut"> on output</label></h3>
           <div id="timerBig">5:00</div>
           <div class="row"><input id="tmLabel" class="grow" value="Countdown" placeholder="Label">
             <input id="tmMin" type="number" min="0" step="0.5" value="5" style="width:64px" title="minutes"><button id="tmSet">Set</button></div>
           <div class="row" style="margin-top:6px"><button id="tmGo" class="grow">Start / Pause</button><button id="tmReset">Reset</button>
             <input id="tmTo" type="time" title="Count down to a time of day"><button id="tmToBtn">To time</button></div>
         </div>
+        <button id="panelsBtn" title="Show, hide and reorder these boxes">⚙ Arrange boxes</button>
       </aside>
       <div id="split" title="Drag to resize the library"></div>
       <section id="lib">
@@ -1500,6 +1543,7 @@ function buildControl(){
   document.querySelectorAll('#libTabs [data-tab]').forEach(b => b.onclick = () => { ui.tab = b.dataset.tab; renderLeft(); });
   $('#outToggle').onclick = toggleOutput; wireAudioBar();
   const mainEl = $('main'); mainEl.style.setProperty('--libh', (db.settings.libHeight || 340) + 'px');
+  initPanels();
   // Schedule column width: drag its right edge
   const setLeftW = w => { w = Math.round(Math.max(200, Math.min(Math.min(700, window.innerWidth - 400 - 320), w))); db.settings.leftWidth = w; mainEl.style.setProperty('--leftw', w + 'px'); };
   setLeftW(db.settings.leftWidth || 320);
