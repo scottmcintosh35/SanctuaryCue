@@ -1,11 +1,11 @@
-# Builds SanctuaryCue on every change to the app, so a broken build shows up straight away.
+# Tests and builds SanctuaryCue on every change to the app, so a broken build shows up straight away.
 # Nothing is published: the unpacked app is kept for 7 days as a download on the run's page.
 name: Build check
 
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'main.js', 'preload.js', 'easyworship.js', 'package.json', 'package-lock.json', '.github/workflows/**']
+    paths: ['app/**', 'main.js', 'preload.js', 'easyworship.js', 'package.json', 'package-lock.json', 'tests/**', '.github/workflows/**']
   pull_request:
   workflow_dispatch:
 
@@ -28,6 +28,8 @@ jobs:
           for f in main.js preload.js easyworship.js; do node --check "$f"; done
           sed -n '/^<script>/,/^<\/script>/p' app/index.html | sed '1d;$d' > page.js
           node -e "new Function(require('fs').readFileSync('page.js','utf8'))"
+      - name: Test (starts the real app and drives it)
+        run: npm test
       - name: Build
         run: npx electron-builder --win --dir --publish never
       - uses: actions/upload-artifact@v7

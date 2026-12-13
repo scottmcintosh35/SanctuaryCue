@@ -29,6 +29,16 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 | F6 | Brand mark in the corner |
 | B | Fade to black |
 | T | Start / pause the timer |
+| Ctrl+K | Find anything |
+
+## Schedules by date, templates and last week
+- **＋ Schedule** asks for a name, the **date of the service** (it suggests the next free Sunday) and what to **start with**: an empty schedule, a copy of the one that's open, a copy of **last week's service**, one of your **templates**, or a copy of any other schedule. A copy keeps the headers, songs (with arrangements and keys), Scripture, media, notes and timings.
+- The list at the top groups schedules into **Upcoming**, **No date** and **Past**. **✎** renames a schedule or changes its date; **🗑** deletes it.
+- **📅** opens the calendar. Click a day to open its schedule or plan a new one on that day. Below are all upcoming and past services (the archive), each with **Open** and **Copy…**.
+- **Templates:** in 📅, **⭐ Save "…" as a template** keeps the open schedule (your usual order of service) to start from each week.
+
+## Finding anything (Ctrl+K)
+Press **Ctrl+K** or click **🔍** and type: song titles, hymn numbers, authors and lyrics, Bible references (*jn 3:16*), pictures and videos (and their tags), audio, YouTube, presentations, schedules and help. **↑ ↓** choose, **Enter** opens, **Ctrl+Enter** or **＋** adds to the schedule, **Esc** closes.
 
 ## Songs
 - **Editor side panel (1.6):** **Slide** (choose a theme from pictures, show/hide the words, song credit, background: theme / none / colour / gradient / image or video) · **Text** (any font installed on this computer, searchable, with recently used at the top; size **Auto** fills the slide or **Fixed**; colour, line spacing, alignment, bold, CAPS, shadow, outline, text box, margin) · **Transition** (Cut, Fade, Push, Rise, Zoom, Blur, Wipe, with duration and preview; advance on click or automatically) · **Layout** (aspect ratio, lines per slide, loop) · **Info**. Tick **Apply changes to items in schedules** before OK to make schedule items drop their own theme and lines-per-slide.
@@ -46,6 +56,7 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
   - Undo/Redo (Ctrl+Z / Ctrl+Y), spelling check (right-click an underlined word for suggestions), Print the words (Ctrl+P), Apply / OK (Ctrl+S saves).
 - **SongSelect**: download a song's lyrics (`.txt`) or `.usr` file from SongSelect, then drop it onto SanctuaryCue. The title, authors, copyright, CCLI number and sections come across.
 - **CCLI reporting**: every song shown live is logged once per day. Use Settings → *Export CCLI usage report* (CSV).
+- **Last used**: the Songs table shows when each song was last on the screens and how often (*3 weeks ago (5×)*). Click the heading to sort by it, most or least recently used first. The editor's **Info** tab lists every date. This history stays when you clear the CCLI report.
 
 ## Backgrounds behind the words
 - Drag a picture or video from **Media** onto a song, scripture, text or presentation **in the schedule** (the row shows “Drop: set background”) and it plays behind those words. Dropping it near the **top edge** of a row inserts it as its own cue instead.
@@ -62,6 +73,10 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 - Tick **sound** (top right of the middle panel) to start a video with its sound on.
 - While a video is live, the bar under the **Live** preview controls it on every screen: **⏸ / ▶** pause and play, **⏮** start again, the position slider to jump to any point, **🔊 / 🔇** sound on or off, and the volume slider (remembered).
 
+## Media tags and missing files
+- **✎** on a picture or video changes its name and **tags** (Christmas, Easter, countdown…). Click a tag under **Tags** in the Media list to show only those; search and Ctrl+K find tags too.
+- If a file goes missing, its thumbnail says so. **Replace file…** (on the thumbnail, in ✎, or in **✓ Check**) picks it again, or a new file, and every schedule, theme and song that used it is fixed. For audio, use **⇄**.
+
 ## Arranging the window
 Everything here is remembered the next time you open SanctuaryCue.
 - **Schedule width:** drag the right edge of the Schedule column. Double-click it to reset.
@@ -74,7 +89,7 @@ Everything here is remembered the next time you open SanctuaryCue.
 Click **❓ Help** at the top (or press **?**) for a searchable guide: getting started, building a schedule, planning at home and presenting at church, moving from EasyWorship, going live, songs, scriptures, media, audio, YouTube, PowerPoint, countdown, themes, alerts, screens, phone remote, backup and keyboard shortcuts.
 
 ## Sermon notes on the foldback
-The **Sermon notes** box on the right holds the preacher's notes for the current schedule. **✎ Notes…** lets you type, paste, or open a Word (.docx) or text file; lines starting with `#` (and Word headings) become headings. **Show on foldback** (or **N**) puts them on the left of the foldback screen, beside the current and next slide; **▲ / ▼** (or **[** and **]**) turn the pages, and the phone remote has the same buttons. The audience never sees them, and they travel with **💾 Save to file**.
+The **Sermon notes** box on the right holds the preacher's notes for the current schedule. **✎ Notes…** lets you type, paste, or open a Word (.docx) or text file; lines starting with `#` (and Word headings) become headings. **Show on foldback** (or **N**) puts them on the left of the foldback screen, beside the current and next slide; **▲ / ▼** (or **[** and **]**) turn the pages, and the phone remote has the same buttons. The audience never sees them, and they travel with **💾 Save**.
 
 ## Offline KJV, automatic backups and hymn numbers
 - **The King James Version is built in** and works with no internet. (Other public-domain versions are looked up online; imported Bible XML files work offline.)
@@ -98,11 +113,11 @@ Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`
 **▶ Screens** opens the Output (plus Alternate output and Foldback if switched on). While any of them is open the button reads **■ Close screens** and closes them all in one click.
 
 ## Plan at home, present at church
-Build the schedule on any computer with SanctuaryCue, then click **💾 Save to file** (next to the schedule list). The `.sancue` file holds the schedule plus the songs, presentations, PowerPoint slides, themes, pictures, videos and audio it uses. At church, click **📂 Open schedule**, drag the file onto the window, or double-click it. Songs and presentations already on that computer are matched instead of duplicated, and if a schedule with the same name exists you choose whether to replace it or keep both. YouTube items stay links (internet needed).
+Build the schedule on any computer with SanctuaryCue, then click **💾 Save** (next to the schedule list). The `.sancue` file holds the schedule plus the songs, presentations, PowerPoint slides, themes, pictures, videos and audio it uses. At church, click **📂 Open**, drag the file onto the window, or double-click it. Songs and presentations already on that computer are matched instead of duplicated, and if a schedule with the same name exists you choose whether to replace it or keep both. YouTube items stay links (internet needed).
 
 ## EasyWorship
 - **Library:** **⇪ Import from EasyWorship…** (Songs or Presentations tab) reads EasyWorship 6/7/8's song and presentation databases on this PC, or from a copied `Databases\Data` folder, and adds what's new. EasyWorship isn't changed.
-- **Schedules:** **📂 Open schedule** (or drag-and-drop) opens EasyWorship `.ewsx` schedules: songs in EasyWorship's section order, scriptures, presentations (with slide timers and looping), pictures, videos and audio. The schedule file only names its media, so SanctuaryCue looks for those files in EasyWorship's Resources folder on the same PC; anything missing shows as a ⚠ line. EasyWorship themes and layouts aren't brought across.
+- **Schedules:** **📂 Open** (or drag-and-drop) opens EasyWorship `.ewsx` schedules: songs in EasyWorship's section order, scriptures, presentations (with slide timers and looping), pictures, videos and audio. The schedule file only names its media, so SanctuaryCue looks for those files in EasyWorship's Resources folder on the same PC; anything missing shows as a ⚠ line. EasyWorship themes and layouts aren't brought across.
 
 ## PowerPoint
 Drag .pptx files onto the window, or click **⇪ Import PowerPoint…** on the Presentations tab. On a PC with Microsoft PowerPoint, SanctuaryCue opens the file in PowerPoint (hidden, read-only, macros off) and brings in every visible slide as a picture, so it looks exactly as designed. Each slide's speaker notes show on the foldback screen. Without PowerPoint, the words come in as editable text slides (.pptx only). Slide timers ("advance after N seconds"), *Loop continuously until Esc* and the transition length come across too, so a pre-service loop keeps running on its own. Change it in the middle panel: **Advance: PowerPoint timings / by hand / every N s** and **loop**. Animations and embedded videos aren't kept.
@@ -158,7 +173,7 @@ Click a line to jump to that schedule item. The check also runs by itself at sta
 - SanctuaryCue keeps a **diagnostic log** of start-ups, screens, displays connecting and disconnecting, crashes and errors (never song words or anything you type). If something goes wrong, ⚙ Settings → **Save the log to send…** saves a copy to send to whoever is helping you, or to attach to a GitHub issue.
 
 ## Backup
-**Export** saves your songs, schedules, themes and settings as JSON. **Import** reads it back. Media files aren't included in the backup; to move one schedule with its media, use **💾 Save to file**.
+**Export** saves your songs, schedules, themes and settings as JSON. **Import** reads it back. Media files aren't included in the backup; to move one schedule with its media, use **💾 Save**.
 
 ## Developing
 See [Building from source](../README.md#building-from-source).

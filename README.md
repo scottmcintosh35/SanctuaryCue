@@ -11,7 +11,7 @@ SanctuaryCue is built for small and medium churches that run their services with
 - **SanctuaryCue-Setup-_version_.exe**: the installer, with Start-menu and desktop shortcuts. The installed app updates itself.
 - **SanctuaryCue-_version_-portable.exe**: runs without installing, for example from a USB stick.
 
-Windows 10 or 11. The app isn't code-signed yet, so Windows SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**. Each release has a **SHA256SUMS.txt** file so you can check that your download is genuine (`Get-FileHash` in PowerShell).
+Windows 10 or 11. The app isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**. Each release has a **SHA256SUMS.txt** file so you can check that your download is genuine (`Get-FileHash` in PowerShell).
 
 ---
 
@@ -60,6 +60,9 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Click a slide to put it on the screen**, or tick *Review before live* to cue it first. The arrow keys, Space and Page Up/Down flow from one item to the next.
 - **Live controls:** Clear, clear text, clear background, logo screen, brand mark, fade to black, cut or fade transitions, and **Output ON/OFF**.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y) for schedule changes.
+- **Schedules by date:** each service has a date; the list sorts them into Upcoming and Past, and **📅** shows a calendar and the archive of past services.
+- **Templates and last week:** start a new schedule from a template of your usual order of service, or from a copy of last week's, then change only what's different.
+- **Find anything (Ctrl+K):** one box for songs (titles, hymn numbers, authors and lyrics), Bible verses, pictures, videos, audio, schedules and help. Enter opens a result; Ctrl+Enter adds it to the schedule.
 - **✓ Pre-service check:** one click lists anything missing before you go live: songs, pictures, videos, audio, backgrounds, PowerPoint slides, a disconnected projector, fonts that aren't installed, YouTube videos that won't play, sound outputs and backups. It also runs by itself when the screens open.
 - **Crash recovery:** if Windows or the app closes unexpectedly, SanctuaryCue offers to put back exactly what was on the screens.
 - **Arrange the window your way:** resize the Schedule and its pictures, make the slides bigger or smaller, and drag the right-hand boxes into any order or hide the ones you don't use.
@@ -78,6 +81,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Hymn numbers:** type a number such as **245** on the keyboard during the service and press Enter to bring that hymn up.
 - Optional **blank slide after the last verse**, for every song or one song.
 - **Song credit / CCLI line** on the first slide or every slide, and a **CCLI usage report** for your license reporting.
+- **Song history:** a *Last used* column ("3 weeks ago (5×)") you can sort by, and every date in the song editor.
 - **SongSelect:** open CCLI SongSelect in your web browser, and lyrics you download are added to your library automatically (needs your own SongSelect subscription).
 - **Import:** SongSelect .txt / .usr files, **ChordPro** files, plain text, and from **EasyWorship** 6, 7 and 8: the song and presentation library, and saved schedules (.ewsx).
 
@@ -94,6 +98,8 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Countdown** to a time of day or for a number of minutes. At zero it can hold, show a message, or go to the next item.
 - **Pictures and videos** as backgrounds or full-screen slides. 12 free backgrounds and 6 seamless 1080p video loops are included.
 - **Video controls** under the Live preview: pause, restart, jump to any point, sound on/off and volume. Video sound plays only from the projector screen, never twice.
+- **Tags** on pictures and videos (Christmas, Easter, countdown…) to filter the Media library.
+- **Replace a missing file** once and every schedule, theme and song that used it is fixed; ✓ Check offers it too.
 - **YouTube** videos play full screen with sound (needs internet), with start and stop times.
 - **Audio** playback with fade out and loop, for walk-in music.
 - **Themes** for fonts, colours, layout, text box, shadow and backgrounds, plus a theme editor. Text shadow (colour, strength, softness, distance) and outline (colour, thickness) can be adjusted per song.
@@ -134,6 +140,7 @@ A longer walk-through of every feature is in the **[User guide](docs/USER-GUIDE.
 | T | Start / pause the timer |
 | N, [ and ] | Sermon notes on the foldback, previous / next page |
 | 0–9 then Enter | Bring up a hymn by its number |
+| Ctrl+K | Find anything |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl + mouse wheel | Slide size (over the slides) or Schedule picture size (over the Schedule) |
 | ? | Help |

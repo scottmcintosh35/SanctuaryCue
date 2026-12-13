@@ -1,0 +1,212 @@
+// End-to-end tests: start the real SanctuaryCue (Electron) with a throwaway profile and drive it
+// through the Chrome DevTools protocol, the way an operator would use it on a Sunday.
+//   npm test                 run everything
+//   npm test -- schedule     run only the tests whose name contains "schedule"
+// Needs nothing beyond the app's own dependencies (Node 22+ for the built-in WebSocket).
+import { spawn, execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ELECTRON = require('electron');            // path to electron.exe (downloads it on first use)
+const PORT = 9400 + Math.floor(Math.random() * 400);
+const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'sanctuarycue-test-'));
+const only = process.argv.slice(2).join(' ').toLowerCase();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- a tiny DevTools client ---------- */
+async function targets() { try { return await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch { return []; } }
+async function connect(match, timeout = 30000) {
+  const end = Date.now() + timeout; let t;
+  while (!(t = (await targets()).find(x => x.type === 'page' && match(x.url)))) { if (Date.now() > end) throw new Error('page not found'); await sleep(250); }
+  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let id = 0; const pend = new Map(), errors = [];
+  ws.onmessage = e => { const m = JSON.parse(e.data);
+    if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' ')); };
+  const call = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  await call('Runtime.enable');
+  // Run an async function body in the page and return its (JSON-able) result.
+  const run = async (body, timeoutMs = 20000) => {
+    const r = await call('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true, timeout: timeoutMs });
+    if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description?.split('\n')[0] || r.result.exceptionDetails.text);
+    return r.result.result.value;
+  };
+  return { run, errors, close: () => ws.close() };
+}
+
+/* ---------- start the app ---------- */
+const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`], { stdio: 'ignore' });
+function stopApp() {
+  try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); else app.kill('SIGKILL'); } catch {}
+}
+process.on('exit', () => { stopApp(); try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
+
+const isMain = u => u.startsWith('file:') && u.includes('index.html') && !u.includes('view=');
+let page = await connect(isMain);
+await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
+await sleep(1500);
+const output = async () => connect(u => u.includes('view=output'));
+
+/* ---------- the tests ---------- */
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
+const ok = (v, what) => { if (!v) throw new Error(what); };
+const W = ms => `await new Promise(r => setTimeout(r, ${ms}));`;
+
+test('starts with the sample songs and schedule', async () => {
+  const r = await page.run(`return {songs: db.songs.length, items: svc().items.length, title: document.title, version: (await host.updateState()).current};`);
+  ok(r.songs >= 2, 'sample songs missing'); ok(r.items >= 1, 'schedule empty'); ok(/SanctuaryCue/.test(r.title), 'title');
+  eq(r.version, JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, 'version');
+});
+
+test('opens the Output screen and shows a song', async () => {
+  await page.run(`openScreens(); ${W(2500)} const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 0); ${W(800)} return 1;`);
+  const out = await output();
+  const text = await out.run(`${W(500)} return document.body.innerText;`);
+  const want = await page.run(`return live.slides[0].text.split('\\n')[0];`);
+  ok(text.includes(want), `Output shows "${text.slice(0, 60)}", expected "${want}"`);
+  out.close();
+});
+
+test('next slide flows to the following slide on the Output', async () => {
+  const want = await page.run(`handleKey(new KeyboardEvent('keydown', {key: 'ArrowRight'})); ${W(900)} return {i: live.index, t: live.slides[live.index].text.split('\\n')[0]};`);
+  eq(want.i, 1, 'live index after →');
+  const out = await output(); const text = await out.run(`return document.body.innerText;`); out.close();
+  ok(text.includes(want.t), 'Output did not move to slide 2');
+});
+
+test('Esc clears the screen', async () => {
+  const r = await page.run(`handleKey(new KeyboardEvent('keydown', {key: 'Escape'})); ${W(700)} return {clearText: live.clearText, clearBg: live.clearBg};`);
+  ok(r.clearText, 'words not cleared');
+});
+
+test('built-in KJV finds John 3:16 offline', async () => {
+  const v = await page.run(`const v = localPassage(await builtinKJV(), 'John 3:16'); return v.map(x => x.text).join(' ');`);
+  ok(/For God so loved the world/.test(v), 'John 3:16 text: ' + v.slice(0, 80));
+});
+
+test('a looping video background keeps playing when the words change', async () => {
+  await page.run(`await importStock(); const m = db.media.find(x => x.type === 'video'); live.bg = {kind: 'video', mediaId: m.id, loop: true}; live.clearBg = false; broadcast(); ${W(2500)} return 1;`);
+  const out = await output();
+  const t1 = await out.run(`const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return v ? v.currentTime : -1;`);
+  ok(t1 >= 0, 'no video playing on the Output');
+  await page.run(`const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 0); ${W(400)} goLive(it.id, 1); ${W(800)} return 1;`);
+  const t2 = await out.run(`const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return v ? v.currentTime : -1;`);
+  out.close();
+  ok(t2 > t1, `video restarted or stopped (before ${t1}s, after ${t2}s)`);
+});
+
+test('pre-service check finds a missing video and passes otherwise', async () => {
+  const r = await page.run(`
+    const before = await preflight(false);
+    const ghost = {id: uid(), name: 'Missing test video', type: 'video'}; db.media.push(ghost);
+    const item = {id: uid(), type: 'media', mediaId: ghost.id}; svc().items.push(item);
+    const after = await preflight(false);
+    svc().items = svc().items.filter(i => i.id !== item.id); db.media = db.media.filter(m => m.id !== ghost.id); save();
+    return {before: before.bad, after: after.bad, text: after.items.filter(x => x.lvl === 'bad').map(x => x.text).join(' | ')};`);
+  eq(r.before, 0, 'problems before');
+  ok(r.after === 1 && /Missing test video/.test(r.text), 'missing video not reported: ' + r.text);
+});
+
+test('undo and redo a schedule change', async () => {
+  const r = await page.run(`const n = svc().items.length; addToService({type: 'text', title: 'Undo test', text: 'hello'}); ${W(1200)}
+    const added = svc().items.length; undoRedo(-1); ${W(300)} const undone = svc().items.length; undoRedo(1); ${W(300)}
+    const redone = svc().items.length; svc().items = svc().items.filter(i => i.title !== 'Undo test'); save(); return [n, added, undone, redone];`);
+  eq(r, [r[0], r[0] + 1, r[0], r[0] + 1], 'item counts (start, added, undone, redone)');
+});
+
+test('the library is saved and comes back after a reload', async () => {
+  await page.run(`db.settings.churchName = 'Test Chapel ' + 42; save(); host.flushStorage(); ${W(600)} location.reload(); return 1;`).catch(() => {});
+  await sleep(4000); page.close(); page = await connect(isMain);
+  await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
+  eq(await page.run(`return db.settings.churchName;`), 'Test Chapel 42', 'church name after reload');
+});
+
+test('run sheet, settings and help open without errors', async () => {
+  const r = await page.run(`const html = runSheetHTML(false); openSettings(); ${W(400)} const st = !!document.querySelector('#stUpd');
+    document.querySelector('#modal [data-x]').click(); openHelp('check'); ${W(300)} const help = document.querySelector('#modal').innerText;
+    document.querySelector('#modal [data-x]')?.click(); return {html: html.length, st, help: /Before the service/.test(help)};`);
+  ok(r.html > 500, 'run sheet empty'); ok(r.st, 'settings missing the updates section'); ok(r.help, 'help topic missing');
+});
+
+test('a new schedule from a template gets a date and fresh copies of the items', async () => {
+  const r = await page.run(`
+    const src = svc(), t = {id: uid(), name: 'Test template', items: copyItems(src.items)}; db.svcTemplates.push(t); save();
+    const before = db.services.length; openNewSchedule(); ${W(200)}
+    const m = document.querySelector('#modal'); m.querySelector('[name=nsSrc][value="t:' + t.id + '"]').checked = true;
+    m.querySelector('#nsN').value = 'Template test service'; m.querySelector('#nsD').value = '2031-04-13'; m.querySelector('[data-s]').click(); ${W(300)}
+    const s = svc(), ids = new Set(src.items.map(i => i.id));
+    const res = {added: db.services.length - before, name: s.name, date: s.date, n: s.items.length, want: t.items.length, fresh: s.items.every(i => !ids.has(i.id)),
+      grouped: svcGroups().upcoming.some(x => x.id === s.id)};
+    openCalendar(); ${W(200)} res.cal = document.querySelector('#modal').innerText.includes('Template test service');
+    document.querySelector('#modal [data-x]').click();
+    db.services = db.services.filter(x => x.id !== s.id); db.svcTemplates = db.svcTemplates.filter(x => x.id !== t.id); db.currentServiceId = src.id; save(); renderAll();
+    return res;`);
+  eq([r.added, r.name, r.date, r.n], [1, 'Template test service', '2031-04-13', r.want], 'new schedule (added, name, date, items)');
+  ok(r.fresh, 'copied items kept the old ids'); ok(r.grouped, 'not listed under Upcoming'); ok(r.cal, 'not shown in the calendar');
+});
+
+test('quick search finds songs, hymn numbers, lyrics and verses, and adds with Ctrl+Enter', async () => {
+  const r = await page.run(`
+    const s = db.songs.find(x => x.number) || db.songs[0], line = stripChords(s.text).split('\\n').find(l => l.trim().split(' ').length > 3).trim();
+    const top = q => quickSearch(q)[0] || {};
+    const res = {title: top(s.title.slice(0, 5)).t, num: s.number ? top(s.number).t : s.title, lyric: top(line.split(' ').slice(1, 4).join(' ')).t, verse: top('jn 3:16').t, want: s.title};
+    handleKey(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true})); ${W(200)}
+    const inp = document.querySelector('#qsIn'); res.open = document.querySelector('#qs').classList.contains('open');
+    inp.value = s.title; inp.dispatchEvent(new Event('input')); ${W(100)}
+    const n = svc().items.length; inp.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true})); ${W(1200)}
+    res.added = svc().items.length - n; res.closed = !document.querySelector('#qs').classList.contains('open');
+    undoRedo(-1); ${W(300)} return res;`);
+  eq([r.title, r.num, r.lyric], [r.want, r.want, r.want], 'top result for title, number and lyric');
+  eq(r.verse, 'John 3:16', 'Bible reference'); ok(r.open && r.closed, 'Ctrl+K box did not open and close'); eq(r.added, 1, 'items added with Ctrl+Enter');
+});
+
+test('song use is remembered and shown, even after the CCLI log is cleared', async () => {
+  const r = await page.run(`
+    const it = svc().items.find(i => i.type === 'song'), s = db.songs.find(x => x.id === it.songId); delete db.songUse[s.id];
+    goLive(it.id, 0); ${W(500)} db.ccliLog = []; save(); ui.tab = 'songs'; ui.songQ = ''; renderLeft(); ${W(100)}
+    const row = document.querySelector('[data-song="' + s.id + '"]'); return {u: songUse(s.id), today: isoDay(new Date()), cell: row ? row.children[4].innerText : ''};`);
+  eq([r.u.count, r.u.last], [1, r.today], 'use count and last date'); eq(r.cell.trim(), 'today', 'Last used column');
+});
+
+test('media tags filter the library, and a missing file can be replaced', async () => {
+  const r = await page.run(`
+    const img = db.media.find(m => m.type === 'image'); img.tags = ['Easter']; save();
+    ui.tab = 'media'; ui.mediaF = 'all'; ui.mediaQ = ''; ui.mediaTag = 'Easter'; renderLeft(); ${W(300)}
+    const shown = document.querySelectorAll('.media .m').length;
+    const item = {id: uid(), type: 'media', mediaId: img.id}; svc().items.push(item); const keep = await idb.get(img.id); await idb.del(img.id); delete opMediaCache[img.id];
+    const pf = await preflight(false), fix = pf.items.find(x => x.fix);
+    const c = document.createElement('canvas'); c.width = 64; c.height = 36; const png = await new Promise(res => c.toBlob(res, 'image/png'));
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function(){ if (this.type !== 'file') return click.call(this); const dt = new DataTransfer(); dt.items.add(new File([png], 'replacement.png', {type: 'image/png'})); this.files = dt.files; this.dispatchEvent(new Event('change')); };
+    const done = await replaceMediaFile('media', img.id); HTMLInputElement.prototype.click = click;
+    const after = await preflight(false), size = (await idb.get(img.id))?.size;
+    await idb.put(img.id, keep); delete opMediaCache[img.id]; delete img.tags; svc().items = svc().items.filter(i => i.id !== item.id); ui.mediaTag = ''; save(); renderLeft();
+    return {shown, fix: fix && fix.fix.id === img.id, done, size: size === png.size, bad: after.bad};`);
+  eq(r.shown, 1, 'pictures shown for the tag'); ok(r.fix, 'pre-service check did not offer Replace file…');
+  ok(r.done && r.size, 'the new file was not stored'); eq(r.bad, 0, 'problems after replacing');
+});
+
+test('no errors in the console', async () => {
+  const errs = page.errors.filter(e => !/Electron Security Warning|favicon/i.test(e));
+  ok(!errs.length, errs.slice(0, 5).join('\n'));
+});
+
+/* ---------- run ---------- */
+let pass = 0, fail = 0;
+for (const t of tests) {
+  if (only && !t.name.toLowerCase().includes(only)) continue;
+  const t0 = Date.now();
+  try { await t.fn(); pass++; console.log(`  ✓ ${t.name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }
+  catch (e) { fail++; console.log(`  ✕ ${t.name}\n      ${String(e.message || e).replace(/\n/g, '\n      ')}`); }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+page.close(); stopApp(); await sleep(500);
+process.exit(fail ? 1 : 0);
