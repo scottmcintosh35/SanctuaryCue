@@ -27,10 +27,12 @@ label{color:var(--dim);font-size:12px;display:block;margin:8px 0 3px}
 header{display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 header h1{font-size:16px;margin:0 10px 0 0;letter-spacing:.5px;white-space:nowrap}
 header h1 span{color:var(--acc)}
-main{display:grid;grid-template-columns:320px minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr) 6px var(--libh,340px);grid-template-areas:"left center right" "split split right" "lib lib right";min-height:0}
+main{display:grid;grid-template-columns:var(--leftw,320px) minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr) 6px var(--libh,340px);grid-template-areas:"left center right" "split split right" "lib lib right";min-height:0}
 #left{grid-area:left}#center{grid-area:center}#right{grid-area:right}
 aside,section{min-height:0;overflow:auto;border-right:1px solid var(--line)}
-#left{background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+#left{background:var(--panel);display:flex;flex-direction:column;overflow:hidden;position:relative}
+#splitV{position:absolute;top:0;right:0;bottom:0;width:6px;cursor:col-resize;z-index:5}#splitV:hover,#splitV.drag{background:var(--acc)}
+body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!important}
 #svcBox{flex:1;overflow:auto}
 #svcBox.dropping{background:#2a2418}
 #libBox{flex:1;overflow:auto}
@@ -70,7 +72,10 @@ aside,section{min-height:0;overflow:auto;border-right:1px solid var(--line)}
 #centerHead{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:2}
 #centerHead h2{margin:0;font-size:17px;flex:1;min-width:200px}
 #centerHead h2[draggable=true]{cursor:grab}
-#slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;padding:14px}
+#slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--slw,210px),100%),1fr));gap:12px;padding:14px}
+#slides .slide .vis{font-size:calc(11px * var(--slk,1))}
+#slideZoom{position:sticky;bottom:8px;align-self:flex-end;margin:auto 10px 0 0;display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;z-index:3;box-shadow:0 4px 14px #0007;font-size:12px;color:var(--dim)}
+#slideZoom input[type=range]{width:110px}#slideZoom button{padding:1px 8px;min-width:26px}
 .slide{border:2px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;background:var(--panel)}
 .slide:hover{border-color:#566070}
 .slide.cued{border-color:var(--acc)}
@@ -1396,10 +1401,11 @@ function buildControl(){
       <input type="file" id="importFile" accept=".sancue,.ewsx,.ewp,.ewpx,.json,.txt,.usr,.cho,.crd,.pro,.chopro,.chordpro,.xml,.zip,.pptx,.ppt,.pptm,.ppsx,.pps,.odp,image/*,video/*,audio/*,.wma,.aif,.aiff,.aifc,.ac3,.eac3,.amr,.ape,.wv,.mp2,.caf,.mka,.dts,.opus,.flac" multiple hidden>
     </header>
     <main>
-      <aside id="left">
+      <aside id="left"><div id="splitV" title="Drag to make the Schedule wider or narrower (double-click to reset)"></div>
         <div id="svcBox"><div class="boxhead"><span>Schedule</span><span>drag items here</span></div><div id="svcPane" class="pane"></div></div>
       </aside>
-      <section id="center"><div id="centerHead"></div><div id="slides"></div></section>
+      <section id="center"><div id="centerHead"></div><div id="slides"></div>
+        <div id="slideZoom" title="Slide size (or hold Ctrl and turn the mouse wheel over the slides)"><span>Slide size</span><button id="szDown" class="sm" title="Smaller slides">−</button><input type="range" id="szRange" min="120" max="520" step="10"><button id="szUp" class="sm" title="Bigger slides">＋</button></div></section>
       <aside id="right">
         <div class="box"><h3><span>Live<span id="offBadge" class="offbadge" hidden>OUTPUT OFF</span></span><span class="row"><button class="sm" id="outToggle" title="Turn the projector output on or off">Output: ON</button><span id="clock"></span></span></h3>
           <div id="preview"></div>
@@ -1488,6 +1494,22 @@ function buildControl(){
   document.querySelectorAll('#libTabs [data-tab]').forEach(b => b.onclick = () => { ui.tab = b.dataset.tab; renderLeft(); });
   $('#outToggle').onclick = toggleOutput; wireAudioBar();
   const mainEl = $('main'); mainEl.style.setProperty('--libh', (db.settings.libHeight || 340) + 'px');
+  // Schedule column width: drag its right edge
+  const setLeftW = w => { w = Math.round(Math.max(200, Math.min(Math.min(700, window.innerWidth - 400 - 320), w))); db.settings.leftWidth = w; mainEl.style.setProperty('--leftw', w + 'px'); };
+  setLeftW(db.settings.leftWidth || 320);
+  $('#splitV').onmousedown = e => { e.preventDefault(); const x0 = e.clientX, w0 = db.settings.leftWidth || 320; $('#splitV').classList.add('drag'); document.body.classList.add('resizing');
+    const mv = ev => setLeftW(w0 + ev.clientX - x0);
+    const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); $('#splitV').classList.remove('drag'); document.body.classList.remove('resizing'); save(); };
+    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); };
+  $('#splitV').ondblclick = () => { setLeftW(320); save(); };
+  // slide picture size in the middle
+  const setSlideW = (w, keep) => { w = Math.max(120, Math.min(520, Math.round(w / 10) * 10)); db.settings.slideSize = w;
+    const sl = $('#slides'); sl.style.setProperty('--slw', w + 'px'); sl.style.setProperty('--slk', (w / 210).toFixed(3)); $('#szRange').value = w; if (!keep) save(); };
+  setSlideW(db.settings.slideSize || 210, true);
+  $('#szRange').oninput = e => setSlideW(+e.target.value, true); $('#szRange').onchange = () => save();
+  $('#szDown').onclick = () => setSlideW((db.settings.slideSize || 210) - 30); $('#szUp').onclick = () => setSlideW((db.settings.slideSize || 210) + 30);
+  $('#slides').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setSlideW((db.settings.slideSize || 210) + (e.deltaY < 0 ? 20 : -20)); }, {passive: false});
+  window.addEventListener('resize', () => setLeftW(db.settings.leftWidth || 320));
   $('#split').onmousedown = e => { e.preventDefault(); const y0 = e.clientY, h0 = db.settings.libHeight || 340;
     const mv = ev => { const h = Math.max(160, Math.min(window.innerHeight - 260, h0 - (ev.clientY - y0))); db.settings.libHeight = h; mainEl.style.setProperty('--libh', h + 'px'); };
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); save(); };
