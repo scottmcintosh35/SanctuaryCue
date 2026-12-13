@@ -38,7 +38,7 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 - **✎ Editor** (also **Edit** in the library) opens a full-screen editor for songs, presentations and text slides:
   - **Words**: type the lyrics; the big preview follows your cursor. Section chips jump to each [Verse] or [Chorus].
   - **Slides**: thumbnails you can relabel, reorder, duplicate and delete.
-  - **Format**: theme, font, size, colour, alignment, bold/caps/shadow/text box, margin and background for this song only. **Revert to the theme** undoes it. Songs can show a title/author/copyright/CCLI footer on the first slide or every slide.
+  - **Format**: theme, font, size, colour, alignment, bold/caps/shadow/outline/text box, margin and background for this song only. Tick **Shadow** to choose its colour, strength, softness and distance, or **Outline** to choose its colour and thickness. **Revert to the theme** undoes it. Songs can show a title/author/copyright/CCLI footer on the first slide or every slide.
   - **Transition**: always fade, always cut, or follow the live buttons. **Slide timing** can advance automatically every N seconds and loop (welcome loops, announcements).
   - **Info**: author, copyright, CCLI #, lines per slide, arrangements.
   - **Reflow** menu: break to a new slide at the cursor (Ctrl+Enter), merge with the previous slide (Ctrl+M), 1 / 2 / 4 lines or 1 stanza per slide.
@@ -55,6 +55,19 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 - **Other formats** (WMA, ALAC, AC3, AMR, APE, WavPack…): install FFmpeg yourself (for example from ffmpeg.org), then Media → Audio → **Find ffmpeg.exe…** (or have ffmpeg on the PATH). Those files are then converted to AAC when you import them.
 - **Play** from the list (▶ or double-click), or add a track to the schedule with ＋ or by dragging it; double-click it in the schedule to play it. Audio never changes the screen, and the arrow keys skip over it.
 - The **Audio** panel on the right has play/pause, stop, a 3-second fade out, loop, seek and volume. **Play through** (in the Audio sidebar) sends audio to a chosen sound device, such as the sound desk.
+
+## Videos
+- Video sound plays **only from the Output screen** (the projector), so open the screens to hear it. The previews in the main window, the Alternate output and the foldback stay silent, so you never hear the same video twice.
+- Tick **sound** (top right of the middle panel) to start a video with its sound on.
+- While a video is live, the bar under the **Live** preview controls it on every screen: **⏸ / ▶** pause and play, **⏮** start again, the position slider to jump to any point, **🔊 / 🔇** sound on or off, and the volume slider (remembered).
+
+## Arranging the window
+Everything here is remembered the next time you open SanctuaryCue.
+- **Schedule width:** drag the right edge of the Schedule column. Double-click it to reset.
+- **Schedule pictures:** **−** / **＋** next to *Drag items here*, or **Ctrl + mouse wheel** over the Schedule.
+- **Slide size:** the **Slide size** bar at the bottom right of the slides, or **Ctrl + mouse wheel** over the slides.
+- **Library height:** drag the line above the library.
+- **Right-hand boxes** (Live, Audio, Next up, Audience alert, Scrolling ticker, Stage message, Sermon notes, Timer): drag a box by the **⠿** in its corner to move it, or click **×** to hide it. **⚙ Arrange boxes** at the bottom of the column brings hidden boxes back, and **Reset** restores the original layout.
 
 ## Help
 Click **❓ Help** at the top (or press **?**) for a searchable guide: getting started, building a schedule, planning at home and presenting at church, moving from EasyWorship, going live, songs, scriptures, media, audio, YouTube, PowerPoint, countdown, themes, alerts, screens, phone remote, backup and keyboard shortcuts.

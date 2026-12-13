@@ -57,6 +57,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Live controls:** Clear, clear text, clear background, logo screen, brand mark, fade to black, cut or fade transitions, and **Output ON/OFF**.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y) for schedule changes.
 - **Crash recovery:** if Windows or the app closes unexpectedly, SanctuaryCue offers to put back exactly what was on the screens.
+- **Arrange the window your way:** resize the Schedule and its pictures, make the slides bigger or smaller, and drag the right-hand boxes into any order or hide the ones you don't use.
 - **Printable run sheet** of the service (print or save as PDF), with notes, song keys and hymn numbers.
 - **Schedules saved to a file** (.sancue) that include their pictures, videos and audio, to move a service to another computer.
 
@@ -87,9 +88,10 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Slide timer:** move to the next slide automatically every N seconds, with a different time for each slide if you like. A **"stop at" time of day** (e.g. 10:59) ends a looping announcement presentation and moves on to the next item when the service starts.
 - **Countdown** to a time of day or for a number of minutes. At zero it can hold, show a message, or go to the next item.
 - **Pictures and videos** as backgrounds or full-screen slides. 12 free backgrounds and 6 seamless 1080p video loops are included.
+- **Video controls** under the Live preview: pause, restart, jump to any point, sound on/off and volume. Video sound plays only from the projector screen, never twice.
 - **YouTube** videos play full screen with sound (needs internet), with start and stop times.
 - **Audio** playback with fade out and loop, for walk-in music.
-- **Themes** for fonts, colours, layout, text box, shadow and backgrounds, plus a theme editor.
+- **Themes** for fonts, colours, layout, text box, shadow and backgrounds, plus a theme editor. Text shadow (colour, strength, softness, distance) and outline (colour, thickness) can be adjusted per song.
 
 ### Messages and announcements
 - **Audience alerts** (lower third), with templates such as *"Nursery: parent of #{number}"*, that can hide themselves after a set time.
@@ -126,6 +128,7 @@ A longer walk-through of every feature is in the **[User guide](docs/USER-GUIDE.
 | N, [ and ] | Sermon notes on the foldback, previous / next page |
 | 0–9 then Enter | Bring up a hymn by its number |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl + mouse wheel | Slide size (over the slides) or Schedule picture size (over the Schedule) |
 | ? | Help |
 
 ---
