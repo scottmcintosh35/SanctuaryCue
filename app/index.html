@@ -100,6 +100,8 @@ input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;ba
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-4px;border-radius:50%;background:#f2f4f7;border:0;box-shadow:0 1px 3px #0009}
 input[type=range]:hover::-webkit-slider-thumb{background:#fff;box-shadow:0 0 0 3px #e8a33d55}
 input[type=range]:disabled{opacity:.45;cursor:default}
+#edRight .fxbox{border:1px solid var(--line);border-radius:8px;padding:6px 10px 10px;margin-top:8px;background:#ffffff06}
+#edRight .fxbox .fxh{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}#edRight .fxbox input[type=range]{width:100%}#edRight .fxbox input[type=color]{width:100%}
 #vidBar{display:flex;flex-direction:column;gap:4px;margin-top:6px}#vidBar[hidden]{display:none}
 #vidBar .row{display:flex;align-items:center;gap:6px}#vidBar input[type=range]{width:100%;margin:0}#vidBar .grow{flex:1;min-width:0}
 #vbTime{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -394,6 +396,10 @@ const ytEmbedURL = (y, mute) => `https://www.youtube-nocookie.com/embed/${encode
   iv_load_policy: 3, disablekb: 1, fs: 0, enablejsapi: 1, ...(+y.start ? {start: Math.floor(y.start)} : {}), ...(+y.end ? {end: Math.floor(y.end)} : {}), ...(mute ? {mute: 1} : {})});
 const ytThumb = (vid, q = 'hqdefault') => `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/${q}.jpg`;
 function ytPost(f, msg){ try { f.contentWindow && f.contentWindow.postMessage(JSON.stringify(msg), '*'); } catch {} }
+// text shadow and outline: defaults give the original look (soft black shadow, 5px black outline)
+function hexA(hex, a){ const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const n = m ? parseInt(m[1], 16) : 0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${Math.max(0, Math.min(1, a))})`; }
+function textShadowCss(th){ const c = th.shColor || '#000000', op = (+(th.shOp ?? 85)) / 100, blur = +(th.shBlur ?? 18), dist = +(th.shDist ?? 4);
+  return `0 ${dist}px ${blur}px ${hexA(c, op)}, 0 ${dist / 2}px ${Math.max(2, blur / 4.5)}px ${hexA(c, op + .05)}`; }
 function clockStr(){ return new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); }
 
 /* ------------------------------------------------------------------ */
@@ -434,8 +440,8 @@ function createStage(hostEl, mediaURL, opts = {}){
     Object.assign(d.style, {fontFamily: th.font, color: th.color, textAlign: th.align, padding: `${pad}px ${pad}px ${pb}px`,
       justifyContent: {top:'flex-start', middle:'center', bottom:'flex-end'}[th.valign] || 'center',
       textTransform: th.upper ? 'uppercase' : 'none', fontWeight: th.bold ? 700 : 400,
-      textShadow: th.shadow ? '0 4px 18px rgba(0,0,0,.85), 0 2px 4px rgba(0,0,0,.9)' : 'none'});
-    if (th.outline) Object.assign(d.style, {webkitTextStroke: '5px #000', paintOrder: 'stroke fill'});
+      textShadow: th.shadow ? textShadowCss(th) : 'none'});
+    if (th.outline) Object.assign(d.style, {webkitTextStroke: `${Math.max(1, +(th.olW ?? 5))}px ${th.olColor || '#000000'}`, paintOrder: 'stroke fill'});
     const b = document.createElement('div'); b.className = 'box2';
     if (slide.text2) { b.classList.add('par');
       for (const [t, v] of [[slide.text, slide.tr1], [slide.text2, slide.tr2]]) { const c = document.createElement('div'); c.className = 'pc';
@@ -2068,6 +2074,14 @@ function openEditor(kind, ref, opts = {}){
         <label>Horizontal</label>${segBtns('align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']])}
         <label>Vertical</label>${segBtns('valign', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']])}
         <label>Style</label><div class="row">${[['bold', 'Bold'], ['upper', 'CAPS'], ['shadow', 'Shadow'], ['outline', 'Outline'], ['box', 'Text box']].map(([k, n]) => `<label class="chk"><input type="checkbox" data-f="${k}" ${t[k] ? 'checked' : ''}>${n}</label>`).join('')}</div>
+        ${t.shadow ? `<div class="fxbox"><div class="fxh">Shadow</div>
+          <div class="grid2"><div><label>Colour</label><input type="color" data-f="shColor" value="${esc(t.shColor || '#000000')}"></div>
+            <div><label>Strength <span id="edV_shOp">${t.shOp ?? 85}%</span></label><input type="range" data-f="shOp" min="10" max="100" step="5" value="${t.shOp ?? 85}"></div></div>
+          <div class="grid2"><div><label>Softness <span id="edV_shBlur">${t.shBlur ?? 18}px</span></label><input type="range" data-f="shBlur" min="0" max="60" value="${t.shBlur ?? 18}"></div>
+            <div><label>Distance <span id="edV_shDist">${t.shDist ?? 4}px</span></label><input type="range" data-f="shDist" min="0" max="40" value="${t.shDist ?? 4}"></div></div></div>` : ''}
+        ${t.outline ? `<div class="fxbox"><div class="fxh">Outline</div>
+          <div class="grid2"><div><label>Colour</label><input type="color" data-f="olColor" value="${esc(t.olColor || '#000000')}"></div>
+            <div><label>Thickness <span id="edV_olW">${t.olW ?? 5}px</span></label><input type="range" data-f="olW" min="1" max="30" value="${t.olW ?? 5}"></div></div></div>` : ''}
         <label>Margin <span id="edPadV">${t.pad}px</span></label><input type="range" data-f="pad" min="20" max="320" step="10" value="${t.pad}" style="width:100%">
         <button id="edRevertT" style="width:100%;margin-top:18px">Revert text to the theme</button>`;
       const setF = (k, v) => { (d.fmt ||= {})[k] = v; $('#edFmtNote').textContent = `changed for this ${noun}`; touched(); refreshPreview(); };
@@ -2077,7 +2091,9 @@ function openEditor(kind, ref, opts = {}){
       $('#edSize').oninput = e => { if (+e.target.value >= 10) setF('size', +e.target.value); };
       R.querySelectorAll('[data-f]').forEach(inp => inp.oninput = inp.onchange = () => { const k = inp.dataset.f;
         setF(k, inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : inp.value);
-        if (k === 'pad') $('#edPadV').textContent = inp.value + 'px'; });
+        if (k === 'pad') $('#edPadV').textContent = inp.value + 'px';
+        const vl = $('#edV_' + k); if (vl) vl.textContent = inp.value + (k === 'shOp' ? '%' : 'px');
+        if (k === 'shadow' || k === 'outline') drawRight(); });
       R.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { setF(b.dataset.seg, b.dataset.v); touched(true); drawRight(); });
       $('#edRevertT').onclick = () => { delete d.fmt; touched(true); drawRight(); after(); };
     } else if (E.right === 'anim') {
