@@ -22,12 +22,8 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - name: Check the scripts parse
-        shell: bash
-        run: |
-          for f in main.js preload.js easyworship.js; do node --check "$f"; done
-          sed -n '/^<script>/,/^<\/script>/p' app/index.html | sed '1d;$d' > page.js
-          node -e "new Function(require('fs').readFileSync('page.js','utf8'))"
+      - name: Check the scripts (ESLint parses every file and finds names that are not defined)
+        run: npm run lint
       - name: Test (starts the real app and drives it)
         run: npm test
       - name: Build

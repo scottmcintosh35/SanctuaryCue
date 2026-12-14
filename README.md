@@ -167,6 +167,8 @@ You need [Node.js](https://nodejs.org/) 20 or newer.
 ```
 npm install
 npm start          # run SanctuaryCue
+npm run lint       # check the code with ESLint
+npm test           # start the app and test it (close SanctuaryCue first)
 npm run dist       # build the installer and portable exe into dist/
 ```
 
@@ -175,7 +177,7 @@ GitHub Actions builds every change (*Build check*). Pushing a version tag such a
 Build from a short folder path (e.g. `C:\src\SanctuaryCue`), because the Windows installer builder fails on very long paths.
 
 - `main.js` and `preload.js`: the Electron desktop shell (windows, displays, files, phone remote server, backups, updates, the diagnostic log).
-- `app/index.html`: the main window and the output, foldback and stream screens.
+- `app/index.html`, `app/css/` and `app/js/`: the main window and the output, foldback and stream screens, split into files by area. See [How the code is laid out](docs/ARCHITECTURE.md).
 - `app/remote.html`: the phone remote page.
 - `easyworship.js`: reads EasyWorship libraries, using the [sql.js](https://github.com/sql-js/sql.js) SQLite reader.
 - `app/bibles/kjv.json`: the King James Version, from the public-domain text in [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases).

@@ -228,6 +228,8 @@ test('Stream Deck / Companion control links need the PIN and drive the slides', 
 test('the OBS Browser Source gets the live words, and refuses a wrong PIN', async () => {
   eq((await fetch(`http://127.0.0.1:${WEB}/obs?pin=0000`)).status, 401, 'wrong PIN');
   const page0 = await fetch(`http://127.0.0.1:${WEB}/obs?pin=${PIN}`); eq(page0.status, 200, 'overlay page');
+  const html0 = await page0.text();   // one self-contained page: the split stylesheet and scripts are put inside it
+  ok(!/<script src=|<link rel="stylesheet"/.test(html0) && html0.includes('function runOutput(') && html0.includes('.slide{'), 'overlay page is not self-contained');
   const ac = new AbortController(), res = await fetch(`http://127.0.0.1:${WEB}/obs/events?pin=${PIN}`, { signal: ac.signal });
   const rd = res.body.getReader(), dec = new TextDecoder(); let got = '';
   const want = await page.run(`const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 2); ${W(300)} return live.slides[2].text.split('\\n')[0];`);

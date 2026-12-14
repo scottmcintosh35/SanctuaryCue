@@ -1,0 +1,136 @@
+"use strict";
+/* ------------------------------------------------------------------ */
+/* Crash recovery: what is on the screens is remembered, so after a    */
+/* crash SanctuaryCue comes back on the same slide                     */
+/* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* Automatic backups: once a day the library goes to a folder the      */
+/* person chose (USB stick, OneDrive…); media, audio and imported      */
+/* Bibles are copied once each                                         */
+/* ------------------------------------------------------------------ */
+const BK_LAST = 'sanctuary-backup-last', BK_DIRTY = 'sanctuary-backup-dirty';
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+async function runBackup(manual){
+  const st = db.settings;
+  if (!host || !host.backupLibrary) return manual && toast('Backups work in the SanctuaryCue desktop app');
+  if (!st.backupRoot) { if (manual) openBackups(); return; }
+  if (runBackup.busy) return; runBackup.busy = true;
+  try { localStorage.setItem(BK_DIRTY, '0');
+    const blobs = {}, ids = [...db.media.map(m => m.id), ...db.audio.map(a => a.id)];
+    for (const id of ids) { const b = await idb.get(id); if (b) blobs[id] = b.type || 'application/octet-stream'; }
+    const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id)}});
+    const r = await host.backupLibrary(st.backupRoot, `library-${localDay()}.json`, text, +st.backupKeep || 14);
+    if (r.error) throw new Error(r.error);
+    const have = new Set(r.media || []), haveB = new Set(r.bibles || []); let n = 0;
+    for (const id of Object.keys(blobs)) if (!have.has(id)) { const b = await idb.get(id); if (b) { const w = await host.backupPut(st.backupRoot, 'media', id, new Uint8Array(await b.arrayBuffer())); if (w && w.error) throw new Error(w.error); n++; } }
+    for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) { await host.backupPut(st.backupRoot, 'bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); n++; } }
+    localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n}));
+    if (manual) toast(`Backed up${n ? `, including ${n} new picture/video/audio file${n === 1 ? '' : 's'}` : ''}`);
+  } catch (err) { localStorage.setItem(BK_DIRTY, '1'); localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, error: err.message})); host.log?.('warn', 'backup failed: ' + err.message);
+    toast(`Backup failed: ${err.message}${/folder/.test(err.message) ? '' : ' (is the USB stick plugged in?)'}`); }
+  finally { runBackup.busy = false; renderBackupInfo(); }
+}
+// closing the app: if anything changed since the last backup, today's backup is brought up to date first
+if (VIEW === 'control' && host && host.onClosing) host.onClosing(async () => {
+  saveFlush(); const st = db.settings;
+  if (st.backupOn && st.backupRoot && localStorage.getItem(BK_DIRTY) !== '0') {
+    document.body.insertAdjacentHTML('beforeend', '<div id="closingBk" style="position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff">🛟 Saving a backup before closing…</div>');
+    try { await Promise.race([runBackup(false), new Promise(r => setTimeout(r, 15000))]); } catch {}
+  }
+  host.closeReady();
+});
+function backupDue(){ const st = db.settings; if (!st.backupOn || !st.backupRoot) return false;
+  let l = null; try { l = JSON.parse(localStorage.getItem(BK_LAST) || 'null'); } catch {}
+  return !l || !l.ok ? !l || Date.now() - l.t > 3600e3 : localDay(new Date(l.t)) !== localDay(); }
+setInterval(() => { if (VIEW === 'control' && backupDue()) runBackup(false); }, 10 * 60e3);
+function backupStatus(){ let l = null; try { l = JSON.parse(localStorage.getItem(BK_LAST) || 'null'); } catch {}
+  if (!db.settings.backupRoot) return 'Not set up yet';
+  if (!l) return 'No backup made yet';
+  const when = new Date(l.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+  return l.ok ? `Last backup ${when}` : `Last try ${when} failed: ${l.error}`; }
+function renderBackupInfo(){ const e = $('#bkStatus'); if (e) e.textContent = backupStatus(); }
+function openBackups(){
+  const st = db.settings, can = !!(host && host.backupLibrary);
+  const m = modal('Backups', `<p class="muted" style="margin-top:0">Every day, and again when you close SanctuaryCue after making changes, it copies your songs, schedules, presentations, themes and settings to a folder you choose, ideally a <b>USB stick</b> or a <b>OneDrive / Google Drive</b> folder, so a broken computer can't take them with it. Pictures, videos, audio and imported Bibles are copied once each. The last ${+st.backupKeep || 14} days are kept.</p>
+    ${can ? '' : '<p><b>Backups need the SanctuaryCue desktop app.</b></p>'}
+    <label class="chk" style="font-size:14px"><input type="checkbox" id="bkOn" ${st.backupOn ? 'checked' : ''}> Back up automatically every day</label>
+    <label style="margin-top:10px">Backup folder</label>
+    <div class="row" style="align-items:center"><code id="bkDir" class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(st.backupRoot || '(none chosen)')}</code><button id="bkChoose">Choose folder…</button></div>
+    <div class="row" style="margin-top:10px;align-items:center"><label style="margin:0">Keep</label><select id="bkKeep">${[7, 14, 30, 60].map(n => `<option value="${n}" ${(+st.backupKeep || 14) === n ? 'selected' : ''}>${n} days</option>`).join('')}</select>
+      <span class="muted grow" id="bkStatus"></span></div>
+    <div class="row" style="margin-top:14px"><button class="acc" id="bkNow">Back up now</button><div class="grow"></div><button id="bkRestore">Restore from a backup…</button></div>`, null);
+  renderBackupInfo();
+  $('#bkOn', m).onchange = e => { st.backupOn = e.target.checked; save(); if (st.backupOn && !st.backupRoot) $('#bkChoose', m).click(); else if (backupDue()) runBackup(false); };
+  $('#bkKeep', m).onchange = e => { st.backupKeep = +e.target.value; save(); };
+  $('#bkChoose', m).onclick = async () => { if (!can) return; const d = await host.backupChoose(); if (!d) return;
+    st.backupRoot = d; st.backupOn = true; save(); $('#bkDir', m).textContent = d; $('#bkOn', m).checked = true; runBackup(true); };
+  $('#bkNow', m).onclick = () => runBackup(true);
+  $('#bkRestore', m).onclick = restoreBackup;
+}
+async function restoreBackup(){
+  if (!host || !host.backupPick) return;
+  const root = db.settings.backupRoot; let list = null;
+  if (root && host.backupList) { list = await host.backupList(root); if (list && list.error) list = null; }
+  if (!list || !list.length) return restoreFrom(await host.backupPick());
+  const dayName = n => { const d = n.match(/(\d{4}-\d\d-\d\d)/); return d ? fmtDay(d[1], true) : n; };
+  const m = modal('Restore from a backup', `<p class="muted" style="margin-top:0">Pick the backup to go back to. Your library as it is now is saved first, as <i>before-restore</i>, so you can change your mind.</p>
+    <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name))}</b>
+      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span></span><button class="sm" data-rs="${esc(b.name)}">Restore</button></div>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><div class="grow"></div><button id="rsOther">Another backup file…</button></div>`, null);
+  m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); await restoreFrom(r); });
+  $('#rsOther', m).onclick = async () => { await restoreFrom(await host.backupPick()); };
+}
+async function restoreFrom(r){
+  if (!r || !r.text) { if (r && r.error) toast(r.error); return false; }
+  let d; try { d = JSON.parse(r.text); } catch { toast('That file is not a SanctuaryCue backup'); return false; }
+  if (!d || !Array.isArray(d.songs) || !Array.isArray(d.services)) { toast('That file is not a SanctuaryCue backup'); return false; }
+  const info = d._backup || {}, when = info.saved ? new Date(info.saved).toLocaleString() : r.name;
+  if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
+  // a safety copy of the library as it is now, next to the backup being restored
+  try { const n = new Date(), stamp = `${localDay(n)}-${String(n.getHours()).padStart(2, '0')}${String(n.getMinutes()).padStart(2, '0')}`;
+    await host.backupLibrary(r.root, `before-restore-${stamp}.json`, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: []}}), +db.settings.backupKeep || 14); } catch {}
+  delete d._backup; const keepRoot = db.settings.backupRoot, keepOn = db.settings.backupOn;
+  db = migrate(d); db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;
+  let got = 0, miss = 0;
+  for (const [id, type] of Object.entries(info.blobs || {})) { if (await idb.get(id)) continue;
+    const bytes = await host.backupGet(r.root, 'media', id); if (bytes) { await idb.put(id, new Blob([bytes], {type})); got++; } else miss++; }
+  for (const x of db.bibles) { if (await idb.get(x.id, 'bibles')) continue; const bytes = await host.backupGet(r.root, 'bibles', x.id + '.json');
+    if (bytes) { await idb.put(x.id, JSON.parse(new TextDecoder().decode(bytes)), 'bibles'); got++; } else miss++; }
+  save(); ui.selItemId = null; renderAll(); renderCue(); broadcast();
+  modal('Backup restored', `<p>Your library is back as it was on <b>${esc(when)}</b>: ${d.songs.length} songs and ${d.services.length} schedules${got ? `, plus ${got} picture, video, audio and Bible file${got === 1 ? '' : 's'}` : ''}.</p>${miss ? `<p class="muted">${miss} file${miss === 1 ? ' was' : 's were'} not in the backup folder; add ${miss === 1 ? 'it' : 'them'} again if needed.</p>` : ''}`);
+  return true;
+}
+
+var RECOVER_KEY = 'sanctuary-recover';
+// read before anything is written, and keep what was on screen until the person has chosen
+var RECOVER_PREV = (() => { try { return JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); } catch { return null; } })();
+function rememberLive(){
+  if (window.recoverHeld !== false) return;
+  clearTimeout(rememberLive._t); rememberLive._t = setTimeout(() => { try {
+    localStorage.setItem(RECOVER_KEY, JSON.stringify({clean: false, t: Date.now(), svcId: svc().id, itemId: live.itemId, index: live.index,
+      bg: live.bg, deckPrev: live.deckPrev, clearText: live.clearText, clearBg: live.clearBg, black: live.black, logo: live.logo, outputOff: live.outputOff,
+      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen()}));
+    if (host && host.flushStorage) host.flushStorage(); } catch {} }, 300);
+}
+window.addEventListener('beforeunload', () => { try { const r = JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); if (r) { r.clean = true; localStorage.setItem(RECOVER_KEY, JSON.stringify(r)); if (host && host.flushStorage) host.flushStorage(); } } catch {} });
+function offerRecovery(){
+  const r = RECOVER_PREV, release = () => { window.recoverHeld = false; rememberLive(); };
+  if (!r || r.clean || Date.now() - r.t > 6 * 3600e3 || !r.itemId) return release();
+  const sv = db.services.find(x => x.id === r.svcId), it = sv && sv.items.find(i => i.id === r.itemId); if (!it) return release();
+  let left = 15, tm = null;
+  const m = modal('SanctuaryCue closed unexpectedly', `<p>It was showing <b>${esc(itemTitle(it))}</b>, slide ${r.index + 1}, from “${esc(sv.name)}”${r.screens ? ', with the screens open' : ''}.</p>
+    <p>Going back to it in <b id="rcLeft">${left}</b> seconds…</p>`, () => { clearInterval(tm); resume(); }, 'Go back now');
+  $('[data-x]', m).textContent = 'Start fresh';
+  $('[data-x]', m).addEventListener('click', () => { clearInterval(tm); release(); });
+  const resume = () => { release();
+    db.currentServiceId = sv.id; ui.selItemId = it.id; save(); renderAll();
+    if (r.screens) openScreens();
+    setTimeout(() => {
+      goLive(it.id, r.index);
+      Object.assign(live, {clearText: !!r.clearText, clearBg: !!r.clearBg, black: !!r.black, logo: !!r.logo, outputOff: !!r.outputOff, notesOn: !!r.notesOn, notesPage: r.notesPage || 0, stageMsg: r.stageMsg || '', ticker: r.ticker || null});
+      if (r.bg && r.bg.kind !== 'youtube') { live.bg = r.bg; live.deckPrev = r.deckPrev; }
+      broadcast(); renderService(); renderSlides(); toast('Back where you were'); }, r.screens ? 1500 : 100);
+  };
+  tm = setInterval(() => { left--; const e = $('#rcLeft'); if (e) e.textContent = left; if (left <= 0) { clearInterval(tm); $('#modal').classList.remove('open'); resume(); } }, 1000);
+}
+

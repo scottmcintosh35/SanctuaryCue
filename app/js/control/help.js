@@ -1,0 +1,323 @@
+"use strict";
+/* --- Settings & themes --- */
+/* --- Help --- */
+const K = k => `<kbd>${k}</kbd>`;
+const HELP = [
+ ['start', 'Getting started', `<h3>Getting started</h3>
+  <p>SanctuaryCue shows song lyrics, Bible verses, pictures, videos and announcements on the screens in your church while you control everything from this window.</p>
+  <h4>Your first Sunday in five steps</h4><ol>
+   <li><b>Connect the projector or TV</b> as a second display, then click <b>🖥 Displays</b> to choose which screen shows the Output (Auto picks the next free display).</li>
+   <li><b>Build the schedule</b> (the order of service, top-left): drag songs, scriptures, media and presentations from the library at the bottom into it, or select one and click <b>＋</b>.</li>
+   <li>Click <b>▶ Screens</b> to open the Output on the projector. Click it again (it then says <b>■ Close screens</b>) to close them.</li>
+   <li><b>Double-click</b> a schedule item to put its first slide on the screens, then press ${K('→')} or ${K('Space')} to go to the next slide.</li>
+   <li>Press ${K('Esc')} to clear everything, or ${K('B')} for a black screen.</li></ol>
+  <div class="tip">Before each service, click <b>✓ Check</b>: it lists anything missing (songs, pictures, videos, the projector) while there is still time to fix it. See <i>Before the service</i>.</div>
+  <div class="tip">Tip: the big preview at the top right always shows exactly what the audience sees. <b>Output: ON/OFF</b> blanks every audience screen while you keep working.</div>
+  <div class="tip">Planning at home? Build the schedule on your own computer, click <b>💾 Save</b>, and open that file on the church computer. See <i>Planning at home, presenting at church</i>.</div>
+  <div class="tip">Coming from EasyWorship? <b>⇪ Import from EasyWorship…</b> (Songs or Presentations tab) copies your song library, and <b>📂 Open</b> opens EasyWorship schedules (.ewsx).</div>`],
+ ['layout', 'The main window', `<h3>The main window</h3><ul>
+   <li><b>Schedule</b> (left): the items for this service in order. Switch schedules with the list at the top; <b>📅</b> shows them all by date, <b>＋ Schedule</b> starts a new one, <b>✎</b> renames it or changes its date and <b>🗑</b> deletes it. <b>💾 Save</b> and <b>📂 Open</b> move a schedule between computers.</li>
+   <li><b>🔍</b> (or ${K('Ctrl+K')}) finds anything: see <a href="#" data-help="find">Finding anything</a>.</li>
+   <li><b>Slides</b> (middle): every slide of the selected item. Click a slide to put it live; the live slide is outlined in red.</li>
+   <li><b>Live</b> (right): the preview of the screens, the clear buttons, Prev/Next, the audio player, <i>Next up</i>, alerts, the ticker, the stage message, sermon notes and the timer. You can move and hide these boxes.</li>
+   <li><b>Library</b> (bottom): tabs for Songs, Scriptures, Media, Presentations and Themes. Drag the divider to make it taller or shorter.</li>
+   <li>Most of the window can be resized and rearranged: see <a href="#" data-help="arrange">Arranging the window</a>.</li></ul>`],
+ ['arrange', 'Arranging the window', `<h3>Arranging the window</h3>
+  <p>Set the window up the way you like it. Everything here is remembered the next time you open SanctuaryCue.</p><ul>
+   <li><b>Schedule width:</b> drag the right edge of the Schedule column (it turns gold) to make it wider or narrower. Double-click the edge to put it back.</li>
+   <li><b>Schedule pictures:</b> click <b>−</b> or <b>＋</b> next to <i>Drag items here</i> at the top of the Schedule, or hold ${K('Ctrl')} and turn the mouse wheel over the Schedule.</li>
+   <li><b>Slide size:</b> use the <b>Slide size</b> bar at the bottom right of the slides in the middle (<b>−</b>, the slider, <b>＋</b>), or hold ${K('Ctrl')} and turn the mouse wheel over the slides. The words get bigger with the slides.</li>
+   <li><b>Library height:</b> drag the line between the slides and the library at the bottom.</li>
+   <li><b>Move a box on the right:</b> drag it by the <b>⠿</b> in its top-left corner, up or down, and let go where you want it.</li>
+   <li><b>Hide a box:</b> click the <b>×</b> in its top-right corner. Its keyboard shortcuts still work.</li>
+   <li><b>Bring boxes back:</b> click <b>⚙ Arrange boxes</b> at the bottom of the right-hand column and tick the ones you want. <b>Reset</b> there shows them all again in the original order.</li></ul>`],
+ ['schedule', 'Building a schedule', `<h3>Building a schedule</h3><ul>
+   <li>Drag anything from the library into the schedule, or use its <b>＋</b> button. Drop it between items to put it in a particular place.</li>
+   <li>Drag items up and down to reorder them. <b>✕</b> removes an item (the song itself stays in the library).</li>
+   <li>Each item shows a small picture of its first slide with the background it will use, so you can see at a glance what comes next.</li>
+   <li>Click <b>＋ notes</b> under an item (it shows when you point at or select the item) to add a note for whoever runs the screens, such as “repeat the chorus twice”. The note then shows under the item; click it to change or remove it. Notes go with the schedule in <b>💾 Save</b>.</li>
+   <li><b>＋ Header</b> adds a divider such as “Worship” or “Message”. <b>＋ Text slides</b> makes quick announcement slides. <b>＋ Countdown</b> adds a clock for before the service.</li>
+   <li>Drop a picture or video from Media onto the middle of a song to use it as that song's background (🖼 / 🎞 shows on the item; click it to remove).</li>
+   <li>Keep several schedules (Sunday morning, evening, youth…) and pick one from the list at the top. Give each a date and they sort into Upcoming and Past; see <a href="#" data-help="calendar">Schedules by date, templates and last week</a>.</li>
+   <li><b>🖨 Run sheet</b> prints the schedule for the pastor, band and sound desk: every item with its song order (Verse 1 → Chorus…), slide timers, stop times and your notes. Tick <i>include the sermon notes</i> to add them on their own page. <b>Save as PDF…</b> makes a file you can email or text.</li>
+   <li><b>↶ / ↷</b> at the top (or ${K('Ctrl+Z')} / ${K('Ctrl+Y')}) undo and redo changes: a removed schedule item, a deleted song, an edit. The last 40 changes can be undone.</li>
+   <li><b>💾 Save</b> saves the current schedule, with everything it uses, to a <i>.sancue</i> file; <b>📂 Open</b> opens one (or an EasyWorship <i>.ewsx</i> schedule).</li></ul>`],
+ ['calendar', 'Schedules by date, templates and last week', `<h3>Schedules by date, templates and last week</h3><ul>
+   <li><b>＋ Schedule</b> asks for a name and the <b>date of the service</b> (it suggests the next free Sunday), and what to <b>start with</b>: an empty schedule, a copy of the one that's open, a copy of <b>last week's service</b>, one of your <b>templates</b>, or a copy of any other schedule.</li>
+   <li>A copy keeps the headers, songs (with their arrangements and keys), Scripture, media, notes and timings, so you only change what's different this week.</li>
+   <li>The list at the top groups schedules into <b>Upcoming</b>, <b>No date</b> and <b>Past</b>. <b>✎</b> renames a schedule or changes its date.</li>
+   <li><b>📅</b> opens the calendar: every service on its day. Click a day to open its schedule, or to plan a new one on that day. Below it are all upcoming and past services (the archive), each with <b>Open</b> and <b>Copy…</b>.</li>
+   <li><b>Templates:</b> in 📅, <b>⭐ Save “…” as a template</b> keeps the schedule that's open, for example your usual order of service with its headers, countdown and welcome slide. New schedules then start from it. Rename or delete templates in 📅 too.</li></ul>
+  <div class="tip">Most churches save their usual Sunday once as a template, then each week click <b>＋ Schedule</b> → <b>Create</b> and swap in that week's songs and readings.</div>`],
+ ['find', 'Finding anything (Ctrl+K)', `<h3>Finding anything (${K('Ctrl+K')})</h3><ul>
+   <li>Press ${K('Ctrl+K')}, or click <b>🔍</b> at the top, and type. One box searches song titles, hymn numbers, authors and <b>lyrics</b>, Bible references (<i>jn 3:16</i>), pictures and videos (and their tags), audio, YouTube videos, presentations, schedules and these help pages.</li>
+   <li>${K('↑')} ${K('↓')} choose, ${K('Enter')} opens the result (a song or verse appears in the middle, ready to go live), and ${K('Ctrl+Enter')} or <b>＋</b> adds it to the end of the schedule. ${K('Esc')} closes the box.</li>
+   <li>Songs show when they were last used, or that they are already in this schedule.</li></ul>`],
+ ['takeaway', 'Planning at home, presenting at church', `<h3>Planning at home, presenting at church</h3>
+  <p>You can build the service on your own computer and run it on the church computer. Install SanctuaryCue on both.</p>
+  <h4>At home</h4><ol>
+   <li>Build the schedule as usual: songs, scriptures, presentations, PowerPoints, pictures, videos, audio, countdowns, YouTube links.</li>
+   <li>Click <b>💾 Save</b> (next to the schedule list at the top) and save the <i>.sancue</i> file to a USB stick, OneDrive, Google Drive or Dropbox, or email it to yourself.</li></ol>
+  <h4>At church</h4><ol>
+   <li>Click <b>📂 Open</b> and choose the file, drag the file onto the SanctuaryCue window, or just double-click it.</li>
+   <li>The schedule appears and becomes the current one. Songs, presentations, themes, pictures, videos and audio it needs are added to the church computer's library.</li></ol>
+  <ul><li>Songs and presentations already on the church computer are matched, so you don't get doubles. If you edited a song at home that came from the church computer, the church copy is updated to your version.</li>
+   <li>If a schedule with the same name already exists, you are asked whether to replace it or keep both.</li>
+   <li>The file includes your pictures, videos and audio, so it can be large. YouTube videos are saved as links and still need internet at church.</li>
+   <li>Bibles aren't copied, but the verses you put in the schedule are, so scripture slides still work.</li></ul>`],
+ ['live', 'Going live', `<h3>Going live</h3><ul>
+   <li><b>Double-click</b> a schedule item, or click a slide in the middle, to show it.</li>
+   <li>${K('→')} ${K('Space')} ${K('Page Down')} next slide, ${K('←')} ${K('Page Up')} previous. At the end of an item it carries on into the next one.</li>
+   <li><b>Review before live</b> (in <i>Next up</i>): clicking a slide only cues it; press ${K('Enter')} or <b>Take live</b> to show it.</li>
+   <li><b>Clear</b> buttons: ${K('Esc')} everything, ${K('F2')} the words, ${K('F3')} the background, ${K('F4')} the logo screen, ${K('F6')} the small brand mark, ${K('B')} black.</li>
+   <li><b>Cut / Fade</b> sets how slides change; songs can have their own transition in the editor.</li>
+   <li><b>Output: ON/OFF</b> sends black to every audience screen; the foldback keeps working.</li></ul>`],
+ ['check', 'Before the service: ✓ Check', `<h3>Before the service: ✓ Check</h3>
+  <p>Click <b>✓ Check</b> (top left, next to Run sheet) before people arrive. It looks over the whole schedule and the computer and lists anything to fix, so nothing goes wrong in front of the congregation.</p><ul>
+   <li><b style="color:#ff6b6b">✕ Problems to fix:</b> a song, picture, video, audio file or PowerPoint slide that is missing; a background that is missing; a display chosen in 🖥 Displays that isn't connected; no internet for a YouTube video, or a YouTube video that can't be played any more.</li>
+   <li><b style="color:#e8a33d">! Things to look at:</b> a song with no words, a countdown to a time that has already passed, a font that isn't installed on this computer, more screens switched on than displays connected, a sound output that isn't plugged in, or a backup that failed or is over a week old.</li>
+   <li>Click a line about a schedule item to jump to that item.</li>
+   <li>The check also runs by itself when SanctuaryCue starts, when you switch schedules and when you open the screens. If it finds a problem, <b>✓ Check</b> shows a red number.</li></ul>
+  <div class="tip">Scripture text is saved inside the schedule, so Bible verses always show, even on a computer without that Bible.</div>`],
+ ['songs', 'Songs', `<h3>Songs</h3><ul>
+   <li><b>＋ New song</b> opens the editor. Type or paste the lyrics; put a label such as <i>[Verse 1]</i>, <i>[Chorus]</i> or <i>Bridge</i> on its own line above each section, and leave a blank line between slides.</li>
+   <li><b>Arrangements</b> set the order the sections are sung in (for example V1 C V2 C B C) without retyping them; pick the arrangement in the middle panel.</li>
+   <li><b>Reflow</b> re-splits the slides into 1, 2, 3 or 4 lines each.</li>
+   <li><b>Import</b> reads SongSelect .txt / .usr files, ChordPro files (with chords), plain text and SanctuaryCue backups. You can also drop files onto the window.</li>
+   <li><b>⇪ Import from EasyWorship…</b> copies every song from EasyWorship 6, 7 or 8 on this computer (see <i>Moving from EasyWorship</i>).</li>
+   <li><b>☁ SongSelect</b> (Songs → Online): click <b>Open SongSelect in my web browser</b> and sign in with your CCLI account there. <i>Download → Lyrics</i> on any song saves it to your Downloads folder, and SanctuaryCue adds it to your library straight away (it watches for 3 hours after you click). CCLI's sign-in check doesn't work inside SanctuaryCue's own window, which is why your browser is used.</li>
+   <li>The CCLI song number and your licence number (in Settings) can show on the first slide or every slide.</li>
+   <li><b>Last used</b> shows when each song was last on the screens and how many times (for example <i>3 weeks ago (5×)</i>). Click the column heading to sort by it: most recently used first, then least recently used first, which helps you bring back songs you haven't sung for a while. The song editor's <b>Info</b> tab lists every date. This history stays when you clear the CCLI report.</li></ul>`],
+ ['editor', 'The song editor', `<h3>The song editor</h3><ul>
+   <li>The left side is the words (or a list of slides). The middle shows the slide as the audience will see it.</li>
+   <li>Right-hand tabs: <b>Slide</b> (theme, background colour, gradient or media, show or hide the words), <b>Text</b> (any font installed on this computer, Auto or fixed size, colour, spacing, alignment, bold, capitals, shadow, outline: tick <i>Shadow</i> or <i>Outline</i> to choose its colour, strength, softness and distance, or its thickness), <b>Transition</b> (Cut, Fade, Push, Rise, Zoom, Blur, Wipe, and auto-advance), <b>Layout</b> (screen shape, lines per slide, loop) and <b>Info</b> (author, copyright, CCLI number).</li>
+   <li><b>Apply changes to items in schedules</b> makes songs already in a schedule pick up the new look.</li></ul>`],
+ ['bible', 'Scriptures', `<h3>Scriptures</h3><ul>
+   <li>Open the <b>Scriptures</b> tab, choose a translation and type a reference such as <i>John 3:16-18</i>. Book names complete as you type (<i>gen</i> → Genesis).</li>
+   <li>The <b>King James Version is built in</b> and works with no internet at all. The other public-domain versions are looked up online; Bibles you import work offline too.</li>
+   <li><b>Two versions side by side:</b> under <b>Side by side</b> pick a second version (e.g. + WEB, or a Bible you imported such as a Spanish one). The verse list gets a second column and every slide shows the two versions next to each other, each with its name above it. Pick <i>One version only</i> to go back.</li>
+   <li>Tick the verses you want, then add them to the schedule. Each verse becomes a slide with the reference underneath.</li>
+   <li>Import Bibles you have in XML form (Zefania, OpenSong; .xml or .zip) by dropping them on the window. They are stored on this computer and work without internet.</li></ul>`],
+ ['media', 'Media and backgrounds', `<h3>Media and backgrounds</h3><ul>
+   <li><b>＋ Add</b> pictures and videos, or drop them on the window. Click a thumbnail to show it on the screen <b>by itself</b> (the words are hidden). Click it again, or take any slide live, and it goes away.</li>
+   <li>SanctuaryCue comes with <b>free backgrounds and video loops</b>. If you deleted them, <b>✦ Add the free backgrounds</b> brings them back.</li>
+   <li>Drag a picture or video onto a song in the schedule (or onto its slides in the middle) to give that song its own background. That is how to put a picture <b>behind</b> the words.</li>
+   <li>Drag media into the schedule to make it a cue of its own. Videos can loop, and tick <i>sound</i> (top right of the middle panel) to start them with their sound on.</li>
+   <li>Video sound plays <b>only from the Output screen</b> (the projector), so open the screens to hear it. The previews in this window, the Alternate output and the foldback stay silent.</li>
+   <li>While a video is live, the bar under the Live preview controls it on every screen: <b>⏸ / ▶</b> pause and play, <b>⏮</b> start again, drag the position slider to jump, <b>🔊 / 🔇</b> sound on or off, and the volume slider.</li>
+   <li><b>L</b> on a picture makes it your logo: ${K('F4')} shows the logo screen and ${K('F6')} a small brand mark in the corner.</li>
+   <li><b>✎</b> on a picture or video changes its name and its <b>tags</b>, such as <i>Christmas</i>, <i>Easter</i> or <i>countdown</i>. Tags appear under <b>Tags</b> in the Media list on the left; click one to show only those. Searching (and ${K('Ctrl+K')}) finds tags too.</li>
+   <li>If a file goes missing, its thumbnail says so. <b>Replace file…</b> (there, in ✎, or in <b>✓ Check</b>) picks the file again, or a new one, and every schedule, theme and song that used it gets it. For audio, use <b>⇄</b>.</li></ul>`],
+ ['audio', 'Audio', `<h3>Audio</h3><ul>
+   <li>Media → <b>♪ Audio</b>: add MP3, WAV, M4A, FLAC, OGG and more. Click ▶ to play; the <b>Audio</b> box on the right has volume, seek, loop and fade out.</li>
+   <li>Drag audio into the schedule to play it as part of the service. It plays without changing the screens.</li>
+   <li>Pick the output (for example the sound desk) under <i>Play through</i>. For WMA and other unusual formats, install FFmpeg and point SanctuaryCue at it.</li></ul>`],
+ ['youtube', 'YouTube videos', `<h3>YouTube videos</h3><ul>
+   <li>Media → <b>▶ YouTube</b>: click <b>＋ Add a YouTube link</b> (or press ${K('Ctrl')}+${K('V')} on that tab), or <b>Browse YouTube…</b> and choose <i>＋ Add this video to SanctuaryCue</i> at the top of that window.</li>
+   <li>Drag the video into the schedule and double-click it to play it full screen with sound. Pause, mute, restart, stop, start/stop times and what happens at the end are in the middle panel.</li>
+   <li>Videos stream from YouTube, so you need internet. Some videos show an ad first, and some owners don't allow playing outside youtube.com.</li></ul>`],
+ ['pres', 'Presentations and PowerPoint', `<h3>Presentations and PowerPoint</h3><ul>
+   <li>Presentations are reusable decks: welcome loops, announcements, sermon points. <b>＋ New presentation</b> makes one in the editor; set slides to advance automatically and loop for a pre-service loop.</li>
+   <li><b>Slide timer</b> (announcements, welcome loops): click the presentation in the schedule, then in the middle panel pick <b>Slide timer</b>, e.g. <i>10 s</i>, and tick <b>loop</b> to go round again after the last slide. Take the first slide live and it moves on by itself, like the countdown. The live slide shows <b>next in 7 s</b> while it counts down.</li>
+   <li>To give one slide a different time, click the <b>⏱</b> on that slide's label and type the seconds (it turns orange). Leave it empty to go back to the slide timer. A slide can have its own time even when the slide timer is off.</li>
+   <li><b>Stop at</b> a time: put a time of day in <b>stop at</b> (e.g. 11:00 AM). When the clock reaches it, the loop stops and the next item in the schedule goes live, just like a countdown set to <i>go to the next item</i>. The live slide shows <b>ends 11:00 AM (12:34)</b>, and the schedule shows <i>stops 11:00 AM</i> under the item. If you take it live after that time it simply keeps looping until you click something else.</li>
+   <li>The timer pauses while the text is cleared or the screen is black, and stops when you click a different item. Text slides (＋ Text slides) have the same slide timer.</li>
+   <li><b>PowerPoint:</b> drag .pptx files onto the window, or click <b>⇪ Import PowerPoint…</b>. If PowerPoint is installed, every slide comes in exactly as designed (as a picture), and its speaker notes show on the foldback screen. Without PowerPoint, the words come in as editable text slides.</li>
+   <li><b>Slide timers and looping are kept.</b> If the PowerPoint advances slides by itself (<i>After</i> a number of seconds) and loops (<i>Loop continuously until Esc</i>), it does the same in SanctuaryCue. In the middle panel, <b>Slide timer</b> switches between PowerPoint's timings, by hand, or every few seconds, and <b>Loop</b> turns looping on or off. Each slide shows its time, e.g. ⏱ 5 s; click it to give that slide its own time. Decks imported before version 1.9.1 need importing again to get their timings.</li>
+   <li>PowerPoint transitions become a cross-fade of about the same length.</li>
+   <li><b>✎</b> renames an imported deck and <b>✕</b> removes it.</li>
+   <li>Animations and embedded videos inside PowerPoint slides aren't kept; add videos through Media instead.</li>
+   <li><b>⇪ Import from EasyWorship…</b> brings in EasyWorship's presentations as text slides, keeping their timers and looping.</li></ul>`],
+ ['easyworship', 'Moving from EasyWorship', `<h3>Moving from EasyWorship</h3>
+  <p>SanctuaryCue reads EasyWorship 6, 7 and 8 files. EasyWorship itself is never changed.</p>
+  <h4>Your song library</h4><ol>
+   <li>On a computer with EasyWorship, open the <b>Songs</b> (or <b>Presentations</b>) tab and click <b>⇪ Import from EasyWorship…</b></li>
+   <li>SanctuaryCue finds EasyWorship's library and tells you how many songs and presentations are new. Click <b>Import</b>.</li>
+   <li>Songs you already have (same title and author, or same CCLI number) are left alone.</li></ol>
+  <p>On a computer without EasyWorship, copy EasyWorship's <i>Databases\\Data</i> folder (in <i>C:\\Users\\Public\\Documents\\Softouch\\Easyworship\\Default\\v6.1</i>) from the old computer, then choose <b>Use a different folder…</b> and pick <i>Songs.db</i> in the copy.</p>
+  <h4>Schedules</h4><ul>
+   <li>In EasyWorship, save the schedule (File → Save, an <i>.ewsx</i> file). In SanctuaryCue, click <b>📂 Open</b> or drag the file onto the window.</li>
+   <li>Songs (in EasyWorship's order of verses and choruses), scriptures, presentations (with slide timers and looping), pictures, videos and audio come across.</li>
+   <li>EasyWorship schedules don't contain the picture and video files themselves, only their names. SanctuaryCue finds them in EasyWorship's media folder, so open the schedule on a computer where EasyWorship has those files. Anything it can't find shows as a ⚠ line in the schedule.</li>
+   <li>Themes, fonts and slide layouts don't come across; your SanctuaryCue themes are used. PowerPoint files inside EasyWorship schedules need importing as PowerPoint files.</li></ul>`],
+ ['countdown', 'Countdown and timer', `<h3>Countdown and timer</h3><ul>
+   <li><b>＋ Countdown</b> (above the schedule) adds a big countdown for before the service. Count down to a time (e.g. 10:30) or for a number of minutes, choose the words, and what happens at zero: stay on 0:00, show a message, or go to the next item.</li>
+   <li>The <b>Timer</b> box on the right is a smaller timer for sermons and segments. It shows on the foldback and, if you tick <i>on output</i>, in the corner of the screens. ${K('T')} starts and pauses it.</li></ul>`],
+ ['themes', 'Themes', `<h3>Themes</h3><ul>
+   <li>A theme is the look of the words: font, size, colour, position, shadow and background.</li>
+   <li>The <b>Themes</b> tab lists them; click one to edit it. Choose the default theme in Settings; any item can use a different theme from the list in the middle panel.</li></ul>`],
+ ['studio', '🎨 Studio: design graphics', `<h3>🎨 Studio</h3>
+  <p>Design welcome slides, announcements, sermon series graphics and QR codes. Open it from <b>Media → 🎨 Studio: design a graphic…</b>.</p><ul>
+   <li><b>▦ Templates</b> start you off in your brand colours. <b>Your designs</b> are listed there too, to open again.</li>
+   <li><b>T Text</b>, <b>◆ Shapes</b> (rectangle, circle, triangle, star, cross, heart, line), <b>🖼 Pictures</b> from Media (as they are, with rounded corners, or in a circle) and <b>▣ QR code</b>.</li>
+   <li>Click something to change it on the right; drag to move it (it snaps to the middle); drag a corner to resize. Text gets smaller by itself to fit its box.</li>
+   <li><b>◐ Background</b>: a colour, a gradient, or a picture you can darken or soften.</li>
+   <li><b>★ Brand kit</b>: your church name, colours, heading and body fonts, logo and web address. Templates, new text and every colour box use them.</li>
+   <li><b>☰ Layers</b>: what's in front, and hide or lock things.</li>
+   <li><b>💾 Save to Media</b> keeps it as a picture, ready to drag onto the schedule, use as a theme background or put in a playlist. Saving again updates the picture everywhere it's used. In Media, <b>✎ → 🎨 Edit in the Studio</b> opens it again.</li>
+   <li><b>✦ Make a matching set…</b> makes Welcome, Announcements, Scripture, Prayer, Offering, Invitation and Closing pictures from one design, plus a lyrics background with no words and a lyrics theme to go with it. They're tagged in Media with the set's name.</li>
+   <li><b>⇩ Export picture…</b> saves a PNG for the website, social media or the bulletin. The sizes include square posts and phone stories.</li></ul>
+  <p>Check a QR code with your phone camera before Sunday.</p>`],
+ ['sunday', 'Sunday check', `<h3>☀ Sunday check</h3>
+  <p>Click <b>☀ Sunday check</b> at the top when you arrive. It works through the setup step by step:</p><ul>
+   <li><b>Displays:</b> how many are connected. <b>Show numbers</b> puts a big number on each one.</li>
+   <li><b>Open the screens:</b> opens the Output, and the Alternate output and foldbacks if they're switched on.</li>
+   <li><b>Test slide:</b> shows a test slide on the screens. Walk to the back and check you can read it, then click <b>Yes</b> or <b>No</b>. Afterwards the screens go back to exactly what was showing.</li>
+   <li><b>Test sound:</b> plays two chimes through the sound output chosen for audio, to check the mixer channel and volume.</li>
+   <li><b>Check the schedule:</b> runs ✓ Check (missing files, fonts, backups and more). <b>See the details</b> opens the full list.</li>
+   <li><b>Time:</b> when the service starts, if it has a start time in ⏱ Timing.</li></ul>
+  <p><b>↻ Run again</b> repeats the automatic steps after you fix something.</p>`],
+ ['volunteer', 'Volunteer mode', `<h3>🔒 Volunteer mode</h3><ul>
+   <li>A simpler screen for whoever runs the service: the schedule, the slides, Live, audio, alerts, lower thirds, the timer, ☀ Sunday check, ✓ Check and the run sheet.</li>
+   <li>It hides the library, editing, settings, Displays, export and import, and you can't drag, add or remove schedule items, so nothing gets changed by accident.</li>
+   <li>Turn it on in <b>⚙ Settings → 🔒 Volunteer mode…</b>. You can set a <b>PIN</b> that's needed to leave it, and choose to <b>always start</b> SanctuaryCue in volunteer mode.</li>
+   <li>To go back to the full app, click <b>🔒 Volunteer mode</b> at the top (and type the PIN, if there is one).</li>
+   <li>The PIN prevents accidents; it isn't a security lock for the computer. The phone remote and Stream Deck buttons keep working.</li></ul>`],
+ ['lowerthird', 'Lower thirds: names and references', `<h3>Lower thirds: names and references</h3><ul>
+   <li>The <b>Lower third</b> box on the right puts a name and a second line (a title, a Bible reference) in a band at the bottom of the screen, over whatever is showing. The slide stays as it is.</li>
+   <li>Type the two lines, choose how long (or <i>Until hidden</i>) and click <b>Show</b>. <b>📖</b> fills them in from what's on screen: the Bible reference, or the song and its author.</li>
+   <li><b>★ Save</b> keeps it in the list above for next week; choose it there to fill the lines in.</li>
+   <li><b>🎨 Style</b> sets the accent colour, position (left, centre, right), how dark the band is and the font, with a preview.</li>
+   <li>It shows on the Output, the livestream overlay and OBS, and on the Alternate output when its <i>Audience alerts</i> are on. <b>Esc</b> (clear all) hides it.</li>
+   <li>A slide can show one by itself: ⚡ slide actions → <b>Show a lower third</b>. Stream Deck buttons can too (<i>lt?n=1</i>, <i>ltHide</i>; see <a href="#" data-help="remote">Phone remote</a>).</li>
+   <li>If you don't use it, hide the box with <b>⚙ Arrange boxes</b> in the right-hand column.</li></ul>`],
+ ['playlist', 'Media playlists (slideshows)', `<h3>Media playlists (slideshows)</h3><ul>
+   <li>A playlist is a set of pictures and videos that play one after another by themselves, for example announcements before the service or a lobby slideshow.</li>
+   <li>In <b>Media</b>, click <b>▶ New playlist…</b>. Click pictures and videos to add them in order (↑ ↓ to change it), or choose <b>Everything tagged</b> and a tag: anything you tag later joins it by itself.</li>
+   <li>Set how long each picture shows. Videos play to the end, without sound. <i>Start again after the last one</i> makes it loop; <i>Show whole pictures</i> stops pictures being cropped.</li>
+   <li><b>Add to the schedule</b> puts it in the schedule like any item: double-click it to start. <b>✎ Edit playlist</b> at the top of the middle panel changes it.</li>
+   <li>To run it on the lobby screen while the Output shows something else, select it and click <b>➜ Alternate</b> (see <a href="#" data-help="altown">The Alternate output on its own</a>).</li>
+   <li><b>💾 Save</b> packs the playlist's pictures and videos into the schedule file.</li></ul>`],
+ ['alerts', 'Alerts and stage messages', `<h3>Alerts and stage messages</h3><ul>
+   <li><b>Scrolling ticker</b>: type announcements (one per line) in the <b>Scrolling ticker</b> box, pick a speed and click <b>Show ticker</b>. They scroll along the bottom of the Output (and Alternate output, if it shows alerts) until you click <b>Hide</b>. With <i>hide at next item</i> ticked, it goes away by itself when the next item goes live, e.g. when the pre-service loop stops at its <b>stop at</b> time. The phone remote has a Ticker button too.</li>
+   <li><b>Audience alert</b>: type a message (or pick a template such as the nursery call) and click <b>Show</b>. It appears along the bottom of the screens, and can hide itself after a set time.</li>
+   <li>Templates can have blanks like <i>{number}</i> that you fill in each time. <b>★ Save</b> keeps the current text as a template.</li>
+   <li><b>Stage message</b> only appears on the foldback screen for the band and speaker (“Wrap up, 2 minutes”).</li></ul>`],
+ ['hymns', 'Hymn numbers', `<h3>Hymn numbers</h3>
+  <p>Give your songs their hymnal number and you can bring any hymn up in a second, even when it isn't on the schedule.</p><ol>
+   <li>Open a song with <b>✎ Editor</b> and type its number in <b>Hymn / song number</b> (Song details, on the right). Numbers with a letter, such as 245a, work too.</li>
+   <li>During the service, just <b>type the number</b> on the keyboard (not in a text box). A bar at the top shows the hymn it found.</li>
+   <li>Press ${K('Enter')} to show its verses in the middle, then click a verse to put it on the screen. ${K('Shift+Enter')} adds it to the schedule instead; ${K('Esc')} cancels.</li></ol>
+  <ul><li>The Songs tab has a <b>#</b> column, and searching for a number (e.g. <i>245</i>) finds that hymn first.</li>
+   <li>The number also shows under the song in the schedule and on the <b>🖨 Run sheet</b>.</li></ul>
+  <h3>Blank slide at the end of songs</h3>
+  <ul><li>⚙ Settings → tick <b>Add a blank slide after the last slide of every song</b>. After the last verse, the next click clears the words (the background stays), and the click after that goes to the next item.</li>
+   <li>To change it for one song only, open it in the <b>✎ Editor</b> and set <b>Blank slide after the last slide</b> to Yes or No.</li></ul>`],
+ ['chords', 'Chords, key and tempo', `<h3>Chords, key and tempo for the band</h3>
+  <p>Songs can carry chords, a key and a tempo. The <b>foldback</b> screen shows them to the band; the audience only ever sees the words.</p><ol>
+   <li>Open a song in the editor (<b>✎ Editor</b>). In <b>Song details</b> on the right, fill in <b>Key</b> (e.g. G), <b>Tempo</b> (e.g. 72) and <b>Time</b> (e.g. 3/4).</li>
+   <li>Type chords into the words in square brackets, just before the syllable they fall on:<br><code>Amazing [G]grace, how [G7]sweet the [C]sound</code><br>A line with only chords, such as <code>[G] [C] [D]</code> for an intro, works too.</li>
+   <li>In <b>🖥 Displays</b> → Foldback, <b>Chords</b> and <b>Key &amp; tempo</b> are ticked to start with. Untick them if your foldback is for the preacher rather than the band.</li></ol>
+  <ul><li><b>Play it in another key:</b> click the song in the schedule and pick <b>Key</b> in the middle panel. The chords on the foldback move with it, just for that schedule (the song itself is unchanged).</li>
+   <li>The key and tempo show at the top of the foldback, under the song in the schedule, and on the <b>🖨 Run sheet</b>.</li>
+   <li>ChordPro files (.cho, .pro, .chopro) import with their chords, key and tempo: use <b>Import</b> in the Songs tab or drop them on the window.</li></ul>`],
+ ['notes', 'Sermon notes on the foldback', `<h3>Sermon notes on the foldback</h3>
+  <p>The preacher's notes can show on the foldback (stage) screen next to the current slide. The audience never sees them.</p><ol>
+   <li>Switch on the <b>Foldback</b> screen in <b>🖥 Displays</b> (once).</li>
+   <li>In the <b>Sermon notes</b> box on the right, click <b>✎ Notes…</b>. Type or paste the notes, or click <b>Open a Word or text file…</b> to bring in a .docx or .txt file. Start a line with <b>#</b> to make it a heading (Word headings become headings automatically). Pick the text size and click <b>Save</b>.</li>
+   <li>When the sermon starts, click <b>Show on foldback</b> (or press ${K('N')}). The notes fill the left of the foldback, with the current and next slide on the right.</li>
+   <li>Turn the pages with <b>▼ Page down</b> / <b>▲ Page up</b>, or ${K(']')} and ${K('[')}. <b>⤒</b> goes back to the first page. The box shows which page the foldback is on.</li></ol>
+  <ul><li>The preacher can turn the pages from a phone too: the <b>📱 Phone Remote</b> has Notes, ▲ and ▼ buttons.</li>
+   <li>Notes belong to the schedule they were written in, and go with it in <b>💾 Save</b>, so you can write them at home.</li>
+   <li>PowerPoint speaker notes still show in the foldback's <i>Current</i> box for each slide.</li></ul>`],
+ ['timing', 'Service timing: ahead or behind', `<h3>Service timing: ahead or behind</h3><ul>
+   <li>Click <b>⏱ Timing</b> above the schedule. Type the time the service starts and a planned length for each item: minutes (<i>5</i>) or minutes and seconds (<i>3:30</i>). <b>Suggest lengths</b> fills in the empty ones from song slides, countdowns, audio and timed slides; check the songs.</li>
+   <li>Each item in the schedule then shows its planned start and length (<i>⏱ 10:42 · 5 min</i>), and the window shows the total and when the service should end.</li>
+   <li>During the service, a green bar under the Live preview shows the <b>time left</b> for the item on screen, whether you're <b>ahead or behind</b>, and when the service will end at this rate. It turns amber when you're more than 2 minutes behind and red when the item runs over.</li>
+   <li>The foldback shows the same time left and ahead / behind, so the preacher can see it. Untick <b>Service timing</b> in 🖥 Displays to hide it, or place it where you like with <a href="#" data-help="fblayout">your own layout</a>.</li>
+   <li>The start time counts only on the schedule's own date (or any day if it has none). Without a start time, timing counts from when the first item goes live.</li>
+   <li>Copying a schedule keeps the lengths and start time, a template keeps the lengths, and the <b>Run sheet</b> prints them.</li></ul>`],
+ ['screens', 'Screens and livestream', `<h3>Screens and livestream</h3><ul>
+   <li><b>🖥 Displays</b> chooses where each screen goes: the main <b>Output</b>, an <b>Alternate output</b> (for example a lobby TV, with its own theme) and the <b>Foldback</b> for the stage, which shows the current and next slide, the clock, the timer and stage messages.</li>
+   <li><b>Identify</b> shows a big number on each display so you can tell them apart.</li>
+   <li>The <b>Alternate output</b> copies the Output, or shows <b>its own item</b>: see <a href="#" data-help="altown">The Alternate output on its own</a>. <b>Foldback 2</b> is a second stage screen with its own layout, and either foldback can have <b>your own layout</b>: see <a href="#" data-help="fblayout">Foldback layouts</a>.</li>
+   <li><b>▶ Screens</b> opens the screens; while they are open the same button reads <b>■ Close screens</b> and closes them all in one click.</li>
+   <li><b>Stream Overlay</b> puts lower-third lyrics over your livestream camera: see <a href="#" data-help="obs">Livestream: OBS and the stream overlay</a>.</li></ul>`],
+ ['altown', 'The Alternate output on its own', `<h3>The Alternate output on its own</h3>
+  <p>Normally the Alternate output (lobby, overflow room, side screens) shows a copy of the Output. It can also show <b>its own item</b>, for example the announcements loop in the lobby while the sermon is on the main screen.</p><ul>
+   <li>Switch on the Alternate output in <b>🖥 Displays</b>.</li>
+   <li>Select the item in the schedule and click <b>➜ Alternate</b> at the top of the middle panel. It goes to the Alternate output, and you carry on with anything else on the Output.</li>
+   <li>It uses the item's slide timer and starts again after the last slide, so a looping announcement keeps going by itself. Without a timer, step through it with <b>◀ ▶</b> on the purple <b>Alternate</b> bar under the Live preview.</li>
+   <li><b>Copy the Output</b> on that bar (or <b>➜ Alternate</b> again) goes back to a copy of the Output. ${K('Esc')} and the clear buttons only clear the Output; <b>Output: OFF</b> blanks both.</li>
+   <li>Stream Deck buttons can do this too: <i>altItem?n=2</i>, <i>altNext</i>, <i>altPrev</i> and <i>altMirror</i> (see <a href="#" data-help="remote">Phone remote</a>).</li></ul>`],
+ ['fblayout', 'Foldback layouts', `<h3>Foldback layouts</h3><ul>
+   <li>In <b>🖥 Displays</b>, each foldback has a <b>Layout</b>: current + next slide, current slide only, what the audience sees + next, or <b>My own layout</b>.</li>
+   <li><b>Design…</b> opens the designer: a picture of the screen with a box for each part. Drag a box to move it and its corner to resize it. Tick or untick parts on the right: the current and next slide, clock, timer, stage message, sermon notes, what the audience sees, key &amp; tempo. Each box has its own text size.</li>
+   <li><b>Start from</b> gives ready-made layouts: <i>Preacher</i> (notes, timer, the words small), <i>Band</i> (big words and chords), <i>Audience view + next</i>. The foldback changes as you drag, so you can watch it while you design.</li>
+   <li><b>Foldback 2</b> is a second foldback screen with its own display, layout and options. For example, Foldback for the band with chords, Foldback 2 for the preacher with notes and the timer.</li></ul>`],
+ ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
+  <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
+   <li>Click <b>Stream Overlay</b> and tick <b>Send the words to OBS as a Browser Source</b>.</li>
+   <li>In OBS: <b>Sources → ＋ → Browser</b>. Paste the address SanctuaryCue shows as the <b>URL</b> (<b>Copy</b> copies it), and set <b>Width 1920</b> and <b>Height 1080</b>.</li>
+   <li>Put the browser source above your camera. The words appear over the picture with nothing to key out.</li></ol>
+  <ul><li>The words use the <b>Stream overlay theme</b> in ⚙ Settings (the free <i>Lower Third</i> theme by default). Clear, black and Output OFF clear the overlay too.</li>
+   <li>OBS on another computer works too: use the address with this computer's network number, and allow SanctuaryCue through the Windows firewall on <b>Private networks</b>.</li>
+   <li>The address contains your PIN. A new PIN (📱 Phone Remote) means pasting the new address into OBS.</li>
+   <li>Only the words travel to OBS: no sermon notes, pictures or videos.</li></ul>
+  <h4>Green-screen window</h4><ul><li>For vMix and other programs: <b>Stream Overlay → Open the green-screen window</b>, capture the window and key out the green.</li></ul>
+  <h4>Switching OBS scenes</h4><ul>
+   <li>In OBS (version 28 or later): <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, and copy the password from <b>Show Connect Info</b>.</li>
+   <li>In SanctuaryCue: <b>Stream Overlay → Set up OBS scene switching…</b>, tick <b>Connect to OBS</b>, paste the password and click <b>Connect now</b>. It shows <i>Connected</i> and your scenes.</li>
+   <li>Choose a scene for <b>when a video goes live</b>, <b>when anything else goes live</b> and <b>when the screens are cleared</b>. Leave a box empty to leave OBS alone.</li>
+   <li>Any slide can switch to its own scene with a slide action (<b>⚡</b>): see <a href="#" data-help="actions">Slide actions</a>.</li></ul>`],
+ ['actions', 'Slide actions (⚡)', `<h3>Slide actions (⚡)</h3>
+  <p>A slide can do things by itself when it goes live. Point at a slide in the middle and click <b>⚡</b> in its corner (it stays lit, with a number, once the slide has actions).</p><ul>
+   <li><b>▶ Play audio</b>, <b>■ Stop the audio</b> or <b>↘ Fade out the audio</b>: for example start the walk-in music on the welcome slide, and fade it out on the first song.</li>
+   <li><b>Clear the background</b>, <b>Show the logo screen</b>, <b>Fade to black</b>.</li>
+   <li><b>Show an alert</b>, for a number of seconds or until you hide it.</li>
+   <li><b>Go to the next item</b> a number of seconds later: for example after the last announcement slide, go on to the countdown.</li>
+   <li><b>Switch the OBS scene</b> (see <a href="#" data-help="obs">Livestream</a>).</li></ul>
+  <p>Actions belong to the slide in <i>this schedule</i>, so the same song can behave differently next week. They come along when you copy the schedule or save it to a file. ✓ Check warns if an action's audio is missing.</p>`],
+ ['remote', 'Phone remote', `<h3>Phone remote</h3><ul>
+   <li>Click <b>📱 Phone Remote</b> and turn it on. On a phone or tablet on the same Wi-Fi, open the address shown and enter the PIN.</li>
+   <li>The remote shows the live and next slide and has Prev/Next, the clear buttons, alerts, the timer and every schedule item.</li>
+   <li>The first time, Windows may ask about the firewall: allow <b>Private networks</b>.</li></ul>
+  <h4>Stream Deck and Bitfocus Companion</h4><ul>
+   <li>In <b>📱 Phone Remote</b>, tick <b>Allow control links</b>. SanctuaryCue lists a web address for each command: next and previous slide, next and previous item, a given item (<i>item?n=3</i>), clear, words, black, logo, Output ON/OFF, alerts, the timer and the audio.</li>
+   <li>In Companion (free), add a <b>Generic HTTP</b> connection, then give a Stream Deck button a <b>GET</b> action with one of those addresses. Click an address in SanctuaryCue to copy it.</li>
+   <li><i>state</i> returns what's on screen now, for button labels. The addresses contain the PIN; the phone remote itself can stay off.</li></ul>`],
+ ['backup', 'Backup and moving computers', `<h3>Backup and moving computers</h3><ul>
+   <li><b>Automatic backups:</b> ⚙ Settings → <b>🛟 Backups…</b> → <b>Choose folder…</b> and pick a USB stick or a OneDrive / Google Drive folder. Every day, and when you close SanctuaryCue after making changes, it copies your songs, schedules, presentations, themes and settings there (the last 14 days are kept), plus every picture, video, audio file and imported Bible (copied once each). If the folder is missing (USB stick unplugged) it tries again later and says so.</li>
+   <li><b>Restore from a backup…</b> (same window) lists the backups by day: click <b>Restore</b> next to one to put everything back, media included. Your library as it was is saved first (<i>Before a restore</i> in the list), so a restore can itself be undone. On a new computer, install SanctuaryCue, plug in the USB stick, choose that folder, and restore (or use <b>Another backup file…</b>).</li>
+   <li><b>✓ Check</b> tells you if backups are off, have failed, or haven't run for a week.</li>
+   <li><b>Export</b> saves your songs, schedules, presentations, themes and settings to one file. <b>Import</b> that file on another computer to bring them back.</li>
+   <li>Pictures, videos, audio and Bibles aren't inside the export file; add them again on the new computer.</li>
+   <li>To take <i>one schedule</i> to another computer, use <b>💾 Save</b> instead: that file does include the pictures, videos and audio the schedule uses.</li></ul>`],
+ ['updates', 'Updates and the diagnostic log', `<h3>Updates and the diagnostic log</h3>
+  <h4>New versions</h4><ul>
+   <li>SanctuaryCue looks for a new version on GitHub when it starts and every few hours. A new version downloads quietly in the background.</li>
+   <li>When it is ready, a blue <b>⬆ Update to …</b> button appears at the top. You don't have to do anything: <b>it installs the next time you close SanctuaryCue</b>. Nothing ever restarts by itself during a service.</li>
+   <li>To install it straight away, click the blue button, then <b>Restart and install</b>.</li>
+   <li>⚙ Settings → <b>Updates and troubleshooting</b> shows your version, has <b>Check now</b>, and lets you switch automatic checks off.</li>
+   <li>The <b>portable</b> copy can't update itself: the button says a new version is out and opens the download page.</li></ul>
+  <h4>The diagnostic log</h4><ul>
+   <li>SanctuaryCue keeps a small log of start-ups, screens opening and closing, displays connecting and disconnecting, crashes and errors. It never records song words or anything you type.</li>
+   <li>If something goes wrong, open ⚙ Settings → <b>Save the log to send…</b> and send that file to whoever is helping you (or attach it to an issue on GitHub). <b>📄 Open the diagnostic log</b> shows the file itself.</li></ul>`],
+ ['keys', 'Keyboard shortcuts', `<h3>Keyboard shortcuts</h3><table>
+   <tr><td>${K('→')} ${K('↓')} ${K('Space')} ${K('Page Down')}</td><td>Next slide</td></tr>
+   <tr><td>${K('←')} ${K('↑')} ${K('Page Up')}</td><td>Previous slide</td></tr>
+   <tr><td>${K('Enter')}</td><td>Take the cued slide live</td></tr>
+   <tr><td>${K('Esc')}</td><td>Clear everything</td></tr>
+   <tr><td>${K('F2')} / ${K('F3')}</td><td>Clear the words / the background</td></tr>
+   <tr><td>${K('F4')} / ${K('F6')}</td><td>Logo screen / brand mark</td></tr>
+   <tr><td>${K('B')}</td><td>Black screen</td></tr>
+   <tr><td>${K('T')}</td><td>Start or pause the timer</td></tr>\n   <tr><td>${K('0')}–${K('9')} then ${K('Enter')}</td><td>Bring up a hymn by its number</td></tr>
+   <tr><td>${K('Ctrl+K')}</td><td>Find anything: songs, hymn numbers, verses, media, schedules</td></tr>
+   <tr><td>${K('Ctrl+Z')} / ${K('Ctrl+Y')}</td><td>Undo / redo the last change</td></tr>
+   <tr><td>${K('N')}</td><td>Show or hide the sermon notes on the foldback</td></tr>
+   <tr><td>${K('[')} / ${K(']')}</td><td>Sermon notes: previous / next page</td></tr>
+   <tr><td>${K('Ctrl')} + mouse wheel</td><td>Over the slides: slide size · over the Schedule: picture size</td></tr>
+   <tr><td>${K('?')}</td><td>This help</td></tr>
+   <tr><td>${K('F')} or double-click</td><td>Full screen (on an Output window)</td></tr></table>`]];
+function openHelp(topic){
+  const m = modal('SanctuaryCue Help', `<div class="help"><nav><input id="hQ" placeholder="🔍 Search help"><div id="hList"></div></nav><article id="hBody"></article></div>`);
+  let cur = topic || 'start';
+  const strip = h => h.replace(/<[^>]+>/g, ' ').toLowerCase();
+  const draw = () => { const q = $('#hQ', m).value.trim().toLowerCase(), list = HELP.filter(([, t, h]) => !q || t.toLowerCase().includes(q) || strip(h).includes(q));
+    if (list.length && !list.some(x => x[0] === cur)) cur = list[0][0];
+    $('#hList', m).innerHTML = list.map(([id, t]) => `<div data-h="${id}" class="${id === cur ? 'sel' : ''}">${esc(t)}</div>`).join('') || '<div class="muted">Nothing found</div>';
+    $('#hBody', m).innerHTML = list.length ? HELP.find(x => x[0] === cur)[2] : '';
+    $('#hList', m).querySelectorAll('[data-h]').forEach(d => d.onclick = () => { cur = d.dataset.h; draw(); $('#hBody', m).scrollTop = 0; }); };
+  $('#hBody', m).onclick = e => { const l = e.target.closest('[data-help]'); if (!l) return; e.preventDefault(); cur = l.dataset.help; $('#hQ', m).value = ''; draw(); $('#hBody', m).scrollTop = 0; };
+  $('#hQ', m).oninput = draw; draw(); $('#hQ', m).focus();
+}

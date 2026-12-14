@@ -1,0 +1,149 @@
+"use strict";
+/* ------------------------------------------------------------------ */
+/* Shared stage renderer (Output, Stream overlay, operator previews)   */
+/* ------------------------------------------------------------------ */
+function createStage(hostEl, mediaURL, opts = {}){
+  const ytMode = opts.yt || 'thumb';   // 'play' (with sound) · 'mute' · 'thumb' (picture only, for previews)
+  hostEl.classList.add('host');
+  hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer lt3"></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
+  const stage = hostEl.firstElementChild, L = n => stage.querySelector('.layer.'+n);
+  let W = 1920, aspect = '16:9';
+  const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
+  const setAspect = a => { aspect = a; W = Math.round(1080 * (ASPECTS[a] || 16/9)); stage.style.width = W + 'px'; fit(); };
+  new ResizeObserver(fit).observe(hostEl); fit();
+  const keys = {}; let timerState = null, vidState = {};
+  const curVid = () => { const vs = L('bg').querySelectorAll('video'); return vs[vs.length - 1] || null; };
+  const applySound = v => { if (!v) return; v.muted = ytMode !== 'play' || !!vidState.muted; v.volume = Math.max(0, Math.min(1, vidState.vol ?? 1)); };
+
+  const TR_IN = {slide: 'translateX(7%)', rise: 'translateY(7%)', zoom: 'scale(1.12)'}, TR_OUT = {slide: 'translateX(-7%)', rise: 'translateY(-7%)', zoom: 'scale(.9)'};
+  function swap(layer, el, dur, mode){
+    const olds = [...layer.children], fx = dur ? mode || '' : '';
+    const trn = `opacity ${dur}ms, transform ${dur}ms ease, filter ${dur}ms, clip-path ${dur}ms ease-in-out`;
+    if (el) { el.style.opacity = dur && fx !== 'wipe' ? 0 : 1; el.style.transition = trn;
+      if (TR_IN[fx]) el.style.transform = TR_IN[fx]; if (fx === 'blur') el.style.filter = 'blur(28px)'; if (fx === 'wipe') el.style.clipPath = 'inset(0 100% 0 0)';
+      layer.appendChild(el); }
+    const finish = () => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); if (o.tagName==='VIDEO') o.pause(); o.remove(); });
+    if (!dur) return finish();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (el) Object.assign(el.style, {opacity: 1, transform: '', filter: '', clipPath: fx === 'wipe' ? 'inset(0 0 0 0)' : ''});
+      olds.forEach(o => { o.style.transition = trn; if (fx !== 'wipe' || !el) o.style.opacity = 0;
+        if (TR_OUT[fx]) o.style.transform = TR_OUT[fx]; if (fx === 'blur') o.style.filter = 'blur(28px)'; });
+      setTimeout(finish, dur + 60);
+    }));
+  }
+  function textEl(slide, th){
+    const d = document.createElement('div'); d.className = 'slidetext';
+    const pad = +(th.pad ?? 120), pb = pad + (slide.foot ? 90 : 0);
+    Object.assign(d.style, {fontFamily: th.font, color: th.color, textAlign: th.align, padding: `${pad}px ${pad}px ${pb}px`,
+      justifyContent: {top:'flex-start', middle:'center', bottom:'flex-end'}[th.valign] || 'center',
+      textTransform: th.upper ? 'uppercase' : 'none', fontWeight: th.bold ? 700 : 400,
+      textShadow: th.shadow ? textShadowCss(th) : 'none'});
+    if (th.outline) Object.assign(d.style, {webkitTextStroke: `${Math.max(1, +(th.olW ?? 5))}px ${th.olColor || '#000000'}`, paintOrder: 'stroke fill'});
+    const b = document.createElement('div'); b.className = 'box2';
+    if (slide.text2) { b.classList.add('par');
+      for (const [t, v] of [[slide.text, slide.tr1], [slide.text2, slide.tr2]]) { const c = document.createElement('div'); c.className = 'pc';
+        const h = document.createElement('div'); h.className = 'pv'; h.textContent = v || ''; c.append(h, document.createTextNode(t)); b.appendChild(c); } }
+    else b.textContent = slide.text;
+    if (+th.lh) b.style.lineHeight = th.lh;
+    if (th.box) Object.assign(b.style, {background:'rgba(0,0,0,.55)', padding:'24px 40px', borderRadius:'10px'});
+    if (slide.cd) { const n = document.createElement('div'); n.className = 'cdn'; n._cd = slide.cd; const st = cdState(slide.cd); n.textContent = st.text; n.classList.toggle('cdend', !!st.msg); b.appendChild(n); }
+    if (slide.ref) { const r = document.createElement('div'); r.className = 'ref'; r.textContent = slide.ref; b.appendChild(r); }
+    d.appendChild(b);
+    if (slide.foot) { const f = document.createElement('div'); f.className = 'foot'; f.textContent = slide.foot;
+      Object.assign(f.style, {color: th.color, fontFamily: th.font, textShadow: th.shadow ? '0 2px 6px rgba(0,0,0,.9)' : 'none'}); d.appendChild(f); }
+    return {d, b, avail: 1080 - pad - pb, size: th.size === 'auto' ? 260 : +th.size || 96};
+  }
+  const S_vid_has = () => vidState && 'muted' in vidState;
+  function autofit({b, avail, size}){
+    let fs = size; b.style.fontSize = fs+'px';
+    while ((b.offsetHeight > avail || b.scrollWidth > b.clientWidth + 2) && fs > 18) { fs -= fs > 120 ? 6 : 3; b.style.fontSize = fs+'px'; }
+  }
+  async function bgEl(bg){
+    if (!bg || bg.kind === 'none') return null;
+    if (bg.kind === 'youtube') {
+      if (ytMode === 'thumb') { const d = document.createElement('div'); d.className = 'bgfill ytthumb'; d.style.backgroundImage = `url("${ytThumb(bg.vid)}")`; d.innerHTML = '<span>▶ YouTube</span>'; return d; }
+      const f = document.createElement('iframe'); f.allow = 'autoplay; encrypted-media'; f.src = ytEmbedURL(bg, ytMode === 'mute');
+      ytInfo = {}; f.onload = () => { ytPost(f, {event: 'listening', id: 'sc', channel: 'widget'}); };
+      return f; }
+    if (bg.kind === 'color') { const d = document.createElement('div'); d.className='bgfill'; d.style.background = bg.color; return d; }
+    const url = await mediaURL(bg.mediaId); if (!url) return null;
+    if (bg.kind === 'video') { const v = document.createElement('video'); Object.assign(v, {src:url, autoplay: !vidState.paused, loop: bg.loop !== false, playsInline:true});
+      if (!S_vid_has()) vidState = {muted: !bg.audio}; applySound(v); if (!vidState.paused) v.play().catch(()=>{}); return v; }
+    const d = document.createElement('div'); d.className='bgfill'; d.style.backgroundImage = `url("${url}")`; if (bg.fit === 'contain') d.style.backgroundSize = 'contain'; return d;
+  }
+  async function brandEl(cls, info, textHTML){
+    const el = document.createElement('div'); el.className = cls;
+    const u = info.mediaId ? await mediaURL(info.mediaId) : null;
+    el.innerHTML = u ? `<img src="${u}">` : textHTML; return el;
+  }
+  function tickTimer(){
+    const el = L('tmr');
+    if (!timerState || !timerState.showOnOutput) { el.innerHTML=''; return; }
+    if (!el.firstChild) el.innerHTML = '<div class="timerL"></div>';
+    el.firstChild.textContent = fmtTime(timerRemaining(timerState));
+  }
+  function tickCd(){ L('txt').querySelectorAll('.cdn').forEach(n => { const st = cdState(n._cd); if (n.textContent !== st.text) n.textContent = st.text; n.classList.toggle('cdend', !!st.msg); }); }
+  const iv = setInterval(() => { if (!hostEl.isConnected) return clearInterval(iv); tickTimer(); tickCd(); }, 250);
+  // Progress reports from the YouTube player (time, playing / paused / ended).
+  let ytInfo = {};
+  if (opts.onYt) window.addEventListener('message', e => {
+    if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+    if (![...L('bg').querySelectorAll('iframe')].some(f => f.contentWindow === e.source)) return;
+    let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (d && d.event === 'infoDelivery' && d.info) { Object.assign(ytInfo, d.info); opts.onYt(ytInfo); }
+    else if (d && d.event === 'onStateChange') { ytInfo.playerState = d.info; opts.onYt(ytInfo); }
+    else if (d && d.event === 'onError') opts.onYt({...ytInfo, error: d.info});
+  });
+
+  return {
+    vid(cmd, val){ const v = curVid(); if (!v) return null;
+      if (cmd === 'play') { if (v.ended) v.currentTime = 0; v.play().catch(()=>{}); }
+      else if (cmd === 'pause') v.pause();
+      else if (cmd === 'seek') v.currentTime = Math.max(0, Math.min(+val || 0, v.duration || +val || 0));
+      else if (cmd === 'sound') { vidState = {...vidState, ...val}; applySound(v); }
+      return v; },
+    yt(func, args){ if (ytMode === 'thumb' || (ytMode === 'mute' && func === 'unMute')) return;
+      L('bg').querySelectorAll('iframe').forEach(f => ytPost(f, {event: 'command', func, args: args || []})); },
+    async render(S){
+      const dur = S.transition ?? 400;
+      if ((S.aspect || '16:9') !== aspect) { setAspect(S.aspect || '16:9'); keys.txt = null; }
+      timerState = S.timer; tickTimer(); vidState = S.vid || {}; applySound(curVid());
+      const bgKey = S.clearBg ? 'x' : JSON.stringify(S.bg);
+      if (keys.bg !== bgKey) { keys.bg = bgKey; const el = S.clearBg ? null : await bgEl(S.bg); if (keys.bg === bgKey) swap(L('bg'), el, dur, S.trMode); }
+      const showTxt = !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
+      const txtKey = showTxt ? JSON.stringify([S.slide.text, S.slide.text2, S.slide.ref, S.slide.foot, S.slide.cd, S.theme]) : 'x';
+      if (keys.txt !== txtKey) { keys.txt = txtKey;
+        if (showTxt) { const t = textEl(S.slide, S.theme || {}); t.d.style.visibility='hidden'; L('txt').appendChild(t.d); autofit(t); t.d.remove(); t.d.style.visibility=''; swap(L('txt'), t.d, dur, S.trMode); }
+        else swap(L('txt'), null, dur, S.trMode); }
+      const tk = S.ticker && S.ticker.text ? S.ticker : null, tickKey = tk ? tk.text + '|' + tk.speed : '';
+      stage.classList.toggle('hastick', !!tk);
+      if (keys.tick !== tickKey) { keys.tick = tickKey; let el = null;
+        if (tk) { el = document.createElement('div'); el.className = 'ticker'; const inner = document.createElement('div'); inner.className = 'tkin'; el.appendChild(inner);
+          const unit = tk.text.replace(/\s*\n\s*/g, '   •   ') + '     •     ';
+          inner.textContent = unit; L('tick').appendChild(el);
+          const uw = inner.scrollWidth || 600, reps = Math.max(1, Math.ceil(W / uw) + 1); el.remove();
+          inner.textContent = unit.repeat(reps * 2);
+          const pxs = {slow: 80, medium: 130, fast: 190}[tk.speed] || 130;
+          inner.style.animationDuration = (uw * reps / pxs) + 's'; }
+        swap(L('tick'), el, dur ? 400 : 0); }
+      const lt = S.lt && (S.lt.l1 || S.lt.l2) ? S.lt : null, ltKey = lt ? JSON.stringify([lt.l1, lt.l2, lt.n, lt.style]) : '';
+      if (keys.lt !== ltKey) { keys.lt = ltKey; let el = null;
+        if (lt) { const st = lt.style || {}; el = document.createElement('div'); el.className = 'ltbox lt-' + (st.pos || 'left');
+          el.style.setProperty('--ltac', st.accent || '#d9a441'); el.style.setProperty('--ltbg', `rgba(12,16,24,${(st.dark ?? 85) / 100})`);
+          if (st.font) el.style.fontFamily = st.font;
+          const a = document.createElement('div'); a.className = 'l1'; a.textContent = lt.l1 || ''; const b = document.createElement('div'); b.className = 'l2'; b.textContent = lt.l2 || '';
+          if (lt.l1) el.appendChild(a); if (lt.l2) el.appendChild(b); }
+        swap(L('lt3'), el, dur ? 450 : 0, 'slide'); }
+      const msgKey = S.message || '';
+      if (keys.msg !== msgKey) { keys.msg = msgKey; let el = null; if (msgKey) { el = document.createElement('div'); el.className='lower'; el.textContent = msgKey; } swap(L('msg'), el, dur ? 350 : 0); }
+      const bug = S.bug || {}; const bugKey = bug.show ? (bug.mediaId||'') + '|' + (bug.text||'') : 'x';
+      if (keys.bug !== bugKey) { keys.bug = bugKey; const el = bug.show ? await brandEl('bugL', bug, `<span>${esc(bug.text || '')}</span>`) : null; swap(L('bug'), el, dur); }
+      const lg = S.logo || {}; const logoKey = lg.show ? (lg.mediaId||'') + '|' + (lg.text||'') : 'x';
+      if (keys.logo !== logoKey) { keys.logo = logoKey; const el = lg.show ? await brandEl('logoL', lg, `<div class="nm">${esc(lg.text || 'Welcome')}</div>`) : null; swap(L('logo'), el, dur); }
+      const blk = L('blk'); if (!blk.firstChild) blk.innerHTML = '<div class="blackL"></div>';
+      blk.firstChild.style.transition = `opacity ${dur || 0}ms`;
+      blk.firstChild.style.opacity = S.black ? 1 : 0;
+    }
+  };
+}
+

@@ -203,4 +203,4 @@ Click a line to jump to that schedule item. The check also runs by itself at sta
 **Export** saves your songs, schedules, themes and settings as JSON. **Import** reads it back. Media files aren't included in the backup; to move one schedule with its media, use **💾 Save**.
 
 ## Developing
-See [Building from source](../README.md#building-from-source).
+See [Building from source](../README.md#building-from-source) and [How the code is laid out](ARCHITECTURE.md).

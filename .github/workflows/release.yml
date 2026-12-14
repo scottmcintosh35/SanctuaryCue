@@ -25,6 +25,8 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1; }
+      - name: Check the scripts
+        run: npm run lint
       - name: Test
         run: npm test
       - name: Build

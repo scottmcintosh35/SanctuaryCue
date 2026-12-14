@@ -1,14 +1,15 @@
 {
   "name": "sanctuarycue",
   "productName": "SanctuaryCue",
-  "version": "1.25.0",
+  "version": "1.26.0",
   "description": "Worship presentation software: lyrics, scripture, media, stage display and timers",
   "main": "main.js",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis portable --publish never",
-    "test": "node tests/qr.mjs app/index.html && node tests/e2e.mjs"
+    "lint": "eslint .",
+    "test": "node tests/qr.mjs app/js/studio/qr.js && node tests/e2e.mjs"
   },
   "build": {
     "appId": "org.sanctuarycue.presenter",
@@ -48,8 +49,11 @@
     ]
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "electron": "^45.7.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

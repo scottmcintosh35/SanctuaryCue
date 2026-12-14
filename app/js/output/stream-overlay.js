@@ -1,0 +1,27 @@
+"use strict";
+/* --- Stream overlay: the green-screen window, or a see-through Browser Source for OBS --- */
+async function openStreamOverlay(){
+  const m = modal('Stream overlay', '<div id="soBody"><p class="muted">Loading…</p></div>');
+  const draw = info => {
+    const local = info ? `${info.local}/obs?pin=${info.pin}` : '', lan = info ? info.urls.map(u => `${u}/obs?pin=${info.pin}`) : [];
+    $('#soBody', m).innerHTML = `
+      <div class="edsec" style="margin-top:0">OBS Browser Source <span class="muted" style="font-weight:400">(recommended: see-through, no green screen)</span></div>
+      ${host ? `<label class="chk" style="font-size:14px"><input type="checkbox" id="soObs" ${info.obs ? 'checked' : ''}> Send the words to OBS as a Browser Source</label>
+      ${info.obs ? `<p style="margin:8px 0 4px">In OBS: <b>Sources → ＋ → Browser</b>, paste this address as the <b>URL</b>, and set <b>Width 1920, Height 1080</b>:</p>
+        <div class="row" style="gap:6px"><input readonly value="${esc(local)}" style="flex:1;font-family:ui-monospace,Consolas,monospace" id="soUrl"><button class="sm" id="soCopy">Copy</button></div>
+        ${lan.length ? `<p class="muted" style="font-size:12px;margin:6px 0 0">OBS on another computer on this network: ${lan.map(u => `<code>${esc(u)}</code>`).join(' or ')}</p>` : ''}
+        <p class="muted" style="font-size:12px">The words use the <b>Stream overlay theme</b> in ⚙ Settings. Changing the PIN (📱 Phone Remote) changes this address. ${info.obsClients ? `<b style="color:#5fd37a">● ${info.obsClients} connected</b>` : 'Nothing connected yet.'}</p>` : ''}`
+      : '<p class="muted">Needs the SanctuaryCue desktop app.</p>'}
+      <div class="edsec">Green-screen window</div>
+      <p class="muted" style="margin:0 0 6px">For vMix and other programs: capture this window and key out the green.</p>
+      <button class="sm" id="soWin">Open the green-screen window</button>
+      <div class="edsec">OBS scene switching</div>
+      <p style="margin:0 0 6px" id="obsState">${obsStateHTML()}</p><button class="sm" id="soScn">Set up OBS scene switching…</button>`;
+    if ($('#soObs', m)) $('#soObs', m).onchange = async e => { const i = await host.remoteEnable(e.target.checked, 'obs'); OBS_ON = !!(i && i.obs); obsLast = ''; pushObs(); draw(i); };
+    if ($('#soCopy', m)) $('#soCopy', m).onclick = () => { navigator.clipboard.writeText($('#soUrl', m).value); toast('Copied: paste it into OBS'); };
+    $('#soWin', m).onclick = () => { m.classList.remove('open'); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); };
+    $('#soScn', m).onclick = () => openObsSetup();
+  };
+  draw(host ? await host.remoteInfo() : null);
+}
+

@@ -1,0 +1,188 @@
+"use strict";
+/* --- live output plumbing --- */
+const outWins = new Set();
+function send(msg){ try { bc && bc.postMessage(msg); } catch {} for (const w of outWins) { if (w.closed) outWins.delete(w); else try { w.postMessage(msg, '*'); } catch {} } }
+function vidPayload(){ const b = live.bg;
+  if (!b || b.kind !== 'video') { live.vid = null; return null; }
+  const k = JSON.stringify(b); if (!live.vid || live.vid.k !== k) live.vid = {k, muted: !b.audio, paused: false};
+  return {muted: live.vid.muted, paused: live.vid.paused, vol: db.settings.videoVol ?? 1}; }
+const vidCmd = (cmd, val) => { send({type: 'vid', cmd, val}); return previewStage && previewStage.vid(cmd, val); };
+const fmtVT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function renderVidBar(){
+  const bar = $('#vidBar'); if (!bar) return;
+  const on = live.bg && live.bg.kind === 'video' && !live.clearBg; bar.hidden = !on; if (!on) return; vidPayload();
+  if (!bar.firstChild) {
+    bar.innerHTML = `<div class="row"><span class="muted" style="font-size:11px;letter-spacing:.08em">VIDEO</span><button id="vbPlay" class="sm" title="Pause or play the video on every screen"></button><button id="vbRe" class="sm" title="Start the video again from the beginning">⏮</button><span id="vbTime" class="grow" style="text-align:right"></span></div>
+      <input type="range" id="vbSeek" min="0" max="1000" value="0" title="Drag to jump to a point in the video">
+      <div class="row"><button id="vbMute" class="sm"></button><input type="range" id="vbVol" min="0" max="100" class="grow" title="Video volume (on the Output screen)"></div>`;
+    $('#vbPlay').onclick = () => { const v = vidCmd('get'); const play = !v || v.paused || v.ended; live.vid.paused = !play; vidCmd(play ? 'play' : 'pause'); tickVidBar(); };
+    $('#vbRe').onclick = () => { vidCmd('seek', 0); live.vid.paused = false; vidCmd('play'); tickVidBar(); };
+    const sk = $('#vbSeek'); sk.oninput = () => { sk._drag = true; const v = vidCmd('get'); if (v && v.duration) $('#vbTime').textContent = fmtVT(sk.value / 1000 * v.duration) + ' / ' + fmtVT(v.duration); };
+    sk.onchange = () => { const v = vidCmd('get'); sk._drag = false; if (v && v.duration) vidCmd('seek', sk.value / 1000 * v.duration); };
+    $('#vbMute').onclick = () => { live.vid.muted = !live.vid.muted; vidCmd('sound', {muted: live.vid.muted}); renderVidBar();
+      toast(live.vid.muted ? 'Video sound off' : 'Video sound on: it plays from the Output screen'); };
+    const vol = $('#vbVol'); vol.oninput = () => { db.settings.videoVol = vol.value / 100; if (live.vid.muted && vol.value > 0) { live.vid.muted = false; renderVidBar(); }
+      vidCmd('sound', {vol: db.settings.videoVol, muted: live.vid.muted}); };
+    vol.onchange = () => save();
+  }
+  $('#vbMute').textContent = live.vid.muted ? '🔇' : '🔊';
+  $('#vbMute').title = live.vid.muted ? 'Sound is off: click to play the video sound through the Output screen' : 'Sound is on (from the Output screen): click to mute';
+  $('#vbVol').value = Math.round((db.settings.videoVol ?? 1) * 100); tickVidBar();
+}
+function tickVidBar(){
+  const bar = $('#vidBar'); if (!bar || bar.hidden || !previewStage) return;
+  const v = previewStage.vid('get'), sk = $('#vbSeek');
+  $('#vbPlay').textContent = v && !v.paused && !v.ended ? '⏸' : '▶';
+  if (v && !sk._drag) { sk.value = v.duration ? Math.round(v.currentTime / v.duration * 1000) : 0; $('#vbTime').textContent = fmtVT(v.currentTime) + (v.duration ? ' / ' + fmtVT(v.duration) : ''); }
+}
+if (VIEW === 'control') setInterval(tickVidBar, 300);
+function livePayload(){
+  const it = findItem(live.itemId), sl = live.slides[live.index] || null;
+  const np = live.itemId ? nextPos(live.itemId, live.index, 1) : null; const nx = slideAt(np);
+  const next = nx ? (nx.blank ? {label: 'Blank', text: '(blank screen)'} : nx.text ? nx : {label: itemTitle(findItem(np.itemId)), text: ''}) : null;
+  const brand = {mediaId: db.settings.logoMediaId, text: db.settings.churchName};
+  const sc = db.settings.screens;
+  return {vid: vidPayload(), outputOff: live.outputOff, slide: sl && sl.cd ? {...sl, cd: {...sl.cd, endAt: live.cdEnd}} : sl, next, theme: itemTheme(it), bg: live.bg, clearText: live.clearText, clearBg: live.clearBg, black: live.black,
+    message: live.message, ticker: live.ticker, stageMsg: live.stageMsg, notes: live.notesOn && notesDoc() ? {...notesDoc(), page: live.notesPage} : null, timer: live.timer, transition: it ? itemTransition(it) : +db.settings.transition || 0, trMode: it ? itemTrMode(it) : '',
+    aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
+    itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
+    logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
+    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
+}
+let previewStage, cueStage;
+function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
+// OBS Browser Source overlay: only the lower-third words travel over the network (no notes, no pictures).
+let OBS_ON = false, obsLast = '';
+function pushObs(p){
+  if (!OBS_ON || !host || !host.obsLive || VIEW !== 'control') return;
+  p ||= livePayload();
+  const s = JSON.stringify({outputOff: p.outputOff, black: p.black, clearText: p.clearText, slide: p.slide ? {...p.slide, media: undefined, foot: ''} : null, theme: p.theme,
+    transition: p.transition, message: p.message, lt: p.lt, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}});
+  if (s !== obsLast) { obsLast = s; host.obsLive(s); }
+}
+const opMediaCache = {};
+async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return opMediaCache[id]; const b = await idb.get(id); return b ? (opMediaCache[id] = URL.createObjectURL(b)) : null; }
+function onReceiverMsg(d){
+  if (d.type === 'hello') send({type:'live', live: livePayload()});
+  else if (d.type === 'need') idb.get(d.id).then(blob => send({type:'media', id:d.id, blob}));
+  else if (d.type === 'ytInfo') onYtInfo(d.info || {});
+  else if (d.type === 'notesPages') { live.notesPages = Math.max(1, +d.n || 1); if (live.notesPage > live.notesPages - 1) { live.notesPage = live.notesPages - 1; broadcast(); } else { renderNotesBox(); pushRemote(); } }
+  else if (d.type === 'key') handleKey({key:d.key, preventDefault(){}, target:document.body});
+}
+
+/* --- going live --- */
+function goLive(itemId, index){
+  const it = findItem(itemId); if (!it) return; const wasAt = live.itemId + ':' + live.index;
+  if (it.type === 'audio') { playAudio(it.audioId, {restart: true, loop: !!it.loop}); ui.selItemId = it.id; renderService(); renderSlides(); return; }
+  const slides = slidesFor(it); if (!slides.length) return;
+  index = Math.max(0, Math.min(index, slides.length - 1));
+  if (live.itemId !== itemId) { live.itemSince = Date.now(); planStart(itemId); armStop(it); if (live.ticker && live.ticker.auto && live.itemId && live.ticker.itemId !== itemId) live.ticker = null; }
+  live.itemId = itemId; live.slides = slides; live.index = index;
+  live.clearText = false; live.black = false; live.logo = false;
+  const sl = slides[index];
+  if (sl.cd) { live.cdEnd = sl.cd.mode === 'time' ? cdTarget(sl.cd) : Date.now() + sl.cd.mins * 60000; live.cdItem = itemId; live.cdDone = false; }
+  // a PowerPoint slide picture is the slide itself, not a background: leaving the deck brings back what was behind it
+  if (live.bg.deck && !(sl.media && sl.media.deck)) live.bg = live.deckPrev || {kind:'none'};
+  if (live.bg.kind === 'youtube' && !sl.yt) live.bg = live.prevBg || {kind:'none'};
+  if (sl.yt) { if (live.bg.kind !== 'youtube') live.prevBg = live.bg; live.bg = {kind:'youtube', ...sl.yt, n: Date.now()}; live.clearBg = false; Object.assign(ytS, {state: -1, t: 0, d: 0, muted: false, error: null}); }
+  else if (sl.media) { if (sl.media.deck && !live.bg.deck) live.deckPrev = live.bg;
+    live.bg = {kind: sl.media.type, mediaId: sl.media.id, ...(sl.media.fit ? {fit: sl.media.fit} : {}), ...(sl.media.deck ? {deck: true} : {}), loop: sl.media.type === 'video' ? (it.type === 'playlist' ? !sl.media.dur : it.loop !== false) : true, audio: !!it.audio}; live.clearBg = false; }
+  else if (it.bgMediaId) { const m = mediaItem(it.bgMediaId); if (m) { live.bg = {kind:m.type, mediaId:m.id}; live.clearBg = false; } }
+  else if (themeBg(it)) { live.bg = {...themeBg(it)}; live.clearBg = false; }
+  if (it.type === 'song') logSongUse(song(it.songId));
+  if (it.type === 'playlist' && index === 0) probePlaylist(it);
+  ui.cue = db.settings.reviewMode ? nextPos(itemId, index, 1) : null;
+  ui.selItemId = itemId; broadcast(); renderService(); renderSlides();
+  document.querySelector('.slide.live')?.scrollIntoView({block:'nearest', behavior:'smooth'});
+  scheduleAuto(it, index);
+  if (wasAt !== itemId + ':' + index) { const ran = runSlideActions(it, index); if (!ran.obs) obsAuto(it, sl); }
+}
+/* Slide timing: items set to advance automatically keep going while they are live. */
+let autoT = null;
+/* How long the slide at index stays up before advancing, and whether the item loops. */
+function autoPlan(it, index){
+  if (it && it.type === 'playlist') { const sl = slidesFor(it)[index]; if (!sl) return null;
+    const secs = sl.media.type === 'video' && sl.media.dur ? Math.max(1, sl.media.dur) : Math.max(1, +it.secs || 8); return {secs, loop: it.loop !== false}; }
+  const d = docOf(it); if (!d) return null;
+  if (d.pptx) { const m = d.pptx.mode ?? 'ppt', secs = +((d.pptx.per || {})[index] || 0) || (m === 'off' ? 0 : m === 'ppt' ? +(d.pptx.slides[index]?.adv || 0) : +m);
+    return secs > 0 ? {secs, loop: !!d.pptx.loop} : null; }
+  const tm = d.timing || {}, secs = +(tm.per && tm.per[index]) || +tm.auto || 0; return secs > 0 ? {secs, loop: !!(tm.loop || d.loop)} : null;
+}
+function scheduleAuto(it, index){
+  clearTimeout(autoT); autoT = null; live.autoEnd = 0;
+  const plan = autoPlan(it, index); if (!plan) return;
+  live.autoEnd = Date.now() + plan.secs * 1000;
+  autoT = setTimeout(() => {
+    if (live.itemId !== it.id || live.index !== index) return;
+    if (live.clearText || live.black) return scheduleAuto(it, index);   // paused while cleared
+    const n = slidesFor(it).length;
+    if (index + 1 < n) goLive(it.id, index + 1); else if (plan.loop) goLive(it.id, 0);
+  }, plan.secs * 1000);
+}
+function step(dir){
+  if (live.itemId && live.slides.length) { const p = nextPos(live.itemId, live.index, dir); if (p) goLive(p.itemId, p.index); }
+  else if (ui.selItemId) goLive(ui.selItemId, 0);
+}
+function cuePos(){ return ui.cue || (live.itemId ? nextPos(live.itemId, live.index, 1) : (ui.selItemId ? {itemId: ui.selItemId, index: 0} : null)); }
+function take(){ const p = cuePos(); if (p) goLive(p.itemId, p.index); }
+function handleKey(e){
+  const tg = e.target, inField = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable);
+  if (volOn() && (e.ctrlKey || e.metaKey) && /^[zyk]$/i.test(e.key)) { e.preventDefault(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !inField && /^[zy]$/i.test(e.key)) { e.preventDefault(); return undoRedo(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K') && !$('#editor')?.classList.contains('open')) { e.preventDefault(); return openQuickSearch(); }
+  if (inField) return;
+  if (hymnKey(e)) return;
+  if ($('#modal')?.classList.contains('open') || $('#editor')?.classList.contains('open') || $('#studio')?.classList.contains('open')) return;
+  const k = e.key;
+  if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'PageDown') { e.preventDefault(); step(1); }
+  else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); step(-1); }
+  else if (k === 'Enter') { e.preventDefault(); take(); }
+  else if (k === 'Escape' || k === 'F1') { e.preventDefault(); clearAll(); }
+  else if (k === 'F2') { e.preventDefault(); toggle('clearText'); }
+  else if (k === 'F3') { e.preventDefault(); toggle('clearBg'); }
+  else if (k === 'F4') { e.preventDefault(); toggle('logo'); }
+  else if (k === 'F6') { e.preventDefault(); toggle('bug'); }
+  else if (k === 'b' || k === 'B' || k === '.') toggle('black');
+  else if (k === 't' || k === 'T') timerToggle();
+  else if (k === 'n' || k === 'N') notesShow(!live.notesOn);
+  else if (k === ']') notesPage(1);
+  else if (k === '[') notesPage(-1);
+  else if (k === '?') openHelp();
+}
+function toggle(key){ live[key] = !live[key]; broadcast(); }
+function toggleOutput(){ live.outputOff = !live.outputOff; broadcast(); toast(live.outputOff ? 'Output OFF: the audience screens show black. You can keep preparing slides.' : 'Output ON'); }
+function clearAll(){ live.clearText = true; live.clearBg = true; live.message = ''; clearTimeout(ltTimer); live.lt = null; live.logo = false; live.black = false; $('#msgIn') && ($('#msgIn').value = ''); broadcast(); obsAuto(null); }
+function setTransition(ms){ db.settings.transition = ms; save(); renderRightState(); }
+
+/* --- CCLI usage log --- */
+// Every day a song is shown is remembered for good (the CCLI log can be cleared after a report).
+function songUse(id){ const l = (db.songUse && db.songUse[id]) || []; return {count: l.length, last: l.length ? l[l.length - 1] : '', dates: l}; }
+function agoText(iso){ if (!iso) return 'never'; const days = Math.round((dayOf(isoDay(new Date())) - dayOf(iso)) / 864e5);
+  if (days <= 0) return 'today'; if (days === 1) return 'yesterday'; if (days < 14) return `${days} days ago`; if (days < 60) return `${Math.round(days / 7)} weeks ago`;
+  if (days < 365) return `${Math.round(days / 30.4)} months ago`; const y = Math.floor(days / 365); return y === 1 ? 'over a year ago' : `over ${y} years ago`; }
+function logSongUse(s){
+  if (!s) return; const today = isoDay(new Date()), u = (db.songUse ||= {})[s.id] ||= [];
+  if (!u.includes(today)) { u.push(today); u.sort(); save(); }
+  const d = new Date().toISOString().slice(0, 10);
+  if (!db.ccliLog.some(x => x.date === d && x.songId === s.id)) { db.ccliLog.push({date: d, songId: s.id, title: s.title, author: s.author || '', ccli: s.ccli || ''}); save(); }
+}
+function exportCcli(){
+  const rows = [['Date','Title','Author','CCLI Song #'], ...db.ccliLog.map(x => [x.date, x.title, x.author, x.ccli])];
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  download(`ccli-usage-${new Date().toISOString().slice(0,10)}.csv`, csv, 'text/csv');
+}
+function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); }
+
+/* --- alerts --- */
+let msgTimer = null;
+function showMessage(text, secs){
+  clearTimeout(msgTimer); live.message = text; broadcast();
+  if (text && secs > 0) msgTimer = setTimeout(() => { live.message = ''; broadcast(); }, secs * 1000);
+}
+
+/* --- timer --- */
+function timerToggle(){ const t = live.timer; if (t.running) { t.remaining = (t.endAt - Date.now())/1000; t.running = false; } else { t.endAt = Date.now() + t.remaining*1000; t.running = true; } broadcast(); }
+function timerSet(sec){ Object.assign(live.timer, {remaining: sec, running: false, endAt: null}); broadcast(); }
+function timerToTime(hhmm){ const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); if (d < new Date()) d.setDate(d.getDate()+1);
+  Object.assign(live.timer, {endAt: +d, running: true, remaining: (d - Date.now())/1000}); broadcast(); }
+

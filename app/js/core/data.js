@@ -1,0 +1,222 @@
+"use strict";
+/* ------------------------------------------------------------------ */
+/* CONTROL (operator) view — data                                      */
+/* ------------------------------------------------------------------ */
+const idb = {
+  _db: null,
+  open(){ return this._db ||= new Promise((res, rej) => { const r = indexedDB.open('sanctuary', 2);
+    r.onupgradeneeded = () => { const d = r.result; for (const n of ['media', 'bibles']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async tx(mode, fn, store = 'media'){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction(store, mode); const r = fn(t.objectStore(store)); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); },
+  put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store); },
+  get(k, store){ return this.tx('readonly', s => s.get(k), store); },
+  del(k, store){ return this.tx('readwrite', s => s.delete(k), store); }
+};
+
+const GRADIENTS = [['Midnight','linear-gradient(135deg,#0f2027,#203a43,#2c5364)'],['Ember','linear-gradient(135deg,#2b0a0a,#7a1f0f,#c0561e)'],
+  ['Violet dusk','linear-gradient(135deg,#1d1135,#4b2a7a,#9a4f9e)'],['Forest','linear-gradient(135deg,#0b1f14,#1f4d33,#4f7d4a)'],
+  ['Ocean','linear-gradient(135deg,#02343f,#0a6c7a,#2fb5b5)'],['Sunrise','linear-gradient(135deg,#3b1d3f,#c0564a,#f2a65a)'],['Charcoal','linear-gradient(180deg,#232526,#414345)']];
+const DEFAULT_THEMES = [
+  {id:'classic', name:'Classic', font:'Georgia, "Times New Roman", serif', size:96, color:'#ffffff', align:'center', valign:'middle', upper:false, shadow:true, bold:false, box:false, pad:120},
+  {id:'modern', name:'Modern Bold', font:'"Segoe UI", Arial, sans-serif', size:100, color:'#ffffff', align:'center', valign:'middle', upper:true, shadow:true, bold:true, box:false, pad:120},
+  {id:'lower', name:'Lower Third (livestream)', font:'"Segoe UI", Arial, sans-serif', size:60, color:'#ffffff', align:'center', valign:'bottom', upper:false, shadow:false, bold:true, box:true, pad:50},
+  {id:'scripture', name:'Scripture', font:'Georgia, "Times New Roman", serif', size:76, color:'#fbf3e0', align:'left', valign:'middle', upper:false, shadow:true, bold:false, box:false, pad:140},
+  {id:'midnight', name:'Midnight', font:'"Segoe UI", Arial, sans-serif', size:96, color:'#ffffff', align:'center', valign:'middle', upper:false, shadow:true, bold:true, box:false, pad:120, bg:{kind:'color', color:GRADIENTS[0][1]}},
+  {id:'ember', name:'Ember', font:'Georgia, "Times New Roman", serif', size:96, color:'#fff4e6', align:'center', valign:'middle', upper:false, shadow:true, bold:false, box:false, pad:120, bg:{kind:'color', color:GRADIENTS[1][1]}},
+  {id:'violet', name:'Violet Dusk', font:'"Segoe UI", Arial, sans-serif', size:100, color:'#ffffff', align:'center', valign:'middle', upper:true, shadow:true, bold:true, box:false, pad:120, bg:{kind:'color', color:GRADIENTS[2][1]}},
+  {id:'ocean', name:'Ocean', font:'"Trebuchet MS", sans-serif', size:96, color:'#ffffff', align:'center', valign:'middle', upper:false, shadow:true, bold:true, box:false, pad:120, bg:{kind:'color', color:GRADIENTS[4][1]}}
+];
+const SAMPLE_SONGS = [
+  {id:'amazing', title:'Amazing Grace', author:'John Newton', copyright:'Public domain', ccli:'', themeId:'', lines:'',
+   arrangements:[{id:'ag-short', name:'Short (1, 2, 4)', order:['Verse 1','Verse 2','Verse 4']}], text:
+`[Verse 1]
+Amazing grace! How sweet the sound
+That saved a wretch like me!
+I once was lost, but now am found;
+Was blind, but now I see.
+
+[Verse 2]
+'Twas grace that taught my heart to fear,
+And grace my fears relieved;
+How precious did that grace appear
+The hour I first believed.
+
+[Verse 3]
+Through many dangers, toils and snares,
+I have already come;
+'Tis grace hath brought me safe thus far,
+And grace will lead me home.
+
+[Verse 4]
+When we've been there ten thousand years,
+Bright shining as the sun,
+We've no less days to sing God's praise
+Than when we'd first begun.`},
+  {id:'doxology', title:'Doxology', author:'Thomas Ken', copyright:'Public domain', ccli:'', themeId:'', lines:'', arrangements:[], text:
+`[Chorus]
+Praise God, from whom all blessings flow;
+Praise Him, all creatures here below;
+Praise Him above, ye heavenly host;
+Praise Father, Son, and Holy Ghost.`}
+];
+const SAMPLE_PRES = [{id:'welcome', title:'Welcome & Announcements', themeId:'midnight', text:
+`[Welcome]
+Welcome to Our Church
+We're glad you're here
+
+[Announcements]
+Men's Breakfast
+Saturday · 8 am
+
+[Announcements]
+Youth Group
+Wednesdays · 7 pm`}];
+const DEFAULT_TEMPLATES = ['Nursery: parent of #{number}, please come to the nursery', 'Vehicle {plate}: your lights are on', 'Welcome! Our service begins shortly', 'Please silence your phones'];
+
+function freshDB(){
+  const svc = {id:uid(), name:'Sunday Service', items:[
+    {id:uid(), type:'header', title:'Pre-service'},
+    {id:uid(), type:'text', title:'Welcome', text:'Welcome!\nWe\'re glad you\'re here.\n\nService begins shortly'},
+    {id:uid(), type:'header', title:'Worship'},
+    {id:uid(), type:'song', songId:'amazing'},
+    {id:uid(), type:'song', songId:'doxology'}]};
+  return {songs: structuredClone(SAMPLE_SONGS), services:[svc], currentServiceId: svc.id, themes: structuredClone(DEFAULT_THEMES), media: [], ccliLog: [], presentations: structuredClone(SAMPLE_PRES),
+    settings: {churchName:'Our Church', logoMediaId:'', defaultThemeId:'classic', linesPerSlide:0, transition:400, fadeMs:400, ccliLicense:'', showCcli:false,
+      msgTemplates: DEFAULT_TEMPLATES, streamKey:'#00b140', streamThemeId:'lower', reviewMode:false, themesV2:true, libHeight:340,
+      screens: {output: {display:'auto', aspect:'16:9'},
+        alt: {enabled:false, display:'auto', aspect:'16:9', themeId:'', showBg:true, showAlerts:true, showLogo:true, showTimer:true},
+        foldback: {enabled:false, display:'auto', layout:'current-next', scale:100, clock:true, timer:true, labels:true},
+        foldback2: {enabled:false, display:'auto', layout:'current', scale:100, clock:true, timer:true, labels:true}}}};
+}
+function migrate(d){
+  const f = freshDB();
+  d.songs ||= []; d.services = d.services?.length ? d.services : f.services; d.themes = d.themes?.length ? d.themes : DEFAULT_THEMES;
+  const hadV2 = !!(d.settings && d.settings.themesV2);
+  d.media ||= []; d.designs ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
+  if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.settings = {...f.settings, ...(d.settings || {})};
+  const sc0 = f.settings.screens, sc = d.settings.screens || {};
+  d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
+  if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
+  d.songs.forEach(s => { s.arrangements ||= []; s.lines ??= ''; s.copyright ??= ''; });
+  if (!d.services.find(s => s.id === d.currentServiceId)) d.currentServiceId = d.services[0].id;
+  return d;
+}
+let db;
+try { db = migrate(JSON.parse(localStorage.getItem('sanctuary-db')) || freshDB()); } catch { db = freshDB(); }
+setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
+/* Undo / redo: a copy of the library is kept before each change (changes within a second count as one) */
+const UNDO = {past: [], future: [], cur: null, t: 0, max: 40};
+function save(){ const j = JSON.stringify(db);
+  // a big library keeps fewer undo steps, so they don't fill the memory (at least 10 steps, up to 40)
+  const keep = Math.max(10, Math.min(UNDO.max, Math.floor(60e6 / Math.max(1, j.length))));
+  if (UNDO.cur !== null && j !== UNDO.cur && !UNDO.applying) { if (Date.now() - UNDO.t > 1000) UNDO.past.push(UNDO.cur); UNDO.future = []; UNDO.t = Date.now(); }
+  while (UNDO.past.length > keep) UNDO.past.shift();
+  UNDO.cur = j; renderUndoBtns(); saveWrite(j); pushRemote(); if (VIEW === 'control') localStorage.setItem('sanctuary-backup-dirty', '1');
+  if (host && host.flushStorage) { clearTimeout(save._f); save._f = setTimeout(() => host.flushStorage(), 1500); } }   // write to disk soon, not whenever Chromium gets round to it
+
+/* Several saves in quick succession (typing, dragging) write to disk once. Anything waiting is written straight away when the window closes. */
+let SAVE_PENDING = null;
+function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; localStorage.setItem('sanctuary-db', j); return; }
+  SAVE_PENDING = j; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
+function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; localStorage.setItem('sanctuary-db', j); }
+window.addEventListener('pagehide', saveFlush); window.addEventListener('beforeunload', saveFlush);
+const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
+  notesOn:false, notesPage:0, notesPages:0, ticker:null,
+  timer:{label:'Countdown', remaining:300, endAt:null, running:false, showOnOutput:false}};
+const ui = {tab:'songs', songView:'all', selItemId:null, preview:null, cue:null, songQ:'', mediaQ:'', mediaF:'all', presQ:'',
+  bible:{tr2: db.settings.bibleTr2 || '', ref:'', tr: db.settings.bibleTr && (!db.settings.bibleTr.startsWith('local:') || db.bibles.some(x => 'local:' + x.id === db.settings.bibleTr)) ? db.settings.bibleTr : 'kjv',
+    verses:[], sel:new Set(), reference:'', lastKey:''}};
+
+const svc = () => db.services.find(s => s.id === db.currentServiceId) || db.services[0];
+const song = id => db.songs.find(s => s.id === id);
+const theme = id => db.themes.find(t => t.id === id) || db.themes.find(t => t.id === db.settings.defaultThemeId) || db.themes[0];
+const mediaItem = id => db.media.find(m => m.id === id);
+const audioPlaying = () => !!(AP.el && !AP.el.paused);
+const pres = id => db.presentations.find(p => p.id === id);
+/* The song / presentation / text item that owns an item's words, formatting and timing. */
+function docOf(it){ if (!it) return null; if (it.type === 'song') return song(it.songId) || null; if (it.type === 'presentation') return pres(it.presId) || null; return it.type === 'text' ? it : null; }
+function itemTheme(it){ const base = theme(it ? itemThemeId(it) : ''), d = docOf(it), f = d?.fmt; const t = f && Object.keys(f).length ? {...base, ...f} : base; return d && d.hideText ? {...t, hideText: true} : t; }
+const themeBg = it => { if (!it || it.type === 'media' || it.type === 'playlist') return null; const d = docOf(it);
+  if (d && d.bg && d.bg.kind) return d.bg.kind === 'none' ? null : d.bg;
+  const b = theme(itemThemeId(it)).bg; return b && b.kind && b.kind !== 'none' ? b : null; };
+function itemTransition(it){ const t = docOf(it)?.transition; if (t && t.mode === 'cut') return 0; if (t && t.mode) return +t.ms || 400; return +db.settings.transition || 0; }
+const itemTrMode = it => { const m = docOf(it)?.transition?.mode; return m && m !== 'cut' && m !== 'fade' ? m : ''; };
+const TRANSITIONS = [['', 'Default'], ['cut', 'Cut'], ['fade', 'Fade'], ['slide', 'Push'], ['rise', 'Rise'], ['zoom', 'Zoom'], ['blur', 'Blur'], ['wipe', 'Wipe']];
+function findItem(id){ if (ui.preview && ui.preview.id === id) return ui.preview; return svc()?.items.find(i => i.id === id); }
+
+/* Split lyrics into slides. Blank line = new stanza; [Label] or "Verse 1" names a section;
+   a line of --- forces a split; maxLines > 0 reflows each stanza into chunks of that many lines. */
+function parseSong(text, maxLines){
+  const out = []; let label = '';
+  for (const block of String(text||'').replace(/\r/g,'').split(/\n\s*\n/)) {
+    let lines = block.split('\n').map(s => s.trim()).filter(Boolean); if (!lines.length) continue;
+    const m = (!isChordTok(lines[0]) && lines[0].match(/^\[(.+)\]$/)) || (SECTION_RE.test(lines[0]) ? [0, lines[0].replace(/:$/, '')] : null);
+    if (m) { label = m[1].trim(); lines = lines.slice(1); }
+    const chunks = [[]];
+    for (const l of lines) { if (/^-{3,}$/.test(l)) chunks.push([]); else chunks[chunks.length-1].push(l); }
+    for (const c of chunks) { if (!c.length) continue;
+      const n = maxLines > 0 ? maxLines : c.length;
+      for (let i = 0; i < c.length; i += n) out.push({label, text: c.slice(i, i+n).join('\n')}); }
+  }
+  return out;
+}
+function songGroups(s){ return [...new Set(parseSong(s.text, 0).map(x => x.label).filter(Boolean))]; }
+function itemTitle(it){
+  if (!it) return '';
+  if (it.type === 'song') { const s = song(it.songId); if (!s) return '(missing song)'; const a = (s.arrangements||[]).find(a => a.id === it.arrangementId); return s.title + (a ? ` (${a.name})` : ''); }
+  if (it.type === 'presentation') return pres(it.presId)?.title || '(missing presentation)';
+  if (it.type === 'media') return mediaItem(it.mediaId)?.name || '(missing media)';
+  if (it.type === 'audio') return audioItem(it.audioId)?.name || '(missing audio)';
+  if (it.type === 'youtube') return ytItem(it.ytId)?.title || '(missing video)';
+  if (it.type === 'countdown') return it.mode === 'time' ? 'Countdown to ' + clock12(it.time) : fmtTime((+it.mins || 0) * 60000) + ' countdown';
+  return it.title || it.ref || 'Untitled';
+}
+function itemThemeId(it){ if (it.themeId) return it.themeId; if (it.type === 'song') return song(it.songId)?.themeId || ''; if (it.type === 'scripture') return 'scripture'; if (it.type === 'presentation') return pres(it.presId)?.themeId || ''; return ''; }
+function songInfoText(it){ const s = it && song(it.songId); if (!s) return ''; const semis = +it.transpose || 0;
+  const k = s.key ? (semis ? `Key ${transposeKey(s.key, semis)} (written in ${s.key})` : `Key ${s.key}`) : (semis ? `${semis > 0 ? '+' : ''}${semis} semitones` : '');
+  return [k, s.tempo ? s.tempo + ' BPM' : '', s.timeSig || ''].filter(Boolean).join(' · '); }
+function songCredit(s){
+  return [[s.title, s.author].filter(Boolean).join(' - '),
+    [s.copyright, s.ccli && 'CCLI Song # ' + s.ccli, db.settings.ccliLicense && 'CCLI License # ' + db.settings.ccliLicense].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+}
+const blankEndOn = s => s.blankEnd === 'yes' || (s.blankEnd !== 'no' && !!db.settings.blankEnd);
+const creditMode = s => s.credit || (db.settings.showCcli ? 'first' : 'none');
+function linesFor(kind, d, override){ const lv = override ?? d.lines; return (lv === undefined || lv === null || lv === '') ? (kind === 'song' ? (+db.settings.linesPerSlide || 0) : 0) : +lv; }
+/* Slides of a song ('song'), presentation ('pres') or text item ('text'). */
+function docSlides(kind, d, arrangementId, linesOverride, semis){
+  let sl = parseSong(d.text, linesFor(kind, d, linesOverride));
+  if (kind === 'song' && hasChords(d.text)) sl = sl.map(x => hasChords(x.text) ? {...x, chords: transposeChords(x.text, semis || 0, d.key), text: stripChords(x.text)} : x);
+  if (kind !== 'song') return sl.map(x => ({...x, label: x.label || (kind === 'pres' ? 'Slide' : 'Text')}));
+  const arr = (d.arrangements || []).find(a => a.id === arrangementId);
+  if (arr) { const g = {}; sl.forEach(x => (g[(x.label||'').toLowerCase()] ||= []).push(x)); sl = arr.order.flatMap(l => g[l.toLowerCase()] || []); }
+  const cm = creditMode(d);
+  if (cm !== 'none' && sl.length) { const c = songCredit(d); sl = sl.map((x, i) => cm === 'all' || i === 0 ? {...x, foot: c} : x); }
+  return sl;
+}
+function slidesFor(it){
+  if (!it) return [];
+  if (it.type === 'song') { const s = song(it.songId); if (!s) return [];
+    const sl = docSlides('song', s, it.arrangementId, it.lines, +it.transpose || 0);
+    return sl.length && blankEndOn(s) ? [...sl, {label: 'Blank', text: '', blank: true}] : sl; }
+  if (it.type === 'scripture') return it.verses.map(v => it.translation2 && v.text2 ? {label:'Scripture', text: v.text.trim(), text2: v.text2.trim(), tr1: it.translation.toUpperCase(), tr2: it.translation2.toUpperCase(), ref: `${v.ref} (${it.translation.toUpperCase()} · ${it.translation2.toUpperCase()})`}
+    : {label:'Scripture', text: v.text.trim(), ref: `${v.ref} (${it.translation.toUpperCase()})`});
+  if (it.type === 'text') return docSlides('text', it);
+  if (it.type === 'presentation') { const p = pres(it.presId); return p ? (p.pptx ? pptSlides(p) : docSlides('pres', p)) : []; }
+  if (it.type === 'media') { const m = mediaItem(it.mediaId); return m ? [{label:'Media', text:'', media: m}] : []; }
+  if (it.type === 'playlist') return playlistMedia(it).map(m => ({label: (m.type === 'video' ? '🎞 ' : '') + m.name, text: '', media: it.fit === 'contain' ? {...m, fit: 'contain'} : m}));
+  if (it.type === 'youtube') { const y = ytItem(it.ytId); return y ? [{label:'YouTube', text:'', ytTitle: y.title, yt: {vid: y.vid, start: +y.start || 0, end: +y.end || 0}}] : []; }
+  if (it.type === 'countdown') return [{label:'Countdown', text: it.text || '', cd: {mode: it.mode, time: it.time, mins: +it.mins || 0, atZero: it.atZero || 'hold', endText: it.endText || ''}}];
+  return [];
+}
+/* Next/previous position, flowing across schedule items. */
+function nextPos(itemId, index, dir = 1){
+  const it = findItem(itemId); if (!it) return null;
+  const ni = index + dir, n = slidesFor(it).length;
+  if (ni >= 0 && ni < n) return {itemId, index: ni};
+  const items = svc().items.filter(i => i.type !== 'header'); const k = items.findIndex(i => i.id === itemId);
+  if (k < 0) return null;
+  for (let j = k + dir; j >= 0 && j < items.length; j += dir) { const tn = slidesFor(items[j]).length; if (tn) return {itemId: items[j].id, index: dir > 0 ? 0 : tn - 1}; }
+  return null;
+}
+const slideAt = p => { const it = p && findItem(p.itemId); return it ? slidesFor(it)[p.index] || null : null; };
+

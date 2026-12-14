@@ -169,6 +169,15 @@ const failures = new Map();   // ip -> {n, until}: slow down PIN guessing
 let obsLive = null; const obsClients = new Set();
 const API_CMDS = new Set(['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker',
   'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror', 'lt', 'ltHide']);
+// The OBS Browser Source gets the app as one page: the stylesheet and scripts index.html lists are put inside it,
+// so OBS needs nothing else from this server (and the PIN in the page's address covers everything).
+function obsPage() {
+  const app = path.join(__dirname, 'app');
+  const read = rel => { const p = path.resolve(app, rel); if (!p.startsWith(app + path.sep)) throw new Error('outside the app: ' + rel); return fs.readFileSync(p, 'utf8'); };
+  return fs.readFileSync(path.join(app, 'index.html'), 'utf8')
+    .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => '<style>\n' + read(f) + '</style>')
+    .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => '<script>\n' + read(f) + '</script>');
+}
 function syncServer() { if (C.enabled || C.obs || C.api) startRemote(); else stopRemote(); }
 function startRemote() {
   if (server) return;
@@ -191,7 +200,7 @@ function startRemote() {
     failures.delete(ip);
     if (req.method === 'GET' && u.pathname === '/obs') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(fs.readFileSync(path.join(__dirname, 'app', 'index.html')));
+      return res.end(obsPage());
     }
     if (req.method === 'GET' && u.pathname === '/obs/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
