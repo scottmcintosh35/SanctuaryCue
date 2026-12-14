@@ -147,7 +147,7 @@ const cfgPath = () => path.join(app.getPath('userData'), 'remote.json');
 const newPin = () => String(Math.floor(1000 + Math.random() * 9000));
 function loadCfg() {
   try { C = JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { C = {}; }
-  C = { enabled: false, port: 18080, pin: newPin(), ...C };
+  C = { enabled: false, obs: false, api: false, port: 18080, pin: newPin(), ...C };
   saveCfg();
 }
 function saveCfg() { try { fs.writeFileSync(cfgPath(), JSON.stringify(C)); } catch {} }
@@ -157,23 +157,51 @@ function lanUrls() {
 }
 
 const failures = new Map();   // ip -> {n, until}: slow down PIN guessing
+// The same small server also carries the OBS Browser Source overlay (/obs) and the control links for
+// Stream Deck / Bitfocus Companion (/api/...). Each is switched on separately; all need the PIN.
+let obsLive = null; const obsClients = new Set();
+const API_CMDS = new Set(['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker',
+  'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem']);
+function syncServer() { if (C.enabled || C.obs || C.api) startRemote(); else stopRemote(); }
 function startRemote() {
   if (server) return;
   server = http.createServer((req, res) => {
     const ip = req.socket.remoteAddress;
     const u = new URL(req.url, 'http://local');
+    const isObs = u.pathname === '/obs' || u.pathname === '/obs/events', isApi = u.pathname.startsWith('/api/');
+    if ((isObs && !C.obs) || (isApi && !C.api) || (!isObs && !isApi && !C.enabled)) { res.writeHead(404); return res.end('Switched off in SanctuaryCue'); }
     if (req.method === 'GET' && u.pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(fs.readFileSync(path.join(__dirname, 'app', 'remote.html')));
     }
     const f = failures.get(ip);
     if (f && f.until > Date.now()) { res.writeHead(429); return res.end('Too many attempts, wait a minute'); }
-    if (req.headers['x-pin'] !== C.pin) {
+    if ((req.headers['x-pin'] || u.searchParams.get('pin')) !== C.pin) {
       const n = (f?.n || 0) + 1;
       failures.set(ip, { n, until: n >= 8 ? Date.now() + 60000 : 0 }); if (n === 3 || n === 8) log('warn', `phone remote: ${n} wrong PINs from ${ip}`);
       res.writeHead(401); return res.end('Wrong PIN');
     }
     failures.delete(ip);
+    if (req.method === 'GET' && u.pathname === '/obs') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'app', 'index.html')));
+    }
+    if (req.method === 'GET' && u.pathname === '/obs/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+      res.write('retry: 1500\n\n'); if (obsLive) res.write(`data: ${obsLive}\n\n`);
+      obsClients.add(res); log('info', `OBS overlay connected from ${ip} (${obsClients.size} open)`);
+      req.on('close', () => obsClients.delete(res));
+      return;
+    }
+    if (isApi) {
+      const cmd = decodeURIComponent(u.pathname.slice(5).replace(/\/+$/, ''));
+      const reply = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
+      if (cmd === 'state') return reply(200, { service: remoteState.service, slide: remoteState.slide, next: remoteState.next, flags: remoteState.flags, timer: remoteState.timer });
+      if (!API_CMDS.has(cmd)) return reply(404, { ok: false, error: 'unknown command', commands: [...API_CMDS, 'state'] });
+      const q = Object.fromEntries(u.searchParams); delete q.pin;
+      if (mainWin) mainWin.webContents.send('remote-cmd', { ...q, cmd, via: 'api' });
+      return reply(200, { ok: true, cmd });
+    }
     if (req.method === 'GET' && u.pathname === '/state') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ ...remoteState, serverNow: Date.now() }));
@@ -195,16 +223,20 @@ function startRemote() {
   });
   server.listen(C.port, '0.0.0.0', () => log('info', `phone remote on, port ${C.port}`));
 }
-function stopRemote() { if (server) { server.close(); log('info', 'phone remote off'); } server = null; }
+function stopRemote() { if (server) { for (const r of obsClients) r.end(); obsClients.clear(); server.close(); log('info', 'phone remote off'); } server = null; }
+setInterval(() => { for (const r of obsClients) r.write(': ping\n\n'); }, 15000).unref();
 
 const fromMain = e => mainWin && e.sender === mainWin.webContents;
 ipcMain.on('remote-state', (e, s) => { if (fromMain(e)) remoteState = s; });
-ipcMain.handle('remote-info', () => ({ enabled: C.enabled, pin: C.pin, port: C.port, urls: lanUrls() }));
-ipcMain.handle('remote-enable', (e, on) => {
-  if (!fromMain(e)) return null;
-  C.enabled = !!on; saveCfg(); on ? startRemote() : stopRemote();
-  return { enabled: C.enabled, pin: C.pin, port: C.port, urls: lanUrls() };
+const remoteInfo = () => ({ enabled: C.enabled, obs: C.obs, api: C.api, pin: C.pin, port: C.port, urls: lanUrls(), local: `http://127.0.0.1:${C.port}`, running: !!server, obsClients: obsClients.size });
+ipcMain.handle('remote-info', () => remoteInfo());
+ipcMain.handle('remote-enable', (e, on, which = 'enabled') => {
+  if (!fromMain(e) || !['enabled', 'obs', 'api'].includes(which)) return null;
+  C[which] = !!on; saveCfg(); syncServer();
+  if (which === 'obs' && !on) { for (const r of obsClients) r.end(); obsClients.clear(); obsLive = null; } log('info', `${which === 'enabled' ? 'phone remote' : which === 'obs' ? 'OBS overlay' : 'control links'} ${on ? 'on' : 'off'}`);
+  return remoteInfo();
 });
+ipcMain.on('obs-live', (e, s) => { if (!fromMain(e) || typeof s !== 'string') return; obsLive = s; for (const r of obsClients) r.write(`data: ${s}\n\n`); });
 ipcMain.on('screens-config', (e, cfg) => { if (fromMain(e) && cfg && typeof cfg === 'object') screensCfg = cfg; });
 ipcMain.handle('displays', () => {
   const primary = screen.getPrimaryDisplay();
@@ -644,7 +676,7 @@ if (!app.requestSingleInstanceLock()) {
     createMain();
     sendOpenFiles(fileArgs(process.argv));
     mainWin.webContents.on('did-finish-load', () => { if (pendingOpen.length) mainWin.webContents.send('open-files'); });
-    if (C.enabled) startRemote();
+    syncServer();
   });
   app.on('window-all-closed', () => app.quit());
 }

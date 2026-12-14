@@ -144,11 +144,18 @@ Media → **▶ YouTube**. Click **＋ Add a YouTube link** (or press Ctrl+V on 
 - **Stage message**: shown to the band and speaker only.
 - **Cut / Fade**: switch instantly between hard cuts and fades.
 - **Brand**: shows your logo (Media → **L**), or the church name, in the corner.
-- **Stream Overlay**: a separate window with lower-third lyrics on a green background. In OBS / vMix, add a *Window Capture* of it plus a *Chroma Key* filter, then layer it over your Mevo camera feed.
+- **Stream Overlay** → **OBS Browser Source** (recommended): tick *Send the words to OBS as a Browser Source*, then in OBS add **Sources → ＋ → Browser** with the address shown (**Copy**), Width 1920, Height 1080. The lyrics are see-through over your camera feed, with no chroma key. The address contains the PIN. OBS on another computer can use the network address.
+- **Stream Overlay → Open the green-screen window**: for vMix and others, capture the window and add a *Chroma Key* filter.
+- **OBS scene switching**: in OBS 28+, *Tools → WebSocket Server Settings → Enable*, and copy the password from *Show Connect Info*. In SanctuaryCue, **Stream Overlay → Set up OBS scene switching…**: tick *Connect to OBS*, paste the password, and choose scenes for *when a video goes live*, *when anything else goes live* and *when the screens are cleared*.
+
+## Slide actions (⚡)
+Point at a slide in the middle panel and click **⚡** to make it do things when it goes live: play / stop / fade out audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or go to the next item after N seconds. Actions belong to that slide in that schedule, and come along when you copy the schedule or save it to a file.
 
 ## Phone remote
 Click **📱 Phone Remote** and tick *Allow phones…*. On a phone on the same Wi-Fi, open the address shown and enter the PIN. From the phone you can use Prev/Next, clear/black/logo/brand, alerts and the timer, and jump to any slide in the schedule. The first time, Windows asks about the firewall: allow **Private networks** only.
 
+
+**Stream Deck / Companion:** in **📱 Phone Remote**, tick *Allow control links*. SanctuaryCue lists a web address for each command (next, prev, nextItem, item?n=3, clear, clearText, black, logo, output, msg?text=…&secs=…, hideMsg, timer, audioPlay?name=…, audioFade, audioStop, state). In Bitfocus Companion, add a *Generic HTTP* connection and give each Stream Deck button a **GET** action with one of them.
 ## Scriptures
 Start typing a book and it fills in: `gen` → Genesis, `1 jn` → 1 John, `ps 23` → Psalms 23 (Tab or Enter accepts). Add a chapter and verses and the passage loads as you type, one verse per row. Click a verse to preview it, shift-click for a range, double-click to go live.
 **Bibles on this computer:** click **＋ Import** under *On this computer* (or use the top Import button, or drop files on the window) and pick Bible XML files, or a .zip of them. Zefania, OpenSong and numbered-book XML formats are supported. Imported Bibles work offline and stay on this PC (they are not part of Export, so keep the original files). ✕ removes one.

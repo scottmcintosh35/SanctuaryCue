@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startMockObs } from './obs-mock.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -17,6 +18,11 @@ const PORT = 9400 + Math.floor(Math.random() * 400);
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'sanctuarycue-test-'));
 const only = process.argv.slice(2).join(' ').toLowerCase();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// The phone remote's web server (OBS overlay and control links) on its own port and PIN, so a real
+// SanctuaryCue on this computer is never touched.
+const WEB = 18200 + Math.floor(Math.random() * 600), PIN = '2468', OBS_PORT = WEB + 1000;
+fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: false, obs: true, api: true, port: WEB, pin: PIN }));
+const api = async (cmd, pin = PIN) => { const r = await fetch(`http://127.0.0.1:${WEB}/api/${cmd}${cmd.includes('?') ? '&' : '?'}pin=${pin}`); return { status: r.status, body: await r.json().catch(() => null) }; };
 
 /* ---------- a tiny DevTools client ---------- */
 async function targets() { try { return await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch { return []; } }
@@ -192,6 +198,63 @@ test('media tags filter the library, and a missing file can be replaced', async 
     return {shown, fix: fix && fix.fix.id === img.id, done, size: size === png.size, bad: after.bad};`);
   eq(r.shown, 1, 'pictures shown for the tag'); ok(r.fix, 'pre-service check did not offer Replace file…');
   ok(r.done && r.size, 'the new file was not stored'); eq(r.bad, 0, 'problems after replacing');
+});
+
+test('Stream Deck / Companion control links need the PIN and drive the slides', async () => {
+  eq((await api('next', '0000')).status, 401, 'wrong PIN');
+  eq((await api('nothing')).status, 404, 'unknown command');
+  eq((await fetch(`http://127.0.0.1:${WEB}/`)).status, 404, 'phone remote page while the phone remote is off');
+  const n = await page.run(`return svc().items.filter(i => i.type !== 'header').findIndex(i => i.type === 'song') + 1;`);   // the first song, by its place in the schedule
+  const r1 = await api(`item?n=${n}`); await sleep(500);
+  const a = await page.run(`return {title: itemTitle(findItem(live.itemId)), i: live.index, want: itemTitle(svc().items.filter(i => i.type !== 'header')[${n - 1}])};`);
+  eq(r1.status, 200, 'item?n='); eq([a.title, a.i], [a.want, 0], 'live after item?n=');
+  await api('next'); await sleep(400); eq(await page.run(`return live.index;`), 1, 'live slide after next');
+  await api('msg?text=Car%20lights%20on&secs=20'); await sleep(300); eq(await page.run(`return live.message;`), 'Car lights on', 'alert');
+  await api('hideMsg'); await api('black'); await sleep(300); eq(await page.run(`return [live.message, live.black];`), ['', true], 'after hideMsg and black');
+  await api('black'); const st = await api('state'); ok(st.body && st.body.slide && st.body.slide.text, 'state has the live slide');
+});
+
+test('the OBS Browser Source gets the live words, and refuses a wrong PIN', async () => {
+  eq((await fetch(`http://127.0.0.1:${WEB}/obs?pin=0000`)).status, 401, 'wrong PIN');
+  const page0 = await fetch(`http://127.0.0.1:${WEB}/obs?pin=${PIN}`); eq(page0.status, 200, 'overlay page');
+  const ac = new AbortController(), res = await fetch(`http://127.0.0.1:${WEB}/obs/events?pin=${PIN}`, { signal: ac.signal });
+  const rd = res.body.getReader(), dec = new TextDecoder(); let got = '';
+  const want = await page.run(`const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 2); ${W(300)} return live.slides[2].text.split('\\n')[0];`);
+  const end = Date.now() + 5000;
+  while (!got.includes(JSON.stringify(want).slice(1, -1)) && Date.now() < end) { const { value, done } = await Promise.race([rd.read(), sleep(1000).then(() => ({}))]); if (done) break; if (value) got += dec.decode(value); }
+  ac.abort();
+  ok(got.includes(JSON.stringify(want).slice(1, -1)), `overlay did not receive "${want}"`);
+  ok(!/"notes":/.test(got), 'sermon notes were sent to the overlay');
+});
+
+test('slide actions run when their slide goes live', async () => {
+  const r = await page.run(`
+    const items = svc().items.filter(i => i.type !== 'header'), it = items.find(i => i.type === 'song'), after = items[items.indexOf(it) + 1];
+    it.actions = {1: [{a: 'msg', text: 'From a slide action', secs: 0}, {a: 'logo'}, {a: 'next', secs: 1}]}; save();
+    goLive(it.id, 0); ${W(300)} const before = [live.message, live.logo];
+    goLive(it.id, 1); ${W(300)} const during = [live.message, live.logo];
+    ${W(1400)} const moved = live.itemId === after.id;
+    delete it.actions; showMessage('', 0); live.logo = false; save(); clearAll();
+    return {before, during, moved};`);
+  eq(r.before, ['', false], 'before slide 2'); eq(r.during, ['From a slide action', true], 'when slide 2 went live'); ok(r.moved, 'did not go to the next item after 1 s');
+});
+
+test('OBS scenes switch for videos, everything else, clearing and slide actions', async () => {
+  const obs = await startMockObs(OBS_PORT);
+  try {
+    const r = await page.run(`
+      localStorage.setItem('sanctuary-obs-pw', 'test-password');
+      db.settings.obs = {on: true, url: 'ws://127.0.0.1:${OBS_PORT}', rules: {video: 'Video', other: 'Main', clear: 'Pre-service'}}; save(); obsConnect();
+      for (let i = 0; i < 40 && !OBSC.ok; i++) await new Promise(r => setTimeout(r, 100));
+      const res = {ok: OBSC.ok, scenes: OBSC.scenes.join(',')};
+      const song = svc().items.find(i => i.type === 'song'), vid = {id: uid(), type: 'media', mediaId: db.media.find(m => m.type === 'video').id}; svc().items.push(vid);
+      goLive(song.id, 0); ${W(300)} goLive(vid.id, 0); ${W(300)} clearAll(); ${W(300)}
+      song.actions = {1: [{a: 'obs', scene: 'Video'}]}; goLive(song.id, 1); ${W(300)}
+      delete song.actions; svc().items = svc().items.filter(i => i.id !== vid.id); db.settings.obs = {on: false}; localStorage.removeItem('sanctuary-obs-pw'); save(); obsConnect(); clearAll();
+      return res;`);
+    ok(r.ok, 'did not connect to OBS'); eq(r.scenes, 'Pre-service,Main,Video', 'scene list');
+    eq(obs.switched, ['Main', 'Video', 'Pre-service', 'Video'], 'scenes switched (song, video, clear, slide action)');
+  } finally { obs.close(); }
 });
 
 test('no errors in the console', async () => {

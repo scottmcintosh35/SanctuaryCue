@@ -73,7 +73,9 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor), each on any display or in a window. *Identify displays* shows a number on every monitor.
 - The alternate output can use its own theme and aspect ratio, and hide backgrounds, alerts, the logo or the timer.
 - **Foldback layouts:** current + next, current only, or what the audience sees + next. Optional clock, timer, section names, **chords**, **key & tempo**, **sermon notes** and stage messages.
-- **Stream overlay:** lyrics as a lower third on a green background, for OBS or vMix (Window Capture + Chroma Key).
+- **Stream overlay for OBS:** lower-third lyrics as a see-through **OBS Browser Source** (no green screen; OBS can be on another computer), or a green-screen window for vMix.
+- **OBS scene switching:** connects to OBS's built-in WebSocket server and switches scenes when a video goes live, when anything else goes live, and when the screens are cleared.
+- **Slide actions (⚡):** a slide can play, stop or fade audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or move on to the next item after N seconds.
 
 ### Songs
 - Lyrics with sections (`[Verse 1]`, `[Chorus]`…), **arrangements** (e.g. *Verse 1, Chorus, Verse 2, Chorus*), and **reflow** to 1, 2, 3, 4 or 6 lines per slide, or whole stanzas.
@@ -112,6 +114,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 
 ### Phone remote
 - From a phone on the church Wi-Fi (with a PIN), use next/previous, clear, black, logo, alerts, the ticker, the timer, sermon notes, and jump to any slide.
+- **Stream Deck / Bitfocus Companion:** control links (simple web addresses with the PIN) for next, previous, items, clear, black, logo, Output ON/OFF, alerts, the timer and audio. Use Companion's free *Generic HTTP* module.
 
 ### Keeping your work safe
 - **Automatic daily backups** to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles, with one-click **restore**.

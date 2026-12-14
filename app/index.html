@@ -86,6 +86,7 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .slide{position:relative}
 .slide .tleft{position:absolute;top:6px;right:6px;background:#000d;color:#e8a33d;font:700 12px 'Segoe UI',Arial,sans-serif;padding:2px 7px;border-radius:5px;display:none}
 .slide.live .tleft.on{display:block}
+.slide .lab .act{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004;margin-left:auto}.slide .lab .act.on{background:var(--acc);color:#111}.slide:not(:hover) .lab .act:not(.on){opacity:0}
 .slide .lab .tsec{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004}
 .slide .lab .tsec:hover{background:#0009}
 .slide .lab .tsec.own{background:#e8a33d;color:#000;font-weight:700}
@@ -190,6 +191,7 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 
 /* output window */
 body.out{background:#000;cursor:none}
+body.out.obs,body.out.obs .stage,body.out.obs .layer iframe{background:transparent!important}body.out.obs .outhint{display:none}
 body.out .host{position:fixed}
 .outhint{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#000c;color:#ccc;padding:6px 12px;border-radius:6px;font-size:13px;cursor:default;transition:opacity .6s;z-index:5}
 
@@ -356,7 +358,7 @@ body.noclock .clk,body.notimer .tm,body.notimer .tl{visibility:hidden}
 <body>
 <script>
 "use strict";
-const VIEW = new URLSearchParams(location.search).get('view') || 'control';
+const VIEW = location.protocol.startsWith('http') && location.pathname === '/obs' ? 'obs' : new URLSearchParams(location.search).get('view') || 'control';
 // sliders: keep the coloured fill in step with the dot, also when code sets the value
 { const vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   const rf = el => { if (!el || el.type !== 'range') return; const mn = el.min === '' ? 0 : +el.min, mx = el.max === '' ? 100 : +el.max;
@@ -590,19 +592,25 @@ function receiverMedia(){
 }
 function rsend(msg){ try { bc && bc.postMessage(msg); } catch {} try { window.opener && window.opener.postMessage(msg, '*'); } catch {} }
 function listen(fn){
+  if (VIEW === 'obs') {   // OBS Browser Source: the live slides arrive from SanctuaryCue's own small web server
+    const pin = new URLSearchParams(location.search).get('pin') || '';
+    const es = new EventSource('/obs/events?pin=' + encodeURIComponent(pin));
+    es.onmessage = e => { try { fn({type: 'live', live: JSON.parse(e.data)}); } catch {} };
+    return;
+  }
   bc && (bc.onmessage = e => fn(e.data));
   window.addEventListener('message', e => { if (okOrigin(e.origin) && e.data && e.data.type) fn(e.data); });
 }
 
 function runOutput(variant){
-  const stream = variant === 'stream', alt = variant === 'alt';
+  const obs = variant === 'obs', stream = variant === 'stream' || obs, alt = variant === 'alt';
   document.title = stream ? 'SanctuaryCue — Stream Overlay' : alt ? 'SanctuaryCue — Alternate Output' : 'SanctuaryCue — Output';
-  document.body.className = 'out';
+  document.body.className = obs ? 'out obs' : 'out';
   const hostEl = document.createElement('div'); document.body.appendChild(hostEl);
   const hint = document.createElement('div'); hint.className='outhint';
   hint.textContent = stream ? 'Stream overlay — capture this window in OBS / vMix and chroma-key the green' : 'Double-click (or press F) for full screen';
   document.body.appendChild(hint); setTimeout(() => hint.style.opacity = 0, 5000);
-  const m = receiverMedia();
+  const m = obs ? {mediaURL: () => Promise.resolve(null), onMedia(){}, forget(){}} : receiverMedia();
   let ytLast = 0, ytLastState;   // only the main Output plays YouTube sound and reports progress
   const onYt = variant === 'main' ? info => { const now = Date.now();
     if (info.playerState === ytLastState && !info.error && now - ytLast < 900) return; ytLast = now; ytLastState = info.playerState;
@@ -616,10 +624,11 @@ function runOutput(variant){
     if (d.type !== 'live') return;
     let S = d.live; const a = (S.screens && S.screens.alt) || {};
     const aspect = alt ? a.aspect : S.aspect;
+    const key = obs ? 'transparent' : S.stream.key;
     if (S.outputOff) S = stream
-      ? {transition: S.transition, bg: {kind:'color', color: S.stream.key}, timer: {showOnOutput: false}, logo: {}, bug: {}}
+      ? {transition: S.transition, bg: {kind:'color', color: key}, timer: {showOnOutput: false}, logo: {}, bug: {}}
       : {transition: S.transition, aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
-    else if (stream) S = {...S, aspect: '16:9', bg:{kind:'color', color:S.stream.key}, clearBg:false, black:false, logo:{show:false},
+    else if (stream) S = {...S, aspect: '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
       slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: S.stream.theme, timer: {...S.timer, showOnOutput:false}};
     else if (alt) { const atb = S.altTheme && S.altTheme.bg && S.altTheme.bg.kind && S.altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? S.altTheme.bg : null;
       S = {...S, aspect, theme: S.altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
@@ -935,7 +944,16 @@ function livePayload(){
     stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}};
 }
 let previewStage, cueStage;
-function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); }
+function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
+// OBS Browser Source overlay: only the lower-third words travel over the network (no notes, no pictures).
+let OBS_ON = false, obsLast = '';
+function pushObs(p){
+  if (!OBS_ON || !host || !host.obsLive || VIEW !== 'control') return;
+  p ||= livePayload();
+  const s = JSON.stringify({outputOff: p.outputOff, black: p.black, clearText: p.clearText, slide: p.slide ? {...p.slide, media: undefined, foot: ''} : null, theme: p.theme,
+    transition: p.transition, message: p.message, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}});
+  if (s !== obsLast) { obsLast = s; host.obsLive(s); }
+}
 const opMediaCache = {};
 async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return opMediaCache[id]; const b = await idb.get(id); return b ? (opMediaCache[id] = URL.createObjectURL(b)) : null; }
 function onReceiverMsg(d){
@@ -948,7 +966,7 @@ function onReceiverMsg(d){
 
 /* --- going live --- */
 function goLive(itemId, index){
-  const it = findItem(itemId); if (!it) return;
+  const it = findItem(itemId); if (!it) return; const wasAt = live.itemId + ':' + live.index;
   if (it.type === 'audio') { playAudio(it.audioId, {restart: true, loop: !!it.loop}); ui.selItemId = it.id; renderService(); renderSlides(); return; }
   const slides = slidesFor(it); if (!slides.length) return;
   index = Math.max(0, Math.min(index, slides.length - 1));
@@ -970,6 +988,7 @@ function goLive(itemId, index){
   ui.selItemId = itemId; broadcast(); renderService(); renderSlides();
   document.querySelector('.slide.live')?.scrollIntoView({block:'nearest', behavior:'smooth'});
   scheduleAuto(it, index);
+  if (wasAt !== itemId + ':' + index) { const ran = runSlideActions(it, index); if (!ran.obs) obsAuto(it, sl); }
 }
 /* Slide timing: items set to advance automatically keep going while they are live. */
 let autoT = null;
@@ -1022,7 +1041,7 @@ function handleKey(e){
 }
 function toggle(key){ live[key] = !live[key]; broadcast(); }
 function toggleOutput(){ live.outputOff = !live.outputOff; broadcast(); toast(live.outputOff ? 'Output OFF: the audience screens show black. You can keep preparing slides.' : 'Output ON'); }
-function clearAll(){ live.clearText = true; live.clearBg = true; live.message = ''; live.logo = false; live.black = false; $('#msgIn') && ($('#msgIn').value = ''); broadcast(); }
+function clearAll(){ live.clearText = true; live.clearBg = true; live.message = ''; live.logo = false; live.black = false; $('#msgIn') && ($('#msgIn').value = ''); broadcast(); obsAuto(null); }
 function setTransition(ms){ db.settings.transition = ms; save(); renderRightState(); }
 
 /* --- CCLI usage log --- */
@@ -1085,7 +1104,166 @@ function remoteCmd(c){
     case 'ticker': live.ticker ? tickerHide() : tickerShow(); break;
     case 'notesUp': notesPage(-1); break;
     case 'notesDown': notesPage(1); break;
+    case 'item': { const list = svc().items.filter(i => i.type !== 'header'), it = list[(+c.n || 1) - 1]; if (it) goLive(it.id, Math.max(0, (+c.slide || 1) - 1)); else toast(`There is no item ${c.n} in this schedule`); break; }
+    case 'nextItem': case 'prevItem': { const id = itemJump(c.cmd === 'nextItem' ? 1 : -1); if (id) goLive(id, 0); break; }
+    case 'audioPlay': { const n = String(c.name || '').toLowerCase().trim();
+      const a = n ? db.audio.find(x => x.name.toLowerCase() === n) || db.audio.find(x => x.name.toLowerCase().includes(n)) : AP.id ? audioItem(AP.id) : null;
+      if (a) playAudio(a.id, {restart: !!n}); else if (n) toast(`No audio called “${c.name}”`); break; }
+    case 'audioStop': stopAudio(); break;
+    case 'audioFade': fadeOutAudio(Math.min(30, +c.secs || 3)); break;
   }
+}
+// the next or previous item (not a header) after the live or selected one
+function itemJump(dir){ const list = svc().items.filter(i => i.type !== 'header'), cur = live.itemId || ui.selItemId, k = list.findIndex(i => i.id === cur);
+  const t = list[k < 0 ? (dir > 0 ? 0 : list.length - 1) : k + dir]; return t ? t.id : null; }
+
+/* --- slide actions: things that happen by themselves when a slide goes live --- */
+const ACTIONS = {
+  audio: {n: '▶ Play audio', d: a => `Play “${audioItem(a.audioId)?.name || 'missing audio'}”`},
+  audioStop: {n: '■ Stop the audio', d: () => 'Stop the audio'},
+  audioFade: {n: '↘ Fade out the audio', d: a => `Fade out the audio over ${a.secs || 3} s`},
+  clearBg: {n: 'Clear the background', d: () => 'Clear the background'},
+  logo: {n: 'Show the logo screen', d: () => 'Show the logo screen'},
+  black: {n: 'Fade to black', d: () => 'Fade to black'},
+  msg: {n: 'Show an alert', d: a => `Alert “${a.text || ''}”${a.secs ? ` for ${a.secs} s` : ''}`},
+  next: {n: 'Go to the next item', d: a => `Go to the next item after ${a.secs || 0} s`},
+  obs: {n: 'Switch the OBS scene', d: a => `OBS scene “${a.scene || ''}”`}
+};
+const slideActs = (it, i) => ((it && it.actions) || {})[i] || [];
+function actBadge(it, i){ const a = slideActs(it, i); return `<span class="act ${a.length ? 'on' : ''}" data-act="${i}" title="${a.length ? esc(a.map(x => ACTIONS[x.a]?.d(x) || '').join('\n')) + '\n\nClick to change' : 'Slide actions: play audio, clear, show the logo, switch OBS scene… when this slide goes live'}">⚡${a.length ? ' ' + a.length : ''}</span>`; }
+let actNextT = null;
+function runSlideActions(it, i){
+  const acts = slideActs(it, i), ran = {obs: false}; if (!acts.length) return ran; clearTimeout(actNextT);
+  let changed = false;
+  for (const a of acts) {
+    try {
+      if (a.a === 'audio' && audioItem(a.audioId)) playAudio(a.audioId, {restart: true});
+      else if (a.a === 'audioStop') stopAudio();
+      else if (a.a === 'audioFade') fadeOutAudio(+a.secs || 3);
+      else if (a.a === 'clearBg') { live.clearBg = true; changed = true; }
+      else if (a.a === 'logo') { live.logo = true; changed = true; }
+      else if (a.a === 'black') { live.black = true; changed = true; }
+      else if (a.a === 'msg') showMessage(String(a.text || '').slice(0, 200), +a.secs || 0);
+      else if (a.a === 'obs' && a.scene) { obsScene(a.scene); ran.obs = true; }
+      else if (a.a === 'next') { const at = it.id + ':' + i; actNextT = setTimeout(() => { if (live.itemId + ':' + live.index !== at) return; const id = itemJump(1); if (id) goLive(id, 0); }, Math.max(0, +a.secs || 0) * 1000); }
+    } catch (e) { host && host.log && host.log('warn', 'slide action failed: ' + (e.message || e)); }
+  }
+  if (changed) broadcast();
+  return ran;
+}
+function editSlideActions(it, i){
+  const list = slideActs(it, i).map(a => ({...a}));
+  const audios = db.audio.slice().sort((a, b) => a.name.localeCompare(b.name));
+  const m = modal(`Slide ${i + 1}: when it goes live`, '<div id="saBody"></div>', () => {
+    const clean = list.filter(a => ACTIONS[a.a] && !(a.a === 'audio' && !a.audioId) && !(a.a === 'obs' && !a.scene));
+    const acts = {...(it.actions || {})}; if (clean.length) acts[i] = clean; else delete acts[i];
+    if (Object.keys(acts).length) it.actions = acts; else delete it.actions; save(); renderSlides(); renderService(); }, 'Save');
+  const draw = () => {
+    $('#saBody', m).innerHTML = `<p class="muted" style="margin-top:0">These happen by themselves each time slide ${i + 1} of “${esc(itemTitle(it))}” goes live, in this schedule only.</p>
+      ${list.length ? list.map((a, k) => `<div class="row" style="gap:6px;margin:6px 0;align-items:center"><b style="min-width:170px">${esc(ACTIONS[a.a].n)}</b>
+        ${a.a === 'audio' ? `<select data-k="${k}" data-f="audioId" style="flex:1">${audios.length ? '' : '<option value="">(no audio yet: add some in Media → Audio)</option>'}${audios.map(x => `<option value="${x.id}" ${x.id === a.audioId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+        ${a.a === 'audioFade' || a.a === 'next' ? `<input data-k="${k}" data-f="secs" type="number" min="0" max="600" value="${esc(a.secs ?? (a.a === 'next' ? 10 : 3))}" style="width:80px"> <span class="muted">seconds${a.a === 'next' ? ' later' : ''}</span><span style="flex:1"></span>` : ''}
+        ${a.a === 'msg' ? `<input data-k="${k}" data-f="text" value="${esc(a.text || '')}" placeholder="Alert text" style="flex:1"><input data-k="${k}" data-f="secs" type="number" min="0" max="600" value="${esc(a.secs || '')}" placeholder="secs" style="width:70px" title="Hide after this many seconds (empty: until hidden)">` : ''}
+        ${a.a === 'obs' ? `<input data-k="${k}" data-f="scene" value="${esc(a.scene || '')}" list="saScenes" placeholder="OBS scene name" style="flex:1"><datalist id="saScenes">${OBSC.scenes.map(s => `<option value="${esc(s)}">`).join('')}</datalist>` : ''}
+        ${['audioStop', 'clearBg', 'logo', 'black'].includes(a.a) ? '<span style="flex:1"></span>' : ''}
+        <button class="sm" data-rm="${k}" title="Remove">✕</button></div>`).join('') : '<p class="muted">No actions yet.</p>'}
+      <div class="row" style="margin-top:10px"><select id="saAdd"><option value="">＋ Add an action…</option>${Object.entries(ACTIONS).map(([k, v]) => `<option value="${k}">${esc(v.n)}</option>`).join('')}</select></div>
+      ${list.some(a => a.a === 'obs') && !OBSC.ok ? '<p class="muted" style="font-size:12px">OBS isn\'t connected. Set it up with <b>Stream Overlay → OBS scene switching</b>.</p>' : ''}`;
+    m.querySelectorAll('[data-k]').forEach(el => el.oninput = el.onchange = () => { const a = list[+el.dataset.k]; a[el.dataset.f] = el.type === 'number' ? (el.value === '' ? undefined : +el.value) : el.value; });
+    m.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { list.splice(+b.dataset.rm, 1); draw(); });
+    $('#saAdd', m).onchange = e => { const k = e.target.value; if (!k) return; const a = {a: k};
+      if (k === 'audio') a.audioId = audios[0]?.id || ''; if (k === 'next') a.secs = 10; if (k === 'audioFade') a.secs = 3; list.push(a); draw(); };
+  };
+  draw();
+}
+
+/* --- OBS Studio: switch scenes through OBS's own WebSocket server (Tools → WebSocket Server Settings) --- */
+const OBSC = {ws: null, ok: false, scenes: [], err: '', last: '', reqs: {}, n: 0, retry: null};
+const obsCfg = () => db.settings.obs || {};
+const obsPw = () => localStorage.getItem('sanctuary-obs-pw') || '';
+async function sha256b64(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return btoa(String.fromCharCode(...new Uint8Array(b))); }
+function obsConnect(){
+  clearTimeout(OBSC.retry); try { OBSC.ws && OBSC.ws.close(); } catch {} OBSC.ws = null; OBSC.ok = false;
+  const c = obsCfg(); if (!c.on || VIEW !== 'control') return renderObsState();
+  let ws; try { ws = new WebSocket(c.url || 'ws://127.0.0.1:4455'); } catch (e) { OBSC.err = e.message; return renderObsState(); }
+  OBSC.ws = ws; OBSC.err = 'Connecting…'; renderObsState();
+  ws.onmessage = async e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.op === 0) { const au = m.d.authentication; const id = {rpcVersion: 1, eventSubscriptions: 4};
+      if (au) { if (!obsPw()) { OBSC.err = 'OBS asks for a password: type it in OBS scene switching'; ws.close(); return; } id.authentication = await sha256b64(await sha256b64(obsPw() + au.salt) + au.challenge); }
+      ws.send(JSON.stringify({op: 1, d: id})); }
+    else if (m.op === 2) { OBSC.ok = true; OBSC.err = ''; host && host.log && host.log('info', 'OBS connected'); await obsLoadScenes(); renderObsState(); }
+    else if (m.op === 5 && /^Scene(Created|Removed|NameChanged)$/.test(m.d.eventType)) obsLoadScenes();
+    else if (m.op === 7) { const r = OBSC.reqs[m.d.requestId]; if (r) { delete OBSC.reqs[m.d.requestId]; m.d.requestStatus.result ? r.ok(m.d.responseData || {}) : r.no(new Error(m.d.requestStatus.comment || 'OBS said no')); } }
+  };
+  ws.onclose = e => { const was = OBSC.ok; OBSC.ok = false; OBSC.ws = null;
+    if (e.code === 4009) OBSC.err = 'Wrong OBS password'; else if (!OBSC.err || was || OBSC.err === 'Connecting…') OBSC.err = 'OBS isn’t running, or its WebSocket server is off';
+    if (was) host && host.log && host.log('warn', 'OBS disconnected');
+    renderObsState(); if (obsCfg().on && e.code !== 4009) OBSC.retry = setTimeout(obsConnect, 8000); };
+}
+function obsReq(type, data){
+  return new Promise((ok, no) => { if (!OBSC.ok) return no(new Error('OBS isn’t connected')); const id = 'r' + (++OBSC.n);
+    OBSC.reqs[id] = {ok, no}; OBSC.ws.send(JSON.stringify({op: 6, d: {requestType: type, requestId: id, ...(data ? {requestData: data} : {})}}));
+    setTimeout(() => { if (OBSC.reqs[id]) { delete OBSC.reqs[id]; no(new Error('OBS did not answer')); } }, 4000); });
+}
+async function obsLoadScenes(){ try { const r = await obsReq('GetSceneList'); OBSC.scenes = (r.scenes || []).map(s => s.sceneName).reverse(); OBSC.last = r.currentProgramSceneName || ''; } catch {} renderObsState(); }
+function obsScene(name){
+  if (!name || !OBSC.ok || name === OBSC.last) return;
+  OBSC.last = name; obsReq('SetCurrentProgramScene', {sceneName: name}).catch(e => { toast('OBS: ' + e.message); host && host.log && host.log('warn', `OBS scene “${name}”: ${e.message}`); });
+}
+// automatic rules: one scene for videos, one for everything else, one when the screens are cleared
+function obsAuto(it, sl){
+  const r = obsCfg().rules || {}; if (!obsCfg().on || !OBSC.ok) return;
+  if (!it) return obsScene(r.clear);
+  const video = it.type === 'youtube' || (sl && (sl.yt || (sl.media && sl.media.type === 'video' && !sl.media.deck)));
+  obsScene(video ? r.video : r.other);
+}
+function renderObsState(){ const el = $('#obsState'); if (el) el.innerHTML = obsStateHTML(); }
+const obsStateHTML = () => !obsCfg().on ? '<span class="muted">Off</span>' : OBSC.ok ? `<b style="color:#5fd37a">● Connected</b> <span class="muted">· ${OBSC.scenes.length} scene${OBSC.scenes.length === 1 ? '' : 's'}${OBSC.last ? ` · showing “${esc(OBSC.last)}”` : ''}</span>` : `<b style="color:#e8a33d">● Not connected</b> <span class="muted">· ${esc(OBSC.err || '')}</span>`;
+function openObsSetup(){
+  const c = {url: 'ws://127.0.0.1:4455', rules: {}, ...obsCfg()}; c.rules = {...c.rules};
+  const sel = (id, v) => `<input id="${id}" list="obsScenes" value="${esc(v || '')}" placeholder="(don't switch)" style="width:100%">`;
+  const m = modal('OBS scene switching', `
+    <p class="muted" style="margin-top:0">SanctuaryCue can switch OBS Studio scenes for your livestream, for example to a full-screen video scene while a video plays. In OBS: <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, and copy the password from <b>Show Connect Info</b>. OBS 28 and later have this built in.</p>
+    <label class="chk" style="font-size:14px"><input type="checkbox" id="obOn" ${c.on ? 'checked' : ''}> Connect to OBS</label>
+    <div class="grid2" style="margin-top:8px"><div><label>OBS address</label><input id="obUrl" value="${esc(c.url)}" style="width:100%" title="ws://127.0.0.1:4455 when OBS runs on this computer; otherwise ws://its-address:4455"></div>
+      <div><label>Password</label><input id="obPw" type="password" value="${esc(obsPw())}" style="width:100%" autocomplete="off" placeholder="(if OBS asks for one)"></div></div>
+    <p id="obsState" style="margin:8px 0">${obsStateHTML()}</p>
+    <div class="row"><button class="sm" id="obTry">Connect now</button></div>
+    <datalist id="obsScenes">${OBSC.scenes.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+    <div class="edsec" style="margin-top:12px">Switch automatically</div>
+    <div class="grid3" style="gap:8px"><div><label>When a video goes live</label>${sel('obV', c.rules.video)}</div><div><label>When anything else goes live</label>${sel('obO', c.rules.other)}</div><div><label>When the screens are cleared (Esc)</label>${sel('obC', c.rules.clear)}</div></div>
+    <p class="muted" style="font-size:12px">Leave a box empty to leave OBS alone. A slide can also switch to its own scene: click <b>⚡</b> on the slide → <b>Switch the OBS scene</b>.</p>`,
+    () => { saveObs(); }, 'Save');
+  const saveObs = () => { db.settings.obs = {on: $('#obOn', m).checked, url: $('#obUrl', m).value.trim() || 'ws://127.0.0.1:4455', rules: {video: $('#obV', m).value.trim(), other: $('#obO', m).value.trim(), clear: $('#obC', m).value.trim()}};
+    const pw = $('#obPw', m).value; if (pw) localStorage.setItem('sanctuary-obs-pw', pw); else localStorage.removeItem('sanctuary-obs-pw'); save(); };
+  $('#obTry', m).onclick = () => { saveObs(); obsConnect(); setTimeout(() => { const dl = $('#obsScenes', m); if (dl) dl.innerHTML = OBSC.scenes.map(s => `<option value="${esc(s)}">`).join(''); }, 1500); };
+}
+
+/* --- Stream overlay: the green-screen window, or a see-through Browser Source for OBS --- */
+async function openStreamOverlay(){
+  const m = modal('Stream overlay', '<div id="soBody"><p class="muted">Loading…</p></div>');
+  const draw = info => {
+    const local = info ? `${info.local}/obs?pin=${info.pin}` : '', lan = info ? info.urls.map(u => `${u}/obs?pin=${info.pin}`) : [];
+    $('#soBody', m).innerHTML = `
+      <div class="edsec" style="margin-top:0">OBS Browser Source <span class="muted" style="font-weight:400">(recommended: see-through, no green screen)</span></div>
+      ${host ? `<label class="chk" style="font-size:14px"><input type="checkbox" id="soObs" ${info.obs ? 'checked' : ''}> Send the words to OBS as a Browser Source</label>
+      ${info.obs ? `<p style="margin:8px 0 4px">In OBS: <b>Sources → ＋ → Browser</b>, paste this address as the <b>URL</b>, and set <b>Width 1920, Height 1080</b>:</p>
+        <div class="row" style="gap:6px"><input readonly value="${esc(local)}" style="flex:1;font-family:ui-monospace,Consolas,monospace" id="soUrl"><button class="sm" id="soCopy">Copy</button></div>
+        ${lan.length ? `<p class="muted" style="font-size:12px;margin:6px 0 0">OBS on another computer on this network: ${lan.map(u => `<code>${esc(u)}</code>`).join(' or ')}</p>` : ''}
+        <p class="muted" style="font-size:12px">The words use the <b>Stream overlay theme</b> in ⚙ Settings. Changing the PIN (📱 Phone Remote) changes this address. ${info.obsClients ? `<b style="color:#5fd37a">● ${info.obsClients} connected</b>` : 'Nothing connected yet.'}</p>` : ''}`
+      : '<p class="muted">Needs the SanctuaryCue desktop app.</p>'}
+      <div class="edsec">Green-screen window</div>
+      <p class="muted" style="margin:0 0 6px">For vMix and other programs: capture this window and key out the green.</p>
+      <button class="sm" id="soWin">Open the green-screen window</button>
+      <div class="edsec">OBS scene switching</div>
+      <p style="margin:0 0 6px" id="obsState">${obsStateHTML()}</p><button class="sm" id="soScn">Set up OBS scene switching…</button>`;
+    if ($('#soObs', m)) $('#soObs', m).onchange = async e => { const i = await host.remoteEnable(e.target.checked, 'obs'); OBS_ON = !!(i && i.obs); obsLast = ''; pushObs(); draw(i); };
+    if ($('#soCopy', m)) $('#soCopy', m).onclick = () => { navigator.clipboard.writeText($('#soUrl', m).value); toast('Copied: paste it into OBS'); };
+    $('#soWin', m).onclick = () => { m.classList.remove('open'); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); };
+    $('#soScn', m).onclick = () => openObsSetup();
+  };
+  draw(host ? await host.remoteInfo() : null);
 }
 
 /* --- import --- */
@@ -1479,7 +1657,7 @@ function buildControl(){
       <div class="grow"></div>
       <button class="acc" id="openOut" title="Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays">▶ Screens</button>
       <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback">🖥 Displays</button>
-      <button id="openStream" title="Green-screen lower thirds for OBS / vMix / your livestream">Stream Overlay</button>
+      <button id="openStream" title="Lyrics for your livestream: a see-through OBS Browser Source or a green-screen window, and OBS scene switching">Stream Overlay</button>
       <button id="remoteBtn">📱 Phone Remote</button>
       <button id="settingsBtn">⚙ Settings</button>
       <button id="exportBtn">Export</button><button id="importBtn">Import</button>
@@ -1562,7 +1740,7 @@ function buildControl(){
   $('#openOut').onclick = () => { if (anyScreenOpen()) return closeScreens(); openScreens(); setTimeout(() => preflightBadge(true), 1800); };
   $('#displaysBtn').onclick = openDisplays;
   syncScreens();
-  $('#openStream').onclick = () => openWin('stream', 'sanctuary-stream', 'width=1280,height=720');
+  $('#openStream').onclick = () => openStreamOverlay();
   $('#remoteBtn').onclick = openRemote;
   $('#svcSel').onchange = e => { if (e.target.value === '__cal') { renderHeader(); return openCalendar(); } db.currentServiceId = e.target.value; save(); ui.selItemId = null; renderAll(); preflightBadge(); };
   $('#svcNew').onclick = () => openNewSchedule(); $('#svcCal').onclick = () => openCalendar(); $('#qsBtn').onclick = () => openQuickSearch();
@@ -1678,7 +1856,8 @@ function buildControl(){
   document.addEventListener('keydown', handleKey);
   bc && (bc.onmessage = e => onReceiverMsg(e.data));
   window.addEventListener('message', e => { if (okOrigin(e.origin) && e.data && e.data.type) onReceiverMsg(e.data); });
-  if (host) { host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
+  if (host) { host.remoteInfo().then(i => { OBS_ON = !!(i && i.obs); pushObs(); }); if (obsCfg().on) setTimeout(obsConnect, 1500);
+    host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
     if (host.stockList && !db.settings.stockDone) setTimeout(() => importStock(false), 800);
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
   setTimeout(offerRecovery, 900);
@@ -3442,7 +3621,7 @@ function renderSlides(){
   const fontCss = `font-family:${esc(th.font)};color:${th.color};font-weight:${th.bold?700:400};text-transform:${th.upper?'uppercase':'none'};text-align:${th.align};background:${tbg && tbg.kind === 'color' ? esc(tbg.color) : '#000'}`;
   grid.innerHTML = slides.map((sl, i) => `<div class="slide ${live.itemId === it.id && live.index === i ? 'live' : ''} ${ui.cue && ui.cue.itemId === it.id && ui.cue.index === i ? 'cued' : ''}" data-i="${i}">
       <div class="vis" ${sl.media ? `data-media="${sl.media.id}"` : ''} style="${fontCss}">${sl.media ? '' : esc(sl.cd ? [sl.text, cdText(sl.cd)].filter(Boolean).join('\n') : sl.text)}</div>
-      <div class="lab" style="background:${groupColor(sl.media ? 'media' : sl.label)}"><span>${i+1}${sl.label ? ' · ' + esc(sl.label) : ''}</span>${td ? (own => `<span class="tsec ${own ? 'own' : ''}" data-tsec="${i}" title="Click to give this slide its own time">⏱ ${own || +(td.timing || {}).auto || '–'}${own || (td.timing || {}).auto ? ' s' : ''}</span>`)(+((td.timing || {}).per || {})[i] || 0) : ppx ? (own => { const m = ppx.mode ?? 'ppt', base = m === 'off' ? 0 : m === 'ppt' ? +(sl.adv || 0) : +m, v = own || base; return `<span class="tsec ${own ? 'own' : ''}" data-psec="${i}" title="Click to give this slide its own time">⏱ ${v ? v + ' s' : '–'}</span>`; })(+((ppx.per || {})[i]) || 0) : `<span>${sl.adv ? '⏱ ' + sl.adv + ' s' : sl.media ? esc(sl.media.name) : ''}</span>`}</div><span class="tleft"></span></div>`).join('') || '<div class="empty">No slides.</div>';
+      <div class="lab" style="background:${groupColor(sl.media ? 'media' : sl.label)}"><span>${i+1}${sl.label ? ' · ' + esc(sl.label) : ''}</span>${svc().items.includes(it) ? actBadge(it, i) : ''}${td ? (own => `<span class="tsec ${own ? 'own' : ''}" data-tsec="${i}" title="Click to give this slide its own time">⏱ ${own || +(td.timing || {}).auto || '–'}${own || (td.timing || {}).auto ? ' s' : ''}</span>`)(+((td.timing || {}).per || {})[i] || 0) : ppx ? (own => { const m = ppx.mode ?? 'ppt', base = m === 'off' ? 0 : m === 'ppt' ? +(sl.adv || 0) : +m, v = own || base; return `<span class="tsec ${own ? 'own' : ''}" data-psec="${i}" title="Click to give this slide its own time">⏱ ${v ? v + ' s' : '–'}</span>`; })(+((ppx.per || {})[i]) || 0) : `<span>${sl.adv ? '⏱ ' + sl.adv + ' s' : sl.media ? esc(sl.media.name) : ''}</span>`}</div><span class="tleft"></span></div>`).join('') || '<div class="empty">No slides.</div>';
   if (it.type === 'countdown') wireCdForm(it, grid);
   grid.querySelectorAll('[data-psec]').forEach(c => c.onclick = async e => { e.stopPropagation(); const i = +c.dataset.psec, cur = +((ppx.per || {})[i]) || '';
     const v = await ask(`Seconds for slide ${i + 1} (leave empty to use the slide timer)`, String(cur), 'text'); if (v == null) return;
@@ -3452,6 +3631,7 @@ function renderSlides(){
     const v = await ask(`Seconds for slide ${i + 1} (leave empty to use the slide timer${tm.auto ? ', ' + tm.auto + ' s' : ''})`, String(cur), 'text'); if (v == null) return;
     const per = {...(tm.per || {})}; if (+v > 0) per[i] = Math.min(3600, Math.round(+v)); else delete per[i];
     td.timing = {...tm, per}; if (!Object.keys(per).length) delete td.timing.per; retimeD(); });
+  grid.querySelectorAll('[data-act]').forEach(c => c.onclick = e => { e.stopPropagation(); editSlideActions(it, +c.dataset.act); });
   grid.querySelectorAll('.slide').forEach(el => {
     el.onclick = () => { const i = +el.dataset.i;
       if (db.settings.reviewMode) { ui.cue = {itemId: it.id, index: i}; renderSlides(); renderCue(); } else goLive(it.id, i); };
@@ -3477,8 +3657,21 @@ async function openRemote(){
         ${info.urls.map(u => `<div style="font:600 22px ui-monospace,Consolas,monospace;margin:4px 0">${esc(u)}</div>`).join('') || '<p class="muted">No network connection found.</p>'}
         <p style="margin-bottom:0">and enter this PIN:</p><div class="pin">${esc(info.pin)}</div>
         <div class="row"><button class="sm" id="rmPin">New PIN</button></div>
-        <p class="muted">The first time, Windows may ask whether to allow SanctuaryCue through the firewall: choose <b>Private networks</b>. The remote shows the live and next slides, Prev/Next, clear/black/logo/brand, alerts, the timer and every schedule item.</p>` : ''}`;
+        <p class="muted">The first time, Windows may ask whether to allow SanctuaryCue through the firewall: choose <b>Private networks</b>. The remote shows the live and next slides, Prev/Next, clear/black/logo/brand, alerts, the timer and every schedule item.</p>` : ''}
+      <div class="edsec">Stream Deck and Bitfocus Companion</div>
+      <label class="chk" style="font-size:14px"><input type="checkbox" id="rmApi" ${info.api ? 'checked' : ''}> Allow control links (for Stream Deck buttons through Companion, or any program that can open a web address)</label>
+      ${info.api ? (base => `<p style="margin:8px 0 4px">In Companion, add a <b>Generic HTTP</b> connection, then give each button a <b>GET</b> action with one of these addresses${info.urls.length > 1 ? ' (use whichever address reaches this computer)' : ''}:</p>
+        <table class="lt" style="font-size:12px"><tbody>${[['next', 'Next slide'], ['prev', 'Previous slide'], ['nextItem', 'Next schedule item'], ['prevItem', 'Previous schedule item'], ['item?n=3', 'Item 3 of the schedule (headers don\'t count); add &slide=2 for its 2nd slide'],
+          ['clear', 'Clear everything (Esc)'], ['clearText', 'Clear / bring back the words'], ['black', 'Black screen on/off'], ['logo', 'Logo screen on/off'], ['output', 'Output ON/OFF'],
+          ['msg?text=Nursery%3A%20%2342&secs=30', 'Show an alert for 30 seconds'], ['hideMsg', 'Hide the alert'], ['timer', 'Start or pause the timer'],
+          ['audioPlay?name=Walk%20in', 'Play the audio called “Walk in” (no name: carry on)'], ['audioFade', 'Fade out the audio'], ['audioStop', 'Stop the audio'], ['state', 'What\'s on screen now (JSON, for button labels)']]
+          .map(([c, d]) => (u => `<tr><td style="white-space:nowrap;max-width:430px;overflow:hidden;text-overflow:ellipsis"><code data-copy="${esc(u)}" title="${esc(u)}\nClick to copy" style="cursor:copy">${esc(u)}</code></td><td class="muted">${d}</td></tr>`)(base + '/api/' + c + (c.includes('?') ? '&' : '?') + 'pin=' + info.pin)).join('')}</tbody></table>
+        <p class="muted" style="font-size:12px">Click an address to copy it. Companion on this same computer can use <code>${esc(info.local)}</code> instead. Changing the PIN changes these addresses.</p>
+        ${info.enabled ? '' : `<div class="row" style="align-items:center;gap:10px">PIN <b style="font:700 20px ui-monospace,Consolas,monospace;letter-spacing:3px;color:var(--acc)">${esc(info.pin)}</b><button class="sm" id="rmPin2">New PIN</button></div>`}`)(info.urls[0] || info.local) : ''}`;
     $('#rmOn', m).onchange = async e => draw(await host.remoteEnable(e.target.checked));
+    $('#rmApi', m).onchange = async e => draw(await host.remoteEnable(e.target.checked, 'api'));
+    if ($('#rmPin2', m)) $('#rmPin2', m).onclick = async () => { await host.remoteNewPin(); draw(await host.remoteInfo()); };
+    m.querySelectorAll('[data-copy]').forEach(c => c.onclick = () => { navigator.clipboard.writeText(c.dataset.copy); toast('Copied'); });
     if ($('#rmPin', m)) $('#rmPin', m).onclick = async () => { await host.remoteNewPin(); draw(await host.remoteInfo()); };
     pushRemote();
   };
@@ -3668,11 +3861,38 @@ const HELP = [
    <li><b>🖥 Displays</b> chooses where each screen goes: the main <b>Output</b>, an <b>Alternate output</b> (for example a lobby TV, with its own theme) and the <b>Foldback</b> for the stage, which shows the current and next slide, the clock, the timer and stage messages.</li>
    <li><b>Identify</b> shows a big number on each display so you can tell them apart.</li>
    <li><b>▶ Screens</b> opens the screens; while they are open the same button reads <b>■ Close screens</b> and closes them all in one click.</li>
-   <li><b>Stream Overlay</b> opens a green-screen window of lower-third lyrics. Capture it in OBS or vMix and key out the green to put lyrics over your camera feed.</li></ul>`],
+   <li><b>Stream Overlay</b> puts lower-third lyrics over your livestream camera: see <a href="#" data-help="obs">Livestream: OBS and the stream overlay</a>.</li></ul>`],
+ ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
+  <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
+   <li>Click <b>Stream Overlay</b> and tick <b>Send the words to OBS as a Browser Source</b>.</li>
+   <li>In OBS: <b>Sources → ＋ → Browser</b>. Paste the address SanctuaryCue shows as the <b>URL</b> (<b>Copy</b> copies it), and set <b>Width 1920</b> and <b>Height 1080</b>.</li>
+   <li>Put the browser source above your camera. The words appear over the picture with nothing to key out.</li></ol>
+  <ul><li>The words use the <b>Stream overlay theme</b> in ⚙ Settings (the free <i>Lower Third</i> theme by default). Clear, black and Output OFF clear the overlay too.</li>
+   <li>OBS on another computer works too: use the address with this computer's network number, and allow SanctuaryCue through the Windows firewall on <b>Private networks</b>.</li>
+   <li>The address contains your PIN. A new PIN (📱 Phone Remote) means pasting the new address into OBS.</li>
+   <li>Only the words travel to OBS: no sermon notes, pictures or videos.</li></ul>
+  <h4>Green-screen window</h4><ul><li>For vMix and other programs: <b>Stream Overlay → Open the green-screen window</b>, capture the window and key out the green.</li></ul>
+  <h4>Switching OBS scenes</h4><ul>
+   <li>In OBS (version 28 or later): <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, and copy the password from <b>Show Connect Info</b>.</li>
+   <li>In SanctuaryCue: <b>Stream Overlay → Set up OBS scene switching…</b>, tick <b>Connect to OBS</b>, paste the password and click <b>Connect now</b>. It shows <i>Connected</i> and your scenes.</li>
+   <li>Choose a scene for <b>when a video goes live</b>, <b>when anything else goes live</b> and <b>when the screens are cleared</b>. Leave a box empty to leave OBS alone.</li>
+   <li>Any slide can switch to its own scene with a slide action (<b>⚡</b>): see <a href="#" data-help="actions">Slide actions</a>.</li></ul>`],
+ ['actions', 'Slide actions (⚡)', `<h3>Slide actions (⚡)</h3>
+  <p>A slide can do things by itself when it goes live. Point at a slide in the middle and click <b>⚡</b> in its corner (it stays lit, with a number, once the slide has actions).</p><ul>
+   <li><b>▶ Play audio</b>, <b>■ Stop the audio</b> or <b>↘ Fade out the audio</b>: for example start the walk-in music on the welcome slide, and fade it out on the first song.</li>
+   <li><b>Clear the background</b>, <b>Show the logo screen</b>, <b>Fade to black</b>.</li>
+   <li><b>Show an alert</b>, for a number of seconds or until you hide it.</li>
+   <li><b>Go to the next item</b> a number of seconds later: for example after the last announcement slide, go on to the countdown.</li>
+   <li><b>Switch the OBS scene</b> (see <a href="#" data-help="obs">Livestream</a>).</li></ul>
+  <p>Actions belong to the slide in <i>this schedule</i>, so the same song can behave differently next week. They come along when you copy the schedule or save it to a file. ✓ Check warns if an action's audio is missing.</p>`],
  ['remote', 'Phone remote', `<h3>Phone remote</h3><ul>
    <li>Click <b>📱 Phone Remote</b> and turn it on. On a phone or tablet on the same Wi-Fi, open the address shown and enter the PIN.</li>
    <li>The remote shows the live and next slide and has Prev/Next, the clear buttons, alerts, the timer and every schedule item.</li>
-   <li>The first time, Windows may ask about the firewall: allow <b>Private networks</b>.</li></ul>`],
+   <li>The first time, Windows may ask about the firewall: allow <b>Private networks</b>.</li></ul>
+  <h4>Stream Deck and Bitfocus Companion</h4><ul>
+   <li>In <b>📱 Phone Remote</b>, tick <b>Allow control links</b>. SanctuaryCue lists a web address for each command: next and previous slide, next and previous item, a given item (<i>item?n=3</i>), clear, words, black, logo, Output ON/OFF, alerts, the timer and the audio.</li>
+   <li>In Companion (free), add a <b>Generic HTTP</b> connection, then give a Stream Deck button a <b>GET</b> action with one of those addresses. Click an address in SanctuaryCue to copy it.</li>
+   <li><i>state</i> returns what's on screen now, for button labels. The addresses contain the PIN; the phone remote itself can stay off.</li></ul>`],
  ['backup', 'Backup and moving computers', `<h3>Backup and moving computers</h3><ul>
    <li><b>Automatic backups:</b> ⚙ Settings → <b>🛟 Backups…</b> → <b>Choose folder…</b> and pick a USB stick or a OneDrive / Google Drive folder. Every day SanctuaryCue copies your songs, schedules, presentations, themes and settings there (the last 14 days are kept), plus every picture, video, audio file and imported Bible (copied once each). If the folder is missing (USB stick unplugged) it tries again later and says so.</li>
    <li><b>Restore from a backup…</b> (same window) picks a <i>library-date.json</i> file from the backup folder and puts everything back, media included. On a new computer, install SanctuaryCue, plug in the USB stick and restore.</li>
@@ -3975,6 +4195,8 @@ async function preflight(full){
     if (it.type === 'presentation' && pres(it.presId).pptx) { let k = 0; for (const x of pres(it.presId).pptx.slides) if (!(await hasBlob(x.mediaId))) k++;
       if (k) add('bad', `${q}: ${k} slide picture${k === 1 ? ' is' : 's are'} missing. Import the PowerPoint again.`, it.id); }
     if (it.type === 'media' && !(await hasBlob(it.mediaId))) add('bad', `${q}: the picture or video file is missing.`, it.id, mediaItem(it.mediaId) && {kind: 'media', id: it.mediaId});
+    for (const [si, acts] of Object.entries(it.actions || {})) for (const a of acts) if (a.a === 'audio' && !(await hasBlob(a.audioId)))
+      add('bad', `${q}: slide ${+si + 1} plays audio (⚡) that is missing.`, it.id, audioItem(a.audioId) && {kind: 'audio', id: a.audioId});
     if (it.type === 'audio' && !(await hasBlob(it.audioId))) add('bad', `${q}: the audio file is missing.`, it.id, audioItem(it.audioId) && {kind: 'audio', id: it.audioId});
     if (it.type === 'youtube') ytItems.push(it);
     if (it.type === 'countdown' && it.mode === 'time') { const [hh, mm] = String(it.time || '').split(':').map(Number), d = new Date(); d.setHours(hh, mm || 0, 0, 0);
@@ -4118,6 +4340,7 @@ function openSettings(focusTheme){
 if (VIEW === 'output') runOutput('main');
 else if (VIEW === 'alt') runOutput('alt');
 else if (VIEW === 'stream') runOutput('stream');
+else if (VIEW === 'obs') runOutput('obs');
 else if (VIEW === 'stage') runStageDisplay();
 else buildControl();
 </script>
