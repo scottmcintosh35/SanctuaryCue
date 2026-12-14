@@ -455,6 +455,27 @@ test('Studio: design a graphic, save it to Media, make a matching set and edit i
   ok(r.size2 !== r.size1, 'the picture changed');
 });
 
+test('Scripture themes: one look for every passage, with the reference styled by the theme', async () => {
+  const r = await page.run(`ui.tab = 'bible'; renderLeft(); ${W(300)} document.querySelector('#bLook').click(); ${W(400)}
+    const out = {cards: document.querySelectorAll('#modal [data-sct]').length};
+    document.querySelector('#modal [data-sct="sc-lectern"] .th').click(); ${W(200)}
+    out.setting = db.settings.scriptureThemeId; out.added = db.themes.filter(t => t.id === 'sc-lectern').length;
+    out.marked = document.querySelector('#modal .card2.sel')?.dataset.sct; document.querySelector('#modal [data-x]').click();
+    out.side = document.querySelector('#bLook').textContent;
+    const it = {id: uid(), type: 'scripture', ref: 'John 3:16', title: 'John 3:16', translation: 'kjv', verses: localPassage(await builtinKJV(), 'John 3:16')};
+    svc().items.push(it); save(); renderService(); out.theme = itemTheme(it).name; goLive(it.id, 0); ${W(700)} return out;`);
+  eq([r.cards, r.setting, r.added, r.marked, r.theme], [11, 'sc-lectern', 1, 'sc-lectern', 'Lectern'], 'Lectern chosen for all Scripture');
+  ok(r.side.includes('Lectern'), 'the Scriptures tab shows the look: ' + r.side);
+  const out = await output();
+  const o = await out.run(`const b = document.querySelector('.layer.txt .box2'), f = b.firstChild;
+    return {first: f.className || '', ref: f.textContent, color: getComputedStyle(f).color, caps: getComputedStyle(f).textTransform,
+      bg: getComputedStyle(document.querySelector('.layer.bg .bgfill')).backgroundImage.slice(0, 15), text: b.textContent.includes('For God so loved')};`);
+  out.close();
+  eq(o, {first: 'ref', ref: 'John 3:16 (KJV)', color: 'rgb(217, 164, 65)', caps: 'uppercase', bg: 'linear-gradient', text: true}, 'reference above the words, gold caps, on the theme background');
+  const back = await page.run(`useScriptureTheme('scripture'); svc().items.pop(); save(); renderService(); return theme(itemThemeId({type: 'scripture'})).id;`);
+  eq(back, 'scripture', 'back to the original Scripture theme');
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

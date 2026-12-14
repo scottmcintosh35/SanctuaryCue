@@ -2,6 +2,22 @@
 /* ------------------------------------------------------------------ */
 /* Shared stage renderer (Output, Stream overlay, operator previews)   */
 /* ------------------------------------------------------------------ */
+// A theme's text box: its colour (default black) at its strength (default 55%)
+function boxBg(th){ const h = /^#[0-9a-f]{6}$/i.test(th.boxColor || '') ? th.boxColor : '#000000', o = Math.max(0, Math.min(100, +(th.boxOp ?? 55))) / 100;
+  return `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${o})`; }
+// The Scripture reference ("John 3:16 (KJV)"): above or below the words, its own colour, size and style, and an optional short accent line
+function refStyle(r, th, twoCols){
+  const above = th.refPos === 'above', col = th.refColor || '';
+  if (col) r.style.color = col;
+  if (+th.refSize) r.style.fontSize = +th.refSize + 'em';
+  if (th.refStyle === 'caps') Object.assign(r.style, {textTransform: 'uppercase', letterSpacing: '.14em', fontWeight: 700});
+  else if (th.refStyle === 'italic') r.style.fontStyle = 'italic';
+  if (col || th.refStyle) r.style.opacity = 1;
+  if (above) Object.assign(r.style, {marginTop: 0, marginBottom: '.7em'});
+  if (th.refLine) { const c = col || th.color || '#ffffff', x = twoCols ? 'center' : ({left: 'left', right: 'right'}[th.align] || 'center');
+    Object.assign(r.style, {backgroundImage: `linear-gradient(${c},${c})`, backgroundRepeat: 'no-repeat', backgroundSize: '2.4em 3px',
+      backgroundPosition: `${x} ${above ? 'bottom' : 'top'}`, [above ? 'paddingBottom' : 'paddingTop']: '.65em'}); }
+}
 function createStage(hostEl, mediaURL, opts = {}){
   const ytMode = opts.yt || 'thumb';   // 'play' (with sound) · 'mute' · 'thumb' (picture only, for previews)
   hostEl.classList.add('host');
@@ -45,9 +61,10 @@ function createStage(hostEl, mediaURL, opts = {}){
         const h = document.createElement('div'); h.className = 'pv'; h.textContent = v || ''; c.append(h, document.createTextNode(t)); b.appendChild(c); } }
     else b.textContent = slide.text;
     if (+th.lh) b.style.lineHeight = th.lh;
-    if (th.box) Object.assign(b.style, {background:'rgba(0,0,0,.55)', padding:'24px 40px', borderRadius:'10px'});
+    if (th.box) Object.assign(b.style, {background: boxBg(th), padding:'24px 40px', borderRadius:'10px'});
     if (slide.cd) { const n = document.createElement('div'); n.className = 'cdn'; n._cd = slide.cd; const st = cdState(slide.cd); n.textContent = st.text; n.classList.toggle('cdend', !!st.msg); b.appendChild(n); }
-    if (slide.ref) { const r = document.createElement('div'); r.className = 'ref'; r.textContent = slide.ref; b.appendChild(r); }
+    if (slide.ref) { const r = document.createElement('div'); r.className = 'ref'; r.textContent = slide.ref; refStyle(r, th, !!slide.text2);
+      if (th.refPos === 'above') b.prepend(r); else b.appendChild(r); }
     d.appendChild(b);
     if (slide.foot) { const f = document.createElement('div'); f.className = 'foot'; f.textContent = slide.foot;
       Object.assign(f.style, {color: th.color, fontFamily: th.font, textShadow: th.shadow ? '0 2px 6px rgba(0,0,0,.9)' : 'none'}); d.appendChild(f); }

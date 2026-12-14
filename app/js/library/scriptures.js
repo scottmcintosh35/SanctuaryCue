@@ -69,6 +69,8 @@ function renderBible(){
     <div class="side-h">Side by side</div>
     <select id="bTr2" style="width:100%" title="Show a second version next to the first on the screen"><option value="">One version only</option>${db.bibles.map(x => `<option value="local:${x.id}">+ ${esc(x.abbr)} ${esc(x.name)}</option>`).join('')}${TRANSLATIONS.map(([k, ab, n]) => `<option value="${k}">+ ${ab} ${esc(n)}</option>`).join('')}</select>
     <button class="sm" id="bPaste" style="margin-top:8px">Paste a passage…</button>
+    <div class="side-h">Look on the screen</div>
+    <button class="sm" id="bLook" style="width:100%;text-align:left" title="Choose a ready-made look for Bible passages">📖 ${esc(theme(scriptureThemeId()).name)} <span class="muted">· change…</span></button>
     <p class="muted">Click a verse to preview it, shift-click for a range, double-click to go live.</p>`;
   $('#bImp').onclick = () => $('#bFile').click();
   $('#bFile').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; if (ui.tab === 'bible') renderBible(); };
@@ -81,7 +83,7 @@ function renderBible(){
       <span id="bHint" class="muted grow"></span><button class="acc" id="bAdd">＋ Add to schedule</button></div><div id="bTable"></div>`;
   $('#libSide').querySelectorAll('[data-tr]').forEach(d => d.onclick = () => { b.tr = d.dataset.tr; b.lastKey = ''; db.settings.bibleTr = b.tr; save(); renderBible(); const full = resolveRef(b.ref); if (full) bibleLookup(full); });
   $('#bTr2').value = b.tr2 || ''; $('#bTr2').onchange = async e => { b.tr2 = e.target.value; db.settings.bibleTr2 = b.tr2; save(); if (b.full && b.verses.length) { await addSecondVersion(b.full); renderVerseTable(); setBiblePreview(); } };
-  $('#bPaste').onclick = pastePassage;
+  $('#bPaste').onclick = pastePassage; $('#bLook').onclick = openScriptureThemes;
   $('#bAdd').onclick = () => { if (!b.verses.length) return toast('Look up a passage first'); setBiblePreview(); addToService(newItemFrom({t:'preview'})); };
   wireRefInput(); renderVerseTable();
 }

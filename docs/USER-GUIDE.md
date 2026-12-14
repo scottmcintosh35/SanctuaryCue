@@ -181,10 +181,11 @@ Start typing a book and it fills in: `gen` → Genesis, `1 jn` → 1 John, `ps 2
 **Bibles on this computer:** click **＋ Import** under *On this computer* (or use the top Import button, or drop files on the window) and pick Bible XML files, or a .zip of them. Zefania, OpenSong and numbered-book XML formats are supported. Imported Bibles work offline and stay on this PC (they are not part of Export, so keep the original files). ✕ removes one.
 The app remembers the last translation you used. Public-domain translations (KJV, WEB, ASV, BBE, YLT, Darby) are also available online, and **Paste a passage…** takes any text.
 References: `jn 3:16-18`, `rom 8:28,31`, `ps 23`, `jn 3:35-4:2`, `ruth 1-2`.
+**📖 Scripture themes:** under **Look on the screen** in the Scriptures tab (or **📖 Scripture themes…** in the Themes tab), click one of the ready-made looks: Parchment, Night Watch, Lectern, Clean Light, Still Waters, Dawn, Royal, Stone, Memory Verse or Livestream Verse. Every Bible passage then uses it. **Edit** changes it, including where the reference goes (above or below), its style (plain, spaced caps, italic), size, colour and an accent line. One passage can still have its own theme.
 
 ## Presentations and themes
 - **Presentations** are reusable slide decks (welcome loops, announcements, sermon points) kept in the library.
-- **Themes** set the font, layout and background (gradients, images or video loops). Click a theme to apply it to the selected schedule item; ★ makes it the default. Edit themes there or in Settings.
+- **Themes** set the font, layout and background (gradients, images or video loops). Click a theme to apply it to the selected schedule item; ★ makes it the default. Edit themes there or in Settings, including the Scripture reference's position and style and the text box colour.
 
 ## Before the service: ✓ Check
 **✓ Check** (next to Run sheet) looks over the schedule and the computer and lists what to fix:

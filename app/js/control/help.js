@@ -97,6 +97,7 @@ const HELP = [
    <li>The <b>King James Version is built in</b> and works with no internet at all. The other public-domain versions are looked up online; Bibles you import work offline too.</li>
    <li><b>Two versions side by side:</b> under <b>Side by side</b> pick a second version (e.g. + WEB, or a Bible you imported such as a Spanish one). The verse list gets a second column and every slide shows the two versions next to each other, each with its name above it. Pick <i>One version only</i> to go back.</li>
    <li>Tick the verses you want, then add them to the schedule. Each verse becomes a slide with the reference underneath.</li>
+   <li><b>📖 Scripture themes:</b> under <b>Look on the screen</b> (or in the <b>Themes</b> tab), click a ready-made look such as Parchment, Night Watch, Lectern, Clean Light or Livestream Verse. Every Bible passage then uses it. <b>Edit</b> changes its font and colours and where the reference goes. To give one passage its own look, select it in the schedule and click a theme in the Themes tab.</li>
    <li>Import Bibles you have in XML form (Zefania, OpenSong; .xml or .zip) by dropping them on the window. They are stored on this computer and work without internet.</li></ul>`],
  ['media', 'Media and backgrounds', `<h3>Media and backgrounds</h3><ul>
    <li><b>＋ Add</b> pictures and videos, or drop them on the window. Click a thumbnail to show it on the screen <b>by itself</b> (the words are hidden). Click it again, or take any slide live, and it goes away.</li>
@@ -145,7 +146,9 @@ const HELP = [
    <li>The <b>Timer</b> box on the right is a smaller timer for sermons and segments. It shows on the foldback and, if you tick <i>on output</i>, in the corner of the screens. ${K('T')} starts and pauses it.</li></ul>`],
  ['themes', 'Themes', `<h3>Themes</h3><ul>
    <li>A theme is the look of the words: font, size, colour, position, shadow and background.</li>
-   <li>The <b>Themes</b> tab lists them; click one to edit it. Choose the default theme in Settings; any item can use a different theme from the list in the middle panel.</li></ul>`],
+   <li>The <b>Themes</b> tab lists them; click one to edit it. Choose the default theme in Settings; any item can use a different theme from the list in the middle panel.</li>
+   <li><b>📖 Scripture themes…</b> offers ready-made looks for Bible passages; the one you pick is used for all Scripture (Settings → Scripture theme).</li>
+   <li>In the theme editor, <b>Scripture reference</b> sets where the reference goes (above or below the words), its style (plain, spaced caps or italic), size, colour and an accent line. <b>Text box colour and strength</b> sets the box behind the words.</li></ul>`],
  ['studio', '🎨 Studio: design graphics', `<h3>🎨 Studio</h3>
   <p>Design welcome slides, announcements, sermon series graphics and QR codes. Open it from <b>Media → 🎨 Studio: design a graphic…</b>.</p><ul>
    <li><b>▦ Templates</b> start you off in your brand colours. <b>Your designs</b> are listed there too, to open again.</li>

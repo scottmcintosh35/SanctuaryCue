@@ -102,6 +102,7 @@ function openSettings(focusTheme){
     <div class="grid2">
       <div><label>Church name (logo screen / brand mark when no logo image)</label><input id="stN" style="width:100%" value="${esc(st.churchName)}"></div>
       <div><label>Default theme</label><select id="stDef" style="width:100%">${themeOptions(st.defaultThemeId, false)}</select></div>
+      <div><label>Scripture theme <button class="sm" id="stScG" title="Ready-made looks for Bible passages">📖 Choose…</button></label><select id="stSc" style="width:100%">${themeOptions(scriptureThemeId(), false)}</select></div>
       <div><label>Default lines per slide (songs)</label><select id="stL" style="width:100%">${LINE_OPTS.slice(1).map(([v, n]) => `<option value="${v}" ${String(st.linesPerSlide) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div><label>Fade length (ms)</label><input id="stT" type="number" min="50" max="3000" step="50" style="width:100%" value="${st.fadeMs}"></div>
       <div><label>Stream overlay key colour</label><input id="stK" type="color" value="${esc(st.streamKey)}"></div>
@@ -122,11 +123,12 @@ function openSettings(focusTheme){
     <div class="grid2" id="thForm"></div>
     <div style="position:relative;aspect-ratio:16/9;margin-top:10px;border-radius:6px;overflow:hidden" id="thPrev"></div>`,
   m => { const fade = +$('#stT', m).value || 400;
-    Object.assign(st, {churchName:$('#stN', m).value, defaultThemeId:$('#stDef', m).value, linesPerSlide:+$('#stL', m).value || 0,
+    Object.assign(st, {churchName:$('#stN', m).value, defaultThemeId:$('#stDef', m).value, scriptureThemeId:$('#stSc', m).value, linesPerSlide:+$('#stL', m).value || 0,
       transition: +st.transition ? fade : 0, fadeMs: fade, ccliLicense:$('#stCc', m).value, showCcli:$('#stShowCc', m).checked, blankEnd:$('#stBlank', m).checked,
       streamKey:$('#stK', m).value, streamThemeId:$('#stST', m).value, msgTemplates:$('#stTpl', m).value.split('\n').map(s => s.trim()).filter(Boolean)});
     save(); renderAll(); renderTemplates(); refreshLive(); });
   m.querySelector('[data-x]').addEventListener('click', () => { renderAll(); refreshLive(); });
+  $('#stScG', m).onclick = e => { e.preventDefault(); m.classList.remove('open'); openScriptureThemes(); };
   $('#stCcli', m).onclick = exportCcli; $('#stBk', m).onclick = openBackups; $('#stVol', m).onclick = () => { m.classList.remove('open'); openVolunteer(); };
   if ($('#stUpd', m)) {
     host.updateState().then(s => { $('#stVer', m).textContent = s.current; renderUpd(s); });
@@ -136,7 +138,8 @@ function openSettings(focusTheme){
     $('#stLogSave', m).onclick = async () => { const r = await host.logSave(); if (r && r.path) toast('Saved: ' + r.path.split(/[\\/]/).pop()); }; }
   $('#stCcliClr', m).onclick = () => { if (confirm('Clear the CCLI usage log? Export it first if you still need it.')) { db.ccliLog = []; save(); $('#stCcli', m).textContent = 'Export CCLI usage report (0 entries)'; } };
   const prev = createStage($('#thPrev', m), opMediaURL);
-  const pv = () => ({slide:{text:'Amazing grace! How sweet the sound\nThat saved a wretch like me!'}, theme:{...theme(tid)}, bg: (theme(tid).bg && theme(tid).bg.kind !== 'none') ? theme(tid).bg : live.bg, transition:0, timer:live.timer});
+  let pvScr = null;   // preview with a Bible verse (null: for Scripture themes) or a song
+  const pv = () => ({slide: (pvScr ?? (theme(tid).kind === 'scripture' || tid === scriptureThemeId())) ? SC_SAMPLE : {text:'Amazing grace! How sweet the sound\nThat saved a wretch like me!'}, theme:{...theme(tid)}, bg: (theme(tid).bg && theme(tid).bg.kind !== 'none') ? theme(tid).bg : live.bg, transition:0, timer:live.timer});
   const draw = () => {
     $('#thSel', m).innerHTML = themeOptions(tid, false);
     const t = theme(tid);
@@ -150,7 +153,16 @@ function openSettings(focusTheme){
       <div><label>Margin (px)</label><input data-k="pad" type="number" style="width:100%" value="${t.pad}"></div>
       <div><label>Style</label><div class="row">${['bold','upper','shadow','box'].map(k => `<label class="chk"><input type="checkbox" data-k="${k}" ${t[k]?'checked':''}>${{bold:'Bold',upper:'CAPS',shadow:'Shadow',box:'Text box'}[k]}</label>`).join('')}</div></div>
       <div><label>Background</label><select data-bgsel style="width:100%">${bgOptions(t.bg)}</select></div>
-      <div><label>…or a custom colour</label><input type="color" data-bgc value="${t.bg && t.bg.kind === 'color' && /^#[0-9a-f]{6}$/i.test(t.bg.color) ? t.bg.color : '#1e3a5f'}"></div>`;
+      <div><label>…or a custom colour</label><input type="color" data-bgc value="${t.bg && t.bg.kind === 'color' && /^#[0-9a-f]{6}$/i.test(t.bg.color) ? t.bg.color : '#1e3a5f'}"></div>
+      <div><label>Text box colour and strength (%)</label><div class="row"><input data-k="boxColor" type="color" value="${esc(t.boxColor || '#000000')}"><input data-k="boxOp" type="number" min="0" max="100" step="5" style="width:70px" value="${t.boxOp ?? 55}"></div></div>
+      <div><label>Preview with</label><select data-pvsel style="width:100%"><option value="song">A song</option><option value="scr">A Bible verse</option></select></div>
+      <div style="grid-column:1/-1"><h3 style="margin:10px 0 0;font-size:13px">Scripture reference <span class="muted" style="font-weight:400">(“John 3:16 (KJV)”)</span></h3></div>
+      <div><label>Position</label><select data-k="refPos" style="width:100%">${[['', 'Below the words'], ['above', 'Above the words']].map(([v, n]) => `<option value="${v}" ${(t.refPos || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Style</label><select data-k="refStyle" style="width:100%">${[['', 'Plain'], ['caps', 'SPACED CAPS'], ['italic', 'Italic']].map(([v, n]) => `<option value="${v}" ${(t.refStyle || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Size</label><select data-k="refSize" style="width:100%">${[['', 'Normal'], ['0.4', 'Small'], ['0.65', 'Large']].map(([v, n]) => `<option value="${v}" ${String(t.refSize || '') === v || (v === '' && +t.refSize === 0.5) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Colour</label><div class="row"><input data-k="refColor" type="color" value="${esc(t.refColor || t.color)}"><label class="chk"><input type="checkbox" data-k="refLine" ${t.refLine ? 'checked' : ''}>Accent line</label></div></div>`;
+    $('[data-pvsel]', m).value = pv().slide === SC_SAMPLE ? 'scr' : 'song';
+    $('[data-pvsel]', m).onchange = e => { pvScr = e.target.value === 'scr'; prev.render(pv()); };
     $('#thForm', m).querySelectorAll('[data-k]').forEach(inp => inp.oninput = () => { const k = inp.dataset.k;
       t[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value; save(); prev.render(pv()); if (k === 'name') $('#thSel', m).innerHTML = themeOptions(tid, false); });
     fontPicker($('[data-fontbtn]', m), t.font, css => { t.font = css; save(); prev.render(pv()); });
@@ -159,7 +171,7 @@ function openSettings(focusTheme){
     $('[data-bgc]', m).oninput = e => { t.bg = {kind:'color', color: e.target.value}; save(); $('[data-bgsel]', m).innerHTML = bgOptions(t.bg); prev.render(pv()); };
     prev.render(pv());
   };
-  $('#thSel', m).onchange = e => { tid = e.target.value; draw(); };
+  $('#thSel', m).onchange = e => { tid = e.target.value; pvScr = null; draw(); };
   $('#thNew', m).onclick = () => { const t = {...DEFAULT_THEMES[0], id:uid(), name:'New theme'}; db.themes.push(t); tid = t.id; save(); draw(); };
   $('#thDup', m).onclick = () => { const t = {...theme(tid), id:uid(), name: theme(tid).name + ' copy'}; db.themes.push(t); tid = t.id; save(); draw(); };
   $('#thDel', m).onclick = () => { if (db.themes.length < 2) return; db.themes = db.themes.filter(t => t.id !== tid); tid = db.themes[0].id; save(); draw(); };

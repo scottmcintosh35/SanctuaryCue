@@ -171,7 +171,7 @@ function itemTitle(it){
   if (it.type === 'countdown') return it.mode === 'time' ? 'Countdown to ' + clock12(it.time) : fmtTime((+it.mins || 0) * 60000) + ' countdown';
   return it.title || it.ref || 'Untitled';
 }
-function itemThemeId(it){ if (it.themeId) return it.themeId; if (it.type === 'song') return song(it.songId)?.themeId || ''; if (it.type === 'scripture') return 'scripture'; if (it.type === 'presentation') return pres(it.presId)?.themeId || ''; return ''; }
+function itemThemeId(it){ if (it.themeId) return it.themeId; if (it.type === 'song') return song(it.songId)?.themeId || ''; if (it.type === 'scripture') return scriptureThemeId(); if (it.type === 'presentation') return pres(it.presId)?.themeId || ''; return ''; }
 function songInfoText(it){ const s = it && song(it.songId); if (!s) return ''; const semis = +it.transpose || 0;
   const k = s.key ? (semis ? `Key ${transposeKey(s.key, semis)} (written in ${s.key})` : `Key ${s.key}`) : (semis ? `${semis > 0 ? '+' : ''}${semis} semitones` : '');
   return [k, s.tempo ? s.tempo + ' BPM' : '', s.timeSig || ''].filter(Boolean).join(' · '); }

@@ -108,6 +108,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **YouTube** videos play full screen with sound (needs internet), with start and stop times.
 - **Audio** playback with fade out and loop, for walk-in music.
 - **Themes** for fonts, colours, layout, text box, shadow and backgrounds, plus a theme editor. Text shadow (colour, strength, softness, distance) and outline (colour, thickness) can be adjusted per song.
+- **📖 Scripture themes:** ten ready-made looks for Bible passages (Parchment, Night Watch, Lectern, Clean Light, Still Waters, Dawn, Royal, Stone, Memory Verse, Livestream Verse), picked in one click. Themes also set where the reference goes and its style, colour and accent line.
 
 ### Messages and announcements
 - **Audience alerts** (lower third), with templates such as *"Nursery: parent of #{number}"*, that can hide themselves after a set time.
