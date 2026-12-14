@@ -421,6 +421,27 @@ test('backups: back up, then restore from the list (keeping a copy of the librar
   ok(copy.songs.some(s => s.title === 'Changed after the backup'), 'the safety copy has the library as it was before restoring');
 });
 
+test('big library: 5,000 songs stay quick to list, search and save', async () => {
+  const r = await page.run(`const keep = db.songs;
+    const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');
+    const line = i => Array.from({length: 7}, (_, k) => W[(i * 7 + k * 3) % W.length]).join(' ');
+    db.songs = [...keep, ...Array.from({length: 5000}, (_, i) => ({id: 'big' + i, number: String(9000 + i), title: 'Big Song ' + i, author: 'Writer ' + (i % 300), ccli: '', copyright: '', arrangements: [], lines: '',
+      text: Array.from({length: 6}, (_, v) => 'Verse ' + (v + 1) + '\\n' + [0, 1, 2, 3].map(k => line(i + v + k)).join('\\n')).join('\\n\\n') + (i === 4321 ? '\\n\\nEnd\\nzebra crossing lyric' : '')}))];
+    ui.tab = 'songs'; ui.songView = 'all'; ui.songQ = ''; renderLeft();
+    const time = f => { const a = performance.now(); f(); return performance.now() - a; };
+    const M = document.querySelector('#libMain'), out = {};
+    out.list = time(() => renderSongTable()); out.rows = M.querySelectorAll('tr[data-song]').length;
+    M.querySelector('[data-more]').click(); out.more = M.querySelectorAll('tr[data-song]').length;
+    out.search = time(() => { ui.songQ = 'zebra'; renderSongTable(); }); out.found = [...M.querySelectorAll('tr[data-song]')].map(t => t.dataset.song);
+    ui.songQ = '13321'; renderSongTable(); out.byNumber = M.querySelector('tr[data-song]')?.dataset.song;
+    out.save = time(() => save()); out.undo = UNDO.past.length <= 40;
+    ui.songQ = ''; db.songs = keep; save(); renderLeft(); return out;`, 60000);
+  eq([r.rows, r.more], [200, 400], 'draws 200 songs, then 200 more');
+  eq(r.found, ['big4321'], 'lyric search finds a song far down the list');
+  eq(r.byNumber, 'big4321', 'number search');
+  ok(r.list < 600 && r.search < 600 && r.save < 600, `quick: list ${r.list | 0} ms, search ${r.search | 0} ms, save ${r.save | 0} ms`);
+});
+
 test('no errors in the console', async () => {
   const errs = page.errors.filter(e => !/Electron Security Warning|favicon/i.test(e));
   ok(!errs.length, errs.slice(0, 5).join('\n'));

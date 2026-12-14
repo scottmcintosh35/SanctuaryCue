@@ -121,6 +121,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 
 ### Keeping your work safe
 - **Automatic backups** every day and when you close the app, to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles. **Restore** picks a day from a list and keeps a copy of your library first.
+- **Big libraries:** stays quick with thousands of songs. The song list shows 200 at a time and loads more as you scroll, and search finds any song by number, title, author or lyrics.
 - **☀ Sunday check:** one button opens the screens, shows a test slide (then puts back what was showing), plays a test sound and checks the schedule, step by step.
 - **Volunteer mode:** a simpler screen with only the controls for running the service, and an optional PIN to leave it.
 - **Lower thirds:** a name and title, or a Bible reference, in a band at the bottom of the screen over whatever is showing; saved for next week, styled, and on the livestream too.

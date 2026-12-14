@@ -859,11 +859,19 @@ setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
 /* Undo / redo: a copy of the library is kept before each change (changes within a second count as one) */
 const UNDO = {past: [], future: [], cur: null, t: 0, max: 40};
 function save(){ const j = JSON.stringify(db);
-  if (UNDO.cur !== null && j !== UNDO.cur && !UNDO.applying) { if (Date.now() - UNDO.t > 1000) { UNDO.past.push(UNDO.cur); if (UNDO.past.length > UNDO.max) UNDO.past.shift(); } UNDO.future = []; UNDO.t = Date.now(); }
-  UNDO.cur = j; renderUndoBtns();
-  localStorage.setItem('sanctuary-db', j); pushRemote(); if (VIEW === 'control') localStorage.setItem('sanctuary-backup-dirty', '1');
+  // a big library keeps fewer undo steps, so they don't fill the memory (at least 10 steps, up to 40)
+  const keep = Math.max(10, Math.min(UNDO.max, Math.floor(60e6 / Math.max(1, j.length))));
+  if (UNDO.cur !== null && j !== UNDO.cur && !UNDO.applying) { if (Date.now() - UNDO.t > 1000) UNDO.past.push(UNDO.cur); UNDO.future = []; UNDO.t = Date.now(); }
+  while (UNDO.past.length > keep) UNDO.past.shift();
+  UNDO.cur = j; renderUndoBtns(); saveWrite(j); pushRemote(); if (VIEW === 'control') localStorage.setItem('sanctuary-backup-dirty', '1');
   if (host && host.flushStorage) { clearTimeout(save._f); save._f = setTimeout(() => host.flushStorage(), 1500); } }   // write to disk soon, not whenever Chromium gets round to it
 
+/* Several saves in quick succession (typing, dragging) write to disk once. Anything waiting is written straight away when the window closes. */
+let SAVE_PENDING = null;
+function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; localStorage.setItem('sanctuary-db', j); return; }
+  SAVE_PENDING = j; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
+function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; localStorage.setItem('sanctuary-db', j); }
+window.addEventListener('pagehide', saveFlush); window.addEventListener('beforeunload', saveFlush);
 const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
   notesOn:false, notesPage:0, notesPages:0, ticker:null,
   timer:{label:'Countdown', remaining:300, endAt:null, running:false, showOnOutput:false}};
@@ -2476,7 +2484,10 @@ function editItemNote(it){
 }
 
 /* --- library: songs --- */
-function previewSong(id){ ui.preview = {id:'preview-'+id, type:'song', songId: id}; ui.selItemId = ui.preview.id; renderSongTable(); renderSlides(); renderCue(); }
+function previewSong(id){ ui.preview = {id:'preview-'+id, type:'song', songId: id}; ui.selItemId = ui.preview.id;
+  const M = $('#libMain'), row = ui.tab === 'songs' && ui.songView !== 'songselect' && M.querySelector(`tr[data-song="${CSS.escape(id)}"]`);
+  if (row) { M.querySelectorAll('tr.sel[data-song]').forEach(r => r.classList.remove('sel')); row.classList.add('sel'); } else renderSongTable();
+  renderSlides(); renderCue(); }
 function renderSongs(){
   $('#libSide').innerHTML = `<input id="songQ" style="width:100%" placeholder="🔍 Search number, title, author, lyrics" value="${esc(ui.songQ)}">
     <div class="side-h">Songs</div><div class="side-l"><div data-sv="all" class="${ui.songView === 'all' ? 'sel' : ''}">♫ All songs <span class="muted">${db.songs.length}</span></div></div>
@@ -2485,12 +2496,24 @@ function renderSongs(){
     ${host && host.ewLibrary ? `<button class="sm" id="songEw" style="margin-top:6px;width:100%" title="Copy the songs and presentations from EasyWorship 6, 7 or 8">⇪ Import from EasyWorship…</button>` : ''}
     <p class="muted">Click to preview · double-click or ＋ to add · drag onto the schedule.</p>`;
   $('#libSide').querySelectorAll('[data-sv]').forEach(d => d.onclick = () => { ui.songView = d.dataset.sv; renderSongs(); });
-  $('#songQ').oninput = e => { ui.songQ = e.target.value; if (ui.songView !== 'all') { ui.songView = 'all'; renderSongs(); $('#songQ').focus(); } else renderSongTable(); };
+  $('#songQ').oninput = e => { ui.songQ = e.target.value; if (ui.songView !== 'all') { ui.songView = 'all'; renderSongs(); $('#songQ').focus(); } else { clearTimeout(renderSongs._t); if (db.songs.length > 800) renderSongs._t = setTimeout(renderSongTable, 150); else renderSongTable(); } };
   $('#songNew').onclick = () => editSong(null);
   $('#songImp').onclick = () => $('#importFile').click();
   if ($('#songEw')) $('#songEw').onclick = () => importEwLibrary(false);
   renderSongTable();
 }
+/* Big libraries: searchable lyrics are worked out once per song (until it changes), and only SONG_PAGE rows are drawn at a time. */
+const SONG_PAGE = 200, LYR = new WeakMap(), USED_CELL = new Map();
+function songLyrics(s){ let c = LYR.get(s); if (!c || c.text !== s.text) { c = {text: s.text, low: stripChords(s.text).toLowerCase()}; LYR.set(s, c); } return c.low; }
+function usedCell(id){ const u = songUse(id); if (!u.count) return '<td class="muted" title="Not used yet">—</td>';
+  const k = isoDay(new Date()) + '|' + u.last + '|' + u.count; let c = USED_CELL.get(k);
+  if (!c) { if (USED_CELL.size > 5000) USED_CELL.clear();
+    c = `<td class="muted" title="Used ${u.count} time${u.count === 1 ? '' : 's'}, last on ${fmtDay(u.last, true)}">${esc(agoText(u.last))}${u.count > 1 ? ` <span style="opacity:.7">(${u.count}×)</span>` : ''}</td>`; USED_CELL.set(k, c); }
+  return c; }
+function songRow([s, sn]){ return `<tr draggable="true" data-newtype="song" data-newid="${s.id}" data-song="${s.id}" class="${ui.preview && ui.preview.songId === s.id ? 'sel' : ''}">
+      <td class="muted">${esc(s.number || '')}</td><td>${esc(s.title)}</td><td class="muted">${esc(sn || s.author)}</td><td class="muted">${esc(s.ccli)}</td>${usedCell(s.id)}
+      <td style="text-align:right"><button class="sm" data-add="${s.id}" title="Add to schedule">＋</button> <button class="sm" data-edit="${s.id}">Edit</button></td></tr>`; }
+function songMoreRow(left){ return left > 0 ? `<tr class="songMore"><td colspan="6" style="text-align:center"><button class="sm" data-more="1">Show ${Math.min(left, SONG_PAGE)} more (${left} not shown)</button></td></tr>` : ''; }
 function renderSongTable(){
   if (ui.tab !== 'songs') return;
   if (ui.songView === 'songselect') return renderSongSelect();
@@ -2498,7 +2521,7 @@ function renderSongTable(){
   const list = db.songs.map(s => { const sn = String(s.number || '').toLowerCase();
     if (num && sn === q) return [s, '', 0]; if (num && sn.startsWith(q)) return [s, '', 1];
     if (!q || s.title.toLowerCase().includes(q) || (s.author || '').toLowerCase().includes(q)) return [s, '', 2];
-    const l = stripChords(s.text).split('\n').find(l => l.toLowerCase().includes(q)); return l ? [s, l.trim(), 3] : null; }).filter(Boolean)
+    if (!songLyrics(s).includes(q)) return null; const l = stripChords(s.text).split('\n').find(l => l.toLowerCase().includes(q)); return l ? [s, l.trim(), 3] : null; }).filter(Boolean)
     .sort((a, b) => a[2] - b[2] || (num ? (parseInt(a[0].number) || 1e9) - (parseInt(b[0].number) || 1e9) : 0)
       || (ui.songSort === 'recent' ? songUse(b[0].id).last.localeCompare(songUse(a[0].id).last) : ui.songSort === 'oldest' ? (songUse(a[0].id).last || '0').localeCompare(songUse(b[0].id).last || '0') : 0)
       || a[0].title.localeCompare(b[0].title));
@@ -2506,17 +2529,25 @@ function renderSongTable(){
   const M = $('#libMain');
   M.innerHTML = `<table class="lt"><thead><tr><th style="width:56px">#</th><th style="width:32%;cursor:pointer" data-sort="title" title="Sort by title">Title${!ui.songSort || ui.songSort === 'title' ? ' ▾' : ''}</th><th style="width:26%">${q ? 'Match' : 'Author'}</th><th style="width:11%">CCLI #</th>
       <th style="width:15%;cursor:pointer" data-sort="used" title="Click to sort: most recently used first, then least recently used first">Last used${ui.songSort === 'recent' ? ' ▾' : ui.songSort === 'oldest' ? ' ▴' : ''}</th><th style="width:16%"></th></tr></thead><tbody>
-    ${list.map(([s, sn]) => `<tr draggable="true" data-newtype="song" data-newid="${s.id}" data-song="${s.id}" class="${ui.preview && ui.preview.songId === s.id ? 'sel' : ''}">
-      <td class="muted">${esc(s.number || '')}</td><td>${esc(s.title)}</td><td class="muted">${esc(sn || s.author)}</td><td class="muted">${esc(s.ccli)}</td>
-      <td class="muted" title="${(u => u.count ? `Used ${u.count} time${u.count === 1 ? '' : 's'}, last on ${fmtDay(u.last, true)}` : 'Not used yet')(songUse(s.id))}">${(u => u.count ? esc(agoText(u.last)) + (u.count > 1 ? ` <span style="opacity:.7">(${u.count}×)</span>` : '') : '—')(songUse(s.id))}</td>
-      <td style="text-align:right"><button class="sm" data-add="${s.id}" title="Add to schedule">＋</button> <button class="sm" data-edit="${s.id}">Edit</button></td></tr>`).join('')}</tbody></table>
+    ${(() => { // keep the selected song in view when it's further down the list
+      const key = q + '|' + (ui.songSort || ''), sel = ui.preview && ui.preview.songId; if (ui.songShowKey !== key) { ui.songShowKey = key; ui.songShow = SONG_PAGE; }
+      const at = sel ? list.findIndex(x => x[0].id === sel) : -1; if (at >= ui.songShow) ui.songShow = Math.ceil((at + 1) / SONG_PAGE) * SONG_PAGE;
+      return list.slice(0, ui.songShow).map(songRow).join('') + songMoreRow(list.length - ui.songShow); })()}</tbody></table>
     ${list.length ? '' : '<div class="empty">No songs found.</div>'}`;
-  M.querySelectorAll('[data-song]').forEach(tr => {
-    tr.onclick = e => { if (e.target.tagName !== 'BUTTON') previewSong(tr.dataset.song); };
-    tr.ondblclick = e => { if (e.target.tagName !== 'BUTTON') addToService({type:'song', songId: tr.dataset.song}); }; });
-  M.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addToService({type:'song', songId: b.dataset.add}));
-  M.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editSong(b.dataset.edit));
-  M.querySelectorAll('[data-sort]').forEach(th => th.onclick = () => { ui.songSort = th.dataset.sort === 'title' ? 'title' : ui.songSort === 'recent' ? 'oldest' : 'recent'; renderSongTable(); });
+  const more = () => { const tb = M.querySelector('tbody'), r = M.querySelector('.songMore'); if (!tb || !r) return;
+    const from = ui.songShow; ui.songShow += SONG_PAGE; r.remove();
+    tb.insertAdjacentHTML('beforeend', list.slice(from, ui.songShow).map(songRow).join('') + songMoreRow(list.length - ui.songShow)); watchMore(); };
+  // the next rows appear by themselves as you scroll near the end
+  const watchMore = () => { const r = M.querySelector('.songMore'); if (!r || !window.IntersectionObserver) return;
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); more(); } }, {root: M.closest('#libMain') || null, rootMargin: '400px'}); io.observe(r); };
+  watchMore();
+  M.onclick = e => { const b = e.target.closest('button'), tr = e.target.closest('[data-song]'), th = e.target.closest('[data-sort]');
+    if (b && b.dataset.more) return more();
+    if (b && b.dataset.add) return addToService({type:'song', songId: b.dataset.add});
+    if (b && b.dataset.edit) return editSong(b.dataset.edit);
+    if (th) { ui.songSort = th.dataset.sort === 'title' ? 'title' : ui.songSort === 'recent' ? 'oldest' : 'recent'; return renderSongTable(); }
+    if (tr && !b) previewSong(tr.dataset.song); };
+  M.ondblclick = e => { const tr = e.target.closest('[data-song]'); if (tr && !e.target.closest('button')) addToService({type:'song', songId: tr.dataset.song}); };
 }
 /* --- SongSelect (CCLI): the real site in its own window; lyric downloads land in the library --- */
 function renderSongSelect(){
@@ -3789,7 +3820,7 @@ async function runBackup(manual){
 }
 // closing the app: if anything changed since the last backup, today's backup is brought up to date first
 if (VIEW === 'control' && host && host.onClosing) host.onClosing(async () => {
-  const st = db.settings;
+  saveFlush(); const st = db.settings;
   if (st.backupOn && st.backupRoot && localStorage.getItem(BK_DIRTY) !== '0') {
     document.body.insertAdjacentHTML('beforeend', '<div id="closingBk" style="position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff">🛟 Saving a backup before closing…</div>');
     try { await Promise.race([runBackup(false), new Promise(r => setTimeout(r, 15000))]); } catch {}
