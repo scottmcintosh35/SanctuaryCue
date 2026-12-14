@@ -362,6 +362,46 @@ test('media playlists: pictures and videos that play by themselves', async () =>
   ok(!r.pfEmpty, 'the check does not call a full playlist empty');
 });
 
+test('Sunday check: screens, test slide (then back to what was showing) and the schedule check', async () => {
+  const r = await page.run(`const sc = db.settings.screens; sc.alt.enabled = false; sc.foldback.enabled = false; sc.foldback2.enabled = false; save();
+    const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 1); live.clearBg = false; broadcast(); ${W(300)}
+    const before = {itemId: live.itemId, index: live.index, since: live.itemSince};
+    document.querySelector('#sunBtn').click();
+    for (let i = 0; i < 60 && /Checking|Waiting/.test(document.querySelector('#sunL')?.innerText || 'Checking'); i++) ${W(250)}
+    const list = document.querySelector('#sunL').innerText;
+    document.querySelector('#sunL [data-act="2"]').click(); ${W(800)}
+    return {before, list, testLive: live.itemId};`, 40000);
+  ok(/Open: Output/.test(r.list), 'screens opened: ' + r.list);
+  ok(/checked|to fix|look at/.test(r.list), 'schedule checked: ' + r.list);
+  eq(r.testLive, 'preview-suntest', 'the test slide is live');
+  const out = await output();
+  ok(/Test slide/.test(await out.run(`return document.querySelector('.layer.txt')?.innerText || '';`)), 'test slide on the Output');
+  const after = await page.run(`document.querySelector('#sunL [data-yes="2"]').click(); ${W(600)}
+    const res = {itemId: live.itemId, index: live.index, since: live.itemSince, clearBg: live.clearBg, sum: document.querySelector('#sunSum').textContent};
+    document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return res;`);
+  eq([after.itemId, after.index, after.since, after.clearBg], [r.before.itemId, r.before.index, r.before.since, false], 'back to exactly what was showing');
+  ok(/step to go/.test(after.sum), 'one step (the sound) left: ' + after.sum);
+  ok(!/Test slide/.test(await out.run(`${W(300)} return document.querySelector('.layer.txt')?.innerText || '';`)), 'test slide gone from the Output');
+  out.close();
+});
+
+test('volunteer mode: only the live controls, and a PIN to leave', async () => {
+  const set = async (sel, v) => page.run(`document.querySelector(${JSON.stringify(sel)}).value = ${JSON.stringify(v)}; return 1;`);
+  await page.run(`openVolunteer(); ${W(200)} return 1;`); await set('#vpPin', '7531');
+  const on = await page.run(`document.querySelector('#modal [data-s]').click(); ${W(500)}
+    const vis = s => { const e = document.querySelector(s); return !!e && e.offsetParent !== null; };
+    return {vol: document.body.classList.contains('vol'), settings: vis('#settingsBtn'), lib: vis('#lib'), next: vis('#outToggle'), exit: vis('#volExit'), sun: vis('#sunBtn'),
+      drag: document.querySelector('#svcList .it')?.getAttribute('draggable'), pin: !!db.settings.volPin && db.settings.volPin !== '7531'};`);
+  eq(on, {vol: true, settings: false, lib: false, next: true, exit: true, sun: true, drag: 'false', pin: true}, 'volunteer mode');
+  await page.run(`volLeave(); ${W(300)} return 1;`); await set('#askIn', '0000');
+  const wrong = await page.run(`document.querySelector('#modal [data-s]').click(); ${W(400)} return document.body.classList.contains('vol');`);
+  eq(wrong, true, 'a wrong PIN keeps volunteer mode on');
+  await page.run(`volLeave(); ${W(300)} return 1;`); await set('#askIn', '7531');
+  const right = await page.run(`document.querySelector('#modal [data-s]').click(); ${W(500)} const r = {vol: document.body.classList.contains('vol'), settings: document.querySelector('#settingsBtn').offsetParent !== null};
+    delete db.settings.volPin; db.settings.volStart = false; save(); return r;`);
+  eq(right, {vol: false, settings: true}, 'the right PIN goes back to the full app');
+});
+
 test('backups: back up, then restore from the list (keeping a copy of the library first)', async () => {
   const dir = JSON.stringify(BKDIR);
   const r = await page.run(`const st = db.settings; st.backupRoot = ${dir}; st.backupOn = true; save();

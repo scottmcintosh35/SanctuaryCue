@@ -105,6 +105,12 @@ The **Sermon notes** box on the right holds the preacher's notes for the current
 ## Chords, key and tempo
 Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`), plus a key, tempo and time signature (song editor → Song details). Only the foldback shows the chords, above the words, with the key and tempo at the top; the audience sees just the words. Pick **Key** in the middle panel to play a song in another key for one schedule (the chords move with it). ChordPro files (.cho, .pro, .chopro) import with their chords. Foldback → **Chords** and **Key & tempo** in Displays turn them on or off.
 
+## Sunday check
+Click **☀ Sunday check** at the top when you arrive. It counts the displays, opens the screens, shows a test slide to read from the back (then puts back what was showing), plays a test sound, runs ✓ Check and shows when the service starts. **↻ Run again** repeats it after a fix.
+
+## Volunteer mode
+**⚙ Settings → 🔒 Volunteer mode…** switches to a simpler screen for volunteers: the schedule, slides and live controls, alerts, lower thirds and the timer, without the library, editing or settings. Set an optional PIN to leave it, and choose whether SanctuaryCue always starts this way. Click **🔒 Volunteer mode** at the top to go back to the full app.
+
 ## Lower thirds
 The **Lower third** box on the right shows a name and a second line (*Pastor Sam Lee · Lead Pastor*, or a Bible reference) in a band at the bottom of the screen, over the slide. Click **Show**; choose a time or *Until hidden*. **📖** fills it from the reference or song on screen, **★ Save** keeps it for next time, and **🎨 Style** sets the colour, position and font. It also shows on the livestream overlay and OBS, and can be shown by a ⚡ slide action or a Stream Deck button (`lt?n=1`, `ltHide`).
 

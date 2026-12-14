@@ -94,6 +94,15 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .plth{position:relative;aspect-ratio:16/9;background:#222 center/cover;border:2px solid transparent;border-radius:5px;cursor:pointer;overflow:hidden}
 .plth video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.plth span{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;background:#000a;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plth.on{border-color:var(--acc)}.plth b{position:absolute;top:3px;left:3px;z-index:1;background:var(--acc);color:#000;border-radius:10px;padding:0 7px;font-size:12px}#ltShow.on{background:var(--live);color:#fff}
+#volExit{display:none}body.vol #volExit{display:inline-block;background:#2d4a7a;color:#fff;border-color:#4a6fae}
+body.vol #svcNew,body.vol #svcRen,body.vol #svcDel,body.vol #svcSave,body.vol #svcOpen,body.vol #undoB,body.vol #redoB,body.vol #qsBtn,body.vol #displaysBtn,body.vol #openStream,body.vol #remoteBtn,body.vol #settingsBtn,body.vol #exportBtn,body.vol #importBtn,body.vol #updBtn{display:none!important}
+body.vol .novol{display:none}body.vol main{grid-template-rows:minmax(0,1fr) 0 0}body.vol #lib,body.vol #split{display:none}
+body.vol #svcPane>.row:first-child,body.vol #svcPane [data-del],body.vol #svcPane .nt.add,body.vol #svcPane .bgb,body.vol #panelsBtn,body.vol #msgSave,body.vol #ltSave,body.vol #ltStyleBtn{display:none!important}
+body.vol #centerHead select,body.vol #centerHead label,body.vol #centerHead .bgchip,body.vol #centerHead button:not(#itAlt){display:none!important}
+body.vol .slide .act:not(.on){display:none}body.vol .slide .act{pointer-events:none}
+.sun li{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line);list-style:none}.sun{padding:0;margin:0}.sun .i{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none;background:#333;color:#aaa}
+.sun li.ok .i{background:#1f5e37;color:#9ff0b9}.sun li.warn .i{background:#6b5216;color:#ffd166}.sun li.bad .i{background:#6b1f1f;color:#ff9b9b}.sun li.run .i{background:#2d4a7a;color:#cfe0ff}
+.sun .t{flex:1}.sun .t small{display:block;color:var(--dim);font-size:12px}
 .altbar[hidden]{display:none!important}.altbar{margin-top:8px;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;background:#2a2342;border:1px solid #5b4a9a;font-size:12px}.altbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.altbar b{color:#c9b8ff}
 .slide .lab .act{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004;margin-left:auto}.slide .lab .act.on{background:var(--acc);color:#111}.slide:not(:hover) .lab .act:not(.on){opacity:0}
 .slide .lab .tsec{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004}
@@ -1083,6 +1092,7 @@ function cuePos(){ return ui.cue || (live.itemId ? nextPos(live.itemId, live.ind
 function take(){ const p = cuePos(); if (p) goLive(p.itemId, p.index); }
 function handleKey(e){
   const tg = e.target, inField = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable);
+  if (volOn() && (e.ctrlKey || e.metaKey) && /^[zyk]$/i.test(e.key)) { e.preventDefault(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !inField && /^[zy]$/i.test(e.key)) { e.preventDefault(); return undoRedo(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K') && !$('#editor')?.classList.contains('open')) { e.preventDefault(); return openQuickSearch(); }
   if (inField) return;
@@ -1345,6 +1355,91 @@ function renderAltBar(){
   b.innerHTML = `<span class="t" title="The Alternate output is showing its own item instead of a copy of the Output"><b>Alternate:</b> ${esc(itemTitle(it))}${n > 1 ? ` · ${a.index + 1} / ${n}` : ''}</span>
     ${n > 1 ? '<button class="sm" id="altP" title="Previous slide on the Alternate output">◀</button><button class="sm" id="altN" title="Next slide on the Alternate output">▶</button>' : ''}<button class="sm" id="altM" title="Show a copy of the Output on the Alternate output again">Copy the Output</button>`;
   if ($('#altP')) $('#altP').onclick = () => altStep(-1); if ($('#altN')) $('#altN').onclick = () => altStep(1); $('#altM').onclick = altMirror;
+}
+
+/* --- volunteer mode: only the controls for running the service --- */
+const volOn = () => !!(db && db.settings && db.settings.volOn);
+function volApply(){ document.body.classList.toggle('vol', volOn()); if (volOn() && ui.tab !== 'songs') {} renderService(); renderSlides(); }
+function volEnter(quiet){ db.settings.volOn = true; save(); volApply(); if (!quiet) toast('Volunteer mode: only the controls for running the service. 🔒 at the top goes back to the full app.'); }
+async function volLeave(){
+  const st = db.settings;
+  if (st.volPin) { const p = await ask('Type the PIN to leave volunteer mode', '', 'password'); if (p == null) return;
+    if (await sha256b64('sc-vol:' + p) !== st.volPin) return toast('That PIN is not right'); }
+  st.volOn = false; save(); volApply(); toast('Back to the full app');
+}
+function openVolunteer(){
+  const st = db.settings;
+  const m = modal('🔒 Volunteer mode', `<p class="muted" style="margin-top:0">A simpler screen for whoever runs the service. It keeps the schedule, the slides, Live, audio, alerts, lower thirds, the timer and ☀ Sunday check, and hides the library, editing, settings, Displays, export and import, so nothing gets changed by accident.</p>
+    <label>PIN to leave volunteer mode (optional)</label><div class="row" style="align-items:center"><input id="vpPin" type="password" inputmode="numeric" maxlength="12" placeholder="${st.volPin ? 'A PIN is set: type a new one to change it' : 'No PIN: anyone can leave'}" style="width:260px">${st.volPin ? '<button class="sm" id="vpClr">Remove the PIN</button>' : ''}</div>
+    <label class="chk" style="margin-top:10px;display:flex"><input type="checkbox" id="vpStart" ${st.volStart ? 'checked' : ''}> Always start SanctuaryCue in volunteer mode</label>
+    <p class="muted" style="font-size:12px">The PIN stops accidents; it isn't a password for keeping someone out of this computer. The phone remote and Stream Deck buttons keep working.</p>`,
+    async () => { const p = $('#vpPin', m).value.trim(); if (p) { if (p.length < 4) { toast('Use at least 4 digits or letters'); return false; } st.volPin = await sha256b64('sc-vol:' + p); }
+      st.volStart = $('#vpStart', m).checked; save(); volEnter(); }, 'Turn on volunteer mode');
+  if ($('#vpClr', m)) $('#vpClr', m).onclick = () => { delete st.volPin; save(); toast('PIN removed'); m.classList.remove('open'); openVolunteer(); };
+}
+
+/* --- Sunday check: get the screens, sound and schedule ready, step by step --- */
+function testToneURL(){
+  if (testToneURL.u) return testToneURL.u;
+  const sr = 44100, n = sr * 1.6, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const t = i / sr, f = t < .8 ? 660 : 880, env = Math.min(1, t * 40) * Math.max(0, 1 - ((t % .8) / .8)) ** 1.5; v.setInt16(44 + i * 2, Math.sin(2 * Math.PI * f * t) * env * 0.35 * 32767, true); }
+  return testToneURL.u = URL.createObjectURL(new Blob([b], {type: 'audio/wav'}));
+}
+async function playTestTone(){ const a = new Audio(testToneURL()); if (a.setSinkId && db.settings.audioSink) try { await a.setSinkId(db.settings.audioSink); } catch {} await a.play().catch(() => {}); }
+let sunTestOn = false;
+function sunTestSlide(on){
+  if (on) { if (!sunTestOn) sunTestOn = {prev: {itemId: live.itemId, slides: live.slides, index: live.index, since: live.itemSince, bg: live.bg, clearText: live.clearText, clearBg: live.clearBg, black: live.black, logo: live.logo, out: live.outputOff, sel: ui.selItemId}};
+    ui.preview = {id: 'preview-suntest', type: 'text', title: 'Test slide', text: `Test slide · ${db.settings.churchName || 'SanctuaryCue'}\nCan you read this from the back row?\n${new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}`};
+    live.outputOff = false; goLive('preview-suntest', 0); }
+  else if (sunTestOn) { const p = sunTestOn.prev; sunTestOn = false; ui.preview = null;
+    // put back exactly what was showing, without starting the item again (no slide actions, timing keeps counting)
+    Object.assign(live, {itemId: p.itemId, slides: p.slides, index: p.index, itemSince: p.since, bg: p.bg, clearText: p.clearText, clearBg: p.clearBg, black: p.black, logo: p.logo, outputOff: p.out});
+    const it = p.itemId && findItem(p.itemId); if (it) scheduleAuto(it, p.index); ui.selItemId = p.sel && findItem(p.sel) ? p.sel : null;
+    broadcast(); renderService(); renderSlides(); }
+}
+async function openSundayCheck(){
+  const s = svc(), st = db.settings, sc = st.screens, roles = ['output', ...['alt', 'foldback', 'foldback2'].filter(r => sc[r] && sc[r].enabled)];
+  const steps = [
+    {k: 'disp', t: 'Displays', run: async () => { let ds = []; try { ds = host && host.displays ? await host.displays() : []; } catch {}
+      if (!host || !host.displays) return ['info', 'Displays can only be counted in the desktop app.'];
+      const ext = ds.filter(d => !d.primary).length;
+      return [ext ? 'ok' : 'warn', `${ds.length} display${ds.length === 1 ? '' : 's'} connected${ext ? '' : ': only this monitor. Is the projector on and plugged in?'}`, {label: 'Show numbers', run: () => host.identifyDisplays && host.identifyDisplays()}]; }},
+    {k: 'scr', t: 'Open the screens', run: async () => { if (!roles.every(screenOpen)) { openScreens(); await new Promise(r => setTimeout(r, 2500)); }
+      const open = roles.filter(screenOpen); return [open.length === roles.length ? 'ok' : 'bad', open.length === roles.length ? `Open: ${roles.map(r => SCREEN_NAMES[r]).join(', ')}` : `Didn't open: ${roles.filter(r => !screenOpen(r)).map(r => SCREEN_NAMES[r]).join(', ')}`]; }},
+    {k: 'slide', t: 'Test slide', hint: 'Puts a test slide on the screens for you to check, then goes back to what was showing', ask: 'Can you read the test slide on every screen, from the back?', act: {label: 'Show the test slide', run: () => sunTestSlide(true)}},
+    {k: 'sound', t: 'Test sound', hint: `Plays two chimes through ${st.audioSink ? 'the sound output chosen for audio' : 'the computer\'s sound output'}`, ask: `Did you hear the two chimes${st.audioSink ? ' through the sound system' : ''}?`, act: {label: '♪ Play the test sound', run: playTestTone}},
+    {k: 'check', t: 'Check the schedule', run: async () => { const r = await preflight(true); preflightBadge();
+      return [r.bad ? 'bad' : r.warn ? 'warn' : 'ok', r.bad ? `${r.bad} problem${r.bad === 1 ? '' : 's'} to fix in “${s.name}”` : r.warn ? `Ready, with ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : `“${s.name}” is ready: ${r.checked} item${r.checked === 1 ? '' : 's'} checked`, {label: 'See the details', run: openPreflight}]; }},
+    {k: 'time', t: 'Time', run: async () => { const base = planBase(s), pi = planInfo(s);
+      if (s.start && base) { const mins = Math.round((base - Date.now()) / 60000);
+        return ['ok', mins > 0 ? `The service starts at ${clock12(s.start)}, in ${mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min'}${pi.total ? `; planned length ${fmtLen(pi.total)}` : ''}` : `The service started at ${clock12(s.start)}`]; }
+      return ['info', `It's ${clockStr()}.${s.date && s.date !== localDay() ? ` This schedule is for ${fmtDay(s.date)}, not today.` : ''} Set a start time with ⏱ Timing to see ahead / behind during the service.`]; }}
+  ];
+  const state = {};
+  const m = modal('☀ Sunday check', `<p class="muted" style="margin-top:0">Getting “${esc(s.name)}” ready. Each step runs by itself; the test slide and sound need you to look and listen.</p><ul class="sun" id="sunL"></ul>
+    <div class="row" style="margin-top:12px;align-items:center"><span id="sunSum" class="grow" style="font-weight:600"></span><button id="sunAgain" class="sm">↻ Run again</button></div>`, null);
+  m.querySelector('.card').style.width = 'min(720px, 95vw)';
+  const ICON = {ok: '✓', warn: '!', bad: '✕', info: 'i', run: '…', ask: '?', todo: '○'};
+  const draw = () => {
+    $('#sunL', m).innerHTML = steps.map((x, i) => { const r = state[x.k] || ['run', 'Waiting…'];
+      return `<li class="${r[0]}"><span class="i">${ICON[r[0]] || '?'}</span><span class="t"><b>${esc(x.t)}</b><small>${esc(r[1])}</small></span>
+        ${x.ask ? `<button class="sm" data-act="${i}">${esc(x.act.label)}</button>${r[0] === 'ask' ? `<button class="sm acc" data-yes="${i}">Yes</button><button class="sm" data-no="${i}">No</button>` : ''}` : r[2] ? `<button class="sm" data-more="${i}">${esc(r[2].label)}</button>` : ''}</li>`; }).join('');
+    const vals = Object.values(state).map(r => r[0]), bad = vals.filter(v => v === 'bad').length, warn = vals.filter(v => v === 'warn').length, todo = steps.filter(x => !state[x.k] || ['run', 'ask', 'todo'].includes(state[x.k][0])).length;
+    $('#sunSum', m).textContent = todo ? `${todo} step${todo === 1 ? '' : 's'} to go` : bad ? `✕ ${bad} thing${bad === 1 ? '' : 's'} to fix` : warn ? `! Ready, with ${warn} thing${warn === 1 ? '' : 's'} to look at` : '✓ All set. Have a good service!';
+    m.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { const x = steps[+b.dataset.act]; await x.act.run(); state[x.k] = ['ask', x.ask]; draw(); });
+    m.querySelectorAll('[data-yes]').forEach(b => b.onclick = () => { const x = steps[+b.dataset.yes]; state[x.k] = ['ok', x.k === 'slide' ? 'Readable on every screen' : 'Heard it']; if (x.k === 'slide') sunTestSlide(false); draw(); });
+    m.querySelectorAll('[data-no]').forEach(b => b.onclick = () => { const x = steps[+b.dataset.no]; if (x.k === 'slide') sunTestSlide(false);
+      state[x.k] = ['bad', x.k === 'slide' ? 'Not readable: check the projector, its input and focus, or choose the display again in 🖥 Displays' : 'No sound: check the mixer channel and volume, and the sound output under Media → Audio']; draw(); });
+    m.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { const r = state[steps[+b.dataset.more].k]; r && r[2] && r[2].run(); });
+  };
+  const runAll = async () => { for (const x of steps) if (!x.ask) delete state[x.k]; for (const x of steps) if (x.ask && !state[x.k]) state[x.k] = ['todo', x.hint];
+    draw(); for (const x of steps) { if (x.ask) continue; state[x.k] = ['run', 'Checking…']; draw(); try { state[x.k] = await x.run(); } catch (e) { state[x.k] = ['warn', String(e.message || e)]; } draw(); } };
+  $('#sunAgain', m).onclick = runAll;
+  const mo = new MutationObserver(() => { if (!m.classList.contains('open') || !$('#sunL', m)) { mo.disconnect(); if (sunTestOn) sunTestSlide(false); } });
+  mo.observe(m, {attributes: true, attributeFilter: ['class'], childList: true});
+  host && host.log && host.log('info', 'Sunday check started');
+  await runAll();
 }
 
 /* --- media playlists: pictures and videos that play by themselves --- */
@@ -2005,6 +2100,7 @@ function buildControl(){
       <select id="svcSel" title="Schedule"></select>
       <button id="svcCal" class="sm" title="Calendar: all schedules by date, past services and templates">📅</button><button id="qsBtn" class="sm" title="Find anything: songs, hymn numbers, Bible verses, media, schedules (Ctrl+K)">🔍</button><button id="svcNew" class="sm" title="New schedule: empty, a copy of an earlier one, or from a template">＋ Schedule</button><button id="svcRen" class="sm" title="Rename this schedule, or change its date">✎</button><button id="svcDel" class="sm" title="Delete this schedule">🗑</button><button id="svcSave" class="sm" title="Save this schedule, with its songs, presentations and media, to one file you can open on another computer">💾 Save</button><button id="svcOpen" class="sm" title="Open a schedule file: SanctuaryCue (.sancue) or EasyWorship (.ewsx)">📂 Open</button><input type="file" id="svcFile" accept=".sancue,.ewsx,.ewp,.ewpx" hidden><button id="svcPrint" class="sm" title="Print the schedule, with notes, song orders and timings, for the pastor and team">🖨 Run sheet</button><button id="svcCheck" class="sm" title="Pre-service check: missing songs, pictures, videos and audio, the screens, fonts, sound and backups">✓ Check</button><button id="undoB" class="sm" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redoB" class="sm" title="Redo (Ctrl+Y)" disabled>↷</button>
       <div class="grow"></div>
+      <button id="sunBtn" title="Sunday check: open the screens, show a test slide, play a test sound and check everything, step by step">☀ Sunday check</button>
       <button class="acc" id="openOut" title="Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays">▶ Screens</button>
       <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback">🖥 Displays</button>
       <button id="openStream" title="Lyrics for your livestream: a see-through OBS Browser Source or a green-screen window, and OBS scene switching">Stream Overlay</button>
@@ -2012,12 +2108,13 @@ function buildControl(){
       <button id="settingsBtn">⚙ Settings</button>
       <button id="exportBtn">Export</button><button id="importBtn">Import</button>
       <button id="updBtn" hidden></button>
+      <button id="volExit" title="Volunteer mode: only the controls for running the service. Click to go back to the full app">🔒 Volunteer mode</button>
       <button id="helpBtn" title="How to use SanctuaryCue (?)">❓ Help</button>
       <input type="file" id="importFile" accept=".sancue,.ewsx,.ewp,.ewpx,.json,.txt,.usr,.cho,.crd,.pro,.chopro,.chordpro,.xml,.zip,.pptx,.ppt,.pptm,.ppsx,.pps,.odp,image/*,video/*,audio/*,.wma,.aif,.aiff,.aifc,.ac3,.eac3,.amr,.ape,.wv,.mp2,.caf,.mka,.dts,.opus,.flac" multiple hidden>
     </header>
     <main>
       <aside id="left"><div id="splitV" title="Drag to make the Schedule wider or narrower (double-click to reset)"></div>
-        <div id="svcBox"><div class="boxhead"><span>Schedule</span><span class="sthz"><span>drag items here</span><span class="sthbtns" title="Picture size (or hold Ctrl and turn the mouse wheel over the schedule)"><button id="sthDown" class="sm" title="Smaller pictures">−</button><button id="sthUp" class="sm" title="Bigger pictures">＋</button></span></span></div><div id="svcPane" class="pane"></div></div>
+        <div id="svcBox"><div class="boxhead"><span>Schedule</span><span class="sthz"><span class="novol">drag items here</span><span class="sthbtns" title="Picture size (or hold Ctrl and turn the mouse wheel over the schedule)"><button id="sthDown" class="sm" title="Smaller pictures">−</button><button id="sthUp" class="sm" title="Bigger pictures">＋</button></span></span></div><div id="svcPane" class="pane"></div></div>
       </aside>
       <section id="center"><div id="centerHead"></div><div id="slides"></div>
         <div id="slideZoom" title="Slide size (or hold Ctrl and turn the mouse wheel over the slides)"><span>Slide size</span><button id="szDown" class="sm" title="Smaller slides">−</button><input type="range" id="szRange" min="120" max="520" step="10"><button id="szUp" class="sm" title="Bigger slides">＋</button></div></section>
@@ -2110,6 +2207,7 @@ function buildControl(){
   $('#helpBtn').onclick = () => openHelp();
   $('#exportBtn').onclick = () => { download(`sanctuarycue-library-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(db, null, 2), 'application/json'); toast('Exported library (media files are not included)'); };
   $('#importBtn').onclick = () => $('#importFile').click();
+  $('#sunBtn').onclick = openSundayCheck; $('#volExit').onclick = volLeave; volApply(); if (db.settings.volStart && !db.settings.volOn) volEnter(true);
   $('#svcPrint').onclick = openRunSheet; $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
   $('#svcSave').onclick = () => saveScheduleFile().catch(e => modal('Could not save the schedule', `<p>${esc(e.message)}</p>`));
   $('#svcOpen').onclick = () => $('#svcFile').click();
@@ -2156,14 +2254,14 @@ function buildControl(){
   const sg = $('#slides');
   sg.ondragover = e => { const it = findItem(ui.selItemId); if (!bgDragMedia() || !takesBg(it)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; sg.classList.add('bgover'); };
   sg.ondragleave = e => { if (!sg.contains(e.relatedTarget)) sg.classList.remove('bgover'); };
-  sg.ondrop = e => { sg.classList.remove('bgover'); const m = bgDragMedia(), it = findItem(ui.selItemId); if (!m || !takesBg(it)) return; e.preventDefault(); e.stopPropagation(); setItemBg(it, m); };
+  sg.ondrop = e => { sg.classList.remove('bgover'); if (volOn()) return; const m = bgDragMedia(), it = findItem(ui.selItemId); if (!m || !takesBg(it)) return; e.preventDefault(); e.stopPropagation(); setItemBg(it, m); };
   const box = $('#svcBox');
   box.ondragover = e => { const ty = [...e.dataTransfer.types]; if (!ty.includes('text/x-sanctuary') && !ty.includes('text/x-sanctuary-move')) return;
     e.preventDefault(); box.classList.add('dropping'); document.querySelectorAll('#svcList .dragover, #svcList .bgover').forEach(x => x.classList.remove('dragover', 'bgover'));
     const row = e.target.closest?.('.it'); if (!row) return;
     row.classList.add(bgDropOn(row, e) ? 'bgover' : 'dragover'); };
   box.ondragleave = e => { if (!box.contains(e.relatedTarget)) { box.classList.remove('dropping'); document.querySelectorAll('#svcList .dragover, #svcList .bgover').forEach(x => x.classList.remove('dragover', 'bgover')); } };
-  box.ondrop = e => { box.classList.remove('dropping'); const row = e.target.closest?.('.it'); row?.classList.remove('dragover', 'bgover');
+  box.ondrop = e => { box.classList.remove('dropping'); if (volOn()) { e.preventDefault(); return; } const row = e.target.closest?.('.it'); row?.classList.remove('dragover', 'bgover');
     if (row && bgDropOn(row, e)) { e.preventDefault(); e.stopPropagation(); setItemBg(svc().items.find(i => i.id === row.dataset.id), bgDragMedia()); return; }
     if (handleScheduleDrop(e.dataTransfer, row?.dataset.id || null)) { e.preventDefault(); e.stopPropagation(); } };
   document.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
@@ -2327,7 +2425,7 @@ function addToService(item){ svc().items.push({id:uid(), ...item}); save(); rend
 function renderService(){
   const s = svc(), P = $('#svcPane'), pi = planInfo(s);
   P.innerHTML = `<div class="row" style="margin-bottom:6px"><button class="sm" id="addHdr">＋ Header</button><button class="sm" id="addTxt">＋ Text slides</button><button class="sm" id="addCd" title="A countdown clock before the service">＋ Countdown</button><button class="sm" id="addCol">＋ Colour bg</button><button class="sm" id="svcTiming" title="Start time and planned length of each item, to see during the service whether you're ahead or behind">⏱ Timing${pi.total ? ' · ' + fmtLen(pi.total) : ''}</button></div>
-    <div class="list" id="svcList">${s.items.map(it => `<div class="it ${it.type==='header'?'hdr':''} ${it.id===ui.selItemId?'sel':''} ${it.id===live.itemId?'live':''}" draggable="true" data-id="${it.id}">
+    <div class="list" id="svcList">${s.items.map(it => `<div class="it ${it.type==='header'?'hdr':''} ${it.id===ui.selItemId?'sel':''} ${it.id===live.itemId?'live':''}" draggable="${volOn() ? 'false' : 'true'}" data-id="${it.id}">
       ${it.type==='header' ? `<span class="t">${esc(itemTitle(it))}</span>` : `<span class="th" data-th="${it.id}"></span><span class="col"><span class="t">${esc(itemTitle(it))}</span><span class="nt ${it.notes ? '' : 'add'}" data-note="${it.id}" title="${it.notes ? esc(it.notes) + '\n\n' : ''}Click to ${it.notes ? 'change' : 'add'} a note for this item">${it.notes ? '✎ ' + esc(it.notes.split('\n')[0]) : '＋ notes'}</span><span class="k">${+it.plan ? `<span class="pl" title="Planned${pi.at[it.id] != null && s.start ? ' start ' + planClock(s, pi.at[it.id]) + ',' : ''} length ${fmtLen(+it.plan)}">⏱ ${s.start ? planClock(s, pi.at[it.id]) + ' · ' : ''}${fmtLen(+it.plan)}</span> · ` : ''}${({presentation:'slides', scripture:'bible'})[it.type] || it.type}${it.stopAt ? ` · stops ${esc(stopClock(it.id))}` : ''}${it.type === 'song' && song(it.songId)?.number ? ` · #${esc(song(it.songId).number)}` : ''}${it.type === 'song' && song(it.songId)?.key ? ` · key ${esc(transposeKey(song(it.songId).key, +it.transpose || 0))}` : ''}</span></span>`}${it.bgMediaId && mediaItem(it.bgMediaId) ? `<span class="bgb" data-bgx="${it.id}" title="Background: ${esc(mediaItem(it.bgMediaId).name)} (click to remove)">${mediaItem(it.bgMediaId).type === 'video' ? '🎞' : '🖼'}</span>` : ''}<button class="sm" data-del="${it.id}" title="Remove">✕</button></div>`).join('')
       || '<div class="muted" style="padding:16px 4px">Empty schedule. Drag songs, scripture and media here from below, or use ＋.</div>'}</div>`;
   $('#addHdr').onclick = async () => { const t = await ask('Header title', 'Message'); if (t) { s.items.push({id:uid(), type:'header', title:t}); save(); renderService(); } };
@@ -2337,7 +2435,7 @@ function renderService(){
   $('#addCol').onclick = async () => { const c = await ask('Background colour', '#1e3a5f', 'color'); if (c) { live.bg = {kind:'color', color:c}; live.clearBg = false; broadcast(); } };
   P.querySelectorAll('.it').forEach(el => {
     el.onclick = e => { if (e.target.dataset.del) return;
-      if (e.target.dataset.note) { editItemNote(s.items.find(i => i.id === e.target.dataset.note)); return; }
+      if (e.target.dataset.note && !volOn()) { editItemNote(s.items.find(i => i.id === e.target.dataset.note)); return; }
       if (e.target.dataset.bgx) { const it = s.items.find(i => i.id === e.target.dataset.bgx); if (confirm(`Remove the background from “${itemTitle(it)}”?`)) setItemBg(it, null); return; } const it = s.items.find(i => i.id === el.dataset.id); if (it.type === 'header') return; ui.preview = null; ui.selItemId = it.id; renderService(); renderSlides(); renderCue(); };
     el.ondblclick = () => { const it = s.items.find(i => i.id === el.dataset.id); if (it.type !== 'header') goLive(it.id, 0); };
     el.ondragstart = e => { e.dataTransfer.setData('text/x-sanctuary-move', el.dataset.id); e.dataTransfer.effectAllowed = 'move'; };
@@ -3965,7 +4063,7 @@ function renderSlides(){
   const head = $('#centerHead'), grid = $('#slides'); const it = findItem(ui.selItemId);
   if (it && it.type === 'audio') return renderAudioItem(it, head, grid);
   if (it && it.type === 'youtube') return renderYtItem(it, head, grid);
-  if (!it) { head.innerHTML = '<h2 class="muted">Nothing selected</h2>'; grid.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick something from the schedule or the library below it.<br><br>New here? Click <b>❓ Help</b> at the top for a quick tour.<br><br>Keys: → / Space next · ← previous · Enter take cued slide · Esc clear all · F2 text · F3 background · F4 logo · F6 brand · B black · T timer<br><br>＋ Countdown (above the schedule) adds a clock before the service · Media → ▶ YouTube plays YouTube videos</div>'; return; }
+  if (!it) { head.innerHTML = '<h2 class="muted">Nothing selected</h2>'; grid.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick something from the schedule' + (volOn() ? '' : ' or the library below it') + '.<br><br>New here? Click <b>❓ Help</b> at the top for a quick tour.<br><br>Keys: → / Space next · ← previous · Enter take cued slide · Esc clear all · F2 text · F3 background · F4 logo · F6 brand · B black · T timer<br><br>＋ Countdown (above the schedule) adds a clock before the service · Media → ▶ YouTube plays YouTube videos</div>'; return; }
   const slides = slidesFor(it), th = itemTheme(it), isPreview = ui.preview && it === ui.preview, tbg = themeBg(it);
   const s = it.type === 'song' ? song(it.songId) : null;
   head.innerHTML = `<h2 ${isPreview ? 'draggable="true" data-newtype="preview" title="Drag onto the schedule"' : ''}>${esc(itemTitle(it))} <span class="muted">${it.type}${isPreview ? ' · preview, not in schedule' : ''}</span></h2>
@@ -4217,6 +4315,21 @@ const HELP = [
  ['themes', 'Themes', `<h3>Themes</h3><ul>
    <li>A theme is the look of the words: font, size, colour, position, shadow and background.</li>
    <li>The <b>Themes</b> tab lists them; click one to edit it. Choose the default theme in Settings; any item can use a different theme from the list in the middle panel.</li></ul>`],
+ ['sunday', 'Sunday check', `<h3>☀ Sunday check</h3>
+  <p>Click <b>☀ Sunday check</b> at the top when you arrive. It works through the setup step by step:</p><ul>
+   <li><b>Displays:</b> how many are connected. <b>Show numbers</b> puts a big number on each one.</li>
+   <li><b>Open the screens:</b> opens the Output, and the Alternate output and foldbacks if they're switched on.</li>
+   <li><b>Test slide:</b> shows a test slide on the screens. Walk to the back and check you can read it, then click <b>Yes</b> or <b>No</b>. Afterwards the screens go back to exactly what was showing.</li>
+   <li><b>Test sound:</b> plays two chimes through the sound output chosen for audio, to check the mixer channel and volume.</li>
+   <li><b>Check the schedule:</b> runs ✓ Check (missing files, fonts, backups and more). <b>See the details</b> opens the full list.</li>
+   <li><b>Time:</b> when the service starts, if it has a start time in ⏱ Timing.</li></ul>
+  <p><b>↻ Run again</b> repeats the automatic steps after you fix something.</p>`],
+ ['volunteer', 'Volunteer mode', `<h3>🔒 Volunteer mode</h3><ul>
+   <li>A simpler screen for whoever runs the service: the schedule, the slides, Live, audio, alerts, lower thirds, the timer, ☀ Sunday check, ✓ Check and the run sheet.</li>
+   <li>It hides the library, editing, settings, Displays, export and import, and you can't drag, add or remove schedule items, so nothing gets changed by accident.</li>
+   <li>Turn it on in <b>⚙ Settings → 🔒 Volunteer mode…</b>. You can set a <b>PIN</b> that's needed to leave it, and choose to <b>always start</b> SanctuaryCue in volunteer mode.</li>
+   <li>To go back to the full app, click <b>🔒 Volunteer mode</b> at the top (and type the PIN, if there is one).</li>
+   <li>The PIN prevents accidents; it isn't a security lock for the computer. The phone remote and Stream Deck buttons keep working.</li></ul>`],
  ['lowerthird', 'Lower thirds: names and references', `<h3>Lower thirds: names and references</h3><ul>
    <li>The <b>Lower third</b> box on the right puts a name and a second line (a title, a Bible reference) in a band at the bottom of the screen, over whatever is showing. The slide stays as it is.</li>
    <li>Type the two lines, choose how long (or <i>Until hidden</i>) and click <b>Show</b>. <b>📖</b> fills them in from what's on screen: the Bible reference, or the song and its author.</li>
@@ -4715,7 +4828,7 @@ function openSettings(focusTheme){
       <div><label>&nbsp;</label><label class="chk"><input type="checkbox" id="stShowCc" ${st.showCcli?'checked':''}> Show song credit / CCLI on first slide</label></div>
       <div><label>&nbsp;</label><label class="chk" title="The words clear after the last verse; the background stays"><input type="checkbox" id="stBlank" ${st.blankEnd?'checked':''}> Add a blank slide after the last slide of every song</label></div>
     </div>
-    <div class="row" style="margin-top:10px"><button id="stBk" title="Automatic daily backups to a USB stick or cloud folder">🛟 Backups…</button><button id="stCcli">Export CCLI usage report (${db.ccliLog.length} entries)</button><button id="stCcliClr" class="sm">Clear log</button></div>
+    <div class="row" style="margin-top:10px"><button id="stBk" title="Automatic daily backups to a USB stick or cloud folder">🛟 Backups…</button><button id="stVol" title="A simpler screen for volunteers: only the controls for running the service, with an optional PIN to leave it">🔒 Volunteer mode…</button><button id="stCcli">Export CCLI usage report (${db.ccliLog.length} entries)</button><button id="stCcliClr" class="sm">Clear log</button></div>
     <label>Alert templates (one per line; {word} = blank to fill in)</label><textarea id="stTpl" rows="4">${esc(st.msgTemplates.join('\n'))}</textarea>
     ${host && host.updateCheck ? `<h2 style="margin-top:18px">Updates and troubleshooting</h2>
     <div class="row" style="align-items:center;flex-wrap:wrap"><span>You have version <b id="stVer">…</b></span><span class="muted" id="updInfo"></span></div>
@@ -4732,7 +4845,7 @@ function openSettings(focusTheme){
       streamKey:$('#stK', m).value, streamThemeId:$('#stST', m).value, msgTemplates:$('#stTpl', m).value.split('\n').map(s => s.trim()).filter(Boolean)});
     save(); renderAll(); renderTemplates(); refreshLive(); });
   m.querySelector('[data-x]').addEventListener('click', () => { renderAll(); refreshLive(); });
-  $('#stCcli', m).onclick = exportCcli; $('#stBk', m).onclick = openBackups;
+  $('#stCcli', m).onclick = exportCcli; $('#stBk', m).onclick = openBackups; $('#stVol', m).onclick = () => { m.classList.remove('open'); openVolunteer(); };
   if ($('#stUpd', m)) {
     host.updateState().then(s => { $('#stVer', m).textContent = s.current; renderUpd(s); });
     $('#stUpd', m).onchange = e => { db.settings.autoUpdate = e.target.checked; save(); };

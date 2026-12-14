@@ -121,6 +121,8 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 
 ### Keeping your work safe
 - **Automatic backups** every day and when you close the app, to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles. **Restore** picks a day from a list and keeps a copy of your library first.
+- **☀ Sunday check:** one button opens the screens, shows a test slide (then puts back what was showing), plays a test sound and checks the schedule, step by step.
+- **Volunteer mode:** a simpler screen with only the controls for running the service, and an optional PIN to leave it.
 - **Lower thirds:** a name and title, or a Bible reference, in a band at the bottom of the screen over whatever is showing; saved for next week, styled, and on the livestream too.
 - **Media playlists:** pictures and videos that play by themselves, chosen one by one or everything with a tag, for pre-service loops and lobby screens.
 - **Service timing:** a start time and planned length for each item; during the service the Live panel and foldback show the time left and whether you're ahead or behind.
