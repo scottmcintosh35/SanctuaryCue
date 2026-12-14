@@ -52,7 +52,7 @@ function externalDisplays() {
 // Which display each screen goes to, as chosen in the Displays dialog.
 // display: 'auto' | 'window' | a display id.  Sent by the console page.
 let screensCfg = { output: { display: 'auto' }, alt: { enabled: false, display: 'auto' }, foldback: { enabled: true, display: 'auto' } };
-const ROLE = { 'sanctuary-output': 'output', 'sanctuary-alt': 'alt', 'sanctuary-stage': 'foldback' };
+const ROLE = { 'sanctuary-output': 'output', 'sanctuary-alt': 'alt', 'sanctuary-stage': 'foldback', 'sanctuary-stage2': 'foldback2' };
 function targetFor(role) {
   const all = screen.getAllDisplays();
   const c = screensCfg[role] || { display: 'auto' };
@@ -62,7 +62,7 @@ function targetFor(role) {
   const used = (r) => r === 'output' || (screensCfg[r] && screensCfg[r].enabled);
   const taken = new Set(Object.keys(screensCfg).filter(used).map(r => String(screensCfg[r].display || 'auto')).filter(v => v !== 'auto' && v !== 'window'));
   const free = externalDisplays().filter(x => !taken.has(String(x.id)));
-  const autoRoles = ['output', 'alt', 'foldback'].filter(r => used(r) && String(screensCfg[r].display || 'auto') === 'auto');
+  const autoRoles = ['output', 'alt', 'foldback', 'foldback2'].filter(r => used(r) && String(screensCfg[r].display || 'auto') === 'auto');
   return free[autoRoles.indexOf(role)] || null;
 }
 
@@ -97,7 +97,7 @@ function createMain() {
 
   mainWin.webContents.setWindowOpenHandler(({ url, frameName }) => {
     if (/^https?:/i.test(url)) { shell.openExternal(url); return { action: 'deny' }; }
-    if (['sanctuary-output', 'sanctuary-alt', 'sanctuary-stage', 'sanctuary-stream'].includes(frameName)) {
+    if (['sanctuary-output', 'sanctuary-alt', 'sanctuary-stage', 'sanctuary-stage2', 'sanctuary-stream'].includes(frameName)) {
       return { action: 'allow', overrideBrowserWindowOptions: windowOptionsFor(frameName) };
     }
     return { action: 'deny' };
@@ -107,7 +107,7 @@ function createMain() {
   // Screens stay on SanctuaryCue's page and open nothing else.
   mainWin.webContents.on('console-message', e => { if (e.level === 'error') log('error', `console: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
   mainWin.webContents.on('did-create-window', (w, det) => {
-    const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stream': 'Stream overlay' })[det && det.frameName] || 'window';
+    const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay' })[det && det.frameName] || 'window';
     const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}`);
     w.on('closed', () => log('info', `${name} closed`));
     w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
@@ -161,7 +161,7 @@ const failures = new Map();   // ip -> {n, until}: slow down PIN guessing
 // Stream Deck / Bitfocus Companion (/api/...). Each is switched on separately; all need the PIN.
 let obsLive = null; const obsClients = new Set();
 const API_CMDS = new Set(['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker',
-  'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem']);
+  'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror']);
 function syncServer() { if (C.enabled || C.obs || C.api) startRemote(); else stopRemote(); }
 function startRemote() {
   if (server) return;

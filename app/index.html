@@ -86,6 +86,7 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .slide{position:relative}
 .slide .tleft{position:absolute;top:6px;right:6px;background:#000d;color:#e8a33d;font:700 12px 'Segoe UI',Arial,sans-serif;padding:2px 7px;border-radius:5px;display:none}
 .slide.live .tleft.on{display:block}
+.altbar[hidden]{display:none!important}.altbar{margin-top:8px;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;background:#2a2342;border:1px solid #5b4a9a;font-size:12px}.altbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.altbar b{color:#c9b8ff}
 .slide .lab .act{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004;margin-left:auto}.slide .lab .act.on{background:var(--acc);color:#111}.slide:not(:hover) .lab .act:not(.on){opacity:0}
 .slide .lab .tsec{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004}
 .slide .lab .tsec:hover{background:#0009}
@@ -260,6 +261,22 @@ header button.closing{background:#6b2020;border-color:#d94848;color:#fff}
 .sdcur{flex:1;font-size:calc(6.4vh * var(--fs,1))}
 .sdnext{font-size:calc(5vh * var(--fs,1))}
 body.noclock .clk,body.notimer .tm,body.notimer .tl{visibility:hidden}
+body.sd.custom .cbox{position:absolute;container-type:size;overflow:hidden;display:flex;flex-direction:column;padding:.6vh .6vw;box-sizing:border-box}
+body.sd.custom.custom .cbox>.sdcur,body.sd.custom.custom .cbox>.sdnext,body.sd.custom.custom .cbox>.sdnotes,body.sd.custom.custom .cbox>.sdmir{flex:1;display:block;max-height:none;min-height:0;margin:0;position:relative}
+body.sd.custom.custom .cbox .sdcur{font-size:calc(6.4vh * var(--fs,1) * var(--bs,1))}
+body.sd.custom.custom .cbox .sdnext{font-size:calc(5vh * var(--fs,1) * var(--bs,1));padding:1.5vh 2vw}
+body.sd.custom.custom .cbox .sdnin{font-size:calc(4.2vh * var(--ns,1) * var(--bs,1))}
+body.sd.custom .cb-clock,body.sd.custom .cb-timer,body.sd.custom .cb-info{flex-direction:row;align-items:center;justify-content:center;gap:2cqw;white-space:nowrap}
+body.sd.custom .cb-clock .clk,body.sd.custom .cb-timer .tm{font:600 calc(min(66cqh, 17cqw) * var(--bs,1)) ui-monospace,Consolas,monospace}
+body.sd.custom .cb-timer .tm{color:#ffd166}body.sd.custom .cb-timer .tm.neg{color:#ff5c5c}body.sd.custom .cb-timer .tl{font:600 calc(min(24cqh, 6cqw) * var(--bs,1)) "Segoe UI",Arial,sans-serif;color:#888;white-space:normal;max-width:30cqw}
+body.sd.custom .cb-info .sdkey{font-size:calc(min(42cqh, 6cqw) * var(--bs,1));margin:0}
+body.sd.custom .cb-message{justify-content:center}body.sd.custom .cb-message .sdmsg{font-size:calc(min(40cqh, 5.5cqw) * var(--bs,1))}
+body.sd.custom.noclock .cb-clock,body.sd.custom.notimer .cb-timer{visibility:hidden}
+body.sd.custom .cboff{position:fixed;right:1vw;bottom:1vh}
+body.sd.custom:not(.notes) .sdnotes::after{content:'Sermon notes appear here when they are on';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#3c4a5c;font:2.4vh "Segoe UI",Arial,sans-serif;text-align:center;padding:2vh}
+.fbd{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--line);border-radius:6px;user-select:none;touch-action:none}
+.fbd .bx{position:absolute;border:2px solid #4a5568;border-radius:4px;background:#1b2330cc;color:#cfd8e3;font-size:12px;display:flex;align-items:center;justify-content:center;text-align:center;cursor:move;box-sizing:border-box;overflow:hidden}
+.fbd .bx.sel{border-color:var(--acc);background:#3a2a10cc;z-index:2}.fbd .bx .rz{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--acc) 50%)}
 .sdoff{background:#d94848;color:#fff;font:700 2.4vh "Segoe UI",Arial,sans-serif;padding:.4vh 1vw;border-radius:.6vh}
 /* displays dialog */
 .scr{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px;background:var(--panel2)}
@@ -615,13 +632,14 @@ function runOutput(variant){
   const onYt = variant === 'main' ? info => { const now = Date.now();
     if (info.playerState === ytLastState && !info.error && now - ytLast < 900) return; ytLast = now; ytLastState = info.playerState;
     rsend({type: 'ytInfo', info: {state: info.playerState ?? null, t: info.currentTime ?? null, d: info.duration ?? null, muted: info.muted ?? null, error: info.error ?? null}}); } : null;
-  const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' ? 'play' : 'mute', onYt});
+  const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' ? 'play' : 'mute', onYt}); let ownNow = false;
   listen(d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
     if (d.type === 'forget') return m.forget(d.id);
     if (d.type === 'yt') return st.yt(d.func, d.args);
-    if (d.type === 'vid') return st.vid(d.cmd, d.val);
+    if (d.type === 'vid') return alt && ownNow ? undefined : st.vid(d.cmd, d.val);   // the Output's video controls don't touch the Alternate output's own video
     if (d.type !== 'live') return;
+    ownNow = !!(alt && d.live.altOwn);
     let S = d.live; const a = (S.screens && S.screens.alt) || {};
     const aspect = alt ? a.aspect : S.aspect;
     const key = obs ? 'transparent' : S.stream.key;
@@ -630,6 +648,9 @@ function runOutput(variant){
       : {transition: S.transition, aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
     else if (stream) S = {...S, aspect: '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
       slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: S.stream.theme, timer: {...S.timer, showOnOutput:false}};
+    else if (alt && S.altOwn) { const o = S.altOwn;
+      S = {...S, aspect: o.aspect || aspect, slide: o.slide, theme: o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
+        message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
     else if (alt) { const atb = S.altTheme && S.altTheme.bg && S.altTheme.bg.kind && S.altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? S.altTheme.bg : null;
       S = {...S, aspect, theme: S.altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
         message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, logo: a.showLogo === false ? {} : S.logo, bug: a.showLogo === false ? {} : S.bug,
@@ -643,12 +664,23 @@ function runOutput(variant){
 }
 
 function runStageDisplay(){
-  document.title = 'SanctuaryCue — Foldback';
+  const FB = new URLSearchParams(location.search).get('fb') === '2' ? 'foldback2' : 'foldback';
+  document.title = FB === 'foldback2' ? 'SanctuaryCue — Foldback 2' : 'SanctuaryCue — Foldback';
   document.body.className = 'sd';
-  document.body.innerHTML = `<div class="sdgrid">
+  const STD = `<div class="sdgrid">
     <div class="sdtop"><span class="clk"></span><span class="sdoff" hidden>OUTPUT OFF</span><span class="sdkey"></span><span class="tl" style="font-size:2.6vh;color:#888"></span><span class="tm"></span></div>
     <div class="sdmid"><div class="sdmir"></div><div class="sdcur"><span class="sdlab cl">Current</span><div class="cur"></div></div><div class="sdnotes"><div class="sdnin"></div><div class="sdnpg"></div></div></div>
     <div><div class="sdmsg" style="display:none"></div><div class="sdnext" style="margin-top:1.5vh"><span class="sdlab nl">Next</span><div class="nxt"></div></div></div></div>`;
+  // your own layout: boxes placed in % of the screen, each holding one part; parts not placed are kept out of sight
+  const PART = {current: '<div class="sdcur"><span class="sdlab cl">Current</span><div class="cur"></div></div>', next: '<div class="sdnext"><span class="sdlab nl">Next</span><div class="nxt"></div></div>',
+    clock: '<span class="clk"></span>', timer: '<span class="tl"></span><span class="tm"></span>', message: '<div class="sdmsg" style="display:none"></div>',
+    notes: '<div class="sdnotes"><div class="sdnin"></div><div class="sdnpg"></div></div>', mirror: '<div class="sdmir"></div>', info: '<span class="sdkey"></span>'};
+  const build = f => { const boxes = f.layout === 'custom' ? (f.boxes || []).filter(b => PART[b.k]) : null;
+    if (!boxes) return document.body.innerHTML = STD;
+    const used = new Set(boxes.map(b => b.k));
+    document.body.innerHTML = boxes.map(b => `<div class="cbox cb-${b.k}" style="left:${+b.x}%;top:${+b.y}%;width:${+b.w}%;height:${+b.h}%;--bs:${(+b.fs || 100) / 100}">${PART[b.k]}</div>`).join('')
+      + `<div class="cboff"><span class="sdoff" hidden>OUTPUT OFF</span></div><div hidden>${Object.keys(PART).filter(k => !used.has(k)).map(k => PART[k]).join('')}</div>`; };
+  build({}); let layoutSig = 'std';
   let S = null, mir = null, notesKey = '', pagesSent = -1; const md = receiverMedia();
   // sermon notes: shown a page at a time; the page count goes back to the control window
   const drawNotes = () => { const n = S && S.notes, box = $('.sdnin'); document.body.classList.toggle('notes', !!n); if (!n) return;
@@ -656,7 +688,7 @@ function runStageDisplay(){
       box.innerHTML = n.text.split('\n').map(l => /^#+\s/.test(l) ? `<h4>${esc(l.replace(/^#+\s*/, ''))}</h4>` : esc(l) + '\n').join(''); }
     const ph = Math.max(1, box.clientHeight * 0.88), pages = Math.max(1, Math.ceil((box.scrollHeight - box.clientHeight) / ph) + 1), pg = Math.min(n.page || 0, pages - 1);
     box.scrollTop = pg * ph; $('.sdnpg').textContent = pages > 1 ? `${pg + 1} / ${pages}${pg < pages - 1 ? '  ▼ more' : ''}` : '';
-    if (pages !== pagesSent) { pagesSent = pages; rsend({type: 'notesPages', n: pages}); } };
+    if (pages !== pagesSent && FB === 'foldback') { pagesSent = pages; rsend({type: 'notesPages', n: pages}); } };
   window.addEventListener('resize', () => { notesKey = ''; drawNotes(); });
   const tick = () => { $('.clk').textContent = clockStr();
     if (S && S.timer) { const r = timerRemaining(S.timer); $('.tm').textContent = fmtTime(r); $('.tm').classList.toggle('neg', r < 0); $('.tl').textContent = S.timer.label || ''; }
@@ -664,13 +696,15 @@ function runStageDisplay(){
   const sdText = sl => sl.cd ? [sl.text, cdText(sl.cd)].filter(Boolean).join('\n') : sl.text2 ? `${sl.tr1}: ${sl.text}\n\n${sl.tr2}: ${sl.text2}` : sl.text || sl.notes || '[' + (sl.yt ? 'YouTube: ' + (sl.ytTitle || '') : sl.label || 'Media') + ']';
   setInterval(tick, 250); tick();
   listen(d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'forget') return md.forget(d.id); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type === 'vid') return mir && mir.vid(d.cmd, d.val); if (d.type !== 'live') return; S = d.live;
-    const f = {layout:'current-next', clock:true, timer:true, labels:true, chords:true, keyInfo:true, scale:100, ...((S.screens && S.screens.foldback) || {})};
+    const f = {layout:'current-next', clock:true, timer:true, labels:true, chords:true, keyInfo:true, scale:100, ...((S.screens && S.screens[FB]) || {})};
+    const sig = f.layout === 'custom' ? JSON.stringify(f.boxes || []) : 'std';
+    if (sig !== layoutSig) { layoutSig = sig; build(f); mir = null; notesKey = ''; document.body.classList.toggle('custom', sig !== 'std'); }
     $('.sdkey').textContent = f.keyInfo && S.songInfo ? S.songInfo : '';
     const B = document.body; B.dataset.layout = f.layout; B.classList.toggle('noclock', !f.clock); B.classList.toggle('notimer', !f.timer);
     B.style.setProperty('--fs', (+f.scale || 100) / 100); $('.sdoff').hidden = !S.outputOff;
     $('.cl').textContent = f.labels && S.slide ? [S.itemTitle, S.slide.label].filter(Boolean).join(' · ') || 'Current' : 'Current';
     $('.nl').textContent = f.labels && S.next ? ['Next', S.nextTitle !== S.itemTitle ? S.nextTitle : '', S.next.label].filter(Boolean).join(' · ') : 'Next';
-    if (f.layout === 'mirror') { mir ||= createStage($('.sdmir'), md.mediaURL, {yt: 'mute'});
+    if (f.layout === 'mirror' || (f.layout === 'custom' && (f.boxes || []).some(b => b.k === 'mirror'))) { mir ||= createStage($('.sdmir'), md.mediaURL, {yt: 'mute'});
       mir.render(S.outputOff ? {aspect: S.aspect, black: true, clearText: true, clearBg: true, transition: 0, timer: {showOnOutput: false}, logo: {}, bug: {}}
         : {...S, timer: {...S.timer, showOnOutput: false}}); }
     if (f.chords && S.slide && S.slide.chords) { $('.cur').innerHTML = chordHTML(S.slide.chords); $('.cur').classList.add('chd'); }
@@ -768,7 +802,8 @@ function freshDB(){
       msgTemplates: DEFAULT_TEMPLATES, streamKey:'#00b140', streamThemeId:'lower', reviewMode:false, themesV2:true, libHeight:340,
       screens: {output: {display:'auto', aspect:'16:9'},
         alt: {enabled:false, display:'auto', aspect:'16:9', themeId:'', showBg:true, showAlerts:true, showLogo:true, showTimer:true},
-        foldback: {enabled:false, display:'auto', layout:'current-next', scale:100, clock:true, timer:true, labels:true}}}};
+        foldback: {enabled:false, display:'auto', layout:'current-next', scale:100, clock:true, timer:true, labels:true},
+        foldback2: {enabled:false, display:'auto', layout:'current', scale:100, clock:true, timer:true, labels:true}}}};
 }
 function migrate(d){
   const f = freshDB();
@@ -777,7 +812,7 @@ function migrate(d){
   d.media ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
   if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.settings = {...f.settings, ...(d.settings || {})};
   const sc0 = f.settings.screens, sc = d.settings.screens || {};
-  d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}};
+  d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
   d.songs.forEach(s => { s.arrangements ||= []; s.lines ??= ''; s.copyright ??= ''; });
   if (!d.services.find(s => s.id === d.currentServiceId)) d.currentServiceId = d.services[0].id;
@@ -941,7 +976,7 @@ function livePayload(){
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
-    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}};
+    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload()};
 }
 let previewStage, cueStage;
 function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
@@ -1110,12 +1145,102 @@ function remoteCmd(c){
       const a = n ? db.audio.find(x => x.name.toLowerCase() === n) || db.audio.find(x => x.name.toLowerCase().includes(n)) : AP.id ? audioItem(AP.id) : null;
       if (a) playAudio(a.id, {restart: !!n}); else if (n) toast(`No audio called “${c.name}”`); break; }
     case 'audioStop': stopAudio(); break;
+    case 'altItem': { const list = svc().items.filter(i => i.type !== 'header'), it = list[(+c.n || 1) - 1]; if (it) altShow(it.id, Math.max(0, (+c.slide || 1) - 1)); break; }
+    case 'altNext': altStep(1); break;
+    case 'altPrev': altStep(-1); break;
+    case 'altMirror': altMirror(); break;
     case 'audioFade': fadeOutAudio(Math.min(30, +c.secs || 3)); break;
   }
 }
 // the next or previous item (not a header) after the live or selected one
 function itemJump(dir){ const list = svc().items.filter(i => i.type !== 'header'), cur = live.itemId || ui.selItemId, k = list.findIndex(i => i.id === cur);
   const t = list[k < 0 ? (dir > 0 ? 0 : list.length - 1) : k + dir]; return t ? t.id : null; }
+
+/* --- foldback layout designer: drag and resize the parts of a foldback screen --- */
+const FB_PARTS = {current: 'Current slide', next: 'Next slide', clock: 'Clock', timer: 'Timer', message: 'Stage message', notes: 'Sermon notes', mirror: 'What the audience sees', info: 'Key & tempo'};
+const FB_PRESETS = {
+  std: {n: 'Current + next', boxes: [{k: 'clock', x: 1, y: 1, w: 22, h: 10}, {k: 'info', x: 24, y: 1, w: 44, h: 10}, {k: 'timer', x: 69, y: 1, w: 30, h: 10}, {k: 'current', x: 1, y: 12, w: 98, h: 52}, {k: 'message', x: 1, y: 65, w: 98, h: 10}, {k: 'next', x: 1, y: 76, w: 98, h: 23}]},
+  preacher: {n: 'Preacher: notes and timer', boxes: [{k: 'clock', x: 1, y: 1, w: 24, h: 12}, {k: 'message', x: 26, y: 1, w: 38, h: 12}, {k: 'timer', x: 65, y: 1, w: 34, h: 18}, {k: 'notes', x: 1, y: 14, w: 63, h: 85}, {k: 'current', x: 65, y: 20, w: 34, h: 50, fs: 60}, {k: 'next', x: 65, y: 71, w: 34, h: 28, fs: 60}]},
+  band: {n: 'Band: big words and chords', boxes: [{k: 'info', x: 1, y: 1, w: 30, h: 10}, {k: 'message', x: 32, y: 1, w: 44, h: 10}, {k: 'clock', x: 77, y: 1, w: 22, h: 10}, {k: 'current', x: 1, y: 12, w: 98, h: 62, fs: 120}, {k: 'next', x: 1, y: 75, w: 98, h: 24}]},
+  audience: {n: 'Audience view + next', boxes: [{k: 'mirror', x: 1, y: 1, w: 62, h: 62}, {k: 'clock', x: 64, y: 1, w: 35, h: 13}, {k: 'timer', x: 64, y: 15, w: 35, h: 15}, {k: 'message', x: 64, y: 31, w: 35, h: 14}, {k: 'info', x: 64, y: 46, w: 35, h: 17}, {k: 'next', x: 1, y: 64, w: 98, h: 35}]}
+};
+function openFoldbackDesigner(r){
+  const sc = db.settings.screens, f = sc[r]; if (!f) return;
+  if (!(f.boxes || []).length) f.boxes = structuredClone(FB_PRESETS.std.boxes);
+  let sel = 0, saveT = null;
+  const commit = () => { f.layout = 'custom'; clearTimeout(saveT); saveT = setTimeout(() => { save(); syncScreens(); }, 300); broadcast(); };
+  const m = modal(`${SCREEN_NAMES[r]}: your own layout`, `
+    <p class="muted" style="margin-top:0">Drag the boxes to move them and the corner to resize them. The ${esc(SCREEN_NAMES[r])} changes as you go${screenOpen(r) ? '' : ' (open it with ▶ Screens to watch)'}.</p>
+    <div style="display:grid;grid-template-columns:1fr 210px;gap:14px;align-items:start"><div class="fbd" id="fbd"></div><div>
+      <div class="side-h" style="margin-top:0">Show on this screen</div><div id="fbParts"></div>
+      <div class="side-h">Selected box</div><div id="fbSel" class="muted" style="font-size:12px"></div>
+      <div class="side-h">Start from</div><div id="fbPre"></div></div></div>`);
+  m.querySelector('.card').style.width = 'min(1000px, 96vw)';
+  const D = $('#fbd', m), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), snap = v => Math.round(v);
+  const draw = () => {
+    D.innerHTML = f.boxes.map((b, i) => `<div class="bx ${i === sel ? 'sel' : ''}" data-i="${i}" style="left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%">${esc(FB_PARTS[b.k] || b.k)}${b.fs && b.fs !== 100 ? ` · ${b.fs}%` : ''}<span class="rz" data-rz="${i}"></span></div>`).join('');
+    $('#fbParts', m).innerHTML = Object.entries(FB_PARTS).map(([k, n]) => `<label class="chk" style="display:flex"><input type="checkbox" data-part="${k}" ${f.boxes.some(b => b.k === k) ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+    const b = f.boxes[sel];
+    $('#fbSel', m).innerHTML = b ? `<b style="color:var(--fg)">${esc(FB_PARTS[b.k])}</b><label style="display:block;margin-top:6px">Text size <span id="fbFsV">${b.fs || 100}%</span></label><input type="range" id="fbFs" min="40" max="200" step="10" value="${b.fs || 100}" style="width:100%">
+      <div class="row" style="margin-top:6px;gap:4px"><button class="sm" id="fbFront" title="Bring to the front">To front</button><button class="sm" id="fbDel">Remove</button></div>` : 'Click a box.';
+    $('#fbPre', m).innerHTML = Object.entries(FB_PRESETS).map(([k, p]) => `<button class="sm" data-pre="${k}" style="display:block;width:100%;margin:0 0 4px;text-align:left">${esc(p.n)}</button>`).join('');
+    wire();
+  };
+  const wire = () => {
+    D.querySelectorAll('.bx').forEach(el => el.onpointerdown = e => {
+      const i = +el.dataset.i, b = f.boxes[i], resize = !!e.target.dataset.rz, R = D.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, s = {...b};
+      if (sel !== i) { sel = i; draw(); } const box = D.querySelector(`[data-i="${i}"]`); try { box.setPointerCapture(e.pointerId); } catch {} e.preventDefault();
+      box.onpointermove = ev => { const dx = (ev.clientX - x0) / R.width * 100, dy = (ev.clientY - y0) / R.height * 100;
+        if (resize) { b.w = clamp(snap(s.w + dx), 6, 100 - b.x); b.h = clamp(snap(s.h + dy), 5, 100 - b.y); }
+        else { b.x = clamp(snap(s.x + dx), 0, 100 - b.w); b.y = clamp(snap(s.y + dy), 0, 100 - b.h); }
+        Object.assign(box.style, {left: b.x + '%', top: b.y + '%', width: b.w + '%', height: b.h + '%'}); commit(); };
+      box.onpointerup = () => { box.onpointermove = box.onpointerup = null; };
+    });
+    m.querySelectorAll('[data-part]').forEach(c => c.onchange = () => { const k = c.dataset.part;
+      if (c.checked) { f.boxes.push({k, x: 30, y: 35, w: 40, h: k === 'current' || k === 'notes' || k === 'mirror' ? 40 : 15}); sel = f.boxes.length - 1; }
+      else { f.boxes = f.boxes.filter(b => b.k !== k); sel = Math.min(sel, f.boxes.length - 1); }
+      commit(); draw(); });
+    if ($('#fbFs', m)) $('#fbFs', m).oninput = e => { f.boxes[sel].fs = +e.target.value; $('#fbFsV', m).textContent = e.target.value + '%'; commit(); };
+    if ($('#fbFs', m)) $('#fbFs', m).onchange = draw;
+    if ($('#fbFront', m)) $('#fbFront', m).onclick = () => { const [b] = f.boxes.splice(sel, 1); f.boxes.push(b); sel = f.boxes.length - 1; commit(); draw(); };
+    if ($('#fbDel', m)) $('#fbDel', m).onclick = () => { f.boxes.splice(sel, 1); sel = Math.max(0, sel - 1); commit(); draw(); };
+    m.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { f.boxes = structuredClone(FB_PRESETS[b.dataset.pre].boxes); sel = 0; commit(); draw(); });
+  };
+  draw(); commit();
+}
+
+/* --- Alternate output with its own content: e.g. announcements in the lobby while the Output shows the sermon --- */
+let altT = null;
+function altShow(itemId, index = 0){
+  if (!db.settings.screens.alt.enabled) return toast('Switch on the Alternate output in 🖥 Displays first');
+  const it = findItem(itemId); if (!it) return; const n = slidesFor(it).length; if (!n) return toast('That item has no slides');
+  index = ((index % n) + n) % n; const sl = slidesFor(it)[index];
+  live.altOwn = {itemId, index, n: Date.now(), ...(sl.cd ? {cdEnd: sl.cd.mode === 'time' ? cdTarget(sl.cd) : Date.now() + sl.cd.mins * 60000} : {})};
+  broadcast(); renderSlides();
+  if (!screenOpen('alt') && anyScreenOpen()) toast('The Alternate output isn’t open: ▶ Screens or 🖥 Displays opens it');
+  clearTimeout(altT); const plan = autoPlan(it, index);   // its own slide timer; on the Alternate output an item always starts again after the last slide
+  if (plan) altT = setTimeout(() => { const a = live.altOwn; if (a && a.itemId === itemId && a.index === index) altShow(itemId, index + 1); }, plan.secs * 1000);
+}
+function altStep(d){ const a = live.altOwn; if (a) altShow(a.itemId, a.index + d); }
+function altMirror(){ clearTimeout(altT); if (!live.altOwn) return; live.altOwn = null; broadcast(); renderSlides(); }
+function altPayload(){
+  const a = live.altOwn, it = a && findItem(a.itemId); if (!it) return null;
+  const slides = slidesFor(it), sl = slides[Math.min(a.index, slides.length - 1)]; if (!sl) return null;
+  let bg = {kind: 'none'};
+  if (sl.yt) bg = {kind: 'youtube', ...sl.yt, n: a.n};
+  else if (sl.media) bg = {kind: sl.media.type, mediaId: sl.media.id, ...(sl.media.fit ? {fit: sl.media.fit} : {}), ...(sl.media.deck ? {deck: true} : {}), loop: true};
+  else if (it.bgMediaId && mediaItem(it.bgMediaId)) { const m = mediaItem(it.bgMediaId); bg = {kind: m.type, mediaId: m.id, loop: true}; }
+  else if (themeBg(it)) bg = {...themeBg(it)};
+  return {slide: sl.media || sl.yt ? null : sl.cd ? {...sl, cd: {...sl.cd, endAt: a.cdEnd}} : sl, theme: itemTheme(it), bg, aspect: docOf(it)?.aspect || '', title: itemTitle(it), index: a.index, count: slides.length};
+}
+function renderAltBar(){
+  const b = $('#altBar'); if (!b) return; const a = live.altOwn, it = a && findItem(a.itemId);
+  if (!it || !db.settings.screens.alt.enabled) { b.hidden = true; if (a && !it) live.altOwn = null; return; }
+  const n = slidesFor(it).length; b.hidden = false;
+  b.innerHTML = `<span class="t" title="The Alternate output is showing its own item instead of a copy of the Output"><b>Alternate:</b> ${esc(itemTitle(it))}${n > 1 ? ` · ${a.index + 1} / ${n}` : ''}</span>
+    ${n > 1 ? '<button class="sm" id="altP" title="Previous slide on the Alternate output">◀</button><button class="sm" id="altN" title="Next slide on the Alternate output">▶</button>' : ''}<button class="sm" id="altM" title="Show a copy of the Output on the Alternate output again">Copy the Output</button>`;
+  if ($('#altP')) $('#altP').onclick = () => altStep(-1); if ($('#altN')) $('#altN').onclick = () => altStep(1); $('#altM').onclick = altMirror;
+}
 
 /* --- slide actions: things that happen by themselves when a slide goes live --- */
 const ACTIONS = {
@@ -1592,7 +1717,7 @@ const winByName = {};
 function openWin(view, name, feats){ const w = window.open('?view=' + view, name, feats); if (w) { outWins.add(w); winByName[name] = w; } else toast('Window blocked — allow pop-ups'); return w; }
 
 /* --- screens: Output, Alternate output, Foldback --- */
-const SCREEN_WIN = {output: ['output', 'sanctuary-output'], alt: ['alt', 'sanctuary-alt'], foldback: ['stage', 'sanctuary-stage']};
+const SCREEN_WIN = {output: ['output', 'sanctuary-output'], alt: ['alt', 'sanctuary-alt'], foldback: ['stage', 'sanctuary-stage'], foldback2: ['stage&fb=2', 'sanctuary-stage2']};
 const screenOpen = r => { const w = winByName[SCREEN_WIN[r][1]]; return !!(w && !w.closed); };
 function syncScreens(){ if (host && host.screensConfig) host.screensConfig(JSON.parse(JSON.stringify(db.settings.screens))); }
 function closeScreen(r){ const w = winByName[SCREEN_WIN[r][1]]; if (w && !w.closed) w.close(); }
@@ -1604,7 +1729,7 @@ function openScreen(r, reopen){
   for (const ms of [1500, 3000]) setTimeout(() => { const v = live.bg && live.bg.kind === 'video' && !live.clearBg && previewStage && previewStage.vid('get');
     if (v && v.duration) send({type: 'vid', cmd: 'seek', val: v.currentTime + 0.05}); }, ms);
 }
-function openScreens(){ const sc = db.settings.screens; openScreen('output'); if (sc.alt.enabled) openScreen('alt'); if (sc.foldback.enabled) openScreen('foldback'); setTimeout(renderScreensBtn, 400); }
+function openScreens(){ const sc = db.settings.screens; openScreen('output'); if (sc.alt.enabled) openScreen('alt'); if (sc.foldback.enabled) openScreen('foldback'); if (sc.foldback2.enabled) openScreen('foldback2'); setTimeout(renderScreensBtn, 400); }
 const anyScreenOpen = () => Object.keys(SCREEN_WIN).some(screenOpen);
 function closeScreens(){ Object.keys(SCREEN_WIN).forEach(closeScreen); setTimeout(renderScreensBtn, 300); toast('Screens closed'); }
 function renderScreensBtn(){ const b = $('#openOut'); if (!b) return; const on = anyScreenOpen(); if (b.dataset.on === String(on)) return;
@@ -1616,28 +1741,34 @@ async function openDisplays(){
     .map(([v, n]) => `<option value="${esc(v)}" ${String(cur) === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const aspOpts = cur => Object.keys(ASPECTS).map(a => `<option ${a === cur ? 'selected' : ''}>${a}</option>`).join('');
   const chk = (path, on, name) => `<label class="chk"><input type="checkbox" data-s="${path}" ${on ? 'checked' : ''}> ${name}</label>`;
+  const fbSec = (r, title, sub) => { const f = sc[r];
+    return `<div class="scr"><div class="scrh">${chk(r + '.enabled', f.enabled, title)}<span class="muted">${sub}</span>${btns(r)}</div>
+      <div class="grid3"><div><label>Display</label><select data-s="${r}.display">${dispOpts(f.display)}</select></div>
+        <div><label>Text size</label><select data-s="${r}.scale">${[70, 85, 100, 115, 130, 150].map(v => `<option value="${v}" ${+f.scale === v ? 'selected' : ''}>${v}%</option>`).join('')}</select></div>
+        <div><label>Layout</label><div class="row" style="gap:4px"><select data-s="${r}.layout" style="flex:1">${[['current-next', 'Current + next slide'], ['current', 'Current slide only, large'], ['mirror', 'What the audience sees + next'], ['custom', 'My own layout']].map(([v, n]) => `<option value="${v}" ${f.layout === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="sm" data-design="${r}" title="Drag and resize the clock, timer, current and next slide, notes, messages and more">Design…</button></div></div></div>
+      <label>Show</label><div class="row">${chk(r + '.clock', f.clock, 'Clock')}${chk(r + '.timer', f.timer, 'Timer')}${chk(r + '.labels', f.labels, 'Song &amp; section names')}${chk(r + '.chords', f.chords !== false, 'Chords')}${chk(r + '.keyInfo', f.keyInfo !== false, 'Key &amp; tempo')}</div>
+      <p class="muted" style="margin-bottom:0">Stage messages from the right-hand panel always appear here.${f.layout === 'custom' ? ' In your own layout, the boxes you place decide what shows.' : ''}</p></div>`; };
   const btns = r => `<span class="st" data-st="${r}"></span><span class="grow"></span><button class="sm" data-open="${r}">Open / move</button><button class="sm" data-close="${r}">Close</button>`;
   const m = modal('Displays', `
     <p class="muted" style="margin-top:0">${list.length ? `${list.length} display${list.length === 1 ? '' : 's'} connected. ` : ''}<b>Auto</b> sends each screen to the next free display that isn't your main one. A screen with no free display opens in a window you can drag anywhere. <b>Output: OFF</b> blanks Output and Alternate output; Foldback keeps running.</p>
     <div class="scr"><div class="scrh"><b>Output</b><span class="muted">main audience screen / projector</span>${btns('output')}</div>
       <div class="grid3"><div><label>Display</label><select data-s="output.display">${dispOpts(sc.output.display)}</select></div><div><label>Aspect ratio</label><select data-s="output.aspect">${aspOpts(sc.output.aspect)}</select></div><div></div></div></div>
-    <div class="scr"><div class="scrh">${chk('alt.enabled', sc.alt.enabled, '<b>Alternate output</b>')}<span class="muted">a second audience screen: overflow room, lobby, side screens</span>${btns('alt')}</div>
+    <div class="scr"><div class="scrh">${chk('alt.enabled', sc.alt.enabled, '<b>Alternate output</b>')}<span class="muted" title="It copies the Output, or shows its own item: select an item and click ➜ Alternate">lobby, overflow, side screens: a copy of the Output or its own item</span>${btns('alt')}</div>
       <div class="grid3"><div><label>Display</label><select data-s="alt.display">${dispOpts(sc.alt.display)}</select></div><div><label>Aspect ratio</label><select data-s="alt.aspect">${aspOpts(sc.alt.aspect)}</select></div>
         <div><label>Theme</label><select data-s="alt.themeId"><option value="">Same as Output</option>${themeOptions(sc.alt.themeId, false)}</select></div></div>
       <label>Show on this screen</label><div class="row">${chk('alt.showBg', sc.alt.showBg !== false, 'Backgrounds')}${chk('alt.showAlerts', sc.alt.showAlerts !== false, 'Audience alerts')}${chk('alt.showLogo', sc.alt.showLogo !== false, 'Logo &amp; brand mark')}${chk('alt.showTimer', sc.alt.showTimer !== false, 'Timer (when on output)')}</div></div>
-    <div class="scr"><div class="scrh">${chk('foldback.enabled', sc.foldback.enabled, '<b>Foldback</b>')}<span class="muted">confidence monitor for the platform and band; the audience never sees it</span>${btns('foldback')}</div>
-      <div class="grid3"><div><label>Display</label><select data-s="foldback.display">${dispOpts(sc.foldback.display)}</select></div>
-        <div><label>Text size</label><select data-s="foldback.scale">${[70, 85, 100, 115, 130, 150].map(v => `<option value="${v}" ${+sc.foldback.scale === v ? 'selected' : ''}>${v}%</option>`).join('')}</select></div>
-        <div><label>Layout</label><select data-s="foldback.layout">${[['current-next', 'Current + next slide'], ['current', 'Current slide only, large'], ['mirror', 'What the audience sees + next']].map(([v, n]) => `<option value="${v}" ${sc.foldback.layout === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
-      <label>Show</label><div class="row">${chk('foldback.clock', sc.foldback.clock, 'Clock')}${chk('foldback.timer', sc.foldback.timer, 'Timer')}${chk('foldback.labels', sc.foldback.labels, 'Song &amp; section names')}${chk('foldback.chords', sc.foldback.chords !== false, 'Chords')}${chk('foldback.keyInfo', sc.foldback.keyInfo !== false, 'Key &amp; tempo')}</div>
-      <p class="muted" style="margin-bottom:0">Stage messages from the right-hand panel always appear here.</p></div>
+    ${fbSec('foldback', '<b>Foldback</b>', 'confidence monitor for the platform and band')}
+    ${fbSec('foldback2', '<b>Foldback 2</b>', 'a second monitor with its own layout, e.g. notes for the preacher')}
     <div class="row" style="margin-top:12px"><button id="dpId" title="Show a big number on every display for a few seconds">Identify displays</button><div class="grow"></div><button class="acc" id="dpAll">▶ Open screens</button></div>`);
   const status = () => m.querySelectorAll('[data-st]').forEach(el => { const on = screenOpen(el.dataset.st); el.textContent = on ? 'open' : 'closed'; el.classList.toggle('on', on); });
   m.querySelectorAll('[data-s]').forEach(el => el.onchange = () => {
     const [r, k] = el.dataset.s.split('.'); let v = el.type === 'checkbox' ? el.checked : el.value; if (k === 'scale') v = +v;
-    sc[r][k] = v; save(); syncScreens(); broadcast();
+    sc[r][k] = v; if (k === 'layout' && v === 'custom' && !(sc[r].boxes || []).length) sc[r].boxes = structuredClone(FB_PRESETS.std.boxes);
+    save(); syncScreens(); broadcast();
     if (k === 'enabled' && !v) closeScreen(r);
+    if (k === 'layout' && v === 'custom') openFoldbackDesigner(r);
   });
+  m.querySelectorAll('[data-design]').forEach(b => b.onclick = () => openFoldbackDesigner(b.dataset.design));
   m.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { const r = b.dataset.open;
     if (r !== 'output' && !sc[r].enabled) { sc[r].enabled = true; save(); m.querySelector(`[data-s="${r}.enabled"]`).checked = true; }
     openScreen(r, true); setTimeout(status, 700); });
@@ -1685,6 +1816,7 @@ function buildControl(){
           </div>
           <div class="row" style="margin-top:8px"><button id="prevBtn" class="grow">◀ Prev</button><button id="nextBtn" class="grow">Next ▶</button>
             <span class="seg" title="Transition"><button id="trCut">Cut</button><button id="trFade">Fade</button></span></div>
+          <div id="altBar" class="altbar" hidden></div>
         </div>
         <div class="box" data-panel="audio" id="audBox"><h3><span>Audio</span><span id="audName" class="muted" style="text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%"></span></h3>
           <div class="row"><button id="audPlay" class="grow">▶ Play</button><button id="audStop" title="Stop and go back to the start">■ Stop</button><button id="audFade" title="Fade out over 3 seconds">Fade out</button><label class="chk"><input type="checkbox" id="audLoop">Loop</label></div>
@@ -1894,7 +2026,7 @@ function renderHeader(){
   $('#svcSel').title = cur.date ? `${cur.name}, ${fmtDay(cur.date, true)}` : cur.name;
 }
 function renderRightState(){
-  renderVidBar();
+  renderVidBar(); renderAltBar();
   if ($('#outToggle')) { $('#outToggle').textContent = live.outputOff ? 'Output: OFF' : 'Output: ON'; $('#outToggle').classList.toggle('on', live.outputOff);
     $('#offBadge').hidden = !live.outputOff; $('#preview').classList.toggle('off', live.outputOff); }
   document.querySelectorAll('[data-clr]').forEach(b => { const k = b.dataset.clr; b.classList.toggle('on', k !== 'all' && !!live[k]); });
@@ -3186,7 +3318,7 @@ function notesDoc(){ const n = svc()?.notes; return n && n.text && n.text.trim()
 function notesShow(on){
   if (on && !notesDoc()) { toast('Write or paste the sermon notes first'); return editNotes(); }
   live.notesOn = !!on; if (on) live.notesPage = 0;
-  if (on && !screenOpen('foldback')) toast(db.settings.screens.foldback.enabled ? 'Notes are on: open the screens to see the foldback' : 'Notes are on: switch on the Foldback screen in 🖥 Displays to see them');
+  if (on && !screenOpen('foldback') && !screenOpen('foldback2')) toast(db.settings.screens.foldback.enabled || db.settings.screens.foldback2.enabled ? 'Notes are on: open the screens to see the foldback' : 'Notes are on: switch on the Foldback screen in 🖥 Displays to see them');
   broadcast();
 }
 function notesPage(d){
@@ -3592,6 +3724,7 @@ function renderSlides(){
     ${it.type === 'presentation' || it.type === 'text' ? `<label class="chk" title="At this time of day the presentation stops and the next item in the schedule goes live (e.g. 11:00 when the service starts). Leave empty to keep going until you click something else.">stop at <input type="time" id="itStop" value="${esc(it.stopAt || '')}" style="width:auto"></label>` : ''}
     ${it.type !== 'media' ? `<select id="itTheme">${themeOptions(it.themeId || '')}</select>` : '<label class="chk"><input type="checkbox" id="itLoop"> loop</label><label class="chk" title="Play the sound of the video through the Output screen (you can also turn it on or off while it plays, under the Live preview)"><input type="checkbox" id="itAudio"> sound</label>'}
     ${s || (it.type === 'presentation' && !pres(it.presId)?.pptx) || it.type === 'text' ? '<button id="itEdit" title="Open the editor: words, slides, formatting, timing">✎ Editor</button>' : ''}
+    ${db.settings.screens.alt.enabled && svc().items.includes(it) && it.type !== 'audio' ? `<button id="itAlt" class="${live.altOwn && live.altOwn.itemId === it.id ? 'on' : ''}" title="Show this item on the Alternate output (lobby, overflow, side screens) instead of a copy of the Output. It keeps going there on its own, with its slide timer, while you carry on here.">➜ Alternate</button>` : ''}
     ${takesBg(it) ? (it.bgMediaId && mediaItem(it.bgMediaId) ? `<span class="bgchip" title="Background for this item. Drag another picture or video from Media to change it."><span>${mediaItem(it.bgMediaId).type === 'video' ? '🎞' : '🖼'} ${esc(mediaItem(it.bgMediaId).name)}</span><button class="sm" id="itBgX" title="Remove the background">✕</button></span>` : '<span class="muted" style="font-size:12px">Drag a picture or video from Media here to set the background</span>') : ''}`;
   if ($('#itBgX')) $('#itBgX').onclick = () => setItemBg(it, null);
   if ($('#itAdv')) { const pp = pres(it.presId); $('#itAdv').value = String(pp.pptx.mode ?? 'ppt');
@@ -3617,6 +3750,7 @@ function renderSlides(){
   if ($('#itTheme')) $('#itTheme').onchange = e => { it.themeId = e.target.value; changed(); };
   if ($('#itLoop')) { $('#itLoop').checked = it.loop !== false; $('#itLoop').onchange = e => { it.loop = e.target.checked; save(); }; $('#itAudio').checked = !!it.audio; $('#itAudio').onchange = e => { it.audio = e.target.checked; save(); }; }
   const pr = it.type === 'presentation' ? pres(it.presId) : null;
+  if ($('#itAlt')) $('#itAlt').onclick = () => live.altOwn && live.altOwn.itemId === it.id ? altMirror() : altShow(it.id, 0);
   if ($('#itEdit')) $('#itEdit').onclick = () => s ? editSong(s.id) : pr ? editPres(pr.id) : editText(it);
   const fontCss = `font-family:${esc(th.font)};color:${th.color};font-weight:${th.bold?700:400};text-transform:${th.upper?'uppercase':'none'};text-align:${th.align};background:${tbg && tbg.kind === 'color' ? esc(tbg.color) : '#000'}`;
   grid.innerHTML = slides.map((sl, i) => `<div class="slide ${live.itemId === it.id && live.index === i ? 'live' : ''} ${ui.cue && ui.cue.itemId === it.id && ui.cue.index === i ? 'cued' : ''}" data-i="${i}">
@@ -3860,8 +3994,21 @@ const HELP = [
  ['screens', 'Screens and livestream', `<h3>Screens and livestream</h3><ul>
    <li><b>🖥 Displays</b> chooses where each screen goes: the main <b>Output</b>, an <b>Alternate output</b> (for example a lobby TV, with its own theme) and the <b>Foldback</b> for the stage, which shows the current and next slide, the clock, the timer and stage messages.</li>
    <li><b>Identify</b> shows a big number on each display so you can tell them apart.</li>
+   <li>The <b>Alternate output</b> copies the Output, or shows <b>its own item</b>: see <a href="#" data-help="altown">The Alternate output on its own</a>. <b>Foldback 2</b> is a second stage screen with its own layout, and either foldback can have <b>your own layout</b>: see <a href="#" data-help="fblayout">Foldback layouts</a>.</li>
    <li><b>▶ Screens</b> opens the screens; while they are open the same button reads <b>■ Close screens</b> and closes them all in one click.</li>
    <li><b>Stream Overlay</b> puts lower-third lyrics over your livestream camera: see <a href="#" data-help="obs">Livestream: OBS and the stream overlay</a>.</li></ul>`],
+ ['altown', 'The Alternate output on its own', `<h3>The Alternate output on its own</h3>
+  <p>Normally the Alternate output (lobby, overflow room, side screens) shows a copy of the Output. It can also show <b>its own item</b>, for example the announcements loop in the lobby while the sermon is on the main screen.</p><ul>
+   <li>Switch on the Alternate output in <b>🖥 Displays</b>.</li>
+   <li>Select the item in the schedule and click <b>➜ Alternate</b> at the top of the middle panel. It goes to the Alternate output, and you carry on with anything else on the Output.</li>
+   <li>It uses the item's slide timer and starts again after the last slide, so a looping announcement keeps going by itself. Without a timer, step through it with <b>◀ ▶</b> on the purple <b>Alternate</b> bar under the Live preview.</li>
+   <li><b>Copy the Output</b> on that bar (or <b>➜ Alternate</b> again) goes back to a copy of the Output. ${K('Esc')} and the clear buttons only clear the Output; <b>Output: OFF</b> blanks both.</li>
+   <li>Stream Deck buttons can do this too: <i>altItem?n=2</i>, <i>altNext</i>, <i>altPrev</i> and <i>altMirror</i> (see <a href="#" data-help="remote">Phone remote</a>).</li></ul>`],
+ ['fblayout', 'Foldback layouts', `<h3>Foldback layouts</h3><ul>
+   <li>In <b>🖥 Displays</b>, each foldback has a <b>Layout</b>: current + next slide, current slide only, what the audience sees + next, or <b>My own layout</b>.</li>
+   <li><b>Design…</b> opens the designer: a picture of the screen with a box for each part. Drag a box to move it and its corner to resize it. Tick or untick parts on the right: the current and next slide, clock, timer, stage message, sermon notes, what the audience sees, key &amp; tempo. Each box has its own text size.</li>
+   <li><b>Start from</b> gives ready-made layouts: <i>Preacher</i> (notes, timer, the words small), <i>Band</i> (big words and chords), <i>Audience view + next</i>. The foldback changes as you drag, so you can watch it while you design.</li>
+   <li><b>Foldback 2</b> is a second foldback screen with its own display, layout and options. For example, Foldback for the band with chords, Foldback 2 for the preacher with notes and the timer.</li></ul>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
    <li>Click <b>Stream Overlay</b> and tick <b>Send the words to OBS as a Browser Source</b>.</li>
@@ -4179,7 +4326,7 @@ function openCalendar(){
 /* --- pre-service check: is everything there before we go live? --- */
 const FONT_GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|inherit|initial)$/i;
 const firstFont = css => String(css || '').split(',')[0].trim().replace(/^["']|["']$/g, '');
-const SCREEN_NAMES = {output: 'Output', alt: 'Alternate output', foldback: 'Foldback'};
+const SCREEN_NAMES = {output: 'Output', alt: 'Alternate output', foldback: 'Foldback', foldback2: 'Foldback 2'};
 async function preflight(full){
   const out = [], add = (lvl, text, itemId, fix) => out.push({lvl, text, itemId, fix});
   const s = svc(), items = (s && s.items || []).filter(i => i.type !== 'header');
@@ -4215,7 +4362,7 @@ async function preflight(full){
   if (host && host.fonts && fontUse.size) { let have = []; try { have = (await host.fonts()).map(f => String(typeof f === 'string' ? f : f.family || f.name || '').toLowerCase()); } catch {}
     if (have.length) { const hs = new Set(have); for (const [f, it] of fontUse) if (!hs.has(f.toLowerCase())) add('warn', `The font “${f}” isn't installed on this computer, so another font will be used (first in ${`“${itemTitle(it)}”`}).`, it.id); } }
   // screens
-  const sc = db.settings.screens || {}, roles = ['output', ...['alt', 'foldback'].filter(r => sc[r] && sc[r].enabled)];
+  const sc = db.settings.screens || {}, roles = ['output', ...['alt', 'foldback', 'foldback2'].filter(r => sc[r] && sc[r].enabled)];
   if (host && host.displays) { let ds = []; try { ds = await host.displays(); } catch {}
     const ext = ds.filter(d => !d.primary), ids = new Set(ds.map(d => d.id)); let auto = 0, scrBad = false;
     for (const r of roles) { const d = String((sc[r] || {}).display || 'auto');

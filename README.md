@@ -72,7 +72,10 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 ### Screens
 - **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor), each on any display or in a window. *Identify displays* shows a number on every monitor.
 - The alternate output can use its own theme and aspect ratio, and hide backgrounds, alerts, the logo or the timer.
-- **Foldback layouts:** current + next, current only, or what the audience sees + next. Optional clock, timer, section names, **chords**, **key & tempo**, **sermon notes** and stage messages.
+- **Alternate output with its own content:** the lobby or overflow screen can copy the Output or run its own item (an announcements loop, a countdown) by itself while the Output shows something else.
+- **Foldback 2:** a second confidence monitor with its own display, layout and options.
+- **Foldback layout designer:** drag and resize the current and next slide, clock, timer, stage message, sermon notes, audience view and key & tempo, with ready-made Preacher, Band and Audience layouts.
+- **Foldback layouts:** current + next, current only, what the audience sees + next, or your own. Optional clock, timer, section names, **chords**, **key & tempo**, **sermon notes** and stage messages.
 - **Stream overlay for OBS:** lower-third lyrics as a see-through **OBS Browser Source** (no green screen; OBS can be on another computer), or a green-screen window for vMix.
 - **OBS scene switching:** connects to OBS's built-in WebSocket server and switches scenes when a video goes live, when anything else goes live, and when the screens are cleared.
 - **Slide actions (⚡):** a slide can play, stop or fade audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or move on to the next item after N seconds.

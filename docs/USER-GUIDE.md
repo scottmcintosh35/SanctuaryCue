@@ -11,8 +11,9 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 ## Sunday setup
 1. Connect the projector or TV as an **extended** display (Win+P → Extend).
 2. **🖥 Displays** chooses where each screen goes: **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor for the platform and band). Each one can use Auto, a specific display, or a window. **Identify displays** shows a number on every monitor. **▶ Screens** opens them all.
-   - Alternate output can use its own theme, its own aspect ratio, and hide backgrounds, alerts, the logo or the timer.
-   - Foldback layouts: current + next, current only (large), or what the audience sees + next. You can set the text size and turn the clock, timer, and song & section names on or off.
+   - Alternate output can use its own theme, its own aspect ratio, and hide backgrounds, alerts, the logo or the timer. It can also show **its own item**: select it and click **➜ Alternate** (middle panel). It runs with the item's slide timer and loops; the purple **Alternate** bar under the Live preview has ◀ ▶ and **Copy the Output**.
+   - **Foldback 2** is a second foldback with its own display, layout and options.
+   - Foldback layouts: current + next, current only (large), what the audience sees + next, or **My own layout**: **Design…** lets you drag and resize each part (current and next slide, clock, timer, stage message, sermon notes, audience view, key & tempo), or start from the Preacher, Band or Audience layouts. You can set the text size and turn the clock, timer, and song & section names on or off.
 3. Build the **Schedule** (left) by dragging items up from the library along the bottom: **Songs, Scriptures, Media, Presentations, Themes**. Drag the bar above the library to resize it.
    - **Output: ON / OFF** (top of the Live panel) switches the projector off: it shows black while you keep working, and the console preview dims. Alternate output goes black too; Foldback keeps running and shows an OUTPUT OFF badge.
 4. Before people arrive, click **✓ Check** (see [Before the service](#before-the-service-check)).

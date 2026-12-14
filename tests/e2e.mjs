@@ -257,6 +257,39 @@ test('OBS scenes switch for videos, everything else, clearing and slide actions'
   } finally { obs.close(); }
 });
 
+test('the Alternate output can show its own item while the Output shows something else', async () => {
+  await page.run(`const sc = db.settings.screens; sc.alt.enabled = true; sc.alt.display = 'window'; save(); syncScreens(); openScreen('alt'); ${W(2500)} return 1;`);
+  const want = await page.run(`const song = svc().items.find(i => i.type === 'song'), txt = svc().items.find(i => i.type === 'text');
+    goLive(song.id, 0); ${W(300)} altShow(txt.id, 0); ${W(800)}
+    return {out: live.slides[0].text.split('\\n')[0], alt: slidesFor(txt)[0].text.split('\\n')[0], bar: document.querySelector('#altBar').innerText};`);
+  const alt = await connect(u => u.includes('view=alt'));
+  const t1 = await alt.run(`return document.body.innerText;`);
+  ok(t1.includes(want.alt) && !t1.includes(want.out), `Alternate output shows "${t1.slice(0, 60)}", expected "${want.alt}"`);
+  ok(/Alternate:/.test(want.bar), 'no Alternate bar under the Live preview');
+  await api('altMirror'); await sleep(800);
+  const t2 = await alt.run(`return document.body.innerText;`); alt.close();
+  ok(t2.includes(want.out), 'after Copy the Output, the Alternate output does not show the Output again');
+  await page.run(`closeScreen('alt'); db.settings.screens.alt.enabled = false; save(); return 1;`);
+});
+
+test('foldback: your own layout, and a second foldback with its own layout', async () => {
+  await page.run(`const sc = db.settings.screens;
+    Object.assign(sc.foldback, {enabled: true, display: 'window', layout: 'custom', boxes: structuredClone(FB_PRESETS.preacher.boxes)});
+    Object.assign(sc.foldback2, {enabled: true, display: 'window', layout: 'current'}); save(); syncScreens();
+    openScreen('foldback'); openScreen('foldback2'); ${W(2500)} const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 1); ${W(600)} return 1;`);
+  const want = await page.run(`return live.slides[1].text.split('\\n')[0];`);
+  const f1 = await connect(u => u.endsWith('view=stage')), f2 = await connect(u => u.includes('fb=2'));
+  const a = await f1.run(`return {boxes: document.querySelectorAll('.cbox').length, custom: document.body.classList.contains('custom'), cur: document.querySelector('.cbox .cur')?.textContent || '', clock: document.querySelector('.cbox .clk')?.textContent || ''};`);
+  const b = await f2.run(`return {title: document.title, custom: document.body.classList.contains('custom'), cur: document.querySelector('.cur').textContent};`);
+  eq([a.boxes, a.custom], [6, true], 'Foldback boxes'); ok(a.cur.includes(want), 'Foldback current slide'); ok(/\d:\d\d/.test(a.clock), 'Foldback clock');
+  ok(/Foldback 2/.test(b.title) && !b.custom && b.cur.includes(want), 'Foldback 2: ' + JSON.stringify(b));
+  // moving a box in the designer changes the screen straight away
+  await page.run(`openFoldbackDesigner('foldback'); ${W(200)} db.settings.screens.foldback.boxes = db.settings.screens.foldback.boxes.filter(x => x.k !== 'notes'); broadcast(); ${W(500)} document.querySelector('#modal [data-x]').click(); return 1;`);
+  eq(await f1.run(`return document.querySelectorAll('.cbox').length;`), 5, 'Foldback boxes after removing the notes');
+  f1.close(); f2.close();
+  await page.run(`closeScreen('foldback'); closeScreen('foldback2'); const sc = db.settings.screens; sc.foldback.enabled = false; sc.foldback2.enabled = false; sc.foldback.layout = 'current-next'; save(); return 1;`);
+});
+
 test('no errors in the console', async () => {
   const errs = page.errors.filter(e => !/Electron Security Warning|favicon/i.test(e));
   ok(!errs.length, errs.slice(0, 5).join('\n'));
