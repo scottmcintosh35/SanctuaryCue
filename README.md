@@ -120,7 +120,8 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Stream Deck / Bitfocus Companion:** control links (simple web addresses with the PIN) for next, previous, items, clear, black, logo, Output ON/OFF, alerts, the timer and audio. Use Companion's free *Generic HTTP* module.
 
 ### Keeping your work safe
-- **Automatic daily backups** to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles, with one-click **restore**.
+- **Automatic backups** every day and when you close the app, to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles. **Restore** picks a day from a list and keeps a copy of your library first.
+- **Service timing:** a start time and planned length for each item; during the service the Live panel and foldback show the time left and whether you're ahead or behind.
 - **Export / Import** of the whole library.
 - **Automatic updates:** new versions download in the background and install when you close SanctuaryCue, never in the middle of a service.
 - **Diagnostic log** of start-ups, screens, crashes and errors (never song words), with *Save the log to send…* for getting help.

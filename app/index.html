@@ -48,7 +48,8 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .list .it.sel{background:var(--panel2);border-color:var(--line)}
 .list .it.live{box-shadow:inset 3px 0 var(--live)}
 .list .it .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list .it .k{font-size:10px;text-transform:uppercase;color:var(--dim);width:54px}
+.list .it .k .pl{color:#8fd0a5;text-transform:none}
+.it .k{font-size:10px;text-transform:uppercase;color:var(--dim);width:54px}
 .list .it.hdr{font-weight:700;color:var(--acc)}
 #svcList .it:not(.hdr){padding:4px 6px}
 .list .it .th{flex:none;width:72px;aspect-ratio:16/9;border-radius:4px;background:#000 center/cover no-repeat;border:1px solid var(--line);overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;font-size:4.5px;line-height:1.15;white-space:pre-wrap;padding:2px;color:#fff;text-shadow:0 0 2px #000}
@@ -86,6 +87,8 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .slide{position:relative}
 .slide .tleft{position:absolute;top:6px;right:6px;background:#000d;color:#e8a33d;font:700 12px 'Segoe UI',Arial,sans-serif;padding:2px 7px;border-radius:5px;display:none}
 .slide.live .tleft.on{display:block}
+.planbar[hidden]{display:none!important}.planbar{margin-top:8px;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;background:#17261d;border:1px solid #2f6b45;font-size:12px}
+.planbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.planbar .l{font:600 15px ui-monospace,Consolas,monospace}.planbar.late{background:#2c2312;border-color:#8a6a24}.planbar.over{background:#3a1717;border-color:#a83a3a}.planbar.over .l{color:#ff6b6b}
 .altbar[hidden]{display:none!important}.altbar{margin-top:8px;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;background:#2a2342;border:1px solid #5b4a9a;font-size:12px}.altbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.altbar b{color:#c9b8ff}
 .slide .lab .act{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004;margin-left:auto}.slide .lab .act.on{background:var(--acc);color:#111}.slide:not(:hover) .lab .act:not(.on){opacity:0}
 .slide .lab .tsec{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004}
@@ -277,6 +280,9 @@ body.sd.custom:not(.notes) .sdnotes::after{content:'Sermon notes appear here whe
 .fbd{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--line);border-radius:6px;user-select:none;touch-action:none}
 .fbd .bx{position:absolute;border:2px solid #4a5568;border-radius:4px;background:#1b2330cc;color:#cfd8e3;font-size:12px;display:flex;align-items:center;justify-content:center;text-align:center;cursor:move;box-sizing:border-box;overflow:hidden}
 .fbd .bx.sel{border-color:var(--acc);background:#3a2a10cc;z-index:2}.fbd .bx .rz{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--acc) 50%)}
+.sdplan{display:inline-flex;align-items:baseline;gap:1.2vw;font:600 3.6vh ui-monospace,Consolas,monospace;color:#8fd0a5;padding:.2vh 1vw;border-radius:.8vh;background:#132219}
+.sdplan[hidden]{display:none}.sdplan span{font:600 2.4vh "Segoe UI",Arial,sans-serif;color:#cfd8e3}.sdplan.late{background:#2c2312;color:#ffd166}.sdplan.over{background:#4a1515;color:#ff6b6b}
+body.sd.custom .cb-plan{flex-direction:row;align-items:center;justify-content:center}body.sd.custom .cb-plan .sdplan{font-size:calc(min(50cqh, 9cqw) * var(--bs,1))}body.sd.custom .cb-plan .sdplan span{font-size:.5em}
 .sdoff{background:#d94848;color:#fff;font:700 2.4vh "Segoe UI",Arial,sans-serif;padding:.4vh 1vw;border-radius:.6vh}
 /* displays dialog */
 .scr{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px;background:var(--panel2)}
@@ -668,20 +674,20 @@ function runStageDisplay(){
   document.title = FB === 'foldback2' ? 'SanctuaryCue — Foldback 2' : 'SanctuaryCue — Foldback';
   document.body.className = 'sd';
   const STD = `<div class="sdgrid">
-    <div class="sdtop"><span class="clk"></span><span class="sdoff" hidden>OUTPUT OFF</span><span class="sdkey"></span><span class="tl" style="font-size:2.6vh;color:#888"></span><span class="tm"></span></div>
+    <div class="sdtop"><span class="clk"></span><span class="sdoff" hidden>OUTPUT OFF</span><span class="sdkey"></span><span class="sdplan"></span><span class="tl" style="font-size:2.6vh;color:#888"></span><span class="tm"></span></div>
     <div class="sdmid"><div class="sdmir"></div><div class="sdcur"><span class="sdlab cl">Current</span><div class="cur"></div></div><div class="sdnotes"><div class="sdnin"></div><div class="sdnpg"></div></div></div>
     <div><div class="sdmsg" style="display:none"></div><div class="sdnext" style="margin-top:1.5vh"><span class="sdlab nl">Next</span><div class="nxt"></div></div></div></div>`;
   // your own layout: boxes placed in % of the screen, each holding one part; parts not placed are kept out of sight
   const PART = {current: '<div class="sdcur"><span class="sdlab cl">Current</span><div class="cur"></div></div>', next: '<div class="sdnext"><span class="sdlab nl">Next</span><div class="nxt"></div></div>',
     clock: '<span class="clk"></span>', timer: '<span class="tl"></span><span class="tm"></span>', message: '<div class="sdmsg" style="display:none"></div>',
-    notes: '<div class="sdnotes"><div class="sdnin"></div><div class="sdnpg"></div></div>', mirror: '<div class="sdmir"></div>', info: '<span class="sdkey"></span>'};
+    notes: '<div class="sdnotes"><div class="sdnin"></div><div class="sdnpg"></div></div>', mirror: '<div class="sdmir"></div>', info: '<span class="sdkey"></span>', plan: '<span class="sdplan"></span>'};
   const build = f => { const boxes = f.layout === 'custom' ? (f.boxes || []).filter(b => PART[b.k]) : null;
     if (!boxes) return document.body.innerHTML = STD;
     const used = new Set(boxes.map(b => b.k));
     document.body.innerHTML = boxes.map(b => `<div class="cbox cb-${b.k}" style="left:${+b.x}%;top:${+b.y}%;width:${+b.w}%;height:${+b.h}%;--bs:${(+b.fs || 100) / 100}">${PART[b.k]}</div>`).join('')
       + `<div class="cboff"><span class="sdoff" hidden>OUTPUT OFF</span></div><div hidden>${Object.keys(PART).filter(k => !used.has(k)).map(k => PART[k]).join('')}</div>`; };
   build({}); let layoutSig = 'std';
-  let S = null, mir = null, notesKey = '', pagesSent = -1; const md = receiverMedia();
+  let S = null, mir = null, notesKey = '', pagesSent = -1, curF = null; const md = receiverMedia();
   // sermon notes: shown a page at a time; the page count goes back to the control window
   const drawNotes = () => { const n = S && S.notes, box = $('.sdnin'); document.body.classList.toggle('notes', !!n); if (!n) return;
     const key = n.text + '|' + n.size; if (key !== notesKey) { notesKey = key; document.body.style.setProperty('--ns', (+n.size || 100) / 100);
@@ -692,12 +698,15 @@ function runStageDisplay(){
   window.addEventListener('resize', () => { notesKey = ''; drawNotes(); });
   const tick = () => { $('.clk').textContent = clockStr();
     if (S && S.timer) { const r = timerRemaining(S.timer); $('.tm').textContent = fmtTime(r); $('.tm').classList.toggle('neg', r < 0); $('.tl').textContent = S.timer.label || ''; }
-    if (S && S.slide && S.slide.cd) $('.cur').textContent = sdText(S.slide); };
+    if (S && S.slide && S.slide.cd) $('.cur').textContent = sdText(S.slide);
+    const pe = $('.sdplan'), ps = S && curF && curF.plan !== false ? planState(S.plan) : null;
+    pe.hidden = !ps; if (ps) { pe.className = 'sdplan' + (ps.left < 0 ? ' over' : ps.drift > 120 ? ' late' : '');
+      pe.innerHTML = `<b>${leftText(ps.left)}</b>${ps.drift != null ? `<span>${driftText(ps.drift)}</span>` : ''}`; } };
   const sdText = sl => sl.cd ? [sl.text, cdText(sl.cd)].filter(Boolean).join('\n') : sl.text2 ? `${sl.tr1}: ${sl.text}\n\n${sl.tr2}: ${sl.text2}` : sl.text || sl.notes || '[' + (sl.yt ? 'YouTube: ' + (sl.ytTitle || '') : sl.label || 'Media') + ']';
   setInterval(tick, 250); tick();
   listen(d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'forget') return md.forget(d.id); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type === 'vid') return mir && mir.vid(d.cmd, d.val); if (d.type !== 'live') return; S = d.live;
     const f = {layout:'current-next', clock:true, timer:true, labels:true, chords:true, keyInfo:true, scale:100, ...((S.screens && S.screens[FB]) || {})};
-    const sig = f.layout === 'custom' ? JSON.stringify(f.boxes || []) : 'std';
+    curF = f; const sig = f.layout === 'custom' ? JSON.stringify(f.boxes || []) : 'std';
     if (sig !== layoutSig) { layoutSig = sig; build(f); mir = null; notesKey = ''; document.body.classList.toggle('custom', sig !== 'std'); }
     $('.sdkey').textContent = f.keyInfo && S.songInfo ? S.songInfo : '';
     const B = document.body; B.dataset.layout = f.layout; B.classList.toggle('noclock', !f.clock); B.classList.toggle('notimer', !f.timer);
@@ -826,7 +835,7 @@ const UNDO = {past: [], future: [], cur: null, t: 0, max: 40};
 function save(){ const j = JSON.stringify(db);
   if (UNDO.cur !== null && j !== UNDO.cur && !UNDO.applying) { if (Date.now() - UNDO.t > 1000) { UNDO.past.push(UNDO.cur); if (UNDO.past.length > UNDO.max) UNDO.past.shift(); } UNDO.future = []; UNDO.t = Date.now(); }
   UNDO.cur = j; renderUndoBtns();
-  localStorage.setItem('sanctuary-db', j); pushRemote();
+  localStorage.setItem('sanctuary-db', j); pushRemote(); if (VIEW === 'control') localStorage.setItem('sanctuary-backup-dirty', '1');
   if (host && host.flushStorage) { clearTimeout(save._f); save._f = setTimeout(() => host.flushStorage(), 1500); } }   // write to disk soon, not whenever Chromium gets round to it
 
 const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
@@ -976,7 +985,7 @@ function livePayload(){
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
-    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload()};
+    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), plan: planNow()};
 }
 let previewStage, cueStage;
 function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
@@ -1005,7 +1014,7 @@ function goLive(itemId, index){
   if (it.type === 'audio') { playAudio(it.audioId, {restart: true, loop: !!it.loop}); ui.selItemId = it.id; renderService(); renderSlides(); return; }
   const slides = slidesFor(it); if (!slides.length) return;
   index = Math.max(0, Math.min(index, slides.length - 1));
-  if (live.itemId !== itemId) { armStop(it); if (live.ticker && live.ticker.auto && live.itemId && live.ticker.itemId !== itemId) live.ticker = null; }
+  if (live.itemId !== itemId) { live.itemSince = Date.now(); planStart(itemId); armStop(it); if (live.ticker && live.ticker.auto && live.itemId && live.ticker.itemId !== itemId) live.ticker = null; }
   live.itemId = itemId; live.slides = slides; live.index = index;
   live.clearText = false; live.black = false; live.logo = false;
   const sl = slides[index];
@@ -1156,8 +1165,79 @@ function remoteCmd(c){
 function itemJump(dir){ const list = svc().items.filter(i => i.type !== 'header'), cur = live.itemId || ui.selItemId, k = list.findIndex(i => i.id === cur);
   const t = list[k < 0 ? (dir > 0 ? 0 : list.length - 1) : k + dir]; return t ? t.id : null; }
 
+/* --- service timing: a planned length for each item, and during the service how far ahead or behind you are --- */
+const fmtLen = sec => { sec = Math.round(sec); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : s ? `${m}:${String(s).padStart(2, '0')}` : `${m} min`; };
+const parseLen = v => { v = String(v || '').trim().replace(/\s*(min|mins|m)$/i, ''); if (!v) return 0;
+  const p = v.split(':').map(Number); if (p.some(x => !isFinite(x) || x < 0)) return NaN;
+  return Math.round(p.length === 1 ? p[0] * 60 : p.length === 2 ? p[0] * 60 + p[1] : p[0] * 3600 + p[1] * 60 + p[2]); };
+function planInfo(s = svc()){ let t = 0; const at = {};
+  for (const it of (s && s.items) || []) { if (it.type === 'header') continue; at[it.id] = t; t += Math.max(0, +it.plan || 0); }
+  return {at, total: t}; }
+function planBase(s){ // when the schedule starts: its start time today, or else when its first item went live today
+  if (s.start && (!s.date || s.date === localDay())) { const [hh, mm] = s.start.split(':').map(Number); const d = new Date(); d.setHours(hh, mm, 0, 0); return +d; }
+  return planRun && planRun.svcId === s.id && planRun.day === localDay() ? planRun.base : null; }
+function planClock(s, offsetSec){ if (!s.start) return ''; const [hh, mm] = s.start.split(':').map(Number); const d = new Date(2000, 0, 1, hh, mm); d.setSeconds(offsetSec);
+  return d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); }
+let planRun = null;
+function planStart(itemId){ const s = svc(); if (!s.items.some(i => i.id === itemId)) return;
+  if (!planRun || planRun.svcId !== s.id || planRun.day !== localDay()) planRun = {svcId: s.id, day: localDay(), base: Date.now() - (planInfo(s).at[itemId] || 0) * 1000}; }
+function planNow(){
+  const s = svc(), it = live.itemId && s.items.find(i => i.id === live.itemId); if (!it || !(+it.plan) || !live.itemSince) return null;
+  const pi = planInfo(s), base = planBase(s), len = +it.plan * 1000;
+  return {title: itemTitle(it), endAt: live.itemSince + len, plannedEnd: base != null ? base + pi.at[it.id] * 1000 + len : null, svcEnd: base != null ? base + pi.total * 1000 : null};
+}
+// {left: seconds left in this item (negative = over), drift: seconds behind (negative = ahead) or null}
+function planState(p, now = Date.now()){ if (!p) return null;
+  return {left: Math.round((p.endAt - now) / 1000), drift: p.plannedEnd != null ? Math.round((Math.max(now, p.endAt) - p.plannedEnd) / 1000) : null}; }
+const mmss = x => { x = Math.abs(Math.round(x)); return (x >= 3600 ? Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') : Math.floor(x / 60)) + ':' + String(x % 60).padStart(2, '0'); };
+const driftText = d => d == null ? '' : Math.abs(d) < 30 ? 'on time' : `${Math.abs(d) < 60 ? Math.abs(d) + ' s' : Math.round(Math.abs(d) / 60) + ' min'} ${d > 0 ? 'behind' : 'ahead'}`;
+const leftText = l => l >= 0 ? `${mmss(l)} left` : `${mmss(l)} over`;
+function renderPlanBar(){
+  const b = $('#planBar'); if (!b) return; const p = planNow(), st = planState(p);
+  if (!st) { if (!b.hidden) b.hidden = true; return; }
+  b.hidden = false; b.className = 'planbar' + (st.left < 0 ? ' over' : st.drift > 120 ? ' late' : '');
+  const ends = p.svcEnd != null ? new Date(p.svcEnd + Math.max(0, st.drift || 0) * 1000 + Math.min(0, st.drift || 0) * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+  const html = `<span class="l">${leftText(st.left)}</span><span class="t">⏱ ${esc(p.title)}${st.drift != null ? ` · <b>${driftText(st.drift)}</b>` : ''}${ends ? ` · ends ~${ends}` : ''}</span>`;
+  if (b._h !== html) { b._h = html; b.innerHTML = html; }
+}
+function suggestLen(it){
+  const sl = (() => { try { return slidesFor(it); } catch { return []; } })();
+  if (it.type === 'song') return Math.max(180, Math.ceil(sl.length * 30 / 30) * 30);
+  if (it.type === 'countdown') return it.mode === 'time' ? 0 : (+it.mins || 5) * 60;
+  if (it.type === 'audio') { const a = audioItem(it.audioId); return a && a.dur ? Math.round(a.dur) : 0; }
+  if (it.type === 'media') { const m = mediaItem(it.mediaId); return m && m.type === 'video' && m.dur && it.loop === false ? Math.round(m.dur) : 0; }
+  if (it.type === 'scripture') return 120;
+  const d = docOf(it), tm = d && d.timing; if (tm && +tm.auto && !tm.loop) return sl.length * tm.auto;
+  return 0; }
+function openTiming(){
+  const s = svc();
+  const m = modal(`⏱ Timing · ${s.name}`, `<p class="muted" style="margin-top:0">Give items a planned length (minutes, or minutes:seconds like 3:30). During the service the Live panel and the foldback show the time left for the item on screen and whether you're ahead or behind.</p>
+    <div class="row" style="align-items:center;gap:8px;margin-bottom:8px"><label style="margin:0">Service starts at</label><input type="time" id="tmStart" value="${esc(s.start || '')}" style="width:130px">
+      <span class="muted">${s.date ? `on ${esc(fmtDay(s.date))}` : ''}${s.start ? '' : ' (without a start time, timing counts from when the first item goes live)'}</span><div class="grow"></div><button class="sm" id="tmSug" title="Fill in empty lengths from song slides, countdowns, audio and timed slides">Suggest lengths</button><button class="sm" id="tmClr">Clear all</button></div>
+    <div style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:6px"><table class="tmTab" style="width:100%;border-collapse:collapse;font-size:13px" id="tmTab"></table></div>
+    <div class="row" style="margin-top:8px;align-items:center"><b id="tmTot"></b></div>`, null);
+  m.querySelector('.card').style.width = 'min(720px, 96vw)';
+  const draw = () => {
+    const pi = planInfo(s);
+    $('#tmTab', m).innerHTML = s.items.map(it => it.type === 'header'
+      ? `<tr><td colspan="3" style="padding:6px 8px;background:var(--bg2,#1a1f27);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em">${esc(itemTitle(it))}</td></tr>`
+      : `<tr style="border-top:1px solid var(--line)"><td style="padding:4px 8px;width:80px;color:#8fd0a5" class="muted">${s.start ? planClock(s, pi.at[it.id]) : fmtLen(pi.at[it.id]).replace(' min', ':00')}</td><td style="padding:4px 8px">${esc(itemTitle(it))}</td>
+         <td style="padding:4px 8px;width:110px"><input data-len="${it.id}" value="${+it.plan ? fmtLen(+it.plan).replace(' min', '') : ''}" placeholder="—" style="width:90px;text-align:right"></td></tr>`).join('');
+    $('#tmTot', m).textContent = pi.total ? `Total ${fmtLen(pi.total)}${s.start ? `, ${clock12(s.start)} to ${planClock(s, pi.total)}` : ''}` : 'No lengths yet';
+    m.querySelectorAll('[data-len]').forEach(inp => inp.onchange = () => { const it = s.items.find(i => i.id === inp.dataset.len), v = parseLen(inp.value);
+      if (isNaN(v)) { toast('Type minutes, or minutes:seconds like 3:30'); return; } if (v) it.plan = v; else delete it.plan; commit(); draw(); });
+  };
+  const commit = () => { save(); renderService(); broadcast(); };
+  $('#tmStart', m).onchange = e => { if (e.target.value) s.start = e.target.value; else delete s.start; commit(); draw(); };
+  $('#tmSug', m).onclick = () => { let n = 0; for (const it of s.items) if (it.type !== 'header' && !(+it.plan)) { const v = suggestLen(it); if (v) { it.plan = v; n++; } }
+    commit(); draw(); toast(n ? `Suggested ${n} length${n === 1 ? '' : 's'}: check them, especially songs` : 'Nothing to suggest: type the lengths in'); };
+  $('#tmClr', m).onclick = () => { if (!confirm('Clear the planned length of every item in this schedule?')) return; for (const it of s.items) delete it.plan; commit(); draw(); };
+  draw();
+}
+
 /* --- foldback layout designer: drag and resize the parts of a foldback screen --- */
-const FB_PARTS = {current: 'Current slide', next: 'Next slide', clock: 'Clock', timer: 'Timer', message: 'Stage message', notes: 'Sermon notes', mirror: 'What the audience sees', info: 'Key & tempo'};
+const FB_PARTS = {current: 'Current slide', next: 'Next slide', clock: 'Clock', timer: 'Timer', message: 'Stage message', notes: 'Sermon notes', mirror: 'What the audience sees', info: 'Key & tempo', plan: 'Service timing'};
 const FB_PRESETS = {
   std: {n: 'Current + next', boxes: [{k: 'clock', x: 1, y: 1, w: 22, h: 10}, {k: 'info', x: 24, y: 1, w: 44, h: 10}, {k: 'timer', x: 69, y: 1, w: 30, h: 10}, {k: 'current', x: 1, y: 12, w: 98, h: 52}, {k: 'message', x: 1, y: 65, w: 98, h: 10}, {k: 'next', x: 1, y: 76, w: 98, h: 23}]},
   preacher: {n: 'Preacher: notes and timer', boxes: [{k: 'clock', x: 1, y: 1, w: 24, h: 12}, {k: 'message', x: 26, y: 1, w: 38, h: 12}, {k: 'timer', x: 65, y: 1, w: 34, h: 18}, {k: 'notes', x: 1, y: 14, w: 63, h: 85}, {k: 'current', x: 65, y: 20, w: 34, h: 50, fs: 60}, {k: 'next', x: 65, y: 71, w: 34, h: 28, fs: 60}]},
@@ -1746,7 +1826,7 @@ async function openDisplays(){
       <div class="grid3"><div><label>Display</label><select data-s="${r}.display">${dispOpts(f.display)}</select></div>
         <div><label>Text size</label><select data-s="${r}.scale">${[70, 85, 100, 115, 130, 150].map(v => `<option value="${v}" ${+f.scale === v ? 'selected' : ''}>${v}%</option>`).join('')}</select></div>
         <div><label>Layout</label><div class="row" style="gap:4px"><select data-s="${r}.layout" style="flex:1">${[['current-next', 'Current + next slide'], ['current', 'Current slide only, large'], ['mirror', 'What the audience sees + next'], ['custom', 'My own layout']].map(([v, n]) => `<option value="${v}" ${f.layout === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="sm" data-design="${r}" title="Drag and resize the clock, timer, current and next slide, notes, messages and more">Design…</button></div></div></div>
-      <label>Show</label><div class="row">${chk(r + '.clock', f.clock, 'Clock')}${chk(r + '.timer', f.timer, 'Timer')}${chk(r + '.labels', f.labels, 'Song &amp; section names')}${chk(r + '.chords', f.chords !== false, 'Chords')}${chk(r + '.keyInfo', f.keyInfo !== false, 'Key &amp; tempo')}</div>
+      <label>Show</label><div class="row">${chk(r + '.clock', f.clock, 'Clock')}${chk(r + '.timer', f.timer, 'Timer')}${chk(r + '.labels', f.labels, 'Song &amp; section names')}${chk(r + '.chords', f.chords !== false, 'Chords')}${chk(r + '.keyInfo', f.keyInfo !== false, 'Key &amp; tempo')}${chk(r + '.plan', f.plan !== false, 'Service timing')}</div>
       <p class="muted" style="margin-bottom:0">Stage messages from the right-hand panel always appear here.${f.layout === 'custom' ? ' In your own layout, the boxes you place decide what shows.' : ''}</p></div>`; };
   const btns = r => `<span class="st" data-st="${r}"></span><span class="grow"></span><button class="sm" data-open="${r}">Open / move</button><button class="sm" data-close="${r}">Close</button>`;
   const m = modal('Displays', `
@@ -1816,7 +1896,7 @@ function buildControl(){
           </div>
           <div class="row" style="margin-top:8px"><button id="prevBtn" class="grow">◀ Prev</button><button id="nextBtn" class="grow">Next ▶</button>
             <span class="seg" title="Transition"><button id="trCut">Cut</button><button id="trFade">Fade</button></span></div>
-          <div id="altBar" class="altbar" hidden></div>
+          <div id="altBar" class="altbar" hidden></div><div id="planBar" class="planbar" hidden></div>
         </div>
         <div class="box" data-panel="audio" id="audBox"><h3><span>Audio</span><span id="audName" class="muted" style="text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%"></span></h3>
           <div class="row"><button id="audPlay" class="grow">▶ Play</button><button id="audStop" title="Stop and go back to the start">■ Stop</button><button id="audFade" title="Fade out over 3 seconds">Fade out</button><label class="chk"><input type="checkbox" id="audLoop">Loop</label></div>
@@ -1983,7 +2063,7 @@ function buildControl(){
     const left = live.autoEnd ? Math.ceil((live.autoEnd - Date.now()) / 1000) : 0, st = live.stopEnd && live.stopItem === live.itemId ? Math.ceil((live.stopEnd - Date.now()) / 1000) : 0, parts = [];
     if (live.clearText || live.black) parts.push('⏸ paused'); else if (left > 0) parts.push(`next in ${left >= 60 ? mmss(left) : left + ' s'}`);
     if (st > 0) parts.push(`ends ${stopClock(live.itemId)} (${mmss(st)})`);
-    b.classList.toggle('on', parts.length > 0 && (left > 0 || st > 0) && live.itemId === ui.selItemId); b.textContent = parts.join(' · '); } } cdCheck(); $('#clock').textContent = clockStr(); const r = timerRemaining(live.timer); $('#timerBig').textContent = fmtTime(r); $('#timerBig').style.color = r < 0 ? 'var(--live)' : ''; }, 250);
+    b.classList.toggle('on', parts.length > 0 && (left > 0 || st > 0) && live.itemId === ui.selItemId); b.textContent = parts.join(' · '); } } cdCheck(); renderPlanBar(); $('#clock').textContent = clockStr(); const r = timerRemaining(live.timer); $('#timerBig').textContent = fmtTime(r); $('#timerBig').style.color = r < 0 ? 'var(--live)' : ''; }, 250);
 
   document.addEventListener('keydown', handleKey);
   bc && (bc.onmessage = e => onReceiverMsg(e.data));
@@ -2099,14 +2179,15 @@ function handleScheduleDrop(dt, beforeId){
 }
 function addToService(item){ svc().items.push({id:uid(), ...item}); save(); renderService(); toast(`Added to “${svc().name}”`); }
 function renderService(){
-  const s = svc(), P = $('#svcPane');
-  P.innerHTML = `<div class="row" style="margin-bottom:6px"><button class="sm" id="addHdr">＋ Header</button><button class="sm" id="addTxt">＋ Text slides</button><button class="sm" id="addCd" title="A countdown clock before the service">＋ Countdown</button><button class="sm" id="addCol">＋ Colour bg</button></div>
+  const s = svc(), P = $('#svcPane'), pi = planInfo(s);
+  P.innerHTML = `<div class="row" style="margin-bottom:6px"><button class="sm" id="addHdr">＋ Header</button><button class="sm" id="addTxt">＋ Text slides</button><button class="sm" id="addCd" title="A countdown clock before the service">＋ Countdown</button><button class="sm" id="addCol">＋ Colour bg</button><button class="sm" id="svcTiming" title="Start time and planned length of each item, to see during the service whether you're ahead or behind">⏱ Timing${pi.total ? ' · ' + fmtLen(pi.total) : ''}</button></div>
     <div class="list" id="svcList">${s.items.map(it => `<div class="it ${it.type==='header'?'hdr':''} ${it.id===ui.selItemId?'sel':''} ${it.id===live.itemId?'live':''}" draggable="true" data-id="${it.id}">
-      ${it.type==='header' ? `<span class="t">${esc(itemTitle(it))}</span>` : `<span class="th" data-th="${it.id}"></span><span class="col"><span class="t">${esc(itemTitle(it))}</span><span class="nt ${it.notes ? '' : 'add'}" data-note="${it.id}" title="${it.notes ? esc(it.notes) + '\n\n' : ''}Click to ${it.notes ? 'change' : 'add'} a note for this item">${it.notes ? '✎ ' + esc(it.notes.split('\n')[0]) : '＋ notes'}</span><span class="k">${({presentation:'slides', scripture:'bible'})[it.type] || it.type}${it.stopAt ? ` · stops ${esc(stopClock(it.id))}` : ''}${it.type === 'song' && song(it.songId)?.number ? ` · #${esc(song(it.songId).number)}` : ''}${it.type === 'song' && song(it.songId)?.key ? ` · key ${esc(transposeKey(song(it.songId).key, +it.transpose || 0))}` : ''}</span></span>`}${it.bgMediaId && mediaItem(it.bgMediaId) ? `<span class="bgb" data-bgx="${it.id}" title="Background: ${esc(mediaItem(it.bgMediaId).name)} (click to remove)">${mediaItem(it.bgMediaId).type === 'video' ? '🎞' : '🖼'}</span>` : ''}<button class="sm" data-del="${it.id}" title="Remove">✕</button></div>`).join('')
+      ${it.type==='header' ? `<span class="t">${esc(itemTitle(it))}</span>` : `<span class="th" data-th="${it.id}"></span><span class="col"><span class="t">${esc(itemTitle(it))}</span><span class="nt ${it.notes ? '' : 'add'}" data-note="${it.id}" title="${it.notes ? esc(it.notes) + '\n\n' : ''}Click to ${it.notes ? 'change' : 'add'} a note for this item">${it.notes ? '✎ ' + esc(it.notes.split('\n')[0]) : '＋ notes'}</span><span class="k">${+it.plan ? `<span class="pl" title="Planned${pi.at[it.id] != null && s.start ? ' start ' + planClock(s, pi.at[it.id]) + ',' : ''} length ${fmtLen(+it.plan)}">⏱ ${s.start ? planClock(s, pi.at[it.id]) + ' · ' : ''}${fmtLen(+it.plan)}</span> · ` : ''}${({presentation:'slides', scripture:'bible'})[it.type] || it.type}${it.stopAt ? ` · stops ${esc(stopClock(it.id))}` : ''}${it.type === 'song' && song(it.songId)?.number ? ` · #${esc(song(it.songId).number)}` : ''}${it.type === 'song' && song(it.songId)?.key ? ` · key ${esc(transposeKey(song(it.songId).key, +it.transpose || 0))}` : ''}</span></span>`}${it.bgMediaId && mediaItem(it.bgMediaId) ? `<span class="bgb" data-bgx="${it.id}" title="Background: ${esc(mediaItem(it.bgMediaId).name)} (click to remove)">${mediaItem(it.bgMediaId).type === 'video' ? '🎞' : '🖼'}</span>` : ''}<button class="sm" data-del="${it.id}" title="Remove">✕</button></div>`).join('')
       || '<div class="muted" style="padding:16px 4px">Empty schedule. Drag songs, scripture and media here from below, or use ＋.</div>'}</div>`;
   $('#addHdr').onclick = async () => { const t = await ask('Header title', 'Message'); if (t) { s.items.push({id:uid(), type:'header', title:t}); save(); renderService(); } };
   $('#addTxt').onclick = () => editText();
   $('#addCd').onclick = addCountdown;
+  $('#svcTiming').onclick = openTiming;
   $('#addCol').onclick = async () => { const c = await ask('Background colour', '#1e3a5f', 'color'); if (c) { live.bg = {kind:'color', color:c}; live.clearBg = false; broadcast(); } };
   P.querySelectorAll('.it').forEach(el => {
     el.onclick = e => { if (e.target.dataset.del) return;
@@ -3367,7 +3448,7 @@ async function notesFromFile(f){
 /* Run sheet: the schedule on paper, for the pastor, band and sound    */
 /* ------------------------------------------------------------------ */
 function runSheetRows(){
-  const s = svc(); let n = 0, rows = '';
+  const s = svc(), pi = planInfo(s); let n = 0, rows = '';
   const timerTxt = d => { if (!d) return ''; if (d.pptx) { const m = d.pptx.mode ?? 'ppt', own = Object.keys(d.pptx.per || {}).length;
       const t = m === 'off' ? '' : m === 'ppt' ? (d.pptx.slides.some(x => x.adv) ? 'PowerPoint timings' : '') : `every ${m} s`; return [t, own ? `${own} slide${own > 1 ? 's' : ''} with own time` : '', d.pptx.loop ? 'loops' : ''].filter(Boolean).join(', '); }
     const tm = d.timing || {}, own = Object.keys(tm.per || {}).length; return [+tm.auto ? `every ${tm.auto} s` : '', own ? `${own} slide${own > 1 ? 's' : ''} with own time` : '', (tm.loop || d.loop) && (+tm.auto || own) ? 'loops' : ''].filter(Boolean).join(', '); };
@@ -3387,6 +3468,7 @@ function runSheetRows(){
     else if (it.type === 'countdown') det.push(it.atZero === 'next' ? 'then the next item goes live' : '');
     else if (it.type === 'audio') det.push(`Audio${it.loop ? ', loops' : ''}`);
     else if (it.type === 'youtube') det.push('YouTube video');
+    if (+it.plan) det.unshift(`<b>⏱ ${s.start ? planClock(s, pi.at[it.id]) + ', ' : ''}${fmtLen(+it.plan)}</b>`);
     if (it.stopAt) det.push(`<b>Stops at ${esc(stopClock(it.id))}</b>, then the next item`);
     if (it.bgMediaId && mediaItem(it.bgMediaId)) det.push(`Background: ${esc(mediaItem(it.bgMediaId).name)}`);
     const kind = ({presentation: 'Slides', scripture: 'Scripture', text: 'Text', song: 'Song', media: 'Media', countdown: 'Countdown', audio: 'Audio', youtube: 'YouTube'})[it.type] || it.type;
@@ -3408,7 +3490,7 @@ function runSheetHTML(withNotes){
     td.nt{width:30%;font-style:italic;white-space:pre-wrap}
     tr.h td{background:#eee;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:9.5pt;border-bottom:2px solid #999;padding:5px 6px}
     .sn{page-break-before:always}.sn h2{font-size:15pt;margin:0 0 8px}.sn h3{margin:10px 0 2px;font-size:12pt}.sn p{margin:0 0 3px;white-space:pre-wrap}
-  </style></head><body><h1>${esc(s.name)}</h1><div class="sub">Run sheet · ${n} item${n === 1 ? '' : 's'} · printed ${esc(new Date().toLocaleString([], {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit'}))}</div>
+  </style></head><body><h1>${esc(s.name)}</h1><div class="sub">Run sheet · ${n} item${n === 1 ? '' : 's'}${planInfo(s).total ? ` · ${s.start ? clock12(s.start) + ' to ' + planClock(s, planInfo(s).total) + ', ' : ''}${fmtLen(planInfo(s).total)} planned` : ''} · printed ${esc(new Date().toLocaleString([], {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit'}))}</div>
   <table><thead><tr><th>#</th><th>Item</th><th>Details</th><th>Notes</th></tr></thead><tbody>${rows || '<tr><td colspan="4">This schedule is empty.</td></tr>'}</tbody></table>${notesHTML}</body></html>`;
 }
 function openRunSheet(){
@@ -3435,14 +3517,14 @@ function openRunSheet(){
 /* person chose (USB stick, OneDrive…); media, audio and imported      */
 /* Bibles are copied once each                                         */
 /* ------------------------------------------------------------------ */
-const BK_LAST = 'sanctuary-backup-last';
+const BK_LAST = 'sanctuary-backup-last', BK_DIRTY = 'sanctuary-backup-dirty';
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 async function runBackup(manual){
   const st = db.settings;
   if (!host || !host.backupLibrary) return manual && toast('Backups work in the SanctuaryCue desktop app');
   if (!st.backupRoot) { if (manual) openBackups(); return; }
   if (runBackup.busy) return; runBackup.busy = true;
-  try {
+  try { localStorage.setItem(BK_DIRTY, '0');
     const blobs = {}, ids = [...db.media.map(m => m.id), ...db.audio.map(a => a.id)];
     for (const id of ids) { const b = await idb.get(id); if (b) blobs[id] = b.type || 'application/octet-stream'; }
     const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id)}});
@@ -3453,10 +3535,19 @@ async function runBackup(manual){
     for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) { await host.backupPut(st.backupRoot, 'bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); n++; } }
     localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n}));
     if (manual) toast(`Backed up${n ? `, including ${n} new picture/video/audio file${n === 1 ? '' : 's'}` : ''}`);
-  } catch (err) { localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, error: err.message})); host.log?.('warn', 'backup failed: ' + err.message);
+  } catch (err) { localStorage.setItem(BK_DIRTY, '1'); localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, error: err.message})); host.log?.('warn', 'backup failed: ' + err.message);
     toast(`Backup failed: ${err.message}${/folder/.test(err.message) ? '' : ' (is the USB stick plugged in?)'}`); }
   finally { runBackup.busy = false; renderBackupInfo(); }
 }
+// closing the app: if anything changed since the last backup, today's backup is brought up to date first
+if (VIEW === 'control' && host && host.onClosing) host.onClosing(async () => {
+  const st = db.settings;
+  if (st.backupOn && st.backupRoot && localStorage.getItem(BK_DIRTY) !== '0') {
+    document.body.insertAdjacentHTML('beforeend', '<div id="closingBk" style="position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff">🛟 Saving a backup before closing…</div>');
+    try { await Promise.race([runBackup(false), new Promise(r => setTimeout(r, 15000))]); } catch {}
+  }
+  host.closeReady();
+});
 function backupDue(){ const st = db.settings; if (!st.backupOn || !st.backupRoot) return false;
   let l = null; try { l = JSON.parse(localStorage.getItem(BK_LAST) || 'null'); } catch {}
   return !l || !l.ok ? !l || Date.now() - l.t > 3600e3 : localDay(new Date(l.t)) !== localDay(); }
@@ -3469,7 +3560,7 @@ function backupStatus(){ let l = null; try { l = JSON.parse(localStorage.getItem
 function renderBackupInfo(){ const e = $('#bkStatus'); if (e) e.textContent = backupStatus(); }
 function openBackups(){
   const st = db.settings, can = !!(host && host.backupLibrary);
-  const m = modal('Backups', `<p class="muted" style="margin-top:0">Once a day SanctuaryCue copies your songs, schedules, presentations, themes and settings to a folder you choose, ideally a <b>USB stick</b> or a <b>OneDrive / Google Drive</b> folder, so a broken computer can't take them with it. Pictures, videos, audio and imported Bibles are copied once each. The last ${+st.backupKeep || 14} days are kept.</p>
+  const m = modal('Backups', `<p class="muted" style="margin-top:0">Every day, and again when you close SanctuaryCue after making changes, it copies your songs, schedules, presentations, themes and settings to a folder you choose, ideally a <b>USB stick</b> or a <b>OneDrive / Google Drive</b> folder, so a broken computer can't take them with it. Pictures, videos, audio and imported Bibles are copied once each. The last ${+st.backupKeep || 14} days are kept.</p>
     ${can ? '' : '<p><b>Backups need the SanctuaryCue desktop app.</b></p>'}
     <label class="chk" style="font-size:14px"><input type="checkbox" id="bkOn" ${st.backupOn ? 'checked' : ''}> Back up automatically every day</label>
     <label style="margin-top:10px">Backup folder</label>
@@ -3487,11 +3578,26 @@ function openBackups(){
 }
 async function restoreBackup(){
   if (!host || !host.backupPick) return;
-  const r = await host.backupPick(); if (!r || !r.text) { if (r && r.error) toast(r.error); return; }
-  let d; try { d = JSON.parse(r.text); } catch { return toast('That file is not a SanctuaryCue backup'); }
-  if (!d || !Array.isArray(d.songs) || !Array.isArray(d.services)) return toast('That file is not a SanctuaryCue backup');
+  const root = db.settings.backupRoot; let list = null;
+  if (root && host.backupList) { list = await host.backupList(root); if (list && list.error) list = null; }
+  if (!list || !list.length) return restoreFrom(await host.backupPick());
+  const dayName = n => { const d = n.match(/(\d{4}-\d\d-\d\d)/); return d ? fmtDay(d[1], true) : n; };
+  const m = modal('Restore from a backup', `<p class="muted" style="margin-top:0">Pick the backup to go back to. Your library as it is now is saved first, as <i>before-restore</i>, so you can change your mind.</p>
+    <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name))}</b>
+      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span></span><button class="sm" data-rs="${esc(b.name)}">Restore</button></div>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><div class="grow"></div><button id="rsOther">Another backup file…</button></div>`, null);
+  m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); if (await restoreFrom(r)) m.remove(); });
+  $('#rsOther', m).onclick = async () => { if (await restoreFrom(await host.backupPick())) m.remove(); };
+}
+async function restoreFrom(r){
+  if (!r || !r.text) { if (r && r.error) toast(r.error); return false; }
+  let d; try { d = JSON.parse(r.text); } catch { toast('That file is not a SanctuaryCue backup'); return false; }
+  if (!d || !Array.isArray(d.songs) || !Array.isArray(d.services)) { toast('That file is not a SanctuaryCue backup'); return false; }
   const info = d._backup || {}, when = info.saved ? new Date(info.saved).toLocaleString() : r.name;
-  if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.\nYou can undo this with Ctrl+Z.`)) return;
+  if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
+  // a safety copy of the library as it is now, next to the backup being restored
+  try { const n = new Date(), stamp = `${localDay(n)}-${String(n.getHours()).padStart(2, '0')}${String(n.getMinutes()).padStart(2, '0')}`;
+    await host.backupLibrary(r.root, `before-restore-${stamp}.json`, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: []}}), +db.settings.backupKeep || 14); } catch {}
   delete d._backup; const keepRoot = db.settings.backupRoot, keepOn = db.settings.backupOn;
   db = migrate(d); db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;
   let got = 0, miss = 0;
@@ -3501,6 +3607,7 @@ async function restoreBackup(){
     if (bytes) { await idb.put(x.id, JSON.parse(new TextDecoder().decode(bytes)), 'bibles'); got++; } else miss++; }
   save(); ui.selItemId = null; renderAll(); renderCue(); broadcast();
   modal('Backup restored', `<p>Your library is back as it was on <b>${esc(when)}</b>: ${d.songs.length} songs and ${d.services.length} schedules${got ? `, plus ${got} picture, video, audio and Bible file${got === 1 ? '' : 's'}` : ''}.</p>${miss ? `<p class="muted">${miss} file${miss === 1 ? ' was' : 's were'} not in the backup folder; add ${miss === 1 ? 'it' : 'them'} again if needed.</p>` : ''}`);
+  return true;
 }
 
 var RECOVER_KEY = 'sanctuary-recover';
@@ -3991,6 +4098,13 @@ const HELP = [
   <ul><li>The preacher can turn the pages from a phone too: the <b>📱 Phone Remote</b> has Notes, ▲ and ▼ buttons.</li>
    <li>Notes belong to the schedule they were written in, and go with it in <b>💾 Save</b>, so you can write them at home.</li>
    <li>PowerPoint speaker notes still show in the foldback's <i>Current</i> box for each slide.</li></ul>`],
+ ['timing', 'Service timing: ahead or behind', `<h3>Service timing: ahead or behind</h3><ul>
+   <li>Click <b>⏱ Timing</b> above the schedule. Type the time the service starts and a planned length for each item: minutes (<i>5</i>) or minutes and seconds (<i>3:30</i>). <b>Suggest lengths</b> fills in the empty ones from song slides, countdowns, audio and timed slides; check the songs.</li>
+   <li>Each item in the schedule then shows its planned start and length (<i>⏱ 10:42 · 5 min</i>), and the window shows the total and when the service should end.</li>
+   <li>During the service, a green bar under the Live preview shows the <b>time left</b> for the item on screen, whether you're <b>ahead or behind</b>, and when the service will end at this rate. It turns amber when you're more than 2 minutes behind and red when the item runs over.</li>
+   <li>The foldback shows the same time left and ahead / behind, so the preacher can see it. Untick <b>Service timing</b> in 🖥 Displays to hide it, or place it where you like with <a href="#" data-help="fblayout">your own layout</a>.</li>
+   <li>The start time counts only on the schedule's own date (or any day if it has none). Without a start time, timing counts from when the first item goes live.</li>
+   <li>Copying a schedule keeps the lengths and start time, a template keeps the lengths, and the <b>Run sheet</b> prints them.</li></ul>`],
  ['screens', 'Screens and livestream', `<h3>Screens and livestream</h3><ul>
    <li><b>🖥 Displays</b> chooses where each screen goes: the main <b>Output</b>, an <b>Alternate output</b> (for example a lobby TV, with its own theme) and the <b>Foldback</b> for the stage, which shows the current and next slide, the clock, the timer and stage messages.</li>
    <li><b>Identify</b> shows a big number on each display so you can tell them apart.</li>
@@ -4041,8 +4155,9 @@ const HELP = [
    <li>In Companion (free), add a <b>Generic HTTP</b> connection, then give a Stream Deck button a <b>GET</b> action with one of those addresses. Click an address in SanctuaryCue to copy it.</li>
    <li><i>state</i> returns what's on screen now, for button labels. The addresses contain the PIN; the phone remote itself can stay off.</li></ul>`],
  ['backup', 'Backup and moving computers', `<h3>Backup and moving computers</h3><ul>
-   <li><b>Automatic backups:</b> ⚙ Settings → <b>🛟 Backups…</b> → <b>Choose folder…</b> and pick a USB stick or a OneDrive / Google Drive folder. Every day SanctuaryCue copies your songs, schedules, presentations, themes and settings there (the last 14 days are kept), plus every picture, video, audio file and imported Bible (copied once each). If the folder is missing (USB stick unplugged) it tries again later and says so.</li>
-   <li><b>Restore from a backup…</b> (same window) picks a <i>library-date.json</i> file from the backup folder and puts everything back, media included. On a new computer, install SanctuaryCue, plug in the USB stick and restore.</li>
+   <li><b>Automatic backups:</b> ⚙ Settings → <b>🛟 Backups…</b> → <b>Choose folder…</b> and pick a USB stick or a OneDrive / Google Drive folder. Every day, and when you close SanctuaryCue after making changes, it copies your songs, schedules, presentations, themes and settings there (the last 14 days are kept), plus every picture, video, audio file and imported Bible (copied once each). If the folder is missing (USB stick unplugged) it tries again later and says so.</li>
+   <li><b>Restore from a backup…</b> (same window) lists the backups by day: click <b>Restore</b> next to one to put everything back, media included. Your library as it was is saved first (<i>Before a restore</i> in the list), so a restore can itself be undone. On a new computer, install SanctuaryCue, plug in the USB stick, choose that folder, and restore (or use <b>Another backup file…</b>).</li>
+   <li><b>✓ Check</b> tells you if backups are off, have failed, or haven't run for a week.</li>
    <li><b>Export</b> saves your songs, schedules, presentations, themes and settings to one file. <b>Import</b> that file on another computer to bring them back.</li>
    <li>Pictures, videos, audio and Bibles aren't inside the export file; add them again on the new computer.</li>
    <li>To take <i>one schedule</i> to another computer, use <b>💾 Save</b> instead: that file does include the pictures, videos and audio the schedule uses.</li></ul>`],
@@ -4270,7 +4385,7 @@ function openNewSchedule(date, fromId){
     m => { const src = (m.querySelector('[name=nsSrc]:checked') || {}).value || ''; const id = src === 'other' ? 's:' + $('#nsOther', m).value : src;
       const from = id.startsWith('s:') ? db.services.find(s => s.id === id.slice(2)) : id.startsWith('t:') ? db.svcTemplates.find(t => t.id === id.slice(2)) : null;
       const name = $('#nsN', m).value.trim() || (from ? from.name : 'Service'); const d = $('#nsD', m).value;
-      const s = {id: uid(), name, items: from ? copyItems(from.items) : [], ...(d ? {date: d} : {})};
+      const s = {id: uid(), name, items: from ? copyItems(from.items) : [], ...(d ? {date: d} : {}), ...(from && from.start ? {start: from.start} : {})};
       db.services.push(s); db.currentServiceId = s.id; ui.selItemId = null; save(); renderAll(); preflightBadge();
       toast(`New schedule “${name}”${from ? ` with ${s.items.length} item${s.items.length === 1 ? '' : 's'}` : ''}`); }, 'Create');
   const nameFor = () => { const v = (m.querySelector('[name=nsSrc]:checked') || {}).value || ''; const id = v === 'other' ? 's:' + $('#nsOther', m).value : v;
@@ -4361,6 +4476,8 @@ async function preflight(full){
   // fonts
   if (host && host.fonts && fontUse.size) { let have = []; try { have = (await host.fonts()).map(f => String(typeof f === 'string' ? f : f.family || f.name || '').toLowerCase()); } catch {}
     if (have.length) { const hs = new Set(have); for (const [f, it] of fontUse) if (!hs.has(f.toLowerCase())) add('warn', `The font “${f}” isn't installed on this computer, so another font will be used (first in ${`“${itemTitle(it)}”`}).`, it.id); } }
+  // timing
+  { const pi = planInfo(s); if (pi.total) add('ok', `Planned length ${fmtLen(pi.total)}${s.start ? `: ${clock12(s.start)} to ${planClock(s, pi.total)}` : ''}.`); }
   // screens
   const sc = db.settings.screens || {}, roles = ['output', ...['alt', 'foldback', 'foldback2'].filter(r => sc[r] && sc[r].enabled)];
   if (host && host.displays) { let ds = []; try { ds = await host.displays(); } catch {}
@@ -4378,9 +4495,11 @@ async function preflight(full){
     if (devs.length && !devs.some(d => d.kind === 'audiooutput' && d.deviceId === db.settings.audioSink)) add('warn', 'The sound output chosen for audio cues isn\'t connected, so the default speakers will be used.'); }
   // backups
   let l = null; try { l = JSON.parse(localStorage.getItem(BK_LAST) || 'null'); } catch {}
-  if (!db.settings.backupRoot) add('info', 'Backups aren\'t set up. ⚙ Settings → 🛟 Backups copies everything to a USB stick or OneDrive once a day.');
-  else if (l && !l.ok) add('warn', `The last backup failed: ${l.error}`);
-  else if (!l || Date.now() - l.t > 8 * 864e5) add('warn', 'There hasn\'t been a backup for over a week. Is the backup USB stick plugged in?');
+  const fixBk = host && host.backupLibrary ? {label: 'Backups…', run: openBackups} : null;
+  if (!db.settings.backupRoot) add('info', 'Backups aren\'t set up. ⚙ Settings → 🛟 Backups copies everything to a USB stick or OneDrive every day and when you close SanctuaryCue.', null, fixBk);
+  else if (!db.settings.backupOn) add('info', 'Automatic backups are switched off.', null, fixBk);
+  else if (l && !l.ok) add('warn', `The last backup failed: ${l.error}`, null, fixBk);
+  else if (!l || Date.now() - l.t > 8 * 864e5) add('warn', 'There hasn\'t been a backup for over a week. Is the backup USB stick plugged in?', null, fixBk);
   // updates
   if (updS && updS.state === 'ready') add('info', `Version ${updS.latest} has downloaded. It installs when you close SanctuaryCue, after the service.`);
   const bad = out.filter(x => x.lvl === 'bad').length, warn = out.filter(x => x.lvl === 'warn').length;
@@ -4402,10 +4521,11 @@ function openPreflight(){
     const r = await preflight(true);
     const sum = r.bad ? `${r.bad} problem${r.bad === 1 ? '' : 's'} to fix${r.warn ? `, and ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : ''}` : r.warn ? `Ready, with ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : 'Ready to go';
     body.innerHTML = `<p class="pfsum ${r.bad ? 'bad' : r.warn ? 'warn' : 'ok'}">${r.bad ? '✕' : r.warn ? '!' : '✓'} ${sum}</p>
-      <ul class="pf">${r.items.sort((a, b) => ['bad', 'warn', 'ok', 'info'].indexOf(a.lvl) - ['bad', 'warn', 'ok', 'info'].indexOf(b.lvl)).map(x => `<li class="${x.lvl}" ${x.itemId ? `data-it="${x.itemId}" title="Click to show this item"` : ''}><span class="i">${ICON[x.lvl]}</span>${x.fix ? `<button class="sm" style="float:right;margin-left:8px" data-fixk="${x.fix.kind}" data-fixid="${x.fix.id}">Replace file…</button>` : ''}<span>${esc(x.text)}</span></li>`).join('')}</ul>
+      <ul class="pf">${r.items.sort((a, b) => ['bad', 'warn', 'ok', 'info'].indexOf(a.lvl) - ['bad', 'warn', 'ok', 'info'].indexOf(b.lvl)).map(x => `<li class="${x.lvl}" ${x.itemId ? `data-it="${x.itemId}" title="Click to show this item"` : ''}><span class="i">${ICON[x.lvl]}</span>${x.fix && x.fix.run ? `<button class="sm" style="float:right;margin-left:8px" data-fixrun="${r.items.indexOf(x)}">${esc(x.fix.label)}</button>` : x.fix ? `<button class="sm" style="float:right;margin-left:8px" data-fixk="${x.fix.kind}" data-fixid="${x.fix.id}">Replace file…</button>` : ''}<span>${esc(x.text)}</span></li>`).join('')}</ul>
       <div class="row"><button class="sm" id="pfAgain">↻ Check again</button><span class="muted" style="font-size:12px">Checked ${new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</span></div>`;
     body.querySelectorAll('[data-it]').forEach(li => li.onclick = e => { if (e.target.closest('[data-fixk]')) return; ui.selItemId = li.dataset.it; m.classList.remove('open'); renderService(); renderSlides(); });
     body.querySelectorAll('[data-fixk]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (await replaceMediaFile(b.dataset.fixk, b.dataset.fixid)) run(); });
+    body.querySelectorAll('[data-fixrun]').forEach(b => b.onclick = e => { e.stopPropagation(); m.classList.remove('open'); r.items[+b.dataset.fixrun].fix.run(); });
     $('#pfAgain', body).onclick = run;
     const b = $('#svcCheck'); if (r.bad) b.dataset.n = r.bad; else delete b.dataset.n;
     host && host.log && host.log(r.bad ? 'warn' : 'info', `pre-service check: ${sum}` + (r.bad || r.warn ? ': ' + r.items.filter(x => x.lvl === 'bad' || x.lvl === 'warn').map(x => x.text).join(' | ') : ''));

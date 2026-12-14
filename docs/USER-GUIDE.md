@@ -94,7 +94,7 @@ The **Sermon notes** box on the right holds the preacher's notes for the current
 
 ## Offline KJV, automatic backups and hymn numbers
 - **The King James Version is built in** and works with no internet. (Other public-domain versions are looked up online; imported Bible XML files work offline.)
-- **Automatic backups** (⚙ Settings → 🛟 Backups…): once a day the library is copied to a folder you choose, such as a USB stick or OneDrive; pictures, videos, audio and imported Bibles are copied once each and the last 14 days are kept. **Restore from a backup…** puts everything back, on this computer or a new one.
+- **Automatic backups** (⚙ Settings → 🛟 Backups…): every day, and again when you close SanctuaryCue after making changes, the library is copied to a folder you choose, such as a USB stick or OneDrive; pictures, videos, audio and imported Bibles are copied once each and the last 14 days are kept. **Restore from a backup…** lists the backups by day and puts everything back, on this computer or a new one; your library as it was is saved first, so you can change your mind.
 - **Blank slide at the end of songs** (⚙ Settings, or per song in the editor): after the last verse the words clear before the next item.
 - **Hymn numbers**: give a song its number in the editor (Song details). Type the number anywhere in the main window and press Enter to bring the hymn up (Shift+Enter adds it to the schedule). The Songs tab has a # column and finds numbers in search.
 
@@ -104,6 +104,9 @@ The **Sermon notes** box on the right holds the preacher's notes for the current
 
 ## Chords, key and tempo
 Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`), plus a key, tempo and time signature (song editor → Song details). Only the foldback shows the chords, above the words, with the key and tempo at the top; the audience sees just the words. Pick **Key** in the middle panel to play a song in another key for one schedule (the chords move with it). ChordPro files (.cho, .pro, .chopro) import with their chords. Foldback → **Chords** and **Key & tempo** in Displays turn them on or off.
+
+## Service timing
+Click **⏱ Timing** above the schedule: set the start time and a planned length for each item (*5* or *3:30*), or click **Suggest lengths**. The schedule shows each item's planned start, plus the total and end time. During the service a bar under the Live preview, and the foldback, show the time left for the item on screen and whether you're ahead or behind; it turns red when an item runs over. The run sheet prints the times.
 
 ## Run sheet, undo and crash recovery
 - **🖨 Run sheet** prints the current schedule (or saves it as a PDF): every item with its song order, slide timers, stop times and notes, plus the sermon notes on their own page if you want them.

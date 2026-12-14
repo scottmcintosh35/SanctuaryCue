@@ -14,7 +14,7 @@ import { startMockObs } from './obs-mock.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = require('electron');            // path to electron.exe (downloads it on first use)
-const PORT = 9400 + Math.floor(Math.random() * 400);
+const PORT = 9400 + Math.floor(Math.random() * 400), IPORT = PORT + 500;   // DevTools for the pages, and the inspector for the main process
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'sanctuarycue-test-'));
 const only = process.argv.slice(2).join(' ').toLowerCase();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -22,6 +22,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // SanctuaryCue on this computer is never touched.
 const WEB = 18200 + Math.floor(Math.random() * 600), PIN = '2468', OBS_PORT = WEB + 1000;
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: false, obs: true, api: true, port: WEB, pin: PIN }));
+// a backup folder inside the test profile, already allowed (as if chosen with the folder dialog)
+const BKDIR = path.join(PROFILE, 'bk', 'SanctuaryCue Backup'); fs.mkdirSync(BKDIR, { recursive: true });
+fs.writeFileSync(path.join(PROFILE, 'backup-folders.json'), JSON.stringify([BKDIR]));
 const api = async (cmd, pin = PIN) => { const r = await fetch(`http://127.0.0.1:${WEB}/api/${cmd}${cmd.includes('?') ? '&' : '?'}pin=${pin}`); return { status: r.status, body: await r.json().catch(() => null) }; };
 
 /* ---------- a tiny DevTools client ---------- */
@@ -47,7 +50,15 @@ async function connect(match, timeout = 30000) {
 }
 
 /* ---------- start the app ---------- */
-const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`], { stdio: 'ignore' });
+const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--inspect=${IPORT}`, `--user-data-dir=${PROFILE}`], { stdio: 'ignore' });
+// run code in the main process (to close the console window the way its ✕ button does)
+async function inMain(expr) {
+  const t = (await (await fetch(`http://127.0.0.1:${IPORT}/json/list`)).json())[0];
+  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  const r = await new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id === 1) res(m.result?.result?.value); };
+    ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } })); });
+  ws.close(); return r;
+}
 function stopApp() {
   try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); else app.kill('SIGKILL'); } catch {}
 }
@@ -290,9 +301,63 @@ test('foldback: your own layout, and a second foldback with its own layout', asy
   await page.run(`closeScreen('foldback'); closeScreen('foldback2'); const sc = db.settings.screens; sc.foldback.enabled = false; sc.foldback2.enabled = false; sc.foldback.layout = 'current-next'; save(); return 1;`);
 });
 
+test('service timing: planned lengths, time left and ahead / behind', async () => {
+  const r = await page.run(`const s = svc(), items = s.items.filter(i => i.type !== 'header'), song = items.find(i => i.type === 'song');
+    const d = new Date(Date.now() - 60e3); s.start = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); delete s.date;
+    for (const it of items) delete it.plan; song.plan = 240; const before = items.slice(0, items.indexOf(song)); before.forEach(it => it.plan = 0); save(); renderService();
+    const sc = db.settings.screens; Object.assign(sc.foldback, {enabled: true, display: 'window', layout: 'current-next'}); save(); syncScreens(); openScreen('foldback'); ${W(2500)}
+    live.itemId = null; goLive(song.id, 0); ${W(500)}
+    const st = planState(planNow()); const bar = document.querySelector('#planBar');
+    const row = [...document.querySelectorAll('#svcList .it')].find(e => e.dataset.id === song.id).innerText;
+    const pf = (await preflight(false)).items.map(x => x.text).join(' | '), rs = runSheetRows().rows, barText = bar.hidden ? '' : bar.innerText;
+    live.itemSince = Date.now() - 300e3; broadcast(); ${W(500)}
+    return {st, bar: barText, row, pf, rs: rs.includes('⏱'), over: document.querySelector('#planBar').className, parse: [parseLen('3:30'), parseLen('5'), parseLen('1:00:00'), parseLen('x')]};`);
+  ok(r.st && r.st.left > 230 && r.st.left <= 240, 'time left ' + JSON.stringify(r.st));
+  ok(r.st.drift >= 50 && r.st.drift < 125, 'drift ' + r.st.drift);
+  ok(/left/.test(r.bar) && /on time|behind/.test(r.bar), 'Live panel bar: ' + r.bar);
+  ok(/⏱ .*4 min/.test(r.row), 'schedule row: ' + r.row); ok(/Planned length 4 min/.test(r.pf), 'Check: ' + r.pf); ok(r.rs, 'run sheet has the plan');
+  ok(/over/.test(r.over), 'an item past its length shows as over'); eq(r.parse.slice(0, 3), [210, 300, 3600], 'lengths typed'); ok(r.parse[3] === null || Number.isNaN(r.parse[3]), 'bad length');
+  const f = await connect(u => u.endsWith('view=stage'));
+  const fb = await f.run(`return {t: document.querySelector('.sdplan').innerText, cls: document.querySelector('.sdplan').className, hidden: document.querySelector('.sdplan').hidden};`); f.close();
+  ok(!fb.hidden && /over/.test(fb.t) && /over/.test(fb.cls), 'foldback timing: ' + JSON.stringify(fb));
+  await page.run(`closeScreen('foldback'); db.settings.screens.foldback.enabled = false; const s = svc(); delete s.start; for (const it of s.items) delete it.plan; save(); renderService(); return 1;`);
+});
+
+test('backups: back up, then restore from the list (keeping a copy of the library first)', async () => {
+  const dir = JSON.stringify(BKDIR);
+  const r = await page.run(`const st = db.settings; st.backupRoot = ${dir}; st.backupOn = true; save();
+    await runBackup(true); const list1 = await host.backupList(st.backupRoot);
+    const sg = db.songs[0], was = sg.title; sg.title = 'Changed after the backup'; save();
+    const dirty = localStorage.getItem('sanctuary-backup-dirty');
+    const conf = window.confirm; window.confirm = () => true;
+    await restoreBackup(); ${W(300)} document.querySelector('[data-rs^="library-"]').click(); ${W(1500)}
+    window.confirm = conf; document.querySelectorAll('#modal [data-x]').forEach(b => b.click());
+    const list2 = await host.backupList(st.backupRoot);
+    return {list1: list1.map(x => x.name), dirty, was, now: db.songs[0].title, list2: list2.map(x => x.name)};`, 30000);
+  ok(r.list1.some(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), 'backup file: ' + r.list1);
+  eq(r.dirty, '1', 'a change after the backup is noted');
+  eq(r.now, r.was, 'the restored song title');
+  ok(r.list2.some(n => /^before-restore-/.test(n)), 'safety copy before restoring: ' + r.list2);
+  const copy = JSON.parse(fs.readFileSync(path.join(BKDIR, r.list2.find(n => /^before-restore-/.test(n))), 'utf8'));
+  ok(copy.songs.some(s => s.title === 'Changed after the backup'), 'the safety copy has the library as it was before restoring');
+});
+
 test('no errors in the console', async () => {
   const errs = page.errors.filter(e => !/Electron Security Warning|favicon/i.test(e));
   ok(!errs.length, errs.slice(0, 5).join('\n'));
+});
+
+// last: closing the app brings today's backup up to date with changes made since
+test('closing the app saves a backup of the latest changes', async () => {
+  await page.run(`db.songs[0].title = 'Saved when closing'; save(); return 1;`);
+  const f = fs.readdirSync(BKDIR).find(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), before = fs.statSync(path.join(BKDIR, f)).mtimeMs;
+  const said = await inMain(`(() => { const w = process.mainModule.require('electron').BrowserWindow.getAllWindows().find(x => /Worship Presentation/.test(x.getTitle())); if (!w) return 'none'; w.close(); return 'ok'; })()`);
+  eq(said, 'ok', 'console window found');
+  const end = Date.now() + 25000; let txt = '';
+  while (Date.now() < end) { await sleep(300); try { if (fs.statSync(path.join(BKDIR, f)).mtimeMs > before) { await sleep(300); txt = fs.readFileSync(path.join(BKDIR, f), 'utf8'); if (txt.includes('Saved when closing')) break; } } catch {} }
+  ok(txt.includes('Saved when closing'), 'the backup made when closing has the latest change');
+  let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
+  ok(gone, 'the app closed after the backup');
 });
 
 /* ---------- run ---------- */
@@ -304,5 +369,5 @@ for (const t of tests) {
   catch (e) { fail++; console.log(`  ✕ ${t.name}\n      ${String(e.message || e).replace(/\n/g, '\n      ')}`); }
 }
 console.log(`\n${pass} passed, ${fail} failed`);
-page.close(); stopApp(); await sleep(500);
+try { page.close(); } catch {} stopApp(); await sleep(500);
 process.exit(fail ? 1 : 0);

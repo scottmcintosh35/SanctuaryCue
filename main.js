@@ -135,6 +135,13 @@ function createMain() {
     if (items.length) Menu.buildFromTemplate(items).popup({ window: mainWin });
   });
 
+  // Before closing, the console gets a few seconds to make a last backup of today's changes.
+  mainWin.on('close', e => {
+    if (closeOk || !mainWin || mainWin.webContents.isDestroyed()) return;
+    e.preventDefault(); if (closeAsked) return; closeAsked = true;
+    mainWin.webContents.send('closing');
+    setTimeout(() => { closeOk = true; if (mainWin) mainWin.close(); }, 20000);
+  });
   // Closing the operator console quits everything (output windows included).
   mainWin.on('closed', () => { mainWin = null; app.quit(); });
 }
@@ -586,6 +593,19 @@ ipcMain.handle('backup-pick', async e => {
   const f = r.filePaths[0], root = path.dirname(f);
   try { const text = await fs.promises.readFile(f, 'utf8'); bkAllow(root); return { text, root, name: path.basename(f) }; } catch (err) { return { error: err.message }; }
 });
+let closeOk = false, closeAsked = false;
+ipcMain.on('close-ready', e => { if (!fromMain(e)) return; closeOk = true; if (mainWin) mainWin.close(); });
+ipcMain.handle('backup-list', async (e, root) => {
+  if (!fromMain(e)) return null;
+  try { root = bkRoot(root); const out = [];
+    for (const f of await fs.promises.readdir(root)) if (/^(library-\d{4}-\d\d-\d\d|before-restore-[\d-]+)\.json$/.test(f)) { const st = await fs.promises.stat(path.join(root, f)); out.push({ name: f, size: st.size, t: st.mtimeMs }); }
+    return out.sort((a, b) => b.t - a.t);
+  } catch (err) { return { error: err.message }; }
+});
+ipcMain.handle('backup-read', async (e, root, name) => {
+  if (!fromMain(e)) return null;
+  try { return { text: await fs.promises.readFile(path.join(bkRoot(root), bkName(name)), 'utf8'), root, name }; } catch (err) { return { error: err.message }; }
+});
 ipcMain.handle('backup-get', async (e, root, sub, name) => {
   if (!fromMain(e)) return null;
   try { return new Uint8Array(await fs.promises.readFile(path.join(bkRoot(root), bkSub(sub), bkName(name)))); } catch { return null; }
@@ -651,7 +671,7 @@ ipcMain.handle('update-check', async e => {
 ipcMain.handle('update-state', e => fromMain(e) ? updState() : null);
 ipcMain.handle('update-install', e => {
   if (!fromMain(e) || upd.state !== 'ready' || !updater) return false;
-  log('info', `restarting to install ${upd.latest}`);
+  log('info', `restarting to install ${upd.latest}`); closeOk = true;
   setTimeout(() => updater.quitAndInstall(true, true), 300); return true;
 });
 
