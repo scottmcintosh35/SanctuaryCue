@@ -121,6 +121,8 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 
 ### Keeping your work safe
 - **Automatic backups** every day and when you close the app, to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles. **Restore** picks a day from a list and keeps a copy of your library first.
+- **Lower thirds:** a name and title, or a Bible reference, in a band at the bottom of the screen over whatever is showing; saved for next week, styled, and on the livestream too.
+- **Media playlists:** pictures and videos that play by themselves, chosen one by one or everything with a tag, for pre-service loops and lobby screens.
 - **Service timing:** a start time and planned length for each item; during the service the Live panel and foldback show the time left and whether you're ahead or behind.
 - **Export / Import** of the whole library.
 - **Automatic updates:** new versions download in the background and install when you close SanctuaryCue, never in the middle of a service.

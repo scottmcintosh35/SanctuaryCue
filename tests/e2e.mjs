@@ -323,6 +323,45 @@ test('service timing: planned lengths, time left and ahead / behind', async () =
   await page.run(`closeScreen('foldback'); db.settings.screens.foldback.enabled = false; const s = svc(); delete s.start; for (const it of s.items) delete it.plan; save(); renderService(); return 1;`);
 });
 
+test('lower thirds: panel, Output, control links and slide actions', async () => {
+  await page.run(`const sc = db.settings.screens; sc.alt.enabled = false; save(); openScreen('output'); ${W(2500)}
+    document.querySelector('#ltL1').value = 'Pastor Sam Lee'; document.querySelector('#ltL2').value = 'Lead Pastor'; document.querySelector('#ltDur').value = '0';
+    document.querySelector('#ltSave').click(); document.querySelector('#ltShow').click(); ${W(900)} return 1;`);
+  const out = await output();
+  eq(await out.run(`return document.querySelector('.layer.lt3 .ltbox')?.innerText || '';`), 'Pastor Sam Lee\nLead Pastor', 'lower third on the Output');
+  ok(await out.run(`return document.querySelector('.layer.lt3 .ltbox').getBoundingClientRect().height < innerHeight / 3;`), 'the lower third is a small band, not the whole screen');
+  eq((await api('ltHide')).status, 200, 'ltHide link'); await sleep(800);
+  eq(await out.run(`return document.querySelectorAll('.layer.lt3 .ltbox').length;`), 0, 'hidden by the control link');
+  eq((await api('lt?n=1&secs=1')).status, 200, 'lt link with a saved one'); await sleep(500);
+  eq(await out.run(`return document.querySelector('.layer.lt3 .ltbox')?.innerText || '';`), 'Pastor Sam Lee\nLead Pastor', 'saved lower third 1');
+  await sleep(1600); eq(await page.run(`return live.lt;`), null, 'hides itself after its seconds');
+  await api('lt?l1=' + encodeURIComponent('John 3:16') + '&l2=' + encodeURIComponent('New King James')); await sleep(500);
+  eq(await out.run(`return document.querySelector('.layer.lt3 .ltbox')?.innerText || '';`), 'John 3:16\nNew King James', 'typed lower third from a control link');
+  const r = await page.run(`ltHide(); const song = svc().items.find(i => i.type === 'song'); song.actions = {1: [{a: 'lt', l1: 'Guest singer', l2: 'Jo Park', secs: 0}]};
+    goLive(song.id, 0); ${W(200)} const before = live.lt; goLive(song.id, 1); ${W(300)} const after = live.lt && live.lt.l1; clearAll(); const cleared = live.lt;
+    delete song.actions; save(); return {before, after, cleared};`);
+  eq([r.before, r.after, r.cleared], [null, 'Guest singer', null], 'slide action shows it, Esc / Clear hides it');
+  out.close();
+});
+
+test('media playlists: pictures and videos that play by themselves', async () => {
+  const r = await page.run(`const imgs = db.media.filter(m => m.type === 'image').slice(0, 3);
+    if (imgs.length < 2) return {skip: true};
+    imgs[0].tags = [...new Set([...(imgs[0].tags || []), 'PL-test'])]; imgs[1].tags = [...new Set([...(imgs[1].tags || []), 'PL-test'])];
+    addToService({type: 'playlist', title: 'Test playlist', mediaIds: imgs.map(m => m.id), secs: 1, loop: true});
+    const it = svc().items[svc().items.length - 1];
+    goLive(it.id, 0); const seq = [live.index]; for (let k = 0; k < 4; k++) { ${W(1050)} seq.push(live.index); }
+    const bundle = [...scheduleBundle(svc()).media]; const tagged = {tag: 'PL-test'};
+    const pf = (await preflight(false)).items.map(x => x.text).join(' | ');
+    clearAll(); svc().items = svc().items.filter(i => i !== it); imgs.forEach(m => m.tags = (m.tags || []).filter(t => t !== 'PL-test')); save(); renderService();
+    return {n: imgs.length, seq, inBundle: imgs.every(m => bundle.includes(m.id)), tagged: playlistMedia(tagged).length, taggedBefore: 2, pfEmpty: /playlist is empty/.test(pf)};`, 30000);
+  if (r.skip) return;
+  ok(r.seq[0] === 0 && r.seq.includes(1) && r.seq.includes(r.n - 1), 'it moves through the pictures: ' + r.seq);
+  ok(r.seq.slice(1).some((x, i) => x < r.seq[i]), 'it starts again after the last one: ' + r.seq);
+  ok(r.inBundle, 'saved schedule files include the pictures in a playlist');
+  ok(!r.pfEmpty, 'the check does not call a full playlist empty');
+});
+
 test('backups: back up, then restore from the list (keeping a copy of the library first)', async () => {
   const dir = JSON.stringify(BKDIR);
   const r = await page.run(`const st = db.settings; st.backupRoot = ${dir}; st.backupOn = true; save();

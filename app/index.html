@@ -89,6 +89,11 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .slide.live .tleft.on{display:block}
 .planbar[hidden]{display:none!important}.planbar{margin-top:8px;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;background:#17261d;border:1px solid #2f6b45;font-size:12px}
 .planbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.planbar .l{font:600 15px ui-monospace,Consolas,monospace}.planbar.late{background:#2c2312;border-color:#8a6a24}.planbar.over{background:#3a1717;border-color:#a83a3a}.planbar.over .l{color:#ff6b6b}
+#ltTpl{width:0}
+.plgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;max-height:44vh;overflow:auto}
+.plth{position:relative;aspect-ratio:16/9;background:#222 center/cover;border:2px solid transparent;border-radius:5px;cursor:pointer;overflow:hidden}
+.plth video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.plth span{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;background:#000a;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plth.on{border-color:var(--acc)}.plth b{position:absolute;top:3px;left:3px;z-index:1;background:var(--acc);color:#000;border-radius:10px;padding:0 7px;font-size:12px}#ltShow.on{background:var(--live);color:#fff}
 .altbar[hidden]{display:none!important}.altbar{margin-top:8px;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;background:#2a2342;border:1px solid #5b4a9a;font-size:12px}.altbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.altbar b{color:#c9b8ff}
 .slide .lab .act{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004;margin-left:auto}.slide .lab .act.on{background:var(--acc);color:#111}.slide:not(:hover) .lab .act:not(.on){opacity:0}
 .slide .lab .tsec{cursor:pointer;padding:0 5px;border-radius:4px;background:#0004}
@@ -283,6 +288,10 @@ body.sd.custom:not(.notes) .sdnotes::after{content:'Sermon notes appear here whe
 .sdplan{display:inline-flex;align-items:baseline;gap:1.2vw;font:600 3.6vh ui-monospace,Consolas,monospace;color:#8fd0a5;padding:.2vh 1vw;border-radius:.8vh;background:#132219}
 .sdplan[hidden]{display:none}.sdplan span{font:600 2.4vh "Segoe UI",Arial,sans-serif;color:#cfd8e3}.sdplan.late{background:#2c2312;color:#ffd166}.sdplan.over{background:#4a1515;color:#ff6b6b}
 body.sd.custom .cb-plan{flex-direction:row;align-items:center;justify-content:center}body.sd.custom .cb-plan .sdplan{font-size:calc(min(50cqh, 9cqw) * var(--bs,1))}body.sd.custom .cb-plan .sdplan span{font-size:.5em}
+.layer.lt3{pointer-events:none}.layer.lt3>.ltbox{position:absolute;inset:auto;bottom:120px;max-width:72%;padding:22px 46px 24px 40px;background:var(--ltbg);border-left:12px solid var(--ltac);border-radius:6px;color:#fff;font-family:"Segoe UI",Arial,sans-serif;box-shadow:0 8px 40px rgba(0,0,0,.45)}
+.layer.lt3>.ltbox.lt-left{left:90px}.layer.lt3>.ltbox.lt-right{right:90px;border-left:none;border-right:12px solid var(--ltac);text-align:right;padding:22px 40px 24px 46px}.layer.lt3>.ltbox.lt-center{left:50%;translate:-50% 0;border-left:none;border-bottom:10px solid var(--ltac);text-align:center;padding:22px 56px}
+.ltbox .l1{font-size:64px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ltbox .l2{font-size:42px;line-height:1.2;color:var(--ltac);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltbox .l1+.l2{margin-top:8px}.stage.hastick .layer.lt3>.ltbox{bottom:200px}
 .sdoff{background:#d94848;color:#fff;font:700 2.4vh "Segoe UI",Arial,sans-serif;padding:.4vh 1vw;border-radius:.6vh}
 /* displays dialog */
 .scr{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px;background:var(--panel2)}
@@ -465,7 +474,7 @@ function clockStr(){ return new Date().toLocaleTimeString([], {hour:'numeric', m
 function createStage(hostEl, mediaURL, opts = {}){
   const ytMode = opts.yt || 'thumb';   // 'play' (with sound) · 'mute' · 'thumb' (picture only, for previews)
   hostEl.classList.add('host');
-  hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
+  hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer lt3"></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
   const stage = hostEl.firstElementChild, L = n => stage.querySelector('.layer.'+n);
   let W = 1920, aspect = '16:9';
   const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
@@ -586,6 +595,14 @@ function createStage(hostEl, mediaURL, opts = {}){
           const pxs = {slow: 80, medium: 130, fast: 190}[tk.speed] || 130;
           inner.style.animationDuration = (uw * reps / pxs) + 's'; }
         swap(L('tick'), el, dur ? 400 : 0); }
+      const lt = S.lt && (S.lt.l1 || S.lt.l2) ? S.lt : null, ltKey = lt ? JSON.stringify([lt.l1, lt.l2, lt.n, lt.style]) : '';
+      if (keys.lt !== ltKey) { keys.lt = ltKey; let el = null;
+        if (lt) { const st = lt.style || {}; el = document.createElement('div'); el.className = 'ltbox lt-' + (st.pos || 'left');
+          el.style.setProperty('--ltac', st.accent || '#d9a441'); el.style.setProperty('--ltbg', `rgba(12,16,24,${(st.dark ?? 85) / 100})`);
+          if (st.font) el.style.fontFamily = st.font;
+          const a = document.createElement('div'); a.className = 'l1'; a.textContent = lt.l1 || ''; const b = document.createElement('div'); b.className = 'l2'; b.textContent = lt.l2 || '';
+          if (lt.l1) el.appendChild(a); if (lt.l2) el.appendChild(b); }
+        swap(L('lt3'), el, dur ? 450 : 0, 'slide'); }
       const msgKey = S.message || '';
       if (keys.msg !== msgKey) { keys.msg = msgKey; let el = null; if (msgKey) { el = document.createElement('div'); el.className='lower'; el.textContent = msgKey; } swap(L('msg'), el, dur ? 350 : 0); }
       const bug = S.bug || {}; const bugKey = bug.show ? (bug.mediaId||'') + '|' + (bug.text||'') : 'x';
@@ -656,10 +673,10 @@ function runOutput(variant){
       slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: S.stream.theme, timer: {...S.timer, showOnOutput:false}};
     else if (alt && S.altOwn) { const o = S.altOwn;
       S = {...S, aspect: o.aspect || aspect, slide: o.slide, theme: o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
-        message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
+        message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
     else if (alt) { const atb = S.altTheme && S.altTheme.bg && S.altTheme.bg.kind && S.altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? S.altTheme.bg : null;
       S = {...S, aspect, theme: S.altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
-        message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, logo: a.showLogo === false ? {} : S.logo, bug: a.showLogo === false ? {} : S.bug,
+        message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, logo: a.showLogo === false ? {} : S.logo, bug: a.showLogo === false ? {} : S.bug,
         timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
     st.render(S);
   });
@@ -854,7 +871,7 @@ const pres = id => db.presentations.find(p => p.id === id);
 /* The song / presentation / text item that owns an item's words, formatting and timing. */
 function docOf(it){ if (!it) return null; if (it.type === 'song') return song(it.songId) || null; if (it.type === 'presentation') return pres(it.presId) || null; return it.type === 'text' ? it : null; }
 function itemTheme(it){ const base = theme(it ? itemThemeId(it) : ''), d = docOf(it), f = d?.fmt; const t = f && Object.keys(f).length ? {...base, ...f} : base; return d && d.hideText ? {...t, hideText: true} : t; }
-const themeBg = it => { if (!it || it.type === 'media') return null; const d = docOf(it);
+const themeBg = it => { if (!it || it.type === 'media' || it.type === 'playlist') return null; const d = docOf(it);
   if (d && d.bg && d.bg.kind) return d.bg.kind === 'none' ? null : d.bg;
   const b = theme(itemThemeId(it)).bg; return b && b.kind && b.kind !== 'none' ? b : null; };
 function itemTransition(it){ const t = docOf(it)?.transition; if (t && t.mode === 'cut') return 0; if (t && t.mode) return +t.ms || 400; return +db.settings.transition || 0; }
@@ -921,6 +938,7 @@ function slidesFor(it){
   if (it.type === 'text') return docSlides('text', it);
   if (it.type === 'presentation') { const p = pres(it.presId); return p ? (p.pptx ? pptSlides(p) : docSlides('pres', p)) : []; }
   if (it.type === 'media') { const m = mediaItem(it.mediaId); return m ? [{label:'Media', text:'', media: m}] : []; }
+  if (it.type === 'playlist') return playlistMedia(it).map(m => ({label: (m.type === 'video' ? '🎞 ' : '') + m.name, text: '', media: it.fit === 'contain' ? {...m, fit: 'contain'} : m}));
   if (it.type === 'youtube') { const y = ytItem(it.ytId); return y ? [{label:'YouTube', text:'', ytTitle: y.title, yt: {vid: y.vid, start: +y.start || 0, end: +y.end || 0}}] : []; }
   if (it.type === 'countdown') return [{label:'Countdown', text: it.text || '', cd: {mode: it.mode, time: it.time, mins: +it.mins || 0, atZero: it.atZero || 'hold', endText: it.endText || ''}}];
   return [];
@@ -985,7 +1003,7 @@ function livePayload(){
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
-    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), plan: planNow()};
+    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
 }
 let previewStage, cueStage;
 function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
@@ -995,7 +1013,7 @@ function pushObs(p){
   if (!OBS_ON || !host || !host.obsLive || VIEW !== 'control') return;
   p ||= livePayload();
   const s = JSON.stringify({outputOff: p.outputOff, black: p.black, clearText: p.clearText, slide: p.slide ? {...p.slide, media: undefined, foot: ''} : null, theme: p.theme,
-    transition: p.transition, message: p.message, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}});
+    transition: p.transition, message: p.message, lt: p.lt, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}});
   if (s !== obsLast) { obsLast = s; host.obsLive(s); }
 }
 const opMediaCache = {};
@@ -1024,10 +1042,11 @@ function goLive(itemId, index){
   if (live.bg.kind === 'youtube' && !sl.yt) live.bg = live.prevBg || {kind:'none'};
   if (sl.yt) { if (live.bg.kind !== 'youtube') live.prevBg = live.bg; live.bg = {kind:'youtube', ...sl.yt, n: Date.now()}; live.clearBg = false; Object.assign(ytS, {state: -1, t: 0, d: 0, muted: false, error: null}); }
   else if (sl.media) { if (sl.media.deck && !live.bg.deck) live.deckPrev = live.bg;
-    live.bg = {kind: sl.media.type, mediaId: sl.media.id, ...(sl.media.fit ? {fit: sl.media.fit} : {}), ...(sl.media.deck ? {deck: true} : {}), loop: sl.media.type === 'video' ? it.loop !== false : true, audio: !!it.audio}; live.clearBg = false; }
+    live.bg = {kind: sl.media.type, mediaId: sl.media.id, ...(sl.media.fit ? {fit: sl.media.fit} : {}), ...(sl.media.deck ? {deck: true} : {}), loop: sl.media.type === 'video' ? (it.type === 'playlist' ? !sl.media.dur : it.loop !== false) : true, audio: !!it.audio}; live.clearBg = false; }
   else if (it.bgMediaId) { const m = mediaItem(it.bgMediaId); if (m) { live.bg = {kind:m.type, mediaId:m.id}; live.clearBg = false; } }
   else if (themeBg(it)) { live.bg = {...themeBg(it)}; live.clearBg = false; }
   if (it.type === 'song') logSongUse(song(it.songId));
+  if (it.type === 'playlist' && index === 0) probePlaylist(it);
   ui.cue = db.settings.reviewMode ? nextPos(itemId, index, 1) : null;
   ui.selItemId = itemId; broadcast(); renderService(); renderSlides();
   document.querySelector('.slide.live')?.scrollIntoView({block:'nearest', behavior:'smooth'});
@@ -1038,6 +1057,8 @@ function goLive(itemId, index){
 let autoT = null;
 /* How long the slide at index stays up before advancing, and whether the item loops. */
 function autoPlan(it, index){
+  if (it && it.type === 'playlist') { const sl = slidesFor(it)[index]; if (!sl) return null;
+    const secs = sl.media.type === 'video' && sl.media.dur ? Math.max(1, sl.media.dur) : Math.max(1, +it.secs || 8); return {secs, loop: it.loop !== false}; }
   const d = docOf(it); if (!d) return null;
   if (d.pptx) { const m = d.pptx.mode ?? 'ppt', secs = +((d.pptx.per || {})[index] || 0) || (m === 'off' ? 0 : m === 'ppt' ? +(d.pptx.slides[index]?.adv || 0) : +m);
     return secs > 0 ? {secs, loop: !!d.pptx.loop} : null; }
@@ -1085,7 +1106,7 @@ function handleKey(e){
 }
 function toggle(key){ live[key] = !live[key]; broadcast(); }
 function toggleOutput(){ live.outputOff = !live.outputOff; broadcast(); toast(live.outputOff ? 'Output OFF: the audience screens show black. You can keep preparing slides.' : 'Output ON'); }
-function clearAll(){ live.clearText = true; live.clearBg = true; live.message = ''; live.logo = false; live.black = false; $('#msgIn') && ($('#msgIn').value = ''); broadcast(); obsAuto(null); }
+function clearAll(){ live.clearText = true; live.clearBg = true; live.message = ''; clearTimeout(ltTimer); live.lt = null; live.logo = false; live.black = false; $('#msgIn') && ($('#msgIn').value = ''); broadcast(); obsAuto(null); }
 function setTransition(ms){ db.settings.transition = ms; save(); renderRightState(); }
 
 /* --- CCLI usage log --- */
@@ -1158,6 +1179,9 @@ function remoteCmd(c){
     case 'altNext': altStep(1); break;
     case 'altPrev': altStep(-1); break;
     case 'altMirror': altMirror(); break;
+    case 'lt': { if (c.n) { const x = ltList()[(+c.n || 1) - 1]; if (x) ltShow(x.l1, x.l2, c.secs != null ? +c.secs : 15); else toast(`There is no saved lower third ${c.n}`); }
+      else ltShow(String(c.l1 || c.text || '').slice(0, 120), String(c.l2 || '').slice(0, 160), +c.secs || 0); break; }
+    case 'ltHide': ltHide(); break;
     case 'audioFade': fadeOutAudio(Math.min(30, +c.secs || 3)); break;
   }
 }
@@ -1208,6 +1232,7 @@ function suggestLen(it){
   if (it.type === 'audio') { const a = audioItem(it.audioId); return a && a.dur ? Math.round(a.dur) : 0; }
   if (it.type === 'media') { const m = mediaItem(it.mediaId); return m && m.type === 'video' && m.dur && it.loop === false ? Math.round(m.dur) : 0; }
   if (it.type === 'scripture') return 120;
+  if (it.type === 'playlist') return it.loop !== false ? 0 : sl.reduce((t, x, i) => t + (autoPlan(it, i)?.secs || 0), 0);
   const d = docOf(it), tm = d && d.timing; if (tm && +tm.auto && !tm.loop) return sl.length * tm.auto;
   return 0; }
 function openTiming(){
@@ -1322,6 +1347,115 @@ function renderAltBar(){
   if ($('#altP')) $('#altP').onclick = () => altStep(-1); if ($('#altN')) $('#altN').onclick = () => altStep(1); $('#altM').onclick = altMirror;
 }
 
+/* --- media playlists: pictures and videos that play by themselves --- */
+function playlistMedia(it){
+  if (it.tag) return db.media.filter(m => (m.tags || []).includes(it.tag) && (m.type === 'image' || m.type === 'video')).sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+  return (it.mediaIds || []).map(mediaItem).filter(m => m && (m.type === 'image' || m.type === 'video')); }
+// the length of each video, so a playlist moves on when it ends
+async function probeVideoDur(m){
+  if (!m || m.type !== 'video' || m.dur) return; const b = await idb.get(m.id); if (!b) return;
+  const u = URL.createObjectURL(b);
+  try { m.dur = await new Promise(res => { const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+    v.onloadedmetadata = () => res(isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration * 10) / 10 : 0); v.onerror = () => res(0); setTimeout(() => res(0), 8000); v.src = u; }) || undefined; }
+  finally { URL.revokeObjectURL(u); }
+  if (!m.dur) delete m.dur; }
+async function probePlaylist(it){ let n = 0; for (const m of playlistMedia(it)) if (m.type === 'video' && !m.dur) { await probeVideoDur(m); if (m.dur) n++; } if (n) save(); }
+function editPlaylist(it){
+  const isNew = !it, d = it ? structuredClone(it) : {type: 'playlist', title: 'Playlist', mediaIds: [], secs: 8, loop: true};
+  const all = db.media.filter(m => m.type === 'image' || m.type === 'video'), tags = mediaTags().map(([t]) => t);
+  let src = d.tag ? 'tag' : 'pick', q = '';
+  const m = modal(isNew ? 'New playlist' : `Playlist · ${itemTitle(it)}`, `
+    <div class="grid3"><div style="grid-column:span 2"><label>Name</label><input id="plName" value="${esc(d.title || '')}" style="width:100%"></div>
+      <div><label>Each picture shows for</label><div class="row" style="align-items:center;gap:4px"><input id="plSecs" type="number" min="1" max="600" value="${+d.secs || 8}" style="width:80px"> <span class="muted">seconds</span></div></div></div>
+    <div class="row" style="margin:8px 0;gap:14px;align-items:center;flex-wrap:wrap"><label class="chk"><input type="checkbox" id="plLoop" ${d.loop !== false ? 'checked' : ''}> Start again after the last one</label>
+      <label class="chk" title="Show the whole picture, with black bars if it doesn't fill the screen"><input type="checkbox" id="plFit" ${d.fit === 'contain' ? 'checked' : ''}> Show whole pictures (don't crop)</label>
+      <span class="muted" style="font-size:12px">Videos play to the end, without sound.</span></div>
+    <div class="row" style="gap:14px;align-items:center;margin-bottom:6px"><label class="chk"><input type="radio" name="plSrc" value="pick" ${src === 'pick' ? 'checked' : ''}> Pictures and videos I choose</label>
+      <label class="chk" ${tags.length ? '' : 'title="Give pictures tags with ✎ in Media first"'}><input type="radio" name="plSrc" value="tag" ${src === 'tag' ? 'checked' : ''} ${tags.length ? '' : 'disabled'}> Everything tagged
+        <select id="plTag" ${tags.length ? '' : 'disabled'}>${tags.map(t => `<option ${t === d.tag ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
+    <div id="plBody"></div>`, () => {
+      d.title = $('#plName', m).value.trim() || 'Playlist'; d.secs = Math.max(1, Math.min(600, +$('#plSecs', m).value || 8)); d.loop = $('#plLoop', m).checked;
+      if ($('#plFit', m).checked) d.fit = 'contain'; else delete d.fit;
+      if (src === 'tag') { d.tag = $('#plTag', m).value; delete d.mediaIds; } else { delete d.tag; d.mediaIds = d.mediaIds || []; }
+      if (!playlistMedia(d).length) { toast(src === 'tag' ? 'Nothing has that tag yet' : 'Click some pictures or videos to add them'); return false; }
+      if (isNew) { addToService(d); probePlaylist(svc().items[svc().items.length - 1]); }
+      else { const keep = it.id; for (const k of Object.keys(it)) delete it[k]; Object.assign(it, d, {id: keep}); save(); probePlaylist(it); renderService(); renderSlides();
+        if (live.itemId === it.id) { live.slides = slidesFor(it); broadcast(); } }
+    }, isNew ? 'Add to the schedule' : 'Save');
+  m.querySelector('.card').style.width = 'min(980px, 96vw)';
+  const draw = () => {
+    const B = $('#plBody', m);
+    if (src === 'tag') { const list = playlistMedia({tag: $('#plTag', m).value});
+      B.innerHTML = `<p class="muted">${list.length} picture${list.length === 1 ? '' : 's'} and video${list.length === 1 ? '' : 's'}, in name order. Anything you tag later joins the playlist by itself.</p>
+        <div class="plgrid">${list.map(x => `<div class="plth" data-th="${x.id}" title="${esc(x.name)}"><span>${esc(x.name)}</span></div>`).join('')}</div>`; }
+    else { const ids = d.mediaIds ||= [], shown = all.filter(x => !q || x.name.toLowerCase().includes(q) || (x.tags || []).some(t => t.toLowerCase().includes(q)));
+      B.innerHTML = `<div style="display:grid;grid-template-columns:1fr 260px;gap:12px"><div><input id="plQ" placeholder="🔍 Search media or tags" value="${esc(q)}" style="width:100%;margin-bottom:6px">
+          <div class="plgrid">${shown.map(x => `<div class="plth ${ids.includes(x.id) ? 'on' : ''}" data-pick="${x.id}" data-th="${x.id}" title="${esc(x.name)}${x.type === 'video' ? ' (video)' : ''}">${ids.includes(x.id) ? `<b>${ids.indexOf(x.id) + 1}</b>` : ''}<span>${x.type === 'video' ? '🎞 ' : ''}${esc(x.name)}</span></div>`).join('') || '<p class="muted">No pictures or videos yet: add some in Media first.</p>'}</div></div>
+        <div><div class="side-h" style="margin-top:0">In the playlist (${ids.length})</div><div class="list" style="max-height:44vh;overflow:auto">${ids.map((id, i) => `<div class="it" style="display:flex;gap:4px;align-items:center;padding:3px 6px"><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i + 1}. ${esc(mediaItem(id)?.name || '?')}</span>
+          <button class="sm" data-up="${i}" ${i ? '' : 'disabled'}>↑</button><button class="sm" data-dn="${i}" ${i < ids.length - 1 ? '' : 'disabled'}>↓</button><button class="sm" data-rmv="${i}">✕</button></div>`).join('') || '<p class="muted">Click pictures and videos on the left to add them, in the order they should play.</p>'}</div></div></div>`;
+      const qi = $('#plQ', m); qi.oninput = () => { q = qi.value.trim().toLowerCase(); draw(); const n = $('#plQ', m); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+      B.querySelectorAll('[data-pick]').forEach(el => el.onclick = () => { const id = el.dataset.pick, k = ids.indexOf(id); if (k >= 0) ids.splice(k, 1); else ids.push(id); draw(); });
+      B.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; draw(); });
+      B.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; draw(); });
+      B.querySelectorAll('[data-rmv]').forEach(b => b.onclick = () => { ids.splice(+b.dataset.rmv, 1); draw(); }); }
+    B.querySelectorAll('[data-th]').forEach(async el => { const x = mediaItem(el.dataset.th), u = x && await opMediaURL(x.id); if (!u) return;
+      if (x.type === 'video') el.insertAdjacentHTML('afterbegin', `<video src="${u}#t=1" muted preload="metadata"></video>`); else el.style.backgroundImage = `url("${u}")`; });
+  };
+  m.querySelectorAll('[name="plSrc"]').forEach(r => r.onchange = () => { src = r.value; draw(); });
+  $('#plTag', m).onchange = () => { if (src !== 'tag') { src = 'tag'; m.querySelector('[name="plSrc"][value="tag"]').checked = true; } draw(); };
+  draw();
+}
+
+/* --- lower thirds: a name or reference over whatever is on screen --- */
+let ltTimer = null;
+const ltList = () => db.ltSaved ||= [];
+function ltShow(l1, l2, secs){
+  l1 = String(l1 || '').trim(); l2 = String(l2 || '').trim(); clearTimeout(ltTimer);
+  if (!l1 && !l2) return ltHide();
+  live.lt = {l1, l2, n: Date.now()}; broadcast(); renderLtState();
+  if (secs > 0) { const n = live.lt.n; ltTimer = setTimeout(() => { if (live.lt && live.lt.n === n) ltHide(); }, secs * 1000); }
+}
+function ltHide(){ clearTimeout(ltTimer); if (!live.lt) return; live.lt = null; broadcast(); renderLtState(); }
+function renderLtState(){ const b = $('#ltShow'); if (b) { b.classList.toggle('on', !!live.lt); b.textContent = live.lt ? 'Showing' : 'Show'; } }
+function renderLtTpl(){ const s = $('#ltTpl'); if (!s) return;
+  s.innerHTML = `<option value="">${ltList().length ? 'Saved lower thirds…' : 'No saved lower thirds yet'}</option>` + ltList().map((x, i) => `<option value="${i}">${esc([x.l1, x.l2].filter(Boolean).join(' · '))}</option>`).join('')
+    + (ltList().length ? '<option value="del">✕ Remove one…</option>' : ''); }
+function ltFromScreen(){
+  const it = findItem(live.itemId), sl = live.slides[live.index];
+  if (sl && sl.ref) return {l2: sl.ref};
+  if (it && it.type === 'scripture') return {l2: itemTitle(it)};
+  if (it && it.type === 'song') { const s = song(it.songId); return s ? {l1: s.title, l2: s.author || ''} : null; }
+  return null; }
+function wireLowerThird(){
+  renderLtTpl(); renderLtState();
+  $('#ltTpl').onchange = async e => { const v = e.target.value; e.target.value = ''; if (!v) return;
+    if (v === 'del') { const opts = ltList().map((x, i) => `${i + 1}. ${[x.l1, x.l2].filter(Boolean).join(' · ')}`).join('\n');
+      const n = await ask(`Remove which saved lower third? Type its number:\n${opts}`, ''); const i = +n - 1;
+      if (ltList()[i]) { ltList().splice(i, 1); save(); renderLtTpl(); } return; }
+    const x = ltList()[+v]; if (x) { $('#ltL1').value = x.l1 || ''; $('#ltL2').value = x.l2 || ''; } };
+  $('#ltSave').onclick = () => { const l1 = $('#ltL1').value.trim(), l2 = $('#ltL2').value.trim(); if (!l1 && !l2) return toast('Type a name or a line first');
+    if (!ltList().some(x => x.l1 === l1 && x.l2 === l2)) ltList().push({l1, l2}); save(); renderLtTpl(); toast('Lower third saved'); };
+  $('#ltFrom').onclick = () => { const f = ltFromScreen(); if (!f) return toast('Put a Bible passage or a song on screen first');
+    if (f.l1 != null) $('#ltL1').value = f.l1; $('#ltL2').value = f.l2 || ''; };
+  $('#ltShow').onclick = () => ltShow($('#ltL1').value, $('#ltL2').value, +$('#ltDur').value);
+  $('#ltHide').onclick = ltHide;
+  for (const id of ['#ltL1', '#ltL2']) $(id).onkeydown = e => { if (e.key === 'Enter') $('#ltShow').click(); };
+  $('#ltStyleBtn').onclick = openLtStyle;
+}
+function openLtStyle(){
+  const st = db.settings.ltStyle ||= {};
+  const m = modal('Lower third style', `<div class="grid3"><div><label>Accent colour</label><input type="color" id="lsAc" value="${esc(st.accent || '#d9a441')}" style="width:100%"></div>
+      <div><label>Position</label><select id="lsPos" style="width:100%">${[['left', 'Bottom left'], ['center', 'Bottom centre'], ['right', 'Bottom right']].map(([v, n]) => `<option value="${v}" ${(st.pos || 'left') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Background darkness</label><input type="range" id="lsDk" min="40" max="100" step="5" value="${st.dark ?? 85}" style="width:100%"></div></div>
+    <label style="margin-top:8px">Font</label><input id="lsFont" value="${esc(st.font || '')}" placeholder="Segoe UI (leave empty for the default)" style="width:100%">
+    <div class="host" id="lsPrev" style="position:relative;width:100%;aspect-ratio:16/9;margin-top:10px;border-radius:6px;overflow:hidden;background:#000"></div>
+    <p class="muted">It shows on the Output, the livestream overlay and OBS, and on the Alternate output when its <i>Audience alerts</i> are on.</p>`, null);
+  const stg = createStage($('#lsPrev', m), opMediaURL);
+  const draw = () => stg.render({aspect: '16:9', slide: null, bg: live.bg, clearBg: false, transition: 0, timer: {}, logo: {}, bug: {}, lt: {l1: $('#ltL1').value || 'Pastor Sam Lee', l2: $('#ltL2').value || 'Lead Pastor', n: 1, style: st}});
+  const upd = () => { st.accent = $('#lsAc', m).value; st.pos = $('#lsPos', m).value; st.dark = +$('#lsDk', m).value; const f = $('#lsFont', m).value.trim(); if (f) st.font = f; else delete st.font; save(); draw(); if (live.lt) broadcast(); };
+  m.querySelectorAll('input,select').forEach(el => el.oninput = el.onchange = upd); draw();
+}
+
 /* --- slide actions: things that happen by themselves when a slide goes live --- */
 const ACTIONS = {
   audio: {n: '▶ Play audio', d: a => `Play “${audioItem(a.audioId)?.name || 'missing audio'}”`},
@@ -1332,7 +1466,9 @@ const ACTIONS = {
   black: {n: 'Fade to black', d: () => 'Fade to black'},
   msg: {n: 'Show an alert', d: a => `Alert “${a.text || ''}”${a.secs ? ` for ${a.secs} s` : ''}`},
   next: {n: 'Go to the next item', d: a => `Go to the next item after ${a.secs || 0} s`},
-  obs: {n: 'Switch the OBS scene', d: a => `OBS scene “${a.scene || ''}”`}
+  obs: {n: 'Switch the OBS scene', d: a => `OBS scene “${a.scene || ''}”`},
+  lt: {n: 'Show a lower third', d: a => `Lower third “${[a.l1, a.l2].filter(Boolean).join(' · ')}”${a.secs ? ` for ${a.secs} s` : ''}`},
+  ltHide: {n: 'Hide the lower third', d: () => 'Hide the lower third'}
 };
 const slideActs = (it, i) => ((it && it.actions) || {})[i] || [];
 function actBadge(it, i){ const a = slideActs(it, i); return `<span class="act ${a.length ? 'on' : ''}" data-act="${i}" title="${a.length ? esc(a.map(x => ACTIONS[x.a]?.d(x) || '').join('\n')) + '\n\nClick to change' : 'Slide actions: play audio, clear, show the logo, switch OBS scene… when this slide goes live'}">⚡${a.length ? ' ' + a.length : ''}</span>`; }
@@ -1350,6 +1486,8 @@ function runSlideActions(it, i){
       else if (a.a === 'black') { live.black = true; changed = true; }
       else if (a.a === 'msg') showMessage(String(a.text || '').slice(0, 200), +a.secs || 0);
       else if (a.a === 'obs' && a.scene) { obsScene(a.scene); ran.obs = true; }
+      else if (a.a === 'lt') ltShow(String(a.l1 || ''), String(a.l2 || ''), +a.secs || 0);
+      else if (a.a === 'ltHide') ltHide();
       else if (a.a === 'next') { const at = it.id + ':' + i; actNextT = setTimeout(() => { if (live.itemId + ':' + live.index !== at) return; const id = itemJump(1); if (id) goLive(id, 0); }, Math.max(0, +a.secs || 0) * 1000); }
     } catch (e) { host && host.log && host.log('warn', 'slide action failed: ' + (e.message || e)); }
   }
@@ -1360,7 +1498,7 @@ function editSlideActions(it, i){
   const list = slideActs(it, i).map(a => ({...a}));
   const audios = db.audio.slice().sort((a, b) => a.name.localeCompare(b.name));
   const m = modal(`Slide ${i + 1}: when it goes live`, '<div id="saBody"></div>', () => {
-    const clean = list.filter(a => ACTIONS[a.a] && !(a.a === 'audio' && !a.audioId) && !(a.a === 'obs' && !a.scene));
+    const clean = list.filter(a => ACTIONS[a.a] && !(a.a === 'audio' && !a.audioId) && !(a.a === 'obs' && !a.scene) && !(a.a === 'lt' && !a.l1 && !a.l2));
     const acts = {...(it.actions || {})}; if (clean.length) acts[i] = clean; else delete acts[i];
     if (Object.keys(acts).length) it.actions = acts; else delete it.actions; save(); renderSlides(); renderService(); }, 'Save');
   const draw = () => {
@@ -1370,14 +1508,15 @@ function editSlideActions(it, i){
         ${a.a === 'audioFade' || a.a === 'next' ? `<input data-k="${k}" data-f="secs" type="number" min="0" max="600" value="${esc(a.secs ?? (a.a === 'next' ? 10 : 3))}" style="width:80px"> <span class="muted">seconds${a.a === 'next' ? ' later' : ''}</span><span style="flex:1"></span>` : ''}
         ${a.a === 'msg' ? `<input data-k="${k}" data-f="text" value="${esc(a.text || '')}" placeholder="Alert text" style="flex:1"><input data-k="${k}" data-f="secs" type="number" min="0" max="600" value="${esc(a.secs || '')}" placeholder="secs" style="width:70px" title="Hide after this many seconds (empty: until hidden)">` : ''}
         ${a.a === 'obs' ? `<input data-k="${k}" data-f="scene" value="${esc(a.scene || '')}" list="saScenes" placeholder="OBS scene name" style="flex:1"><datalist id="saScenes">${OBSC.scenes.map(s => `<option value="${esc(s)}">`).join('')}</datalist>` : ''}
-        ${['audioStop', 'clearBg', 'logo', 'black'].includes(a.a) ? '<span style="flex:1"></span>' : ''}
+        ${a.a === 'lt' ? `<input data-k="${k}" data-f="l1" value="${esc(a.l1 || '')}" placeholder="Name" style="flex:1"><input data-k="${k}" data-f="l2" value="${esc(a.l2 || '')}" placeholder="Second line" style="flex:1"><input data-k="${k}" data-f="secs" type="number" min="0" max="600" value="${esc(a.secs ?? '')}" placeholder="secs" style="width:70px" title="Seconds, or empty until hidden">` : ''}
+        ${['audioStop', 'clearBg', 'logo', 'black', 'ltHide'].includes(a.a) ? '<span style="flex:1"></span>' : ''}
         <button class="sm" data-rm="${k}" title="Remove">✕</button></div>`).join('') : '<p class="muted">No actions yet.</p>'}
       <div class="row" style="margin-top:10px"><select id="saAdd"><option value="">＋ Add an action…</option>${Object.entries(ACTIONS).map(([k, v]) => `<option value="${k}">${esc(v.n)}</option>`).join('')}</select></div>
       ${list.some(a => a.a === 'obs') && !OBSC.ok ? '<p class="muted" style="font-size:12px">OBS isn\'t connected. Set it up with <b>Stream Overlay → OBS scene switching</b>.</p>' : ''}`;
     m.querySelectorAll('[data-k]').forEach(el => el.oninput = el.onchange = () => { const a = list[+el.dataset.k]; a[el.dataset.f] = el.type === 'number' ? (el.value === '' ? undefined : +el.value) : el.value; });
     m.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { list.splice(+b.dataset.rm, 1); draw(); });
     $('#saAdd', m).onchange = e => { const k = e.target.value; if (!k) return; const a = {a: k};
-      if (k === 'audio') a.audioId = audios[0]?.id || ''; if (k === 'next') a.secs = 10; if (k === 'audioFade') a.secs = 3; list.push(a); draw(); };
+      if (k === 'audio') a.audioId = audios[0]?.id || ''; if (k === 'next') a.secs = 10; if (k === 'audioFade') a.secs = 3; if (k === 'lt') a.secs = 15; list.push(a); draw(); };
   };
   draw();
 }
@@ -1742,7 +1881,7 @@ async function importFilesNow(files){
 /* ------------------------------------------------------------------ */
 function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2400); }
 /* right-hand boxes: drag to reorder, × to hide, "Arrange boxes" to bring them back */
-const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer']];
+const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['lt', 'Lower third'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer']];
 const panelEl = id => document.querySelector(`#right .box[data-panel="${id}"]`);
 function panelCfg(){ const c = db.settings.panels ||= {}; c.order = (c.order || []).filter(id => PANELS.some(p => p[0] === id)); for (const [id] of PANELS) if (!c.order.includes(id)) c.order.push(id); c.hidden ||= []; return c; }
 function applyPanels(){ const c = panelCfg(), R = $('#right'), btn = $('#panelsBtn');
@@ -1913,6 +2052,12 @@ function buildControl(){
             <select id="msgDur" title="Hide automatically"><option value="0">Until hidden</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option></select></div>
           <div class="row" style="margin-top:6px"><button id="msgShow" class="grow">Show</button><button id="msgHide" class="grow">Hide</button></div>
         </div>
+        <div class="box" data-panel="lt"><h3><span>Lower third</span><button class="sm" id="ltStyleBtn" title="Colour, position and darkness of the lower third">🎨 Style</button></h3>
+          <div class="row"><select id="ltTpl" class="grow"></select><button class="sm" id="ltSave" title="Save these two lines to use again">★ Save</button></div>
+          <input id="ltL1" style="width:100%;margin-top:6px" placeholder="Name, e.g. Pastor Sam Lee">
+          <div class="row" style="margin-top:6px"><input id="ltL2" class="grow" placeholder="Second line, e.g. Lead Pastor or John 3:16"><button class="sm" id="ltFrom" title="Fill in from what's on screen: the Bible reference, or the song and its author">📖</button></div>
+          <div class="row" style="margin-top:6px"><select id="ltDur" title="Hide automatically"><option value="0">Until hidden</option><option value="8">8 s</option><option value="15" selected>15 s</option><option value="30">30 s</option></select><button id="ltShow" class="grow">Show</button><button id="ltHide" class="grow">Hide</button></div>
+        </div>
         <div class="box" data-panel="ticker"><h3><span>Scrolling ticker</span><span class="muted" id="tkInfo" style="text-transform:none;letter-spacing:0"></span></h3>
           <textarea id="tkIn" rows="2" style="width:100%;resize:vertical" placeholder="One announcement per line, e.g.&#10;Christmas program Sunday Dec 20 at 6 pm"></textarea>
           <div class="row" style="margin-top:6px"><select id="tkSpeed" title="Speed"><option value="slow">Slow</option><option value="medium">Medium</option><option value="fast">Fast</option></select>
@@ -2042,6 +2187,7 @@ function buildControl(){
     if (!db.settings.msgTemplates.includes(t)) db.settings.msgTemplates.push(t); save(); renderTemplates(); toast('Template saved'); };
   $('#msgShow').onclick = () => showMessage($('#msgIn').value.trim(), +$('#msgDur').value);
   $('#msgHide').onclick = () => showMessage('', 0);
+  wireLowerThird();
   $('#msgIn').onkeydown = e => { if (e.key === 'Enter') $('#msgShow').click(); };
   $('#smShow').onclick = () => { live.stageMsg = $('#smIn').value.trim(); broadcast(); };
   $('#smHide').onclick = () => { live.stageMsg = ''; $('#smIn').value=''; broadcast(); };
@@ -2979,12 +3125,14 @@ function renderMedia(){
     ${ui.mediaF !== 'audio' && ui.mediaF !== 'youtube' && mediaTags().length ? `<div class="side-h">Tags</div><div class="side-l">${mediaTags().map(([t, n]) => `<div data-mt="${esc(t)}" class="${ui.mediaTag === t ? 'sel' : ''}">🏷 ${esc(t)} <span class="muted">${n}</span></div>`).join('')}</div>` : ''}
     <div id="audSet"></div>
     ${host && host.stockList && ui.mediaF !== 'audio' && ui.mediaF !== 'youtube' ? '<button class="sm" id="stockBtn" style="width:100%;margin-top:8px" title="The backgrounds and video loops that come with SanctuaryCue">✦ Add the free backgrounds</button>' : ''}
+    ${ui.mediaF !== 'audio' && ui.mediaF !== 'youtube' ? '<button class="sm" id="plNew" style="width:100%;margin-top:8px" title="A slideshow of pictures and videos that plays by itself, e.g. before the service or on the lobby screen">▶ New playlist…</button>' : ''}
     <p class="muted" ${ui.mediaF === 'audio' || ui.mediaF === 'youtube' ? 'hidden' : ''}>Click a thumbnail to make it the live background. Drag onto the schedule (or ＋) to make it a cue. <b>L</b> sets the logo / brand mark. Themes can use media as their background too.</p>`;
   $('#mAdd').onclick = async () => { if (ui.mediaF !== 'youtube') return $('#mFile').click(); const u = await ask('Paste a YouTube link'); if (u) addYoutube(u); };
   if (ui.mediaF === 'youtube') { $('#audSet').innerHTML = `${host && host.ytBrowse ? '<button id="ytBrowse" style="width:100%;margin-top:6px">Browse YouTube…</button>' : ''}
       <p class="muted">Paste a link (Ctrl+V works anywhere on this tab), or browse YouTube and choose <b>Add this video</b> at the top of that window. Videos play from YouTube, so you need an internet connection during the service.</p>`;
     if ($('#ytBrowse')) $('#ytBrowse').onclick = () => host.ytBrowse(); }
   $('#mFile').onchange = e => importFiles(e.target.files);
+  if ($('#plNew')) $('#plNew').onclick = () => editPlaylist(null);
   $('#mQ').oninput = e => { ui.mediaQ = e.target.value; renderMediaGrid(); };
   if ($('#stockBtn')) $('#stockBtn').onclick = () => importStock(true);
   $('#libSide').querySelectorAll('[data-mf]').forEach(d => d.onclick = () => { ui.mediaF = d.dataset.mf; ui.mediaTag = ''; renderMedia(); });
@@ -3215,6 +3363,7 @@ function scheduleBundle(s){
     if (it.type === 'song' && song(it.songId) && !songs.has(it.songId)) { songs.set(it.songId, song(it.songId)); walk(song(it.songId)); }
     if (it.type === 'presentation' && pres(it.presId) && !press.has(it.presId)) { press.set(it.presId, pres(it.presId)); walk(pres(it.presId)); }
     if (it.ytId) { const y = db.youtube.find(x => x.id === it.ytId); if (y) yts.set(y.id, y); }
+    if (it.type === 'playlist') for (const m of playlistMedia(it)) media.add(m.id);
   }
   return {songs: [...songs.values()], presentations: [...press.values()], themes: [...themes.values()], youtube: [...yts.values()], media, audio};
 }
@@ -3467,11 +3616,12 @@ function runSheetRows(){
     else if (it.type === 'media') { const m = mediaItem(it.mediaId); if (m) det.push(m.type === 'video' ? `Video${it.loop !== false ? ', loops' : ''}${it.audio ? ', with sound' : ''}` : 'Picture'); }
     else if (it.type === 'countdown') det.push(it.atZero === 'next' ? 'then the next item goes live' : '');
     else if (it.type === 'audio') det.push(`Audio${it.loop ? ', loops' : ''}`);
+    else if (it.type === 'playlist') det.push(`${sl.length} picture${sl.length === 1 ? '' : 's'} / video${sl.length === 1 ? '' : 's'}, ${+it.secs || 8} s each${it.tag ? `, everything tagged “${esc(it.tag)}”` : ''}${it.loop !== false ? ', loops' : ''}`);
     else if (it.type === 'youtube') det.push('YouTube video');
     if (+it.plan) det.unshift(`<b>⏱ ${s.start ? planClock(s, pi.at[it.id]) + ', ' : ''}${fmtLen(+it.plan)}</b>`);
     if (it.stopAt) det.push(`<b>Stops at ${esc(stopClock(it.id))}</b>, then the next item`);
     if (it.bgMediaId && mediaItem(it.bgMediaId)) det.push(`Background: ${esc(mediaItem(it.bgMediaId).name)}`);
-    const kind = ({presentation: 'Slides', scripture: 'Scripture', text: 'Text', song: 'Song', media: 'Media', countdown: 'Countdown', audio: 'Audio', youtube: 'YouTube'})[it.type] || it.type;
+    const kind = ({presentation: 'Slides', scripture: 'Scripture', text: 'Text', song: 'Song', media: 'Media', countdown: 'Countdown', audio: 'Audio', youtube: 'YouTube', playlist: 'Playlist'})[it.type] || it.type;
     rows += `<tr><td class="n">${n}</td><td><div class="t">${esc(itemTitle(it))}</div><div class="k">${esc(kind)}</div></td><td>${det.filter(Boolean).join('<br>')}</td><td class="nt">${esc(it.notes || '')}</td></tr>`;
   }
   return {rows, n};
@@ -3829,11 +3979,12 @@ function renderSlides(){
       <option value="0">Slide timer: off</option>${[3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120].map(n => `<option value="${n}">Slide timer: ${n < 60 ? n + ' s' : n / 60 + ' min'}</option>`).join('')}${tm.auto && ![3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120].includes(+tm.auto) ? `<option value="${+tm.auto}">Slide timer: ${+tm.auto} s</option>` : ''}<option value="custom">Slide timer: other…</option></select>
       <label class="chk" title="After the last slide, start again from the first"><input type="checkbox" id="itTLoop" ${tm.loop ? 'checked' : ''}> loop</label>`)(docOf(it).timing || {}) : ''}
     ${it.type === 'presentation' || it.type === 'text' ? `<label class="chk" title="At this time of day the presentation stops and the next item in the schedule goes live (e.g. 11:00 when the service starts). Leave empty to keep going until you click something else.">stop at <input type="time" id="itStop" value="${esc(it.stopAt || '')}" style="width:auto"></label>` : ''}
-    ${it.type !== 'media' ? `<select id="itTheme">${themeOptions(it.themeId || '')}</select>` : '<label class="chk"><input type="checkbox" id="itLoop"> loop</label><label class="chk" title="Play the sound of the video through the Output screen (you can also turn it on or off while it plays, under the Live preview)"><input type="checkbox" id="itAudio"> sound</label>'}
+    ${it.type === 'playlist' ? `<button id="itPl" title="Choose the pictures and videos, their order and how long each shows">✎ Edit playlist</button><span class="muted" style="font-size:12px">${(n => `${n} item${n === 1 ? '' : 's'} · ${+it.secs || 8} s each${it.loop !== false ? ' · loops' : ''}`)(slidesFor(it).length)}</span>` : it.type !== 'media' ? `<select id="itTheme">${themeOptions(it.themeId || '')}</select>` : '<label class="chk"><input type="checkbox" id="itLoop"> loop</label><label class="chk" title="Play the sound of the video through the Output screen (you can also turn it on or off while it plays, under the Live preview)"><input type="checkbox" id="itAudio"> sound</label>'}
     ${s || (it.type === 'presentation' && !pres(it.presId)?.pptx) || it.type === 'text' ? '<button id="itEdit" title="Open the editor: words, slides, formatting, timing">✎ Editor</button>' : ''}
     ${db.settings.screens.alt.enabled && svc().items.includes(it) && it.type !== 'audio' ? `<button id="itAlt" class="${live.altOwn && live.altOwn.itemId === it.id ? 'on' : ''}" title="Show this item on the Alternate output (lobby, overflow, side screens) instead of a copy of the Output. It keeps going there on its own, with its slide timer, while you carry on here.">➜ Alternate</button>` : ''}
     ${takesBg(it) ? (it.bgMediaId && mediaItem(it.bgMediaId) ? `<span class="bgchip" title="Background for this item. Drag another picture or video from Media to change it."><span>${mediaItem(it.bgMediaId).type === 'video' ? '🎞' : '🖼'} ${esc(mediaItem(it.bgMediaId).name)}</span><button class="sm" id="itBgX" title="Remove the background">✕</button></span>` : '<span class="muted" style="font-size:12px">Drag a picture or video from Media here to set the background</span>') : ''}`;
   if ($('#itBgX')) $('#itBgX').onclick = () => setItemBg(it, null);
+  if ($('#itPl')) $('#itPl').onclick = () => editPlaylist(it);
   if ($('#itAdv')) { const pp = pres(it.presId); $('#itAdv').value = String(pp.pptx.mode ?? 'ppt');
     const retime = () => { save(); renderSlides(); if (live.itemId === it.id) { live.slides = slidesFor(it); scheduleAuto(it, live.index); } };
     $('#itAdv').onchange = e => { pp.pptx.mode = e.target.value; retime(); };
@@ -3904,7 +4055,7 @@ async function openRemote(){
       ${info.api ? (base => `<p style="margin:8px 0 4px">In Companion, add a <b>Generic HTTP</b> connection, then give each button a <b>GET</b> action with one of these addresses${info.urls.length > 1 ? ' (use whichever address reaches this computer)' : ''}:</p>
         <table class="lt" style="font-size:12px"><tbody>${[['next', 'Next slide'], ['prev', 'Previous slide'], ['nextItem', 'Next schedule item'], ['prevItem', 'Previous schedule item'], ['item?n=3', 'Item 3 of the schedule (headers don\'t count); add &slide=2 for its 2nd slide'],
           ['clear', 'Clear everything (Esc)'], ['clearText', 'Clear / bring back the words'], ['black', 'Black screen on/off'], ['logo', 'Logo screen on/off'], ['output', 'Output ON/OFF'],
-          ['msg?text=Nursery%3A%20%2342&secs=30', 'Show an alert for 30 seconds'], ['hideMsg', 'Hide the alert'], ['timer', 'Start or pause the timer'],
+          ['msg?text=Nursery%3A%20%2342&secs=30', 'Show an alert for 30 seconds'], ['hideMsg', 'Hide the alert'], ['lt?n=1&secs=15', 'Show saved lower third 1 for 15 seconds'], ['lt?l1=Pastor%20Sam&l2=Lead%20Pastor', 'Show a lower third with these two lines'], ['ltHide', 'Hide the lower third'], ['timer', 'Start or pause the timer'],
           ['audioPlay?name=Walk%20in', 'Play the audio called “Walk in” (no name: carry on)'], ['audioFade', 'Fade out the audio'], ['audioStop', 'Stop the audio'], ['state', 'What\'s on screen now (JSON, for button labels)']]
           .map(([c, d]) => (u => `<tr><td style="white-space:nowrap;max-width:430px;overflow:hidden;text-overflow:ellipsis"><code data-copy="${esc(u)}" title="${esc(u)}\nClick to copy" style="cursor:copy">${esc(u)}</code></td><td class="muted">${d}</td></tr>`)(base + '/api/' + c + (c.includes('?') ? '&' : '?') + 'pin=' + info.pin)).join('')}</tbody></table>
         <p class="muted" style="font-size:12px">Click an address to copy it. Companion on this same computer can use <code>${esc(info.local)}</code> instead. Changing the PIN changes these addresses.</p>
@@ -4066,6 +4217,21 @@ const HELP = [
  ['themes', 'Themes', `<h3>Themes</h3><ul>
    <li>A theme is the look of the words: font, size, colour, position, shadow and background.</li>
    <li>The <b>Themes</b> tab lists them; click one to edit it. Choose the default theme in Settings; any item can use a different theme from the list in the middle panel.</li></ul>`],
+ ['lowerthird', 'Lower thirds: names and references', `<h3>Lower thirds: names and references</h3><ul>
+   <li>The <b>Lower third</b> box on the right puts a name and a second line (a title, a Bible reference) in a band at the bottom of the screen, over whatever is showing. The slide stays as it is.</li>
+   <li>Type the two lines, choose how long (or <i>Until hidden</i>) and click <b>Show</b>. <b>📖</b> fills them in from what's on screen: the Bible reference, or the song and its author.</li>
+   <li><b>★ Save</b> keeps it in the list above for next week; choose it there to fill the lines in.</li>
+   <li><b>🎨 Style</b> sets the accent colour, position (left, centre, right), how dark the band is and the font, with a preview.</li>
+   <li>It shows on the Output, the livestream overlay and OBS, and on the Alternate output when its <i>Audience alerts</i> are on. <b>Esc</b> (clear all) hides it.</li>
+   <li>A slide can show one by itself: ⚡ slide actions → <b>Show a lower third</b>. Stream Deck buttons can too (<i>lt?n=1</i>, <i>ltHide</i>; see <a href="#" data-help="remote">Phone remote</a>).</li>
+   <li>If you don't use it, hide the box with <b>⚙ Arrange boxes</b> in the right-hand column.</li></ul>`],
+ ['playlist', 'Media playlists (slideshows)', `<h3>Media playlists (slideshows)</h3><ul>
+   <li>A playlist is a set of pictures and videos that play one after another by themselves, for example announcements before the service or a lobby slideshow.</li>
+   <li>In <b>Media</b>, click <b>▶ New playlist…</b>. Click pictures and videos to add them in order (↑ ↓ to change it), or choose <b>Everything tagged</b> and a tag: anything you tag later joins it by itself.</li>
+   <li>Set how long each picture shows. Videos play to the end, without sound. <i>Start again after the last one</i> makes it loop; <i>Show whole pictures</i> stops pictures being cropped.</li>
+   <li><b>Add to the schedule</b> puts it in the schedule like any item: double-click it to start. <b>✎ Edit playlist</b> at the top of the middle panel changes it.</li>
+   <li>To run it on the lobby screen while the Output shows something else, select it and click <b>➜ Alternate</b> (see <a href="#" data-help="altown">The Alternate output on its own</a>).</li>
+   <li><b>💾 Save</b> packs the playlist's pictures and videos into the schedule file.</li></ul>`],
  ['alerts', 'Alerts and stage messages', `<h3>Alerts and stage messages</h3><ul>
    <li><b>Scrolling ticker</b>: type announcements (one per line) in the <b>Scrolling ticker</b> box, pick a speed and click <b>Show ticker</b>. They scroll along the bottom of the Output (and Alternate output, if it shows alerts) until you click <b>Hide</b>. With <i>hide at next item</i> ticked, it goes away by itself when the next item goes live, e.g. when the pre-service loop stops at its <b>stop at</b> time. The phone remote has a Ticker button too.</li>
    <li><b>Audience alert</b>: type a message (or pick a template such as the nursery call) and click <b>Show</b>. It appears along the bottom of the screens, and can hide itself after a set time.</li>
@@ -4456,6 +4622,8 @@ async function preflight(full){
     if (it.type === 'song' || it.type === 'text' || (it.type === 'presentation' && !pres(it.presId).pptx)) { if (!slidesFor(it).length) add('warn', `${q} has no words.`, it.id); }
     if (it.type === 'presentation' && pres(it.presId).pptx) { let k = 0; for (const x of pres(it.presId).pptx.slides) if (!(await hasBlob(x.mediaId))) k++;
       if (k) add('bad', `${q}: ${k} slide picture${k === 1 ? ' is' : 's are'} missing. Import the PowerPoint again.`, it.id); }
+    if (it.type === 'playlist') { const ms = playlistMedia(it); if (!ms.length) add('warn', `${q}: the playlist is empty${it.tag ? ` (nothing is tagged “${it.tag}”)` : ''}.`, it.id);
+      else { let miss = 0; for (const x of ms) if (!(await hasBlob(x.id))) miss++; if (miss) add('bad', `${q}: ${miss} of its pictures or videos ${miss === 1 ? 'is' : 'are'} missing. Fix them in Media (✎ → Replace file…).`, it.id); } }
     if (it.type === 'media' && !(await hasBlob(it.mediaId))) add('bad', `${q}: the picture or video file is missing.`, it.id, mediaItem(it.mediaId) && {kind: 'media', id: it.mediaId});
     for (const [si, acts] of Object.entries(it.actions || {})) for (const a of acts) if (a.a === 'audio' && !(await hasBlob(a.audioId)))
       add('bad', `${q}: slide ${+si + 1} plays audio (⚡) that is missing.`, it.id, audioItem(a.audioId) && {kind: 'audio', id: a.audioId});

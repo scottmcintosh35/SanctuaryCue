@@ -168,7 +168,7 @@ const failures = new Map();   // ip -> {n, until}: slow down PIN guessing
 // Stream Deck / Bitfocus Companion (/api/...). Each is switched on separately; all need the PIN.
 let obsLive = null; const obsClients = new Set();
 const API_CMDS = new Set(['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker',
-  'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror']);
+  'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror', 'lt', 'ltHide']);
 function syncServer() { if (C.enabled || C.obs || C.api) startRemote(); else stopRemote(); }
 function startRemote() {
   if (server) return;

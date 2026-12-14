@@ -105,6 +105,12 @@ The **Sermon notes** box on the right holds the preacher's notes for the current
 ## Chords, key and tempo
 Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`), plus a key, tempo and time signature (song editor → Song details). Only the foldback shows the chords, above the words, with the key and tempo at the top; the audience sees just the words. Pick **Key** in the middle panel to play a song in another key for one schedule (the chords move with it). ChordPro files (.cho, .pro, .chopro) import with their chords. Foldback → **Chords** and **Key & tempo** in Displays turn them on or off.
 
+## Lower thirds
+The **Lower third** box on the right shows a name and a second line (*Pastor Sam Lee · Lead Pastor*, or a Bible reference) in a band at the bottom of the screen, over the slide. Click **Show**; choose a time or *Until hidden*. **📖** fills it from the reference or song on screen, **★ Save** keeps it for next time, and **🎨 Style** sets the colour, position and font. It also shows on the livestream overlay and OBS, and can be shown by a ⚡ slide action or a Stream Deck button (`lt?n=1`, `ltHide`).
+
+## Media playlists
+**Media → ▶ New playlist…** makes a slideshow of pictures and videos that plays by itself: click them in order, or use *Everything tagged* a tag so new pictures join automatically. Set the seconds per picture (videos play to the end, silently) and whether it loops, then **Add to the schedule**. **✎ Edit playlist** changes it. Run it on the lobby screen with **➜ Alternate**.
+
 ## Service timing
 Click **⏱ Timing** above the schedule: set the start time and a planned length for each item (*5* or *3:30*), or click **Suggest lengths**. The schedule shows each item's planned start, plus the total and end time. During the service a bar under the Live preview, and the foldback, show the time left for the item on screen and whether you're ahead or behind; it turns red when an item runs over. The run sheet prints the times.
 
