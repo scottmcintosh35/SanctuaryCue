@@ -106,6 +106,9 @@ The **Sermon notes** box on the right holds the preacher's notes for the current
 ## Chords, key and tempo
 Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`), plus a key, tempo and time signature (song editor → Song details). Only the foldback shows the chords, above the words, with the key and tempo at the top; the audience sees just the words. Pick **Key** in the middle panel to play a song in another key for one schedule (the chords move with it). ChordPro files (.cho, .pro, .chopro) import with their chords. Foldback → **Chords** and **Key & tempo** in Displays turn them on or off.
 
+## Studio
+**Media → 🎨 Studio: design a graphic…** opens a designer for welcome slides, announcements, sermon series graphics and QR codes. Start from a template (in your **★ Brand kit** colours and fonts), add text, shapes, pictures and QR codes, and **💾 Save to Media**. Saving again updates the picture everywhere it's used. **✦ Make a matching set…** makes Welcome, Announcements, Scripture, Prayer, Offering, Invitation and Closing pictures from one design, plus a lyrics background and a matching lyrics theme. They're all tagged in Media with the set's name. **⇩ Export picture…** saves a PNG for the website or social media.
+
 ## Sunday check
 Click **☀ Sunday check** at the top when you arrive. It counts the displays, opens the screens, shows a test slide to read from the back (then puts back what was showing), plays a test sound, runs ✓ Check and shows when the service starts. **↻ Run again** repeats it after a fix.
 

@@ -411,14 +411,46 @@ test('backups: back up, then restore from the list (keeping a copy of the librar
     const conf = window.confirm; window.confirm = () => true;
     await restoreBackup(); ${W(300)} document.querySelector('[data-rs^="library-"]').click(); ${W(1500)}
     window.confirm = conf; document.querySelectorAll('#modal [data-x]').forEach(b => b.click());
-    const list2 = await host.backupList(st.backupRoot);
-    return {list1: list1.map(x => x.name), dirty, was, now: db.songs[0].title, list2: list2.map(x => x.name)};`, 30000);
+    const list2 = await host.backupList(st.backupRoot); const dialogs = !!document.querySelector('#modal');
+    return {list1: list1.map(x => x.name), dirty, was, now: db.songs[0].title, list2: list2.map(x => x.name), dialogs};`, 30000);
+  eq(r.dialogs, true, 'dialogs still work after restoring');
   ok(r.list1.some(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), 'backup file: ' + r.list1);
   eq(r.dirty, '1', 'a change after the backup is noted');
   eq(r.now, r.was, 'the restored song title');
   ok(r.list2.some(n => /^before-restore-/.test(n)), 'safety copy before restoring: ' + r.list2);
   const copy = JSON.parse(fs.readFileSync(path.join(BKDIR, r.list2.find(n => /^before-restore-/.test(n))), 'utf8'));
   ok(copy.songs.some(s => s.title === 'Changed after the backup'), 'the safety copy has the library as it was before restoring');
+});
+
+test('Studio: design a graphic, save it to Media, make a matching set and edit it again', async () => {
+  const r = await page.run(`ui.tab = 'media'; renderLeft(); document.querySelector('#dsBtn').click(); ${W(800)}
+    const out = {open: dsOpen(), els: DS.d.els.length};
+    DS.tool = 'qr'; dsPane(); document.querySelector('#dsQrIn').value = 'https://example.org/give'; document.querySelector('#dsQrAdd').click(); ${W(200)}
+    out.qr = dsEl(DS.sel)?.t;
+    const t = DS.d.els.find(e => e.role === 'title'); DS.sel = t.id; dsProps(); const ta = document.querySelector('#dpText'); ta.value = 'Advent'; ta.dispatchEvent(new Event('input'));
+    document.querySelector('#dsName').value = 'Advent'; document.querySelector('#dsName').dispatchEvent(new Event('input'));
+    document.querySelector('#dsSave').click(); for (let i = 0; i < 40 && !DS.d.mediaId; i++) ${W(100)}
+    const m = mediaItem(DS.d.mediaId); out.saved = !!m && m.designId === DS.d.id && m.type === 'image'; out.size1 = (await idb.get(m.id)).size;
+    document.querySelector('#dsSet').click(); ${W(300)}
+    document.querySelectorAll('[data-mk]').forEach(c => c.checked = ['welcome', 'offering', 'lyrics'].includes(c.dataset.mk));
+    document.querySelector('#msName').value = 'Advent'; document.querySelector('#modal [data-s]').click();
+    for (let i = 0; i < 60 && !db.themes.some(x => x.name === 'Advent lyrics'); i++) ${W(100)}
+    out.set = db.media.filter(x => (x.tags || []).includes('Advent')).map(x => x.name).sort();
+    const th = db.themes.find(x => x.name === 'Advent lyrics'); out.theme = !!th && th.bg.kind === 'image' && !!mediaItem(th.bg.mediaId);
+    const lyr = db.designs.find(x => x.setTag === 'Advent' && x.setKind === 'lyrics'); out.lyricsWords = lyr.els.filter(e => e.t === 'text' || e.t === 'qr').length;
+    out.offeringTitle = db.designs.find(x => x.setTag === 'Advent' && x.setKind === 'offering').els.find(e => e.role === 'title').text;
+    DS.dirty = false; await dsClose(); out.closed = !dsOpen();
+    // edit again from Media: the same picture is updated
+    editMediaInfo(m.id); ${W(200)} out.editBtn = !!document.querySelector('#miStudio'); document.querySelector('#miStudio').click(); ${W(800)}
+    out.reopened = DS.d.mediaId === m.id && DS.d.els.some(e => e.t === 'qr');
+    const t2 = DS.d.els.find(e => e.role === 'title'); dsChange(() => { t2.text = 'Advent Sunday'; t2.color = '#ff0000'; });
+    await dsSaveNow(true); out.sameId = DS.d.mediaId === m.id; out.size2 = (await idb.get(m.id)).size; out.mediaCount = db.media.filter(x => x.designId === DS.d.id).length;
+    await dsClose(); return out;`, 60000);
+  eq([r.open, r.els, r.qr, r.saved], [true, 7, 'qr', true], 'Studio opens on a template; QR code added; saved as a picture');
+  eq(r.set, ['Advent · Lyrics background', 'Advent · Offering', 'Advent · Welcome'], 'matching set in Media');
+  eq([r.theme, r.lyricsWords, r.offeringTitle], [true, 0, 'Offering'], 'lyrics theme without words; titles changed');
+  eq([r.closed, r.editBtn, r.reopened, r.sameId, r.mediaCount], [true, true, true, true, 1], 'edit again from Media updates the same picture');
+  ok(r.size2 !== r.size1, 'the picture changed');
 });
 
 test('big library: 5,000 songs stay quick to list, search and save', async () => {

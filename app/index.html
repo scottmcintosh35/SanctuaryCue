@@ -394,6 +394,35 @@ body.sd.custom .cb-plan{flex-direction:row;align-items:center;justify-content:ce
 .help table{border-collapse:collapse}.help td{padding:4px 12px 4px 0;border-bottom:1px solid #23272e;vertical-align:top}
 .help .tip{background:#e8a33d18;border-left:3px solid var(--acc);padding:6px 10px;border-radius:4px;margin:10px 0}
 .cdform label{display:block;font-size:12px;color:var(--dim);margin-bottom:3px}.cdform input,.cdform select{width:100%}
+/* Studio */
+#studio{position:fixed;inset:0;z-index:45;display:none;flex-direction:column;background:var(--bg)}#studio.open{display:flex}
+.dsTop{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}.dsTop>b{font-size:16px;margin-right:6px}.dsTop #dsName{width:260px}
+.dsBody{flex:1;display:grid;grid-template-columns:270px 1fr 280px;min-height:0}
+.dsTools{border-right:1px solid var(--line);padding:10px;overflow:auto;background:var(--panel)}
+.dsTools>button{display:block;width:100%;text-align:left;margin-bottom:4px;padding:7px 10px}.dsTools>button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+#dsPane{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}#dsPane label,.dsProps label{display:block;margin:8px 0 3px;font-size:12px;color:var(--dim)}
+.dsH{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:6px 0 8px}
+.dsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dsGrid button{position:relative;padding:4px;display:flex;flex-direction:column;gap:4px;font-size:11px;text-align:left}
+.dsGrid canvas,.dsGrid img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:3px;background:#000}.dsGrid span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.dsGrid b{position:absolute;top:6px;right:6px;background:#000b;border-radius:3px;padding:0 5px;font-weight:normal;display:none}.dsGrid button:hover b{display:block}
+.dsAddBtn{display:block;width:100%;margin-bottom:6px;padding:10px;text-align:left}
+.dsShapes{display:grid;grid-template-columns:1fr 1fr;gap:6px}.dsShapes button{display:flex;flex-direction:column;align-items:center;font-size:11px;padding:8px 4px}.dsShapes span{font-size:24px;line-height:1.1}
+.dsPics{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:330px;overflow:auto}.dsPics img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:3px;cursor:pointer;border:2px solid transparent;background:#000}.dsPics img.on,.dsPics img:hover{border-color:var(--acc)}
+.dsStage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b0c0e;min-width:0;overflow:hidden}
+.dsWrap{position:relative;box-shadow:0 4px 30px #000a}.dsWrap canvas{display:block}#dsOv{position:absolute;inset:0;cursor:default;touch-action:none}
+.dsInfo{color:var(--dim);font-size:12px;margin-top:10px}
+.dsSel{position:absolute;outline:1.5px dashed #fff;box-shadow:0 0 0 1px #0008;cursor:move}.dsSel i{position:absolute;width:10px;height:10px;background:#fff;border:1px solid #333;border-radius:2px}
+.dsSel .nw{left:-6px;top:-6px;cursor:nwse-resize}.dsSel .ne{right:-6px;top:-6px;cursor:nesw-resize}.dsSel .sw{left:-6px;bottom:-6px;cursor:nesw-resize}.dsSel .se{right:-6px;bottom:-6px;cursor:nwse-resize}
+.dsGuide{position:absolute;background:#ff3ea5;pointer-events:none}.dsGuide.v{top:0;bottom:0;width:1px}.dsGuide.h{left:0;right:0;height:1px}
+.dsProps{border-left:1px solid var(--line);padding:10px 12px;overflow:auto;background:var(--panel)}.dsProps input[type=color],#dsPane input[type=color]{width:56px;height:30px;padding:2px}
+.dsSw{display:flex;gap:4px;margin-top:4px}.dsSw i{width:20px;height:20px;border-radius:4px;border:1px solid #fff4;cursor:pointer}
+.dsBk{display:flex;gap:4px}.dsBk input{width:38px!important}
+.dsRow2{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dsRow2 input{width:100%}
+.dsToggles{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}.dsToggles button{min-width:32px;padding:4px 8px}.dsToggles button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+.dsActs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:12px}.dsActs button{font-size:12px;padding:5px}.dsActs .dsDel{grid-column:1/-1;color:#ff8a8a}
+.dsLayers>div{display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:4px;cursor:pointer;font-size:13px}.dsLayers>div:hover{background:var(--panel2)}.dsLayers>div.on{background:var(--panel2);outline:1px solid var(--acc)}
+.dsLayers b{font-weight:normal;opacity:.7}
+.msKinds{display:grid;gap:4px;margin-top:10px}.msKinds label{display:block}
 </style>
 </head>
 <body>
@@ -844,7 +873,7 @@ function migrate(d){
   const f = freshDB();
   d.songs ||= []; d.services = d.services?.length ? d.services : f.services; d.themes = d.themes?.length ? d.themes : DEFAULT_THEMES;
   const hadV2 = !!(d.settings && d.settings.themesV2);
-  d.media ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
+  d.media ||= []; d.designs ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
   if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.settings = {...f.settings, ...(d.settings || {})};
   const sc0 = f.settings.screens, sc = d.settings.screens || {};
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
@@ -1105,7 +1134,7 @@ function handleKey(e){
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K') && !$('#editor')?.classList.contains('open')) { e.preventDefault(); return openQuickSearch(); }
   if (inField) return;
   if (hymnKey(e)) return;
-  if ($('#modal')?.classList.contains('open') || $('#editor')?.classList.contains('open')) return;
+  if ($('#modal')?.classList.contains('open') || $('#editor')?.classList.contains('open') || $('#studio')?.classList.contains('open')) return;
   const k = e.key;
   if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'PageDown') { e.preventDefault(); step(1); }
   else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); step(-1); }
@@ -2549,6 +2578,533 @@ function renderSongTable(){
     if (tr && !b) previewSong(tr.dataset.song); };
   M.ondblclick = e => { const tr = e.target.closest('[data-song]'); if (tr && !e.target.closest('button')) addToService({type:'song', songId: tr.dataset.song}); };
 }
+/* ===================== 🎨 Studio: design church graphics, saved as pictures in Media =====================
+   A design is a list of elements (text, shapes, pictures, QR codes) on a background, drawn on a canvas.
+   Saving draws it at full size and keeps the picture in Media, so it works as a background, cue, playlist picture or theme. */
+
+/* --- QR codes (byte mode, error correction level M), after the QR code standard --- */
+const QR = (() => {
+  const ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26];   // codewords per block, level M
+  const BLK = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];           // blocks, level M
+  const raw = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const dataCap = v => Math.floor(raw(v) / 8) - ECC[v] * BLK[v];
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 255; };
+  const divisor = d => { const r = new Array(d).fill(0); r[d - 1] = 1; let root = 1;
+    for (let i = 0; i < d; i++) { for (let j = 0; j < d; j++) { r[j] = mul(r[j], root); if (j + 1 < d) r[j] ^= r[j + 1]; } root = mul(root, 2); } return r; };
+  const remainder = (data, div) => { const r = new Array(div.length).fill(0);
+    for (const b of data) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => r[i] ^= mul(c, f)); } return r; };
+  const alignPos = v => { if (v === 1) return []; const n = Math.floor(v / 7) + 2, step = Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2, r = [6];
+    for (let p = v * 4 + 10; r.length < n; p -= step) r.splice(1, 0, p); return r; };
+  const MASKS = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+    (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+    (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+  function encode(text){
+    const bytes = [...new TextEncoder().encode(String(text))];
+    let v = 1; while (v <= 20 && 4 + (v < 10 ? 8 : 16) + bytes.length * 8 > dataCap(v) * 8) v++;
+    if (v > 20) return null;                                    // too long for a code a phone can read from the back
+    const cap = dataCap(v) * 8, bits = [];
+    const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    put(0, Math.min(4, cap - bits.length)); while (bits.length % 8) bits.push(0);
+    const data = []; for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((a, b) => a * 2 + b, 0));
+    for (let p = 0xEC; data.length < cap / 8; p ^= 0xEC ^ 0x11) data.push(p);
+    // error correction, then interleave the blocks
+    const nb = BLK[v], el = ECC[v], rawCw = Math.floor(raw(v) / 8), nShort = nb - rawCw % nb, shortLen = Math.floor(rawCw / nb), div = divisor(el), blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) { const d = data.slice(k, k + shortLen - el + (i < nShort ? 0 : 1)); k += d.length;
+      const e = remainder(d, div); if (i < nShort) d.push(0); blocks.push(d.concat(e)); }
+    const cw = []; for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - el || j >= nShort) cw.push(b[i]); });
+    // modules
+    const size = v * 4 + 17, M = [...Array(size)].map(() => new Array(size).fill(false)), F = [...Array(size)].map(() => new Array(size).fill(false));
+    const fn = (x, y, d) => { M[y][x] = d; F[y][x] = true; };
+    for (let i = 0; i < size; i++) { fn(6, i, i % 2 === 0); fn(i, 6, i % 2 === 0); }
+    for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy; if (x >= 0 && x < size && y >= 0 && y < size) fn(x, y, d !== 2 && d !== 4); }
+    const ap = alignPos(v), last = ap.length - 1;
+    ap.forEach((a, i) => ap.forEach((b, j) => { if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) return;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) fn(a + dx, b + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }));
+    const format = mask => { const d = (0 << 3) | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const b = ((d << 10) | r) ^ 0x5412, bit = i => ((b >>> i) & 1) === 1;
+      for (let i = 0; i <= 5; i++) fn(8, i, bit(i)); fn(8, 7, bit(6)); fn(8, 8, bit(7)); fn(7, 8, bit(8));
+      for (let i = 9; i < 15; i++) fn(14 - i, 8, bit(i));
+      for (let i = 0; i < 8; i++) fn(size - 1 - i, 8, bit(i)); for (let i = 8; i < 15; i++) fn(8, size - 15 + i, bit(i)); fn(8, size - 8, true); };
+    format(0);
+    if (v >= 7) { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const b = (v << 12) | r;
+      for (let i = 0; i < 18; i++) { const d = ((b >>> i) & 1) === 1, a = size - 11 + i % 3, c = Math.floor(i / 3); fn(a, c, d); fn(c, a, d); } }
+    let i = 0;
+    for (let right = size - 1; right >= 1; right -= 2) { if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) { const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+        if (!F[y][x] && i < cw.length * 8) { M[y][x] = ((cw[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; } } }
+    // pick the mask that's easiest to read
+    const apply = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!F[y][x] && MASKS[m](x, y)) M[y][x] = !M[y][x]; };
+    const penalty = () => { let p = 0, dark = 0;
+      for (let a = 0; a < 2; a++) for (let y = 0; y < size; y++) { let run = 1;
+        for (let x = 1; x <= size; x++) { const c = x < size && (a ? M[x][y] === M[x - 1][y] : M[y][x] === M[y][x - 1]); if (c) run++; else { if (run >= 5) p += run - 2; run = 1; } } }
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) { const c = M[y][x]; if (c === M[y][x + 1] && c === M[y + 1][x] && c === M[y + 1][x + 1]) p += 3; }
+      for (const r of M) for (const c of r) if (c) dark++;
+      return p + Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10; };
+    let best = 0, bestP = Infinity;
+    for (let m = 0; m < 8; m++) { apply(m); format(m); const p = penalty(); if (p < bestP) { bestP = p; best = m; } apply(m); }
+    apply(best); format(best);
+    return M;
+  }
+  return {encode};
+})();
+
+/* --- Brand kit --- */
+const BRAND0 = {colors: ['#16413f', '#f3e9d2', '#d9b45a', '#0d2b2a', '#ffffff'], head: 'Georgia', body: 'Segoe UI', web: '', logoMediaId: ''};
+const brand = () => { const b = db.settings.brand || {}; return {...BRAND0, ...b, colors: (b.colors && b.colors.length ? b.colors : BRAND0.colors).slice(0, 6)}; };
+const churchName = () => (db.settings.churchName && db.settings.churchName !== 'Our Church' ? db.settings.churchName : 'Our Church');
+
+/* --- Starter designs. Each is made from the brand kit, so they match the church's colours, fonts and name. --- */
+const DS_W = 1920, DS_H = 1080;
+let dsN = 0; const dsId = () => 'e' + Date.now().toString(36) + (dsN++).toString(36);
+const T = (text, x, y, w, h, o = {}) => ({id: dsId(), t: 'text', text, x, y, w, h, rot: 0, op: 1, font: o.font || brand().body, size: 60, color: '#ffffff', bold: false, italic: false, upper: false,
+  align: 'center', spacing: 0, lh: 1.15, shadow: false, ...o});
+const S = (t, x, y, w, h, o = {}) => ({id: dsId(), t, x, y, w, h, rot: 0, op: 1, fill: '#ffffff', fill2: '', stroke: '', sw: 0, radius: 0, ...o});
+const STARTERS = [
+  {k: 'curves', name: 'Welcome · curves', make: B => ({bg: {kind: 'color', color: B.colors[0]}, els: [
+    S('ellipse', 1340, -260, 900, 900, {fill: B.colors[3], op: .55}), S('ellipse', -300, 700, 760, 760, {fill: B.colors[3], op: .55}),
+    S('cross', 925, 140, 70, 110, {fill: B.colors[2]}),
+    T('Welcome', 260, 300, 1400, 240, {role: 'title', font: B.head, size: 200, color: B.colors[1], bold: true, upper: true, shadow: true}),
+    T("We're glad you're here", 360, 540, 1200, 80, {role: 'sub', size: 52, color: B.colors[1], upper: true, spacing: 10}),
+    S('rect', 760, 680, 400, 6, {fill: B.colors[2]}),
+    T(churchName(), 360, 730, 1200, 70, {role: 'church', size: 40, color: B.colors[2], upper: true, spacing: 4})]})},
+  {k: 'band', name: 'Bold band', make: B => ({bg: {kind: 'gradient', c1: B.colors[3], c2: B.colors[0], angle: 135}, els: [
+    S('rect', 0, 330, 1920, 330, {fill: B.colors[2], op: .95}),
+    T('Welcome', 160, 345, 1600, 300, {role: 'title', font: B.head, size: 210, color: B.colors[3], bold: true, upper: true}),
+    T("We're glad you're here", 260, 720, 1400, 90, {role: 'sub', size: 58, color: B.colors[1]}),
+    T(churchName(), 260, 900, 1400, 70, {role: 'church', size: 38, color: B.colors[2], upper: true, spacing: 6})]})},
+  {k: 'light', name: 'Light & simple', make: B => ({bg: {kind: 'color', color: B.colors[1]}, els: [
+    S('rect', 70, 70, 1780, 940, {fill: '', stroke: B.colors[0], sw: 5}),
+    T('Welcome', 260, 330, 1400, 230, {role: 'title', font: B.head, size: 180, color: B.colors[0], italic: true}),
+    T("We're glad you're here", 360, 570, 1200, 80, {role: 'sub', size: 54, color: B.colors[0], op: .85}),
+    T(churchName(), 360, 860, 1200, 60, {role: 'church', size: 36, color: B.colors[2], upper: true, spacing: 6, bold: true})]})},
+  {k: 'panel', name: 'Side panel', make: B => ({bg: {kind: 'gradient', c1: B.colors[0], c2: B.colors[2], angle: 120}, els: [
+    S('rect', 0, 0, 880, 1080, {fill: B.colors[3], op: .9}),
+    T('Welcome', 110, 330, 700, 220, {role: 'title', font: B.head, size: 150, color: B.colors[1], bold: true, align: 'left'}),
+    T("We're glad you're here", 110, 560, 700, 140, {role: 'sub', size: 50, color: B.colors[1], align: 'left'}),
+    S('rect', 115, 740, 140, 8, {fill: B.colors[2]}),
+    T(churchName(), 110, 780, 700, 60, {role: 'church', size: 36, color: B.colors[2], align: 'left', upper: true, spacing: 4})]})},
+  {k: 'qr', name: 'Announcement + QR code', make: B => ({bg: {kind: 'color', color: B.colors[0]}, els: [
+    T('Connect with us', 120, 300, 1050, 200, {role: 'title', font: B.head, size: 120, color: B.colors[1], bold: true, align: 'left'}),
+    T('Scan the code with your phone camera', 120, 520, 1050, 160, {role: 'sub', size: 52, color: B.colors[1], align: 'left', op: .9}),
+    S('rect', 1240, 240, 560, 600, {fill: B.colors[1], radius: 30}),
+    {id: dsId(), t: 'qr', data: B.web || '', x: 1290, y: 290, w: 460, h: 460, rot: 0, op: 1, dark: B.colors[3], light: B.colors[1]},
+    T(B.web ? B.web.replace(/^https?:\/\//, '') : 'your-church.org', 1240, 760, 560, 60, {size: 32, color: B.colors[3]}),
+    T(churchName(), 120, 900, 1050, 60, {role: 'church', size: 36, color: B.colors[2], align: 'left', upper: true, spacing: 4})]})},
+  {k: 'blank', name: 'Blank', make: B => ({bg: {kind: 'color', color: B.colors[0]}, els: []})}
+];
+const SET_KINDS = [['welcome', 'Welcome', "We're glad you're here"], ['announce', 'Announcements', "What's happening"], ['scripture', 'Scripture', 'Hear the Word of God'],
+  ['prayer', 'Prayer', 'Let us pray together'], ['offering', 'Offering', 'Thank you for your generosity'], ['invitation', 'Invitation', 'Come as you are'],
+  ['closing', 'Closing', 'Go in peace'], ['lyrics', 'Lyrics background', '']];
+
+/* --- Drawing --- */
+const DS_BMP = new Map();
+async function dsBitmap(id){ if (!id) return null; if (DS_BMP.has(id)) return DS_BMP.get(id);
+  const p = (async () => { try { const b = await idb.get(id); return b && b.type && b.type.startsWith('image') ? await createImageBitmap(b) : null; } catch { return null; } })();
+  DS_BMP.set(id, p); return p; }
+function dsFont(e, size){ return `${e.italic ? 'italic ' : ''}${e.bold ? 'bold ' : ''}${Math.max(4, size || +e.size || 60)}px ${fontCss(e.font || 'Segoe UI')}`; }
+/* Text shrinks (never grows) until it fits its box, so a longer title still fits. */
+function dsFit(ctx, e){ let size = Math.max(4, +e.size || 60), lines, n = 0;
+  for (;;) { lines = dsLines(ctx, e, size); const lh = size * (+e.lh || 1.15), widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+    if ((lines.length * lh <= e.h * 1.04 && widest <= e.w * 1.01) || size <= 6 || ++n > 60) return {lines, size};
+    size *= .95; } }
+function dsLines(ctx, e, size){
+  ctx.font = dsFont(e, size); ctx.letterSpacing = (+e.spacing || 0) * (size ? size / (+e.size || 60) : 1) + 'px';
+  const out = [], txt = e.upper ? String(e.text || '').toUpperCase() : String(e.text || '');
+  for (const para of txt.split('\n')) { let cur = '';
+    for (const w of para.split(/\s+/).filter(Boolean)) { const t = cur ? cur + ' ' + w : w; if (cur && ctx.measureText(t).width > e.w) { out.push(cur); cur = w; } else cur = t; }
+    out.push(cur); }
+  return out; }
+function dsFill(ctx, e, color, color2){
+  if (!color2) return color;
+  const a = ((+e.gAng || 135) - 90) * Math.PI / 180, cx = e.x + e.w / 2, cy = e.y + e.h / 2, r = Math.hypot(e.w, e.h) / 2;
+  const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  g.addColorStop(0, color); g.addColorStop(1, color2); return g; }
+function dsPath(ctx, e){
+  const {x, y, w, h} = e; ctx.beginPath();
+  if (e.t === 'ellipse') ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+  else if (e.t === 'tri') { ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); }
+  else if (e.t === 'star') { for (let i = 0; i < 10; i++) { const r = i % 2 ? .4 : 1, a = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(x + w / 2 + Math.cos(a) * w / 2 * r, y + h / 2 + Math.sin(a) * h / 2 * r); } ctx.closePath(); }
+  else if (e.t === 'cross') { const t = w * .3, ay = y + h * .28; ctx.rect(x + (w - t) / 2, y, t, h); ctx.rect(x - w * .35, ay - t / 2, w * 1.7, t); }
+  else if (e.t === 'heart') { const cx = x + w / 2; ctx.moveTo(cx, y + h); ctx.bezierCurveTo(x - w * .1, y + h * .55, x, y - h * .1, cx, y + h * .25); ctx.bezierCurveTo(x + w, y - h * .1, x + w * 1.1, y + h * .55, cx, y + h); ctx.closePath(); }
+  else ctx.roundRect(x, y, w, h, Math.min(+e.radius || 0, Math.abs(w) / 2, Math.abs(h) / 2)); }
+async function dsDraw(ctx, d, opts = {}){
+  const W = d.w || DS_W, H = d.h || DS_H, bg = d.bg || {};
+  ctx.save(); ctx.clearRect(0, 0, W, H); ctx.globalAlpha = 1;
+  if (bg.kind === 'gradient') { const a = ((+bg.angle || 135) - 90) * Math.PI / 180, r = Math.hypot(W, H) / 2;
+    const g = ctx.createLinearGradient(W / 2 - Math.cos(a) * r, H / 2 - Math.sin(a) * r, W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r);
+    g.addColorStop(0, bg.c1 || '#000'); g.addColorStop(1, bg.c2 || '#333'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  else { ctx.fillStyle = bg.kind === 'image' ? '#000' : bg.color || '#000'; ctx.fillRect(0, 0, W, H); }
+  if (bg.kind === 'image') { const b = await dsBitmap(bg.mediaId);
+    if (b) { const s = Math.max(W / b.width, H / b.height); if (+bg.blur) ctx.filter = `blur(${+bg.blur}px)`; ctx.drawImage(b, (W - b.width * s) / 2, (H - b.height * s) / 2, b.width * s, b.height * s); ctx.filter = 'none'; }
+    if (+bg.dim) { ctx.fillStyle = `rgba(0,0,0,${+bg.dim})`; ctx.fillRect(0, 0, W, H); } }
+  for (const e of d.els || []) {
+    if (e.hidden) continue;
+    ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, e.op ?? 1));
+    if (+e.rot) { ctx.translate(e.x + e.w / 2, e.y + e.h / 2); ctx.rotate(+e.rot * Math.PI / 180); ctx.translate(-(e.x + e.w / 2), -(e.y + e.h / 2)); }
+    if (e.t === 'text') {
+      const {lines, size} = dsFit(ctx, e), lh = size * (+e.lh || 1.15);
+      ctx.fillStyle = e.color || '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = e.align || 'center';
+      if (e.shadow) { ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = size * .12; ctx.shadowOffsetY = size * .04; }
+      const x = e.align === 'left' ? e.x : e.align === 'right' ? e.x + e.w : e.x + e.w / 2;
+      lines.forEach((l, i) => ctx.fillText(l, x, e.y + e.h / 2 + (i - (lines.length - 1) / 2) * lh));
+    } else if (e.t === 'image') {
+      const b = await dsBitmap(e.mediaId);
+      if (e.mask === 'circle') { ctx.beginPath(); ctx.ellipse(e.x + e.w / 2, e.y + e.h / 2, e.w / 2, e.h / 2, 0, 0, Math.PI * 2); ctx.clip(); }
+      else if (e.mask === 'round') { ctx.beginPath(); ctx.roundRect(e.x, e.y, e.w, e.h, Math.min(e.w, e.h) * .08); ctx.clip(); }
+      if (b) { const s = (e.fit === 'contain' ? Math.min : Math.max)(e.w / b.width, e.h / b.height);
+        if (e.fit === 'contain') ctx.drawImage(b, e.x + (e.w - b.width * s) / 2, e.y + (e.h - b.height * s) / 2, b.width * s, b.height * s);
+        else { ctx.beginPath(); ctx.rect(e.x, e.y, e.w, e.h); ctx.clip(); ctx.drawImage(b, e.x + (e.w - b.width * s) / 2, e.y + (e.h - b.height * s) / 2, b.width * s, b.height * s); } }
+      else if (opts.edit) { ctx.fillStyle = '#ffffff22'; ctx.fillRect(e.x, e.y, e.w, e.h); }
+    } else if (e.t === 'qr') {
+      const m = e.data ? QR.encode(e.data) : null, s = Math.min(e.w, e.h), x0 = e.x + (e.w - s) / 2, y0 = e.y + (e.h - s) / 2;
+      ctx.fillStyle = e.light || '#ffffff'; ctx.fillRect(x0, y0, s, s);
+      if (m) { const n = m.length + 4, c = s / n; ctx.fillStyle = e.dark || '#000';
+        m.forEach((r, y) => r.forEach((v, x) => { if (v) ctx.fillRect(Math.floor(x0 + (x + 2) * c), Math.floor(y0 + (y + 2) * c), Math.ceil(c), Math.ceil(c)); })); }
+      else if (opts.edit) { ctx.fillStyle = e.dark || '#000'; ctx.font = `${Math.round(s / 12)}px "Segoe UI", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(e.data ? 'Too long for a QR code' : 'Type a web address', x0 + s / 2, y0 + s / 2); }
+    } else {
+      dsPath(ctx, e);
+      if (e.fill) { ctx.fillStyle = dsFill(ctx, e, e.fill, e.fill2); ctx.fill('nonzero'); }
+      if (+e.sw && e.stroke) { ctx.lineWidth = +e.sw; ctx.strokeStyle = e.stroke; ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+async function dsRender(d, scale = 1){
+  const c = document.createElement('canvas'); c.width = Math.round((d.w || DS_W) * scale); c.height = Math.round((d.h || DS_H) * scale);
+  const x = c.getContext('2d'); x.scale(scale, scale); await dsDraw(x, d); return c; }
+const dsBlob = async d => new Promise(async r => (await dsRender(d)).toBlob(r, 'image/png'));
+
+/* Save a design's picture into Media (a new picture, or the same one updated everywhere it's used). */
+async function dsSaveToMedia(d, tags){
+  const blob = await dsBlob(d); let m = d.mediaId && mediaItem(d.mediaId);
+  if (m) { await idb.put(m.id, blob); m.name = d.name; if (opMediaCache[m.id]) { URL.revokeObjectURL(opMediaCache[m.id]); delete opMediaCache[m.id]; } send({type: 'forget', id: m.id}); }
+  else { m = {id: uid(), name: d.name, type: 'image', tags: ['Studio']}; await idb.put(m.id, blob); db.media.push(m); d.mediaId = m.id; }
+  m.designId = d.id; if (tags) m.tags = [...new Set([...(m.tags || []), ...tags])];
+  DS_BMP.delete(m.id);
+  const i = db.designs.findIndex(x => x.id === d.id); const copy = structuredClone(d); copy.saved = Date.now();
+  if (i >= 0) db.designs[i] = copy; else db.designs.push(copy);
+  save(); broadcast(); return m;
+}
+
+/* --- The Studio window --- */
+let DS = null;   // {d, sel, undo:[], redo:[], tool, dirty}
+function dsNew(starter){ const B = brand(), s = STARTERS.find(x => x.k === starter) || STARTERS[0], g = s.make(B);
+  return {id: uid(), name: s.k === 'blank' ? 'New design' : s.name.split(' · ')[0], w: DS_W, h: DS_H, bg: g.bg, els: g.els}; }
+function openStudio(designId, starter){
+  if (volOn()) return;
+  const src = designId && db.designs.find(x => x.id === designId);
+  DS = {d: src ? structuredClone(src) : dsNew(starter || 'curves'), sel: null, undo: [], redo: [], tool: src ? 'text' : 'templates', dirty: !src};
+  let el = $('#studio'); if (!el) { el = document.createElement('div'); el.id = 'studio'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="dsTop"><b>🎨 Studio</b><input id="dsName" title="The name of the picture in Media">
+      <select id="dsSize" title="Picture size"><option value="1920x1080">Screen 16:9 (1920 × 1080)</option><option value="1440x1080">Screen 4:3 (1440 × 1080)</option>
+        <option value="1080x1080">Square post (1080 × 1080)</option><option value="1080x1920">Phone story (1080 × 1920)</option></select>
+      <button class="sm" id="dsUndo" title="Undo (Ctrl+Z)">↶</button><button class="sm" id="dsRedo" title="Redo (Ctrl+Y)">↷</button><span class="grow"></span>
+      <button class="sm" id="dsSet" title="Make Welcome, Offering, Closing and other pictures that match this design">✦ Make a matching set…</button>
+      <button class="sm" id="dsExport" title="Save the picture as a PNG file, e.g. for the website, social media or the bulletin">⇩ Export picture…</button>
+      <button class="sm acc" id="dsSave" title="Keep the picture in Media, ready for the schedule, themes and playlists">💾 Save to Media</button><button class="sm" id="dsHelp" title="How the Studio works">❓</button><button class="sm" id="dsClose">Close</button></div>
+    <div class="dsBody"><div class="dsTools">${[['templates', '▦ Templates'], ['text', 'T Text'], ['shapes', '◆ Shapes'], ['image', '🖼 Pictures'], ['qr', '▣ QR code'], ['bg', '◐ Background'], ['brand', '★ Brand kit'], ['layers', '☰ Layers']]
+        .map(([k, n]) => `<button data-tool="${k}">${n}</button>`).join('')}<div id="dsPane"></div></div>
+      <div class="dsStage" id="dsStage"><div class="dsWrap" id="dsWrap"><canvas id="dsCv"></canvas><div id="dsOv"></div></div><div class="dsInfo" id="dsInfo"></div></div>
+      <div class="dsProps" id="dsProps"></div></div>`;
+  el.classList.add('open');
+  $('#dsName').value = DS.d.name; $('#dsName').oninput = e => { DS.d.name = e.target.value; DS.dirty = true; };
+  $('#dsSize').onchange = e => { const [w, h] = e.target.value.split('x').map(Number); dsChange(() => { const kx = w / DS.d.w, ky = h / DS.d.h, k = Math.min(kx, ky);
+    for (const x of DS.d.els) { const cx = (x.x + x.w / 2) * kx, cy = (x.y + x.h / 2) * ky; x.w *= k; x.h *= k; if (x.t === 'text') x.size = Math.round(x.size * k); x.x = cx - x.w / 2; x.y = cy - x.h / 2; }
+    DS.d.w = w; DS.d.h = h; }); dsLayout(); };
+  $('#dsUndo').onclick = () => dsUndo(-1); $('#dsRedo').onclick = () => dsUndo(1);
+  $('#dsClose').onclick = dsClose; $('#dsHelp').onclick = () => openHelp('studio'); $('#dsSave').onclick = () => dsSaveNow();
+  $('#dsExport').onclick = dsExport; $('#dsSet').onclick = dsMakeSet;
+  el.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { DS.tool = DS.tool === b.dataset.tool && b.dataset.tool !== 'templates' ? DS.tool : b.dataset.tool; dsPane(); });
+  dsWireStage(); dsLayout(); dsPane(); dsProps();
+  if (!dsClose.keys) { dsClose.keys = true; document.addEventListener('keydown', dsKey, true); window.addEventListener('resize', () => DS && dsLayout()); }
+  loadFonts().then(f => { let dl = $('#dsFonts'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'dsFonts'; document.body.appendChild(dl); } dl.innerHTML = f.map(x => `<option value="${esc(x)}">`).join(''); });
+}
+function dsOpen(){ return !!(DS && $('#studio')?.classList.contains('open')); }
+async function dsClose(){
+  if (DS && DS.dirty && (DS.d.els.length || DS.d.mediaId)) {
+    const r = await new Promise(res => { const m = modal('Save this design?', `<p>“${esc(DS.d.name)}” has changes that aren't in Media yet.</p>`, () => res('save'), 'Save to Media');
+      const b = document.createElement('button'); b.textContent = "Don't save"; b.onclick = () => { m.classList.remove('open'); res('drop'); }; m.querySelector('.foot').prepend(b);
+      const obs = new MutationObserver(() => { if (!m.classList.contains('open')) { obs.disconnect(); res('cancel'); } }); obs.observe(m, {attributes: true, attributeFilter: ['class']}); });
+    if (r === 'cancel') return; if (r === 'save') await dsSaveNow(true);
+  }
+  $('#studio')?.classList.remove('open'); DS = null; if (ui.tab === 'media') renderMedia();
+}
+async function dsSaveNow(quiet){
+  if (!DS.d.name.trim()) DS.d.name = 'Design';
+  const m = await dsSaveToMedia(DS.d); DS.dirty = false; if (ui.tab === 'media') renderMediaGrid();
+  if (!quiet) toast(`Saved “${DS.d.name}” to Media. Drag it onto the schedule, or use it as a theme background.`); return m;
+}
+async function dsExport(){
+  const blob = await dsBlob(DS.d), bytes = new Uint8Array(await blob.arrayBuffer()), name = (DS.d.name || 'design').replace(/[\\/:*?"<>|]/g, '_') + '.png';
+  if (host && host.saveFile) { const w = await host.saveFile(name, bytes, 'png'); if (w) toast('Saved ' + w); }
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+}
+/* undo inside the Studio */
+function dsChange(fn, merge){ const before = JSON.stringify(DS.d);
+  fn(); const after = JSON.stringify(DS.d); if (after === before) return;
+  if (!(merge && DS.lastMerge === merge && Date.now() - DS.lastT < 1200)) { DS.undo.push(before); if (DS.undo.length > 80) DS.undo.shift(); }
+  DS.lastMerge = merge; DS.lastT = Date.now(); DS.redo = []; DS.dirty = true; dsDrawSoon(); }
+function dsUndo(dir){ const from = dir < 0 ? DS.undo : DS.redo, to = dir < 0 ? DS.redo : DS.undo; if (!from.length) return;
+  to.push(JSON.stringify(DS.d)); DS.d = JSON.parse(from.pop()); DS.lastMerge = null; if (DS.sel && !dsEl(DS.sel)) DS.sel = null;
+  $('#dsName').value = DS.d.name; DS.dirty = true; dsLayout(); dsPane(); dsProps(); }
+const dsEl = id => DS.d.els.find(e => e.id === id);
+function dsLayout(){
+  const st = $('#dsStage'), cv = $('#dsCv'); if (!st) return;
+  $('#dsSize').value = `${DS.d.w}x${DS.d.h}`;
+  const k = Math.min((st.clientWidth - 40) / DS.d.w, (st.clientHeight - 60) / DS.d.h);
+  DS.k = k; cv.width = DS.d.w; cv.height = DS.d.h; cv.style.width = $('#dsWrap').style.width = DS.d.w * k + 'px'; cv.style.height = $('#dsWrap').style.height = DS.d.h * k + 'px';
+  $('#dsInfo').textContent = `${DS.d.w} × ${DS.d.h} · ${Math.round(k * 100)}%`;
+  dsDrawSoon();
+}
+function dsDrawSoon(){ if (DS.raf) return; DS.raf = requestAnimationFrame(async () => { DS.raf = 0; const cv = $('#dsCv'); if (!cv || !DS) return;
+  await dsDraw(cv.getContext('2d'), DS.d, {edit: true}); dsOverlay(); }); }
+function dsOverlay(){
+  const ov = $('#dsOv'), k = DS.k, e = DS.sel && dsEl(DS.sel); if (!ov) return;
+  ov.innerHTML = (DS.guides || []).map(g => g.v ? `<div class="dsGuide v" style="left:${g.v * k}px"></div>` : `<div class="dsGuide h" style="top:${g.h * k}px"></div>`).join('')
+    + (e ? `<div class="dsSel" style="left:${e.x * k}px;top:${e.y * k}px;width:${e.w * k}px;height:${e.h * k}px;transform:rotate(${+e.rot || 0}deg)">${e.locked ? '' : ['nw', 'ne', 'sw', 'se'].map(h => `<i data-h="${h}" class="${h}"></i>`).join('')}</div>` : '');
+}
+function dsHit(px, py){
+  for (let i = DS.d.els.length - 1; i >= 0; i--) { const e = DS.d.els[i]; if (e.hidden) continue;
+    const a = -(+e.rot || 0) * Math.PI / 180, cx = e.x + e.w / 2, cy = e.y + e.h / 2, dx = px - cx, dy = py - cy;
+    const lx = dx * Math.cos(a) - dy * Math.sin(a) + cx, ly = dx * Math.sin(a) + dy * Math.cos(a) + cy, pad = 6 / DS.k;
+    if (lx >= e.x - pad && lx <= e.x + e.w + pad && ly >= e.y - pad && ly <= e.y + e.h + pad) return e; }
+  return null; }
+function dsWireStage(){
+  const ov = $('#dsOv');
+  ov.onpointerdown = ev => {
+    const r = ov.getBoundingClientRect(), k = DS.k, px = (ev.clientX - r.left) / k, py = (ev.clientY - r.top) / k, h = ev.target.dataset.h;
+    const e = h ? dsEl(DS.sel) : dsHit(px, py);
+    if (!e) { DS.sel = null; dsOverlay(); dsProps(); return; }
+    if (DS.sel !== e.id) { DS.sel = e.id; dsProps(); if (DS.tool === 'layers') dsPane(); }
+    dsOverlay(); if (e.locked) return;
+    const start = {x: e.x, y: e.y, w: e.w, h: e.h, size: e.size}, keep = e.t === 'qr' || e.t === 'image' || ev.shiftKey;
+    ov.setPointerCapture(ev.pointerId); let moved = false;
+    ov.onpointermove = mv => { const nx = (mv.clientX - r.left) / k, ny = (mv.clientY - r.top) / k, dx = nx - px, dy = ny - py;
+      if (!moved && Math.hypot(dx * k, dy * k) < 3) return; moved = true;
+      dsChange(() => { DS.guides = [];
+        if (!h) { e.x = start.x + dx; e.y = start.y + dy;
+          const snap = 10 / k, cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+          if (Math.abs(cx - DS.d.w / 2) < snap) { e.x = DS.d.w / 2 - e.w / 2; DS.guides.push({v: DS.d.w / 2}); }
+          if (Math.abs(cy - DS.d.h / 2) < snap) { e.y = DS.d.h / 2 - e.h / 2; DS.guides.push({h: DS.d.h / 2}); }
+          if (Math.abs(e.x) < snap) { e.x = 0; DS.guides.push({v: 0.5}); } if (Math.abs(e.x + e.w - DS.d.w) < snap) { e.x = DS.d.w - e.w; DS.guides.push({v: DS.d.w - .5}); }
+          if (Math.abs(e.y) < snap) { e.y = 0; DS.guides.push({h: 0.5}); } if (Math.abs(e.y + e.h - DS.d.h) < snap) { e.y = DS.d.h - e.h; DS.guides.push({h: DS.d.h - .5}); }
+        } else {
+          let w = start.w + (h.includes('e') ? dx : -dx), hh = start.h + (h.includes('s') ? dy : -dy);
+          if (keep) { const s = Math.max(w / start.w, hh / start.h); w = start.w * s; hh = start.h * s; }
+          w = Math.max(10, w); hh = Math.max(4, hh);
+          e.w = w; e.h = hh; e.x = h.includes('w') ? start.x + start.w - w : start.x; e.y = h.includes('n') ? start.y + start.h - hh : start.y;
+        } }, 'drag' + e.id + (h || ''));
+      dsPropsNumbers(); };
+    ov.onpointerup = () => { ov.onpointermove = null; DS.guides = []; DS.lastMerge = null; dsOverlay(); };
+  };
+  ov.ondblclick = () => { const t = $('#dpText'); if (t) { t.focus(); t.select(); } };
+}
+function dsKey(e){
+  if (!dsOpen() || $('#modal')?.classList.contains('open')) return;
+  const tg = e.target, inField = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
+  if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !inField) { e.preventDefault(); e.stopPropagation(); return dsUndo(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); }
+  if ((e.ctrlKey || e.metaKey) && /^s$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); return dsSaveNow(); }
+  if (inField) { if (e.key === 'Escape') tg.blur(); e.stopPropagation(); return; }
+  e.stopPropagation();
+  const el = DS.sel && dsEl(DS.sel);
+  if (e.key === 'Escape') { if (DS.sel) { DS.sel = null; dsOverlay(); dsProps(); } else dsClose(); return; }
+  if (!el) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); dsAct('del'); }
+  else if ((e.ctrlKey || e.metaKey) && /^d$/i.test(e.key)) { e.preventDefault(); dsAct('dup'); }
+  else if (/^Arrow/.test(e.key) && !el.locked) { e.preventDefault(); const n = e.shiftKey ? 10 : 1;
+    dsChange(() => { if (e.key === 'ArrowLeft') el.x -= n; if (e.key === 'ArrowRight') el.x += n; if (e.key === 'ArrowUp') el.y -= n; if (e.key === 'ArrowDown') el.y += n; }, 'nudge'); dsPropsNumbers(); }
+}
+function dsAdd(e){ dsChange(() => DS.d.els.push(e)); DS.sel = e.id; dsProps(); if (DS.tool === 'layers') dsPane(); }
+function dsAct(a){
+  const e = dsEl(DS.sel); if (!e) return; const L = DS.d.els, i = L.indexOf(e);
+  dsChange(() => {
+    if (a === 'del') { L.splice(i, 1); DS.sel = null; }
+    else if (a === 'dup') { const c = {...structuredClone(e), id: dsId(), x: e.x + 30, y: e.y + 30}; delete c.role; L.splice(i + 1, 0, c); DS.sel = c.id; }
+    else if (a === 'up' && i < L.length - 1) [L[i], L[i + 1]] = [L[i + 1], L[i]];
+    else if (a === 'down' && i > 0) [L[i], L[i - 1]] = [L[i - 1], L[i]];
+    else if (a === 'top') { L.splice(i, 1); L.push(e); } else if (a === 'bottom') { L.splice(i, 1); L.unshift(e); }
+    else if (a === 'cx') e.x = (DS.d.w - e.w) / 2; else if (a === 'cy') e.y = (DS.d.h - e.h) / 2;
+    else if (a === 'lock') e.locked = !e.locked; else if (a === 'hide') e.hidden = !e.hidden;
+  });
+  dsOverlay(); dsProps(); if (DS.tool === 'layers') dsPane();
+}
+const dsName = e => e.t === 'text' ? '“' + (String(e.text || '').split('\n')[0].slice(0, 24) || 'Text') + '”' : {rect: 'Rectangle', ellipse: 'Circle', tri: 'Triangle', star: 'Star', cross: 'Cross', heart: 'Heart', line: 'Line', image: 'Picture', qr: 'QR code'}[e.t] || e.t;
+const dsSwatches = id => `<div class="dsSw">${brand().colors.map(c => `<i data-sw="${id}" data-c="${c}" style="background:${c}" title="${c}"></i>`).join('')}</div>`;
+function dsWireSwatches(root, onPick){ root.querySelectorAll('[data-sw]').forEach(s => s.onclick = () => onPick(s.dataset.sw, s.dataset.c)); }
+function dsPane(){
+  const P = $('#dsPane'); if (!P) return; const B = brand();
+  $('#studio').querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === DS.tool));
+  const cx = DS.d.w / 2, cy = DS.d.h / 2;
+  if (DS.tool === 'templates') {
+    P.innerHTML = `<div class="dsH">Start from</div><div class="dsGrid">${STARTERS.map(s => `<button data-st="${s.k}"><canvas data-prev="${s.k}" width="192" height="108"></canvas><span>${esc(s.name)}</span></button>`).join('')}</div>
+      <p class="muted">Templates use your <b>★ Brand kit</b> colours, fonts and church name.</p>
+      ${db.designs.length ? `<div class="dsH">Your designs</div><div class="dsGrid">${db.designs.slice().sort((a, b) => (b.saved || 0) - (a.saved || 0)).map(d => `<button data-open="${d.id}" title="${esc(d.name)}"><img data-thumb="${d.mediaId || ''}"><span>${esc(d.name)}</span><b data-deld="${d.id}" title="Remove this design (its picture stays in Media)">✕</b></button>`).join('')}</div>` : ''}`;
+    P.querySelectorAll('[data-prev]').forEach(async c => { const s = STARTERS.find(x => x.k === c.dataset.prev), g = s.make(B);
+      const x = c.getContext('2d'); x.scale(.1, .1); await dsDraw(x, {w: DS_W, h: DS_H, ...g}); });
+    P.querySelectorAll('[data-thumb]').forEach(async im => { const u = await opMediaURL(im.dataset.thumb); if (u) im.src = u; });
+    P.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { if (DS.d.els.length && DS.dirty && !confirm('Start again from this template? (↶ Undo brings your design back)')) return;
+      const n = dsNew(b.dataset.st); dsChange(() => { DS.d.bg = n.bg; DS.d.els = n.els; if (!DS.d.mediaId) { DS.d.name = n.name; $('#dsName').value = n.name; } const [w, h] = [DS.d.w, DS.d.h]; if (w !== DS_W || h !== DS_H) { DS.d.w = DS_W; DS.d.h = DS_H; } });
+      DS.sel = null; dsLayout(); dsProps(); });
+    P.querySelectorAll('[data-open]').forEach(b => b.onclick = async e => { if (e.target.dataset.deld) return;
+      if (DS.dirty && (DS.d.els.length) && !confirm('Open another design? Changes to this one that aren’t saved will be lost.')) return; openStudio(b.dataset.open); });
+    P.querySelectorAll('[data-deld]').forEach(x => x.onclick = e => { e.stopPropagation(); const d = db.designs.find(y => y.id === x.dataset.deld);
+      if (!d || !confirm(`Remove the design “${d.name}”? Its picture stays in Media; you just can't edit it in the Studio any more.`)) return;
+      db.designs = db.designs.filter(y => y !== d); const m = mediaItem(d.mediaId); if (m) delete m.designId; save(); dsPane(); });
+  } else if (DS.tool === 'text') {
+    P.innerHTML = `<div class="dsH">Add text</div>
+      <button class="dsAddBtn" data-tx="h" style="font:bold 22px ${esc(fontCss(B.head))}">Add a heading</button>
+      <button class="dsAddBtn" data-tx="s" style="font:16px ${esc(fontCss(B.body))}">Add a subheading</button>
+      <button class="dsAddBtn" data-tx="b" style="font:13px ${esc(fontCss(B.body))}">Add a line of text</button>
+      <p class="muted">Double-click text on the picture to change the words. Text gets smaller by itself to fit its box: drag the box bigger for larger text.</p>`;
+    P.querySelectorAll('[data-tx]').forEach(b => b.onclick = () => { const k = b.dataset.tx, size = k === 'h' ? 140 : k === 's' ? 64 : 40, w = Math.min(DS.d.w - 200, k === 'h' ? 1400 : 1100), h = size * 1.5;
+      dsAdd(T(k === 'h' ? 'Heading' : k === 's' ? 'Subheading' : 'A line of text', cx - w / 2, cy - h / 2, w, h, {font: k === 'h' ? B.head : B.body, size, bold: k === 'h', color: B.colors[1] === DS.d.bg.color ? B.colors[0] : B.colors[1]}));
+      setTimeout(() => { $('#dpText')?.focus(); $('#dpText')?.select(); }); });
+  } else if (DS.tool === 'shapes') {
+    const SH = [['rect', '▬', 'Rectangle'], ['round', '▢', 'Rounded'], ['ellipse', '●', 'Circle'], ['tri', '▲', 'Triangle'], ['star', '★', 'Star'], ['cross', '✝', 'Cross'], ['heart', '♥', 'Heart'], ['line', '—', 'Line']];
+    P.innerHTML = `<div class="dsH">Add a shape</div><div class="dsShapes">${SH.map(([k, i, n]) => `<button data-sh="${k}" title="${n}"><span>${i}</span>${n}</button>`).join('')}</div>`;
+    P.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const k = b.dataset.sh, s = k === 'line' ? [800, 8] : k === 'cross' ? [140, 220] : k === 'rect' || k === 'round' ? [600, 340] : [360, 360];
+      dsAdd(S(k === 'round' ? 'rect' : k === 'line' ? 'rect' : k, cx - s[0] / 2, cy - s[1] / 2, s[0], s[1], {fill: B.colors[2], radius: k === 'round' ? 40 : 0})); });
+  } else if (DS.tool === 'image') {
+    const pics = db.media.filter(m => m.type === 'image' && !m.designId);
+    P.innerHTML = `<div class="dsH">Add a picture from Media</div>${pics.length ? `<div class="dsPics">${pics.map(m => `<img data-pic="${m.id}" title="${esc(m.name)}">`).join('')}</div>` : '<p class="muted">No pictures in Media yet. Add some on the Media tab first.</p>'}
+      ${B.logoMediaId && mediaItem(B.logoMediaId) ? '<button class="sm" id="dsLogo" style="margin-top:8px;width:100%">★ Add the church logo</button>' : ''}
+      <p class="muted">Click a picture to add it. To use one behind everything, choose <b>◐ Background</b>.</p>`;
+    P.querySelectorAll('[data-pic]').forEach(async im => { const u = await opMediaURL(im.dataset.pic); if (u) im.src = u;
+      im.onclick = async () => { const b = await dsBitmap(im.dataset.pic), r = b ? b.width / b.height : 1.5, w = Math.min(800, DS.d.w * .5), h = w / r;
+        dsAdd({id: dsId(), t: 'image', mediaId: im.dataset.pic, x: cx - w / 2, y: cy - h / 2, w, h, rot: 0, op: 1, fit: 'cover', mask: 'none'}); }; });
+    if ($('#dsLogo')) $('#dsLogo').onclick = async () => { const b = await dsBitmap(B.logoMediaId), r = b ? b.width / b.height : 1, h = 220, w = h * r;
+      dsAdd({id: dsId(), t: 'image', mediaId: B.logoMediaId, x: cx - w / 2, y: 80, w, h, rot: 0, op: 1, fit: 'contain', mask: 'none'}); };
+  } else if (DS.tool === 'qr') {
+    P.innerHTML = `<div class="dsH">QR code</div><p class="muted">People point their phone camera at it to open a web page: giving, a connect card, the website, an event sign-up.</p>
+      <input id="dsQrIn" style="width:100%" placeholder="https://…" value="${esc(B.web || '')}"><button class="acc" id="dsQrAdd" style="width:100%;margin-top:8px">＋ Add the QR code</button>
+      <p class="muted">Keep it large and dark on light: from the back of the room it needs to be about a quarter of the screen's height.</p>`;
+    $('#dsQrAdd').onclick = () => { const v = $('#dsQrIn').value.trim(); if (!v) return toast('Type the web address first'); if (!QR.encode(v)) return toast('That address is too long for a QR code');
+      const s = Math.round(DS.d.h * .4); dsAdd({id: dsId(), t: 'qr', data: v, x: cx - s / 2, y: cy - s / 2, w: s, h: s, rot: 0, op: 1, dark: '#000000', light: '#ffffff'}); };
+  } else if (DS.tool === 'bg') {
+    const bg = DS.d.bg, pics = db.media.filter(m => m.type === 'image' && !m.designId);
+    P.innerHTML = `<div class="dsH">Background</div>
+      <select id="dbKind" style="width:100%"><option value="color">Colour</option><option value="gradient">Gradient</option><option value="image">Picture</option></select>
+      <div id="dbOpts" style="margin-top:8px"></div>`;
+    $('#dbKind').value = bg.kind || 'color';
+    const opts = () => { const b = DS.d.bg, O = $('#dbOpts');
+      if (b.kind === 'gradient') O.innerHTML = `<label>From</label><input type="color" id="dbC1" value="${b.c1 || '#000000'}">${dsSwatches('c1')}<label>To</label><input type="color" id="dbC2" value="${b.c2 || '#333333'}">${dsSwatches('c2')}
+          <label>Direction <span class="muted" id="dbAv">${b.angle || 135}°</span></label><input type="range" id="dbAng" min="0" max="360" step="15" value="${b.angle || 135}" style="width:100%">`;
+      else if (b.kind === 'image') O.innerHTML = pics.length ? `<div class="dsPics">${pics.map(m => `<img data-bgp="${m.id}" class="${b.mediaId === m.id ? 'on' : ''}" title="${esc(m.name)}">`).join('')}</div>
+          <label>Darken <span class="muted">${Math.round((+b.dim || 0) * 100)}%</span></label><input type="range" id="dbDim" min="0" max=".8" step=".05" value="${+b.dim || 0}" style="width:100%">
+          <label>Soften (blur)</label><input type="range" id="dbBlur" min="0" max="30" step="1" value="${+b.blur || 0}" style="width:100%">` : '<p class="muted">No pictures in Media yet.</p>';
+      else O.innerHTML = `<input type="color" id="dbC" value="${b.color || '#000000'}">${dsSwatches('c')}`;
+      const set = (k, v, m) => dsChange(() => DS.d.bg[k] = v, m);
+      if ($('#dbC')) $('#dbC').oninput = e => set('color', e.target.value, 'bgc');
+      if ($('#dbC1')) { $('#dbC1').oninput = e => set('c1', e.target.value, 'bg1'); $('#dbC2').oninput = e => set('c2', e.target.value, 'bg2');
+        $('#dbAng').oninput = e => { set('angle', +e.target.value, 'bga'); $('#dbAv').textContent = e.target.value + '°'; }; }
+      dsWireSwatches(O, (k, c) => { set(k === 'c' ? 'color' : k, c); opts(); });
+      O.querySelectorAll('[data-bgp]').forEach(async im => { const u = await opMediaURL(im.dataset.bgp); if (u) im.src = u; im.onclick = () => { set('mediaId', im.dataset.bgp); opts(); }; });
+      if ($('#dbDim')) { $('#dbDim').oninput = e => { set('dim', +e.target.value, 'bgd'); e.target.previousElementSibling.lastElementChild.textContent = Math.round(e.target.value * 100) + '%'; };
+        $('#dbBlur').oninput = e => set('blur', +e.target.value, 'bgb'); } };
+    $('#dbKind').onchange = e => { dsChange(() => { const b = DS.d.bg; b.kind = e.target.value; if (b.kind === 'gradient') { b.c1 ||= B.colors[3]; b.c2 ||= B.colors[0]; } if (b.kind === 'color') b.color ||= B.colors[0];
+      if (b.kind === 'image' && !b.mediaId) { b.mediaId = pics[0]?.id || ''; b.dim ??= .35; } }); opts(); };
+    opts();
+  } else if (DS.tool === 'brand') {
+    P.innerHTML = `<div class="dsH">Brand kit</div><p class="muted">Your church's colours, fonts, logo and web address. Templates and new text use them, and every colour box offers them.</p>
+      <label>Church name</label><input id="bkName" style="width:100%" value="${esc(db.settings.churchName || '')}">
+      <label>Colours</label><div class="dsBk">${B.colors.map((c, i) => `<input type="color" data-bkc="${i}" value="${c}">`).join('')}</div>
+      <label>Heading font</label><input id="bkHead" list="dsFonts" style="width:100%" value="${esc(B.head)}">
+      <label>Body font</label><input id="bkBody" list="dsFonts" style="width:100%" value="${esc(B.body)}">
+      <label>Web address <span class="muted">(for QR codes)</span></label><input id="bkWeb" style="width:100%" placeholder="https://" value="${esc(B.web)}">
+      <label>Logo</label><select id="bkLogo" style="width:100%"><option value="">None</option>${db.media.filter(m => m.type === 'image').map(m => `<option value="${m.id}" ${B.logoMediaId === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+      <button class="sm" id="bkApply" style="width:100%;margin-top:10px" title="Change this design's fonts and text colours to the brand kit">Apply the brand fonts to this design</button>`;
+    const upd = () => { const b = db.settings.brand = {...brand()}; b.colors = [...P.querySelectorAll('[data-bkc]')].map(x => x.value); b.head = $('#bkHead').value.trim() || 'Georgia';
+      b.body = $('#bkBody').value.trim() || 'Segoe UI'; b.web = $('#bkWeb').value.trim(); b.logoMediaId = $('#bkLogo').value; const n = $('#bkName').value.trim(); if (n) db.settings.churchName = n; save(); };
+    P.querySelectorAll('input,select').forEach(x => x.onchange = () => { upd(); dsProps(); });
+    $('#bkApply').onclick = () => { upd(); const b = brand(); dsChange(() => DS.d.els.forEach(e => { if (e.t === 'text') e.font = e.role === 'title' || +e.size >= 110 ? b.head : b.body; })); dsProps(); };
+  } else if (DS.tool === 'layers') {
+    P.innerHTML = `<div class="dsH">Layers <span class="muted">(top is in front)</span></div><div class="dsLayers">${DS.d.els.slice().reverse().map(e => `<div data-ly="${e.id}" class="${DS.sel === e.id ? 'on' : ''}">
+      <span class="grow">${esc(dsName(e))}</span><b data-lyh="${e.id}" title="Show or hide">${e.hidden ? '◌' : '●'}</b><b data-lyl="${e.id}" title="Lock so it can't be moved">${e.locked ? '🔒' : '🔓'}</b></div>`).join('') || '<p class="muted">Nothing here yet.</p>'}</div>`;
+    P.querySelectorAll('[data-ly]').forEach(d => d.onclick = ev => { DS.sel = d.dataset.ly; if (ev.target.dataset.lyh) dsAct('hide'); else if (ev.target.dataset.lyl) dsAct('lock'); else { dsOverlay(); dsProps(); dsPane(); } });
+  }
+}
+function dsPropsNumbers(){ const e = DS.sel && dsEl(DS.sel); if (!e) return; for (const k of ['x', 'y', 'w', 'h']) { const i = $('#dp_' + k); if (i && document.activeElement !== i) i.value = Math.round(e[k]); } }
+function dsProps(){
+  const P = $('#dsProps'); if (!P) return; const e = DS.sel && dsEl(DS.sel);
+  if (!e) { P.innerHTML = `<div class="dsH">Design</div><p class="muted">Click something on the picture to change it. Drag to move it; drag a corner to resize (hold Shift to keep its shape).</p>
+      <p class="muted">Arrow keys nudge · Delete removes · Ctrl+D duplicates · Ctrl+Z undoes · Ctrl+S saves</p>
+      ${DS.d.mediaId && mediaItem(DS.d.mediaId) ? `<p class="muted">Saved in Media as “${esc(mediaItem(DS.d.mediaId).name)}”. Saving again updates it everywhere it's used.</p>` : ''}`; return; }
+  const col = (k, label) => `<label>${label}</label><div class="row"><input type="color" data-p="${k}" value="${/^#[0-9a-f]{6}$/i.test(e[k] || '') ? e[k] : '#ffffff'}">${k === 'fill2' || k === 'stroke' ? `<button class="sm" data-clr="${k}" title="None">✕</button>` : ''}</div>${dsSwatches(k)}`;
+  const num = (k, label, min, max, step = 1) => `<label>${label}</label><input type="number" data-p="${k}" min="${min}" max="${max}" step="${step}" value="${+e[k] || 0}" style="width:100%">`;
+  let h = `<div class="dsH">${esc(dsName(e))}</div>`;
+  if (e.t === 'text') h += `<textarea id="dpText" data-p="text" rows="3" style="width:100%">${esc(e.text)}</textarea>
+      <label>Font</label><input data-p="font" list="dsFonts" style="width:100%" value="${esc(e.font)}">
+      <div class="dsRow2">${num('size', 'Largest size', 8, 600)}${num('spacing', 'Letter spacing', -10, 60)}</div>
+      <div class="dsToggles"><button data-tg="bold" class="${e.bold ? 'on' : ''}" style="font-weight:bold">B</button><button data-tg="italic" class="${e.italic ? 'on' : ''}" style="font-style:italic">I</button>
+        <button data-tg="upper" class="${e.upper ? 'on' : ''}" title="CAPITALS">AA</button><button data-tg="shadow" class="${e.shadow ? 'on' : ''}" title="Shadow">☁</button>
+        ${['left', 'center', 'right'].map(a => `<button data-al="${a}" class="${(e.align || 'center') === a ? 'on' : ''}" title="Align ${a}">${a === 'left' ? '⇤' : a === 'right' ? '⇥' : '↔'}</button>`).join('')}</div>
+      ${col('color', 'Colour')}${num('lh', 'Line spacing', .7, 3, .05)}
+      <label>Used in matching sets as</label><select data-p="role" style="width:100%"><option value="">Stays the same</option><option value="title">The title (Welcome, Offering…)</option><option value="sub">The line under the title</option><option value="church">The church name</option></select>`;
+  else if (e.t === 'image') h += `<label>Shape</label><select data-p="mask" style="width:100%"><option value="none">As it is</option><option value="round">Rounded corners</option><option value="circle">Circle</option></select>
+      <label>Fit</label><select data-p="fit" style="width:100%"><option value="cover">Fill the box</option><option value="contain">Whole picture</option></select>`;
+  else if (e.t === 'qr') h += `<label>Web address</label><input data-p="data" style="width:100%" value="${esc(e.data)}">${col('dark', 'Dark squares')}${col('light', 'Light squares')}
+      <p class="muted">${e.data && QR.encode(e.data) ? 'Check it with your phone camera before Sunday.' : 'Type a web address that fits in a QR code.'}</p>`;
+  else h += `${col('fill', 'Fill')}${col('fill2', 'Gradient to')}${e.t === 'rect' ? num('radius', 'Corner rounding', 0, 500) : ''}${col('stroke', 'Outline')}${num('sw', 'Outline width', 0, 80)}`;
+  h += `<label>Transparency <span class="muted">${Math.round((1 - (e.op ?? 1)) * 100)}%</span></label><input type="range" data-p="op" min=".05" max="1" step=".05" value="${e.op ?? 1}" style="width:100%;direction:rtl">
+    ${num('rot', 'Rotate (degrees)', -180, 180)}
+    <div class="dsRow2"><div><label>Left</label><input type="number" id="dp_x" data-p="x" value="${Math.round(e.x)}"></div><div><label>Top</label><input type="number" id="dp_y" data-p="y" value="${Math.round(e.y)}"></div>
+      <div><label>Width</label><input type="number" id="dp_w" data-p="w" value="${Math.round(e.w)}"></div><div><label>Height</label><input type="number" id="dp_h" data-p="h" value="${Math.round(e.h)}"></div></div>
+    <div class="dsActs"><button data-a="cx" title="Centre left to right">↔ Centre</button><button data-a="cy" title="Centre top to bottom">↕ Centre</button>
+      <button data-a="top" title="Bring to the front">⤒ Front</button><button data-a="bottom" title="Send to the back">⤓ Back</button>
+      <button data-a="dup" title="Ctrl+D">⧉ Duplicate</button><button data-a="lock">${e.locked ? '🔓 Unlock' : '🔒 Lock'}</button><button data-a="del" class="dsDel">🗑 Delete</button></div>`;
+  P.innerHTML = h;
+  P.querySelectorAll('select[data-p]').forEach(s => s.value = e[s.dataset.p] || s.options[0].value);
+  const NUM = new Set(['size', 'spacing', 'lh', 'op', 'rot', 'x', 'y', 'w', 'h', 'radius', 'sw']);
+  P.querySelectorAll('[data-p]').forEach(i => i[i.tagName === 'SELECT' ? 'onchange' : 'oninput'] = () => {
+    const k = i.dataset.p, v = NUM.has(k) ? +i.value : i.value; if (NUM.has(k) && !isFinite(v)) return;
+    dsChange(() => { if (k === 'role' && v) DS.d.els.forEach(x => { if (x !== e && x.role === v) delete x.role; });
+      if (k === 'role' && !v) delete e.role; else e[k] = v; if (k === 'w' && e.t === 'qr') e.h = v; if (k === 'h' && e.t === 'qr') e.w = v; }, 'p' + k + e.id);
+    if (k === 'op') i.previousElementSibling.lastElementChild.textContent = Math.round((1 - v) * 100) + '%';
+    if (k === 'data' && e.t === 'qr') P.querySelector('.muted').textContent = e.data && QR.encode(e.data) ? 'Check it with your phone camera before Sunday.' : 'Type a web address that fits in a QR code.';
+    if (k === 'text' && DS.tool === 'layers') dsPane(); });
+  P.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { dsChange(() => e[b.dataset.tg] = !e[b.dataset.tg]); b.classList.toggle('on', !!e[b.dataset.tg]); });
+  P.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { dsChange(() => e.align = b.dataset.al); P.querySelectorAll('[data-al]').forEach(x => x.classList.toggle('on', x === b)); });
+  P.querySelectorAll('[data-clr]').forEach(b => b.onclick = () => dsChange(() => e[b.dataset.clr] = ''));
+  dsWireSwatches(P, (k, c) => { dsChange(() => e[k] = c); const i = P.querySelector(`input[type=color][data-p="${k}"]`); if (i) i.value = c; });
+  P.querySelectorAll('[data-a]').forEach(b => b.onclick = () => dsAct(b.dataset.a));
+}
+
+/* --- Matching set: one design becomes Welcome, Offering, Closing… pictures (and a lyrics theme) --- */
+function dsSetVariant(d, kind){
+  const v = structuredClone(d), k = SET_KINDS.find(x => x[0] === kind);
+  const texts = v.els.filter(e => e.t === 'text'), bySize = texts.slice().sort((a, b) => (+b.size || 0) - (+a.size || 0));
+  const title = texts.find(e => e.role === 'title') || bySize[0], sub = texts.find(e => e.role === 'sub') || (texts.some(e => e.role) ? null : bySize[1]);
+  if (kind === 'lyrics') {   // keep the look, take away the words so song lyrics can go on top
+    v.els = v.els.filter(e => e.t !== 'text' && e.t !== 'qr' && !(e.t === 'cross' && e.h < v.h * .3) && !(e.t === 'rect' && Math.min(e.w, e.h) < 30));   // no words, small crosses or thin lines
+    v.els.push({...S('rect', 0, 0, v.w, v.h, {fill: '#000000'}), op: .25});
+  } else { if (title) title.text = k[1]; if (sub) sub.text = k[2]; }
+  v.id = uid(); delete v.mediaId; v.name = `${d.name} · ${k[1]}`; return {v, title};
+}
+function dsMakeSet(){
+  const name = DS.d.name.replace(/ · .*$/, '') || 'Series';
+  const md = modal('Make a matching set', `<p class="muted">Makes pictures that match this design, with its title changed for each part of the service. They're saved in Media with the tag below, so you can find them, drag them onto the schedule or put them in a playlist.</p>
+    <label>Set name (the Media tag)</label><input id="msName" style="width:100%" value="${esc(name)}">
+    <div class="msKinds">${SET_KINDS.map(([k, n, s]) => `<label><input type="checkbox" data-mk="${k}" ${k === 'prayer' || k === 'announce' ? '' : 'checked'}> <b>${n}</b> <span class="muted">${esc(s || 'no words: for song lyrics on top')}</span></label>`).join('')}</div>
+    <label style="margin-top:8px"><input type="checkbox" id="msTheme" checked> Also make a lyrics theme from the lyrics background</label>
+    <p class="muted">The biggest text becomes the title, and the next biggest the line under it. To choose different text, select it and pick “Used in matching sets as”.</p>`, async () => {
+      const tag = $('#msName').value.trim() || name, kinds = [...md.querySelectorAll('[data-mk]:checked')].map(x => x.dataset.mk), wantTheme = $('#msTheme').checked;
+      if (!kinds.length) return; toast('Making the set…'); let lyr = null, titleEl = null; const made = [];
+      for (const k of kinds) { const {v, title} = dsSetVariant(DS.d, k); v.name = `${tag} · ${SET_KINDS.find(x => x[0] === k)[1]}`;
+        const old = db.designs.find(x => x.setTag === tag && x.setKind === k); if (old) { v.id = old.id; v.mediaId = old.mediaId; }
+        v.setTag = tag; v.setKind = k; const m = await dsSaveToMedia(v, [tag]); made.push(m); if (k === 'lyrics') lyr = m; if (title) titleEl = title; }
+      if (lyr && wantTheme) { const t = titleEl || {}, ex = db.themes.find(x => x.bg && x.bg.mediaId === lyr.id);
+        const th = {...(ex || {}), id: ex ? ex.id : uid(), name: `${tag} lyrics`, font: fontCss(t.font || brand().head), size: 88, color: t.color || '#ffffff', align: 'center', valign: 'middle',
+          upper: false, shadow: true, bold: !!t.bold, box: false, pad: 140, bg: {kind: 'image', mediaId: lyr.id}};
+        if (!ex) db.themes.push(th); else Object.assign(ex, th); save(); }
+      ui.tab = 'media'; ui.mediaF = 'all'; ui.mediaTag = tag; renderLeft?.();
+      toast(`Made ${made.length} matching picture${made.length === 1 ? '' : 's'}, tagged “${tag}” in Media${lyr && wantTheme ? `, and the theme “${tag} lyrics”` : ''}.`);
+    }, 'Make the set');
+}
+
 /* --- SongSelect (CCLI): the real site in its own window; lyric downloads land in the library --- */
 function renderSongSelect(){
   const recent = db.songs.filter(s => s.source === 'songselect').sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0)).slice(0, 12);
@@ -3254,7 +3810,7 @@ function renderMedia(){
     ${ui.mediaF !== 'audio' && ui.mediaF !== 'youtube' && mediaTags().length ? `<div class="side-h">Tags</div><div class="side-l">${mediaTags().map(([t, n]) => `<div data-mt="${esc(t)}" class="${ui.mediaTag === t ? 'sel' : ''}">🏷 ${esc(t)} <span class="muted">${n}</span></div>`).join('')}</div>` : ''}
     <div id="audSet"></div>
     ${host && host.stockList && ui.mediaF !== 'audio' && ui.mediaF !== 'youtube' ? '<button class="sm" id="stockBtn" style="width:100%;margin-top:8px" title="The backgrounds and video loops that come with SanctuaryCue">✦ Add the free backgrounds</button>' : ''}
-    ${ui.mediaF !== 'audio' && ui.mediaF !== 'youtube' ? '<button class="sm" id="plNew" style="width:100%;margin-top:8px" title="A slideshow of pictures and videos that plays by itself, e.g. before the service or on the lobby screen">▶ New playlist…</button>' : ''}
+    ${ui.mediaF !== 'audio' && ui.mediaF !== 'youtube' ? '<button class="sm" id="dsBtn" style="width:100%;margin-top:8px" title="Design welcome slides, announcements, sermon series graphics and QR codes">🎨 Studio: design a graphic…</button><button class="sm" id="plNew" style="width:100%;margin-top:8px" title="A slideshow of pictures and videos that plays by itself, e.g. before the service or on the lobby screen">▶ New playlist…</button>' : ''}
     <p class="muted" ${ui.mediaF === 'audio' || ui.mediaF === 'youtube' ? 'hidden' : ''}>Click a thumbnail to make it the live background. Drag onto the schedule (or ＋) to make it a cue. <b>L</b> sets the logo / brand mark. Themes can use media as their background too.</p>`;
   $('#mAdd').onclick = async () => { if (ui.mediaF !== 'youtube') return $('#mFile').click(); const u = await ask('Paste a YouTube link'); if (u) addYoutube(u); };
   if (ui.mediaF === 'youtube') { $('#audSet').innerHTML = `${host && host.ytBrowse ? '<button id="ytBrowse" style="width:100%;margin-top:6px">Browse YouTube…</button>' : ''}
@@ -3262,6 +3818,7 @@ function renderMedia(){
     if ($('#ytBrowse')) $('#ytBrowse').onclick = () => host.ytBrowse(); }
   $('#mFile').onchange = e => importFiles(e.target.files);
   if ($('#plNew')) $('#plNew').onclick = () => editPlaylist(null);
+  if ($('#dsBtn')) $('#dsBtn').onclick = () => openStudio();
   $('#mQ').oninput = e => { ui.mediaQ = e.target.value; renderMediaGrid(); };
   if ($('#stockBtn')) $('#stockBtn').onclick = () => importStock(true);
   $('#libSide').querySelectorAll('[data-mf]').forEach(d => d.onclick = () => { ui.mediaF = d.dataset.mf; ui.mediaTag = ''; renderMedia(); });
@@ -3865,8 +4422,8 @@ async function restoreBackup(){
     <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name))}</b>
       <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span></span><button class="sm" data-rs="${esc(b.name)}">Restore</button></div>`).join('')}</div>
     <div class="row" style="margin-top:10px"><div class="grow"></div><button id="rsOther">Another backup file…</button></div>`, null);
-  m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); if (await restoreFrom(r)) m.remove(); });
-  $('#rsOther', m).onclick = async () => { if (await restoreFrom(await host.backupPick())) m.remove(); };
+  m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); await restoreFrom(r); });
+  $('#rsOther', m).onclick = async () => { await restoreFrom(await host.backupPick()); };
 }
 async function restoreFrom(r){
   if (!r || !r.text) { if (r && r.error) toast(r.error); return false; }
@@ -4346,6 +4903,18 @@ const HELP = [
  ['themes', 'Themes', `<h3>Themes</h3><ul>
    <li>A theme is the look of the words: font, size, colour, position, shadow and background.</li>
    <li>The <b>Themes</b> tab lists them; click one to edit it. Choose the default theme in Settings; any item can use a different theme from the list in the middle panel.</li></ul>`],
+ ['studio', '🎨 Studio: design graphics', `<h3>🎨 Studio</h3>
+  <p>Design welcome slides, announcements, sermon series graphics and QR codes. Open it from <b>Media → 🎨 Studio: design a graphic…</b>.</p><ul>
+   <li><b>▦ Templates</b> start you off in your brand colours. <b>Your designs</b> are listed there too, to open again.</li>
+   <li><b>T Text</b>, <b>◆ Shapes</b> (rectangle, circle, triangle, star, cross, heart, line), <b>🖼 Pictures</b> from Media (as they are, with rounded corners, or in a circle) and <b>▣ QR code</b>.</li>
+   <li>Click something to change it on the right; drag to move it (it snaps to the middle); drag a corner to resize. Text gets smaller by itself to fit its box.</li>
+   <li><b>◐ Background</b>: a colour, a gradient, or a picture you can darken or soften.</li>
+   <li><b>★ Brand kit</b>: your church name, colours, heading and body fonts, logo and web address. Templates, new text and every colour box use them.</li>
+   <li><b>☰ Layers</b>: what's in front, and hide or lock things.</li>
+   <li><b>💾 Save to Media</b> keeps it as a picture, ready to drag onto the schedule, use as a theme background or put in a playlist. Saving again updates the picture everywhere it's used. In Media, <b>✎ → 🎨 Edit in the Studio</b> opens it again.</li>
+   <li><b>✦ Make a matching set…</b> makes Welcome, Announcements, Scripture, Prayer, Offering, Invitation and Closing pictures from one design, plus a lyrics background with no words and a lyrics theme to go with it. They're tagged in Media with the set's name.</li>
+   <li><b>⇩ Export picture…</b> saves a PNG for the website, social media or the bulletin. The sizes include square posts and phone stories.</li></ul>
+  <p>Check a QR code with your phone camera before Sunday.</p>`],
  ['sunday', 'Sunday check', `<h3>☀ Sunday check</h3>
   <p>Click <b>☀ Sunday check</b> at the top when you arrive. It works through the setup step by step:</p><ul>
    <li><b>Displays:</b> how many are connected. <b>Show numbers</b> puts a big number on each one.</li>
@@ -4553,10 +5122,12 @@ function editMediaInfo(id){
     <label style="margin-top:10px;display:block">Tags <span class="muted">(separate with commas, e.g. Christmas, countdown, worship)</span></label>
     <input id="miT" style="width:100%" value="${esc((m.tags || []).join(', '))}" placeholder="e.g. Christmas, Easter, worship, announcements">
     ${all.length ? `<p class="muted" style="margin:6px 0 0;font-size:12px">Click to add: ${all.map(t => `<a href="#" data-addt="${esc(t)}" class="tagchip" style="text-decoration:none;color:inherit">${esc(t)}</a>`).join('')}</p>` : ''}
+    ${m.designId && db.designs.some(d => d.id === m.designId) ? '<div class="row" style="margin-top:14px"><button class="sm acc" id="miStudio">🎨 Edit in the Studio</button><span class="muted" style="font-size:12px">Saving there updates this picture everywhere it\'s used.</span></div>' : ''}
     <div class="row" style="margin-top:14px"><button class="sm" id="miRep">⇄ Replace file…</button><span class="muted" style="font-size:12px">Picks a new file for this ${m.type === 'video' ? 'video' : 'picture'}. Every schedule, theme and slide that uses it gets the new one.</span></div>`,
     () => { const n = $('#miN').value.trim(); if (n) m.name = n; const t = cleanTags($('#miT').value); if (t.length) m.tags = t; else delete m.tags; save(); renderMedia(); renderService(); }, 'Save');
   md.querySelectorAll('[data-addt]').forEach(a => a.onclick = e => { e.preventDefault(); const t = cleanTags($('#miT').value); if (!t.includes(a.dataset.addt)) t.push(a.dataset.addt); $('#miT').value = t.join(', '); });
   $('#miRep').onclick = async () => { if (await replaceMediaFile('media', id)) md.classList.remove('open'); };
+  if ($('#miStudio')) $('#miStudio').onclick = () => { md.classList.remove('open'); openStudio(m.designId); };
 }
 function replaceMediaFile(kind, id){
   const it = kind === 'audio' ? audioItem(id) : mediaItem(id); if (!it) return Promise.resolve(false);

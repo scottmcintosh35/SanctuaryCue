@@ -528,8 +528,9 @@ ipcMain.handle('take-open-files', e => {
 });
 ipcMain.handle('save-file', async (e, name, bytes, kind) => {
   if (!fromMain(e) || !(bytes instanceof Uint8Array)) return null;
-  const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : [{ name: 'All files', extensions: ['*'] }];
-  const r = await dialog.showSaveDialog(mainWin, { title: 'Save schedule', defaultPath: path.join(app.getPath('documents'), String(name || 'schedule').replace(/[\\/:*?"<>|]/g, '_')), filters });
+  const png = kind === 'png';
+  const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : png ? [{ name: 'PNG picture', extensions: ['png'] }] : [{ name: 'All files', extensions: ['*'] }];
+  const r = await dialog.showSaveDialog(mainWin, { title: png ? 'Save picture' : 'Save schedule', defaultPath: path.join(app.getPath(png ? 'pictures' : 'documents'), String(name || 'schedule').replace(/[\\/:*?"<>|]/g, '_')), filters });
   if (r.canceled || !r.filePath) return null;
   await fs.promises.writeFile(r.filePath, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   return r.filePath;
