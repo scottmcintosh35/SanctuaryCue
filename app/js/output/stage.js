@@ -83,6 +83,7 @@ function createStage(hostEl, mediaURL, opts = {}){
       ytInfo = {}; f.onload = () => { ytPost(f, {event: 'listening', id: 'sc', channel: 'widget'}); };
       return f; }
     if (bg.kind === 'color') { const d = document.createElement('div'); d.className='bgfill'; d.style.background = bg.color; return d; }
+    if (bg.kind === 'camera') return camPicture(bg, {frame: bg.frame});
     const url = await mediaURL(bg.mediaId); if (!url) return null;
     if (bg.kind === 'video') { const v = document.createElement('video'); Object.assign(v, {src:url, autoplay: !vidState.paused, loop: bg.loop !== false, playsInline:true});
       if (!S_vid_has()) vidState = {muted: !bg.audio}; applySound(v); if (!vidState.paused) v.play().catch(()=>{}); return v; }
@@ -125,8 +126,10 @@ function createStage(hostEl, mediaURL, opts = {}){
       const dur = S.transition ?? 400;
       if ((S.aspect || '16:9') !== aspect) { setAspect(S.aspect || '16:9'); keys.txt = null; }
       timerState = S.timer; tickTimer(); vidState = S.vid || {}; applySound(curVid());
-      const bgKey = S.clearBg ? 'x' : JSON.stringify(S.bg);
+      const cam = !S.clearBg && S.bg && S.bg.kind === 'camera';   // a live camera: a new framing moves smoothly instead of starting a new picture
+      const bgKey = S.clearBg ? 'x' : JSON.stringify(cam ? {...S.bg, frame: undefined} : S.bg);
       if (keys.bg !== bgKey) { keys.bg = bgKey; const el = S.clearBg ? null : await bgEl(S.bg); if (keys.bg === bgKey) swap(L('bg'), el, dur, S.trMode); }
+      else if (cam) { const c = L('bg').lastElementChild; c && c.setFrame && c.setFrame(S.bg.frame); }
       const showTxt = !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
       const txtKey = showTxt ? JSON.stringify([S.slide.text, S.slide.text2, S.slide.ref, S.slide.foot, S.slide.cd, S.theme]) : 'x';
       if (keys.txt !== txtKey) { keys.txt = txtKey;

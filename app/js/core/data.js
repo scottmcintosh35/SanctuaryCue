@@ -92,9 +92,11 @@ function migrate(d){
   const f = freshDB();
   d.songs ||= []; d.services = d.services?.length ? d.services : f.services; d.themes = d.themes?.length ? d.themes : DEFAULT_THEMES;
   const hadV2 = !!(d.settings && d.settings.themesV2);
-  d.media ||= []; d.designs ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
+  d.media ||= []; d.designs ||= []; d.cameras ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
   if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.settings = {...f.settings, ...(d.settings || {})};
   const sc0 = f.settings.screens, sc = d.settings.screens || {};
+  if (!d.settings.camBoxV1) { d.settings.camBoxV1 = true;   // the Live cameras box (1.28) starts hidden until the first camera is added
+    if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
   d.songs.forEach(s => { s.arrangements ||= []; s.lines ??= ''; s.copyright ??= ''; });
@@ -120,7 +122,7 @@ function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; localStorage.s
   SAVE_PENDING = j; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
 function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; localStorage.setItem('sanctuary-db', j); }
 window.addEventListener('pagehide', saveFlush); window.addEventListener('beforeunload', saveFlush);
-const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
+const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, cams:{}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
   notesOn:false, notesPage:0, notesPages:0, ticker:null,
   timer:{label:'Countdown', remaining:300, endAt:null, running:false, showOnOutput:false}};
 const ui = {tab:'songs', songView:'all', selItemId:null, preview:null, cue:null, songQ:'', mediaQ:'', mediaF:'all', presQ:'',

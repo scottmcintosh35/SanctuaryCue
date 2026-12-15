@@ -115,6 +115,14 @@ Click **☀ Sunday check** at the top when you arrive. It counts the displays, o
 ## Volunteer mode
 **⚙ Settings → 🔒 Volunteer mode…** switches to a simpler screen for volunteers: the schedule, slides and live controls, alerts, lower thirds and the timer, without the library, editing or settings. Set an optional PIN to leave it, and choose whether SanctuaryCue always starts this way. Click **🔒 Volunteer mode** at the top to go back to the full app.
 
+## 📷 Live cameras
+Show a camera live behind the words on the Output, the Alternate output or the Stream window: a USB webcam, an HDMI capture card, a Logitech Mevo Start in webcam mode, or an NDI camera through NDI Tools' free Webcam Input.
+- **Displays → 📷 Cameras…** adds cameras, names them, and sets their size and frame rate.
+- The **Live cameras** box on the right picks a camera for each screen, and switches framing presets with one click.
+- **Digital framing:** zoom and drag the picture, save presets such as *Pastor close-up* or *Choir*, and the screen glides between them.
+- With a camera on the **Stream window**, that window is a ready-made livestream picture (camera plus words).
+- See the [Mevo Start setup guide](MEVO_START_SETUP.md) and the [live video roadmap](LIVE_VIDEO_ROADMAP.md).
+
 ## Lower thirds
 The **Lower third** box on the right shows a name and a second line (*Pastor Sam Lee · Lead Pastor*, or a Bible reference) in a band at the bottom of the screen, over the slide. Click **Show**; choose a time or *Until hidden*. **📖** fills it from the reference or song on screen, **★ Save** keeps it for next time, and **🎨 Style** sets the colour, position and font. It also shows on the livestream overlay and OBS, and can be shown by a ⚡ slide action or a Stream Deck button (`lt?n=1`, `ltHide`).
 

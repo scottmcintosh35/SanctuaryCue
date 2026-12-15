@@ -35,6 +35,7 @@ One page, `app/index.html`, is every window. Its address says which window it is
 | `js/editor/` | The full-screen song / presentation / text editor |
 | `js/studio/` | The Studio: QR codes, templates and brand kit, drawing, the Studio window, matching sets |
 | `js/features/` | Volunteer mode, Sunday check, playlists, lower thirds, slide actions, schedule files, sermon notes and hymn numbers, the run sheet, backups, backgrounds and countdown, updates, the pre-service check |
+| `js/video/` | Live cameras: the shared camera feeds (`sources.js`, loaded early so every window can draw them) and the camera list, routing and framing (`cameras.js`). See [LIVE_VIDEO_ARCHITECTURE.md](LIVE_VIDEO_ARCHITECTURE.md). |
 | `js/integrations/` | OBS, SongSelect, PowerPoint, EasyWorship, YouTube, the phone remote |
 | `js/start.js` | Loaded last: starts the window the address asks for |
 

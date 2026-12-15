@@ -47,7 +47,7 @@ function livePayload(){
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
-    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
+    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
 }
 let previewStage, cueStage;
 function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }

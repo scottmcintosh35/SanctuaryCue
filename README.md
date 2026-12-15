@@ -76,6 +76,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Foldback 2:** a second confidence monitor with its own display, layout and options.
 - **Foldback layout designer:** drag and resize the current and next slide, clock, timer, stage message, sermon notes, audience view and key & tempo, with ready-made Preacher, Band and Audience layouts.
 - **Foldback layouts:** current + next, current only, what the audience sees + next, or your own. Optional clock, timer, section names, **chords**, **key & tempo**, **sermon notes** and stage messages.
+- **📷 Live cameras:** a USB webcam, capture card, Logitech Mevo Start (webcam mode) or NDI camera (through NDI Tools' Webcam Input) live behind the words on the Output, Alternate output or Stream window, each with its own camera. Digital pan, tilt and zoom with framing presets that glide. See the [Mevo Start setup guide](docs/MEVO_START_SETUP.md) and the [live video roadmap](docs/LIVE_VIDEO_ROADMAP.md).
 - **Stream overlay for OBS:** lower-third lyrics as a see-through **OBS Browser Source** (no green screen; OBS can be on another computer), or a green-screen window for vMix.
 - **OBS scene switching:** connects to OBS's built-in WebSocket server and switches scenes when a video goes live, when anything else goes live, and when the screens are cleared.
 - **Slide actions (⚡):** a slide can play, stop or fade audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or move on to the next item after N seconds.

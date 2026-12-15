@@ -61,6 +61,9 @@ function runOutput(variant){
       S = {...S, aspect, theme: S.altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
         message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, logo: a.showLogo === false ? {} : S.logo, bug: a.showLogo === false ? {} : S.bug,
         timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
+    // a live camera chosen for this screen goes behind the words (Black and Output off still win; the OBS page can't open cameras)
+    const cv = obs ? null : d.live.cams && d.live.cams[alt ? 'alt' : stream ? 'stream' : 'main'];
+    if (cv && !S.black && !d.live.outputOff) S = {...S, bg: {kind: 'camera', ...cv.dev, frame: cv.frame}, clearBg: false};
     st.render(S);
   });
   const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});

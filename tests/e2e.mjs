@@ -50,7 +50,7 @@ async function connect(match, timeout = 30000) {
 }
 
 /* ---------- start the app ---------- */
-const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--inspect=${IPORT}`, `--user-data-dir=${PROFILE}`], { stdio: 'ignore' });
+const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--inspect=${IPORT}`, `--user-data-dir=${PROFILE}`, '--use-fake-device-for-media-stream'], { stdio: 'ignore' });   // a simulated camera for the live-camera test
 // run code in the main process (to close the console window the way its ✕ button does)
 async function inMain(expr) {
   const t = (await (await fetch(`http://127.0.0.1:${IPORT}/json/list`)).json())[0];
@@ -474,6 +474,31 @@ test('Scripture themes: one look for every passage, with the reference styled by
   eq(o, {first: 'ref', ref: 'John 3:16 (KJV)', color: 'rgb(217, 164, 65)', caps: 'uppercase', bg: 'linear-gradient', text: true}, 'reference above the words, gold caps, on the theme background');
   const back = await page.run(`useScriptureTheme('scripture'); svc().items.pop(); save(); renderService(); return theme(itemThemeId({type: 'scripture'})).id;`);
   eq(back, 'scripture', 'back to the original Scripture theme');
+});
+
+test('live cameras: a camera behind the words, framing that moves smoothly, and a missing camera that keeps trying', async () => {
+  // Chromium's simulated camera (--use-fake-device-for-media-stream) stands in for a real one: no physical camera is used here
+  const r = await page.run(`const devs = await camDevices();
+    const c = {id: uid(), name: 'Pulpit', deviceId: devs[0].deviceId, devLabel: devs[0].label, w: 1280, h: 720, fps: 30, presets: [{id: 'p1', name: 'Close-up', z: 2, x: 0.5, y: 0}]};
+    db.cameras.push(c); save(); camShowBox(); renderCamBox();
+    document.querySelector('[data-csel="main"]').value = c.id; document.querySelector('[data-csel="main"]').dispatchEvent(new Event('change'));
+    document.querySelector('[data-cp="main:p1"]').click();
+    const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 0); ${W(2500)}
+    return {devs: devs.length, frame: live.cams.main.frame, on: document.querySelector('[data-cp="main:p1"]').classList.contains('on'), sent: livePayload().cams.main.dev.name};`);
+  eq([r.devs > 0, r.frame, r.on, r.sent], [true, {z: 2, x: 0.5, y: 0}, true, 'Pulpit'], 'camera and preset chosen for the Output');
+  const out = await output();
+  const o = await out.run(`const v = document.querySelector('.layer.bg .campic video');
+    return {playing: !!v && !v.paused && v.videoWidth > 0, w: v && v.videoWidth, zoomed: !!v && v.style.transform.startsWith('scale(2)'), words: !!document.querySelector('.layer.txt .slidetext')};`);
+  eq(o, {playing: true, w: 1280, zoomed: true, words: true}, 'the Output plays the camera at 720p, zoomed, with the words over it');
+  await page.run(`setScreenCam('main', live.cams.main.camId, {z: 1, x: 0, y: 0}); ${W(500)} return 1;`);
+  const o2 = await out.run(`const els = document.querySelectorAll('.layer.bg .campic'); return {pictures: els.length, transform: els[0].querySelector('video').style.transform};`);
+  eq(o2, {pictures: 1, transform: 'scale(1) translate(0%, 0%)'}, 'a new framing moves the same picture instead of starting another');
+  out.close();
+  const miss = await page.run(`const d = document.createElement('div'); d.style.cssText = 'position:fixed;width:320px;height:180px;left:0;top:0'; document.body.appendChild(d);
+    createStage(d, opMediaURL).render({bg: {kind: 'camera', deviceId: 'no-such-camera', name: 'Balcony'}, transition: 0, timer: {showOnOutput: false}, logo: {}, bug: {}}); ${W(1500)}
+    const p = d.querySelector('.campic'), res = {off: p.classList.contains('off'), note: p.innerText}; d.remove();
+    setScreenCam('main', null); db.cameras = []; save(); renderCamBox(); return res;`);
+  ok(miss.off && /Balcony: not connected · trying again/.test(miss.note), 'a missing camera says so and keeps trying: ' + miss.note);
 });
 
 test('big library: 5,000 songs stay quick to list, search and save', async () => {

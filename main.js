@@ -691,6 +691,11 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', (_e, argv) => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.focus(); } sendOpenFiles(fileArgs(argv)); });
   app.whenReady().then(() => {
+    // Cameras: only SanctuaryCue's own pages (file://) may open a camera or microphone; web pages shown inside it
+    // (a YouTube player, for instance) may not. Other permissions are left as they were.
+    const appPage = u => /^file:\/\//i.test(u || '');
+    session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb(perm !== 'media' || appPage((details && details.requestingUrl) || wc.getURL())));
+    session.defaultSession.setPermissionCheckHandler((wc, perm, origin, details) => perm !== 'media' || appPage((details && details.requestingUrl) || origin) || origin === 'file:///');
     log('info', '---- started: ' + systemSummary().replace(/ · graphics:.*$/, ''));
     setTimeout(() => log('info', gpuStatus()), 8000);   // the graphics process is only ready after a few seconds
     screen.on('display-added', (_e, d) => log('info', `display connected: ${d.size.width}x${d.size.height}`));

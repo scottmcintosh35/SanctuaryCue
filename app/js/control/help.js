@@ -248,6 +248,15 @@ const HELP = [
    <li><b>Design…</b> opens the designer: a picture of the screen with a box for each part. Drag a box to move it and its corner to resize it. Tick or untick parts on the right: the current and next slide, clock, timer, stage message, sermon notes, what the audience sees, key &amp; tempo. Each box has its own text size.</li>
    <li><b>Start from</b> gives ready-made layouts: <i>Preacher</i> (notes, timer, the words small), <i>Band</i> (big words and chords), <i>Audience view + next</i>. The foldback changes as you drag, so you can watch it while you design.</li>
    <li><b>Foldback 2</b> is a second foldback screen with its own display, layout and options. For example, Foldback for the band with chords, Foldback 2 for the preacher with notes and the timer.</li></ul>`],
+ ['cameras', '📷 Live cameras', `<h3>📷 Live cameras</h3>
+  <p>Show a camera live behind the words: a USB webcam, an HDMI capture card, a Logitech Mevo Start in webcam mode, or an NDI camera through NDI Tools' free Webcam Input.</p><ul>
+   <li><b>Add a camera:</b> <b>Displays → 📷 Cameras…</b>. Cameras on this computer are listed under <i>On this computer</i>; click <b>＋ Add</b>, give it a name (e.g. <i>Pulpit</i>) and choose its size and frame rate. The window shows what is actually received.</li>
+   <li><b>On the screens:</b> in the <b>Live cameras</b> box on the right, pick a camera for the <b>Output</b>, the <b>Alternate</b> output and/or the <b>Stream window</b>. Words, Scripture, lower thirds and alerts appear over it; <b>Black</b> and <b>Output off</b> still blank the screens.</li>
+   <li><b>Livestream:</b> with a camera on the <i>Stream window</i> (Stream Overlay → green-screen window), that window shows the camera with the words on it, ready to capture as it is.</li>
+   <li><b>Framing:</b> in the Cameras window, zoom with the slider or the mouse wheel and drag the picture to pan and tilt, then <b>＋ Save this framing as a preset</b> (e.g. <i>Pastor close-up</i>, <i>Choir</i>). During the service, click a preset in the Live cameras box and the screen glides to it. <b>Move it live</b> makes the screens follow while you adjust.</li>
+   <li>If a camera is unplugged or busy, the screen says so and SanctuaryCue keeps trying until it is back.</li>
+   <li>Sound from cameras isn't used yet: use the soundboard feed for the livestream.</li></ul>
+  <p>The <b>Mevo Start setup guide</b> (link in the Cameras window) covers USB webcam mode, NDI over Wi-Fi or Ethernet, and troubleshooting.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
    <li>Click <b>Stream Overlay</b> and tick <b>Send the words to OBS as a Browser Source</b>.</li>

@@ -181,6 +181,20 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .bgfill{background:#000 center/cover no-repeat}
 .layer video{width:100%;height:100%;object-fit:cover}
 .slidetext{display:flex;flex-direction:column;align-items:stretch}
+.campic{background:#000;overflow:hidden}.campic video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .9s cubic-bezier(.4,0,.2,1);transform-origin:50% 50%}
+.campic .camnote{position:absolute;left:0;right:0;bottom:12%;text-align:center;color:#ddd;font:600 32px "Segoe UI",sans-serif;text-shadow:0 2px 8px #000}
+.campic.off video{opacity:0}
+#modal .card.wide{width:min(1180px,96vw)}
+.camwin{display:grid;grid-template-columns:270px 1fr;gap:16px;min-height:520px}.camleft{border-right:1px solid var(--line);padding-right:12px}
+.camcard{border:2px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;margin-bottom:8px}.camcard.sel{border-color:var(--acc)}
+.camth{position:relative;aspect-ratio:16/9;background:#000}.camth .campic{position:absolute;inset:0}
+.camnm{padding:4px 8px;font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.camnm .dot{width:8px;height:8px;border-radius:50%;background:#3fbf6a}.camcard.offline .dot{background:#d9534f}
+.camdev{margin:4px 0;font-size:13px}
+.camstage{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden;margin-top:8px;cursor:grab;touch-action:none}.camstage .campic{position:absolute;inset:0}.camstage .camnote{font-size:15px}
+.camctl{margin-top:8px;align-items:center}.caminfo{font-size:12px;margin-top:6px}
+.camprl{display:flex;flex-wrap:wrap;gap:8px}.campr{width:150px;border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer;position:relative;background:var(--panel2)}
+.campr img,.campr .nothumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}.campr span{display:block;padding:3px 6px;font-size:12px}.campr button{position:absolute;top:3px;right:3px;padding:0 5px}
+.camrow{margin-bottom:8px}.camsn{width:92px;font-size:12px;color:var(--mut)}.campre{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;padding-left:96px}.campre button.on{background:var(--acc);color:#111}
 .slidetext .box2{white-space:pre-wrap;line-height:1.22}
 .slidetext .ref{font-size:.5em;opacity:.85;margin-top:.6em}
 .slidetext .box2.par{display:grid;grid-template-columns:1fr 1fr;column-gap:70px;align-items:start}

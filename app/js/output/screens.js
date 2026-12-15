@@ -42,7 +42,7 @@ async function openDisplays(){
       <label>Show on this screen</label><div class="row">${chk('alt.showBg', sc.alt.showBg !== false, 'Backgrounds')}${chk('alt.showAlerts', sc.alt.showAlerts !== false, 'Audience alerts')}${chk('alt.showLogo', sc.alt.showLogo !== false, 'Logo &amp; brand mark')}${chk('alt.showTimer', sc.alt.showTimer !== false, 'Timer (when on output)')}</div></div>
     ${fbSec('foldback', '<b>Foldback</b>', 'confidence monitor for the platform and band')}
     ${fbSec('foldback2', '<b>Foldback 2</b>', 'a second monitor with its own layout, e.g. notes for the preacher')}
-    <div class="row" style="margin-top:12px"><button id="dpId" title="Show a big number on every display for a few seconds">Identify displays</button><div class="grow"></div><button class="acc" id="dpAll">▶ Open screens</button></div>`);
+    <div class="row" style="margin-top:12px"><button id="dpId" title="Show a big number on every display for a few seconds">Identify displays</button><button id="dpCam" title="Live cameras behind the words: USB cameras, capture cards, the Mevo">📷 Cameras…</button><div class="grow"></div><button class="acc" id="dpAll">▶ Open screens</button></div>`);
   const status = () => m.querySelectorAll('[data-st]').forEach(el => { const on = screenOpen(el.dataset.st); el.textContent = on ? 'open' : 'closed'; el.classList.toggle('on', on); });
   m.querySelectorAll('[data-s]').forEach(el => el.onchange = () => {
     const [r, k] = el.dataset.s.split('.'); let v = el.type === 'checkbox' ? el.checked : el.value; if (k === 'scale') v = +v;
@@ -56,6 +56,7 @@ async function openDisplays(){
     if (r !== 'output' && !sc[r].enabled) { sc[r].enabled = true; save(); m.querySelector(`[data-s="${r}.enabled"]`).checked = true; }
     openScreen(r, true); setTimeout(status, 700); });
   m.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { closeScreen(b.dataset.close); setTimeout(status, 300); });
+  $('#dpCam', m).onclick = () => openCameras();
   $('#dpId', m).onclick = () => host && host.identifyDisplays ? host.identifyDisplays() : toast('Identify works in the SanctuaryCue desktop app');
   $('#dpAll', m).onclick = () => { openScreens(); setTimeout(status, 700); };
   status();
@@ -144,6 +145,7 @@ function buildControl(){
           <div class="row" style="margin-top:6px"><button id="tmGo" class="grow">Start / Pause</button><button id="tmReset">Reset</button>
             <input id="tmTo" type="time" title="Count down to a time of day"><button id="tmToBtn">To time</button></div>
         </div>
+        <div class="box" data-panel="cam"><h3><span>Live cameras</span><button class="sm" id="camSetup" title="Add cameras, frame them and save framing presets">⚙ Cameras…</button></h3><div id="camBox"></div></div>
         <button id="panelsBtn" title="Show, hide and reorder these boxes">⚙ Arrange boxes</button>
       </aside>
       <div id="split" title="Drag to resize the library"></div>
@@ -263,6 +265,7 @@ function buildControl(){
     const keep = () => { st.tickerText = $('#tkIn').value; st.tickerSpeed = $('#tkSpeed').value; st.tickerAuto = $('#tkAuto').checked; save(); };
     $('#tkIn').onchange = () => { keep(); if (live.ticker) tickerShow(); }; $('#tkSpeed').onchange = () => { keep(); if (live.ticker) tickerShow(); }; $('#tkAuto').onchange = () => { keep(); if (live.ticker) live.ticker.auto = $('#tkAuto').checked; };
     $('#tkShow').onclick = () => { keep(); tickerShow(); }; $('#tkHide').onclick = tickerHide; }
+  if ($('#camSetup')) { $('#camSetup').onclick = () => openCameras(); renderCamBox(); }
   $('#snEdit').onclick = editNotes; $('#snShow').onclick = () => notesShow(!live.notesOn);
   $('#snUp').onclick = () => notesPage(-1); $('#snDown').onclick = () => notesPage(1); $('#snTop').onclick = () => notesPage(0);
   $('#tmSet').onclick = () => { live.timer.label = $('#tmLabel').value; timerSet(Math.round(parseFloat($('#tmMin').value || 0) * 60)); };

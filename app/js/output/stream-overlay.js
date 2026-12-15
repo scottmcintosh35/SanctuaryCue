@@ -13,7 +13,7 @@ async function openStreamOverlay(){
         <p class="muted" style="font-size:12px">The words use the <b>Stream overlay theme</b> in ⚙ Settings. Changing the PIN (📱 Phone Remote) changes this address. ${info.obsClients ? `<b style="color:#5fd37a">● ${info.obsClients} connected</b>` : 'Nothing connected yet.'}</p>` : ''}`
       : '<p class="muted">Needs the SanctuaryCue desktop app.</p>'}
       <div class="edsec">Green-screen window</div>
-      <p class="muted" style="margin:0 0 6px">For vMix and other programs: capture this window and key out the green.</p>
+      <p class="muted" style="margin:0 0 6px">For vMix and other programs: capture this window and key out the green. <b>📷 With a camera:</b> pick one for the <i>Stream window</i> in the Live cameras box and this window shows the camera with the words over it, ready to capture as it is.</p>
       <button class="sm" id="soWin">Open the green-screen window</button>
       <div class="edsec">OBS scene switching</div>
       <p style="margin:0 0 6px" id="obsState">${obsStateHTML()}</p><button class="sm" id="soScn">Set up OBS scene switching…</button>`;
