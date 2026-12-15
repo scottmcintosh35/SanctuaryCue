@@ -26,14 +26,21 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Camera permission only for SanctuaryCue's own pages (`main.js`)
 - [x] Mevo Start setup guide ([MEVO_START_SETUP.md](MEVO_START_SETUP.md))
 
-## Phase 2: live production
+## Phase 2: live production (1.29) ✔
 
-- [ ] Production workspace: Preview (green) and Program (red) monitors, a camera grid, a Take button
-- [ ] Transitions between cameras: cut, mix / dissolve, dip to black, a T-bar, a duration setting. (Today switching uses the screen's own cut or fade.)
-- [ ] Freeze frame, back to the previous camera, an emergency black for the stream only
-- [ ] Keyboard shortcuts for cameras and presets; Companion / Stream Deck commands over the existing control links
-- [ ] Health: time since the last frame, a frozen-picture warning, dropped frames where Chromium reports them
-- [ ] When a camera fails: switch to a backup camera, show the slide, show a standby picture, hold the last frame, or fade to black
+- [x] Production window: Preview (green) and Program (red) monitors that show exactly what the screens show (camera and words), a camera grid, CUT and AUTO 🧪 👀
+- [x] Choose which screens the Program goes to (Output, Alternate, Stream window) 🧪
+- [x] Transitions between cameras: cut, mix (dissolve), dip to black, with a duration; a hand T-bar 🧪 👀
+- [x] No black flash on a cut: the next camera's first frame is waited for (up to about a second) 🧪
+- [x] Fade to black (FTB), freeze, back to the previous camera 🧪
+- [x] Framing presets per camera in the Production window, also for the camera on Program (it glides) 🧪 👀
+- [x] Keys in the Production window: 1–9 Preview (Shift = cut), Space auto, Enter cut, B, F, P 🧪
+- [x] Companion / Stream Deck commands over the existing PIN-protected control links: camPreview, camCut, camAuto, camPreset, camBlack, camFreeze, camPrevious 🧪
+- [x] Health on every camera: frames a second and size actually arriving, "Starting…", "No signal", "Picture stopped" 👀
+- [x] When the Program camera stops: switch to a backup camera, show the slides without a camera, hold the last picture, or fade to black; the window says which camera stopped and when it is back 🧪
+- [ ] A standby picture (an image) as a failure choice
+- [ ] Dropped-frame counts (Chromium doesn't report them for cameras; frames a second are shown instead)
+- [ ] An emergency black for the stream only while the room keeps the slides (today: put only the Stream window in the Program screens and use FTB)
 
 ## Phase 3: graphics and compositing
 

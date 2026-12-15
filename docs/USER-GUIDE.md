@@ -121,6 +121,13 @@ Show a camera live behind the words on the Output, the Alternate output or the S
 - The **Live cameras** box on the right picks a camera for each screen, and switches framing presets with one click.
 - **Digital framing:** zoom and drag the picture, save presets such as *Pastor close-up* or *Choir*, and the screen glides between them.
 - With a camera on the **Stream window**, that window is a ready-made livestream picture (camera plus words).
+- **🎬 Production** opens a Preview / Program window:
+  - click a camera for Preview, then **CUT** or **AUTO** (mix, dip to black or cut, with a time you set), or drag the **T-bar**;
+  - **FTB**, **Freeze** and **↶ Previous**, framing presets under each monitor, and a health line on every camera;
+  - keys: 1–9, Space, Enter, B, F, P;
+  - the Program goes to the screens you choose, usually just the Stream window;
+  - if the Program camera stops, SanctuaryCue switches to a backup camera, shows the slides, holds the last picture or fades to black, whichever you chose.
+- Stream Deck / Companion: `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
 - See the [Mevo Start setup guide](MEVO_START_SETUP.md) and the [live video roadmap](LIVE_VIDEO_ROADMAP.md).
 
 ## Lower thirds

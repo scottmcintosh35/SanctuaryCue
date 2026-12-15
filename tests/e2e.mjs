@@ -501,6 +501,45 @@ test('live cameras: a camera behind the words, framing that moves smoothly, and 
   ok(miss.off && /Balcony: not connected · trying again/.test(miss.note), 'a missing camera says so and keeps trying: ' + miss.note);
 });
 
+test('live production: Preview and Program, take with a mix, the T-bar, black, previous, and the backup camera when one stops', async () => {
+  // two simulated cameras (one device at two sizes) stand in for real ones
+  await page.run(`const devs = await camDevices(), d = devs[0];
+    db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 1280, h: 720, fps: 30, presets: [{id: 'p1', name: 'Close-up', z: 2, x: 0, y: 0}]},
+                  {id: 'c2', name: 'Pulpit', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
+    save(); live.prod = null; prodCmd({cmd: 'targets', targets: ['main']}); prodCmd({cmd: 'settings', tr: {mode: 'mix', ms: 400}, fallback: {mode: 'backup', backup: 'Pulpit'}});
+    goLive(svc().items.find(i => i.type === 'song').id, 0); openProduction(); ${W(2500)} return 1;`);
+  const prod = await connect(u => u.includes('view=prod'));
+  const tiles = await prod.run(`${W(1500)} return [...document.querySelectorAll('.pdcam')].map(t => t.innerText.replace(/\\s+/g, ' ').trim());`);
+  ok(tiles.length === 2 && /1 Wide \d+ fps · 720p/.test(tiles[0]) && /2 Pulpit \d+ fps · 360p/.test(tiles[1]), 'the Production window lists both cameras with their frames a second and size: ' + tiles);
+  // keys in the Production window: 1 = Preview, Enter = cut
+  await prod.run(`for (const k of ['1', 'Enter']) document.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true})); ${W(600)} return 1;`);
+  eq(await page.run(`return [live.prod.program, live.cams.main.camId, live.cams.main.tr.mode];`), ['c1', 'c1', 'cut'], 'keys 1 then Enter cut to camera 1');
+  const out = await output();
+  eq(await out.run(`${W(1500)} const v = document.querySelector('.layer.bg .campic video'); return [!!v && v.videoWidth, !!document.querySelector('.layer.txt .slidetext')];`), [1280, true], 'the Output shows camera 1 under the words');
+  // the T-bar lays the Preview camera over the Program, and taking it all the way makes it the Program
+  await page.run(`prodCmd({cmd: 'preview', cam: '2'}); prodCmd({cmd: 'tbar', a: 0.4}); ${W(1200)} return 1;`);
+  eq(await out.run(`const m = document.querySelector('.layer.bg .campic .cammix'); return [!!m, m && m.style.opacity, m && m.querySelector('video').videoWidth];`), [true, '0.4', 640], 'at 40% the Output shows camera 2 over camera 1');
+  await page.run(`prodCmd({cmd: 'tbar', a: 1}); ${W(1500)} return 1;`);
+  eq(await out.run(`const p = document.querySelectorAll('.layer.bg .campic'); return [p.length, p[0].querySelector('video').videoWidth, !!p[0].querySelector('.cammix')];`), [1, 640, false], 'all the way down: camera 2 alone');
+  // Auto takes with the chosen mix; Previous goes back; black and freeze
+  const r = await page.run(`prodCmd({cmd: 'preset', cam: 'Wide', preset: 'Close-up'}); prodCmd({cmd: 'auto', cam: '1'}); const a = [live.prod.program, live.cams.main.tr, live.cams.main.frame];
+    ${W(800)} prodCmd({cmd: 'previous'}); const b = live.prod.program; prodCmd({cmd: 'black'}); const c = livePayload().cams.main.black; ${W(500)}
+    return {a, b, c};`);
+  eq(r, {a: ['c1', {mode: 'mix', ms: 400}, {z: 2, x: 0, y: 0}], b: 'c2', c: true}, 'Auto mixes to camera 1 framed close; Previous goes back; Black');
+  eq(await out.run(`${W(800)} return document.querySelector('.layer.blk .blackL').style.opacity;`), '1', 'fade to black blanks the Output');
+  await page.run(`prodCmd({cmd: 'black'}); prodCmd({cmd: 'cut', cam: '1'}); ${W(2500)} return 1;`);
+  // the Program camera stops: the backup camera takes over and the Production window says so
+  const f = await page.run(`camFeeds.get(camKey(camDev(camById('c1')))).stream.getVideoTracks().forEach(t => t.stop()); ${W(5000)}
+    return [live.prod.program, live.prod.failed, live.cams.main.camId];`);
+  eq(f, ['c2', 'c1', 'c2'], 'camera 1 stopped: the backup camera (Pulpit) is on the Program');
+  ok(/Wide stopped/.test(await prod.run(`return document.querySelector('#pdStatus').textContent;`)), 'the Production window shows which camera stopped');
+  // the Companion / Stream Deck commands reach the same controls
+  await page.run(`remoteCmd({cmd: 'camPreview', cam: '1'}); remoteCmd({cmd: 'camPreset', cam: 'Pulpit', preset: 'full'}); remoteCmd({cmd: 'camFreeze', on: '1'}); return 1;`);
+  eq(await page.run(`return [live.prod.preview, live.prod.freeze, live.cams.main.freeze];`), ['c1', true, true], 'control-link commands: preview, preset, freeze');
+  out.close(); prod.close();
+  await page.run(`winByName['sanctuary-prod'] && winByName['sanctuary-prod'].close(); live.prod = null; db.settings.prod = undefined; live.cams = {}; db.cameras = []; save(); broadcast(); return 1;`);
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

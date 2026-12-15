@@ -256,6 +256,14 @@ const HELP = [
    <li><b>Framing:</b> in the Cameras window, zoom with the slider or the mouse wheel and drag the picture to pan and tilt, then <b>＋ Save this framing as a preset</b> (e.g. <i>Pastor close-up</i>, <i>Choir</i>). During the service, click a preset in the Live cameras box and the screen glides to it. <b>Move it live</b> makes the screens follow while you adjust.</li>
    <li>If a camera is unplugged or busy, the screen says so and SanctuaryCue keeps trying until it is back.</li>
    <li>Sound from cameras isn't used yet: use the soundboard feed for the livestream.</li></ul>
+  <h4>🎬 Production window</h4><ul>
+   <li><b>🎬 Production</b> (in the Live cameras box) opens a window with a <b>Preview</b> (green) and a <b>Program</b> (red) monitor, both showing the camera with the words as the screens show them, and every camera with how it's doing (frames a second, size, <i>No signal</i>, <i>Picture stopped</i>).</li>
+   <li>Click a camera to put it on Preview, then <b>CUT</b> or <b>AUTO</b> (mix, dip to black or cut, with the time you set). Double-click a camera to cut to it. Drag the <b>T-bar</b> to mix by hand.</li>
+   <li><b>FTB</b> fades to black and back, <b>Freeze</b> holds the picture, <b>↶ Previous</b> goes back to the last camera. Framing presets sit under each monitor.</li>
+   <li>The buttons at the top choose which screens the Program goes to: usually just the <b>Stream window</b>, so the room keeps its own screens.</li>
+   <li>Keys in that window: <b>1–9</b> Preview (Shift+number cuts), <b>Space</b> Auto, <b>Enter</b> Cut, <b>B</b> black, <b>F</b> freeze, <b>P</b> previous. Arrow keys still move the slides.</li>
+   <li><b>If the Program camera stops</b> (bottom of the window): switch to a backup camera, show the slides without a camera, hold the last picture, or fade to black. The window says which camera stopped and when it's back.</li>
+   <li>Stream Deck / Companion: <i>camPreview?cam=2</i>, <i>camCut?cam=2</i>, <i>camAuto</i>, <i>camPreset?cam=1&amp;preset=2</i>, <i>camBlack</i>, <i>camFreeze</i>, <i>camPrevious</i> (see <a href="#" data-help="remote">Phone remote</a>). Cameras by number or name.</li></ul>
   <p>The <b>Mevo Start setup guide</b> (link in the Cameras window) covers USB webcam mode, NDI over Wi-Fi or Ethernet, and troubleshooting.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>

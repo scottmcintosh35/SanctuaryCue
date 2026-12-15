@@ -71,6 +71,7 @@ function windowOptionsFor(frameName) {
   const base = { backgroundColor: '#000000', autoHideMenuBar: true, title: 'SanctuaryCue',
     icon: path.join(__dirname, 'app', 'icon.png'), webPreferences: { ...webPreferences, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } };
   if (frameName === 'sanctuary-stream') return { ...base, width: 1280, height: 720 };
+  if (frameName === 'sanctuary-prod') return { ...base, backgroundColor: '#15171c', width: 1440, height: 900, minWidth: 960, minHeight: 600 };
   const target = ROLE[frameName] ? targetFor(ROLE[frameName]) : undefined;
   if (target) {
     const b = target.bounds;
@@ -97,7 +98,7 @@ function createMain() {
 
   mainWin.webContents.setWindowOpenHandler(({ url, frameName }) => {
     if (/^https?:/i.test(url)) { shell.openExternal(url); return { action: 'deny' }; }
-    if (['sanctuary-output', 'sanctuary-alt', 'sanctuary-stage', 'sanctuary-stage2', 'sanctuary-stream'].includes(frameName)) {
+    if (['sanctuary-output', 'sanctuary-alt', 'sanctuary-stage', 'sanctuary-stage2', 'sanctuary-stream', 'sanctuary-prod'].includes(frameName)) {
       return { action: 'allow', overrideBrowserWindowOptions: windowOptionsFor(frameName) };
     }
     return { action: 'deny' };
@@ -107,7 +108,7 @@ function createMain() {
   // Screens stay on SanctuaryCue's page and open nothing else.
   mainWin.webContents.on('console-message', e => { if (e.level === 'error') log('error', `console: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
   mainWin.webContents.on('did-create-window', (w, det) => {
-    const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay' })[det && det.frameName] || 'window';
+    const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay', 'sanctuary-prod': 'Production' })[det && det.frameName] || 'window';
     const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}`);
     w.on('closed', () => log('info', `${name} closed`));
     w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
@@ -168,7 +169,8 @@ const failures = new Map();   // ip -> {n, until}: slow down PIN guessing
 // Stream Deck / Bitfocus Companion (/api/...). Each is switched on separately; all need the PIN.
 let obsLive = null; const obsClients = new Set();
 const API_CMDS = new Set(['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker',
-  'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror', 'lt', 'ltHide']);
+  'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror', 'lt', 'ltHide',
+  'camPreview', 'camCut', 'camAuto', 'camBlack', 'camFreeze', 'camPrevious', 'camPreset']);
 // The OBS Browser Source gets the app as one page: the stylesheet and scripts index.html lists are put inside it,
 // so OBS needs nothing else from this server (and the PIN in the page's address covers everything).
 function obsPage() {

@@ -34,6 +34,13 @@ function createStage(hostEl, mediaURL, opts = {}){
   const TR_IN = {slide: 'translateX(7%)', rise: 'translateY(7%)', zoom: 'scale(1.12)'}, TR_OUT = {slide: 'translateX(-7%)', rise: 'translateY(-7%)', zoom: 'scale(.9)'};
   function swap(layer, el, dur, mode){
     const olds = [...layer.children], fx = dur ? mode || '' : '';
+    if (fx === 'mix' || fx === 'dip') {   // camera transitions: a mix (dissolve) lays the new picture over the old; a dip fades out to black, then in
+      const half = fx === 'dip' ? dur / 2 : 0;
+      if (el) { el.style.opacity = 0; el.style.transition = `opacity ${dur - half}ms ease ${half}ms`; layer.appendChild(el); }
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (el) el.style.opacity = 1;
+        if (fx === 'dip' || !el) olds.forEach(o => { o.style.transition = `opacity ${half || dur}ms ease`; o.style.opacity = 0; }); }));
+      setTimeout(() => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); o.remove(); }), dur + 60);
+      return; }
     const trn = `opacity ${dur}ms, transform ${dur}ms ease, filter ${dur}ms, clip-path ${dur}ms ease-in-out`;
     if (el) { el.style.opacity = dur && fx !== 'wipe' ? 0 : 1; el.style.transition = trn;
       if (TR_IN[fx]) el.style.transform = TR_IN[fx]; if (fx === 'blur') el.style.filter = 'blur(28px)'; if (fx === 'wipe') el.style.clipPath = 'inset(0 100% 0 0)';
@@ -75,6 +82,7 @@ function createStage(hostEl, mediaURL, opts = {}){
     let fs = size; b.style.fontSize = fs+'px';
     while ((b.offsetHeight > avail || b.scrollWidth > b.clientWidth + 2) && fs > 18) { fs -= fs > 120 ? 6 : 3; b.style.fontSize = fs+'px'; }
   }
+  let camNow = null, renderGen = 0;   // the camera background the latest render asked for
   async function bgEl(bg){
     if (!bg || bg.kind === 'none') return null;
     if (bg.kind === 'youtube') {
@@ -83,7 +91,10 @@ function createStage(hostEl, mediaURL, opts = {}){
       ytInfo = {}; f.onload = () => { ytPost(f, {event: 'listening', id: 'sc', channel: 'widget'}); };
       return f; }
     if (bg.kind === 'color') { const d = document.createElement('div'); d.className='bgfill'; d.style.background = bg.color; return d; }
-    if (bg.kind === 'camera') return camPicture(bg, {frame: bg.frame});
+    if (bg.kind === 'camera') {   // a live camera; during a T-bar move, the next camera is laid over it (bg.mix)
+      const el = camPicture(bg, {frame: bg.frame, hold: !!bg.hold});
+      if (bg.mix && bg.mix.dev) { const top = camPicture(bg.mix.dev, {frame: bg.mix.frame, label: false}); top.classList.add('cammix'); top.style.opacity = bg.mix.a || 0; el.appendChild(top); el.mixEl = top; await top.ready(); }
+      el.setFreeze(!!bg.freeze); await el.ready(); return el; }
     const url = await mediaURL(bg.mediaId); if (!url) return null;
     if (bg.kind === 'video') { const v = document.createElement('video'); Object.assign(v, {src:url, autoplay: !vidState.paused, loop: bg.loop !== false, playsInline:true});
       if (!S_vid_has()) vidState = {muted: !bg.audio}; applySound(v); if (!vidState.paused) v.play().catch(()=>{}); return v; }
@@ -123,13 +134,21 @@ function createStage(hostEl, mediaURL, opts = {}){
     yt(func, args){ if (ytMode === 'thumb' || (ytMode === 'mute' && func === 'unMute')) return;
       L('bg').querySelectorAll('iframe').forEach(f => ytPost(f, {event: 'command', func, args: args || []})); },
     async render(S){
+      const gen = ++renderGen;   // a render that waited (e.g. for a camera's first frame) stops if a newer one has started, so it can't undo it
       const dur = S.transition ?? 400;
       if ((S.aspect || '16:9') !== aspect) { setAspect(S.aspect || '16:9'); keys.txt = null; }
       timerState = S.timer; tickTimer(); vidState = S.vid || {}; applySound(curVid());
-      const cam = !S.clearBg && S.bg && S.bg.kind === 'camera';   // a live camera: a new framing moves smoothly instead of starting a new picture
-      const bgKey = S.clearBg ? 'x' : JSON.stringify(cam ? {...S.bg, frame: undefined} : S.bg);
-      if (keys.bg !== bgKey) { keys.bg = bgKey; const el = S.clearBg ? null : await bgEl(S.bg); if (keys.bg === bgKey) swap(L('bg'), el, dur, S.trMode); }
-      else if (cam) { const c = L('bg').lastElementChild; c && c.setFrame && c.setFrame(S.bg.frame); }
+      // a live camera: a new framing, freeze or T-bar position changes the picture already there instead of starting a new one
+      const cam = !S.clearBg && S.bg && S.bg.kind === 'camera';
+      const bgKey = S.clearBg ? 'x' : JSON.stringify(cam ? {...S.bg, frame: undefined, freeze: undefined, mix: S.bg.mix ? camKey(S.bg.mix.dev) : undefined} : S.bg);
+      const bdur = S.bgTr ? (S.bgTr.mode === 'cut' ? 0 : +S.bgTr.ms || 0) : dur, bmode = S.bgTr ? S.bgTr.mode : S.trMode;   // camera switches have their own transition
+      camNow = cam ? S.bg : null;
+      const camSet = c => { const b = camNow; if (!b || !c || !c.setFrame) return; c.setFrame(b.frame); c.setFreeze(!!b.freeze);
+        if (c.mixEl && b.mix) { c.mixEl.style.opacity = b.mix.a || 0; c.mixEl.setFrame(b.mix.frame); } };
+      if (keys.bg !== bgKey) { keys.bg = bgKey; const el = S.clearBg ? null : await bgEl(S.bg);
+        if (keys.bg === bgKey) { camSet(el); swap(L('bg'), el, bdur, bmode); }
+        if (gen !== renderGen) return; }   // the latest framing, also if it changed while the camera started
+      else if (cam) camSet(L('bg').lastElementChild);
       const showTxt = !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
       const txtKey = showTxt ? JSON.stringify([S.slide.text, S.slide.text2, S.slide.ref, S.slide.foot, S.slide.cd, S.theme]) : 'x';
       if (keys.txt !== txtKey) { keys.txt = txtKey;

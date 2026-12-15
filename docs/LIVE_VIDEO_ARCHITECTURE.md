@@ -18,6 +18,8 @@ So everything that already sits over a background (themes, lyrics, Scripture wit
 |---|---|
 | `js/video/sources.js` | **Video source manager**, loaded in every window. Opens cameras with `getUserMedia`, keeps **one shared feed per camera and settings** in each window, reconnects when a camera returns (`devicechange` and retries), and stops feeds nothing shows. Also lists devices, reports the size and frame rate actually received, converts digital framing to CSS (`camFrameCss`), and draws a live camera picture (`camPicture`). |
 | `js/video/cameras.js` | **Control window only.** The saved cameras (`db.cameras`), which camera each screen shows (`live.cams`), the **Live cameras** box, the **📷 Cameras** window (add, name, size, frame rate, digital framing, presets), finding a camera again after it moves to another USB port, and the camera part of the live message (`camPayload`). |
+| `js/video/production.js` | **Control window only.** Live production: the Preview and Program cameras (`live.prod`), Take with a transition, the T-bar mix, fade to black, freeze, previous camera, framing presets, which screens the Program goes to (`db.settings.prod`), the commands for keys and control links, and the watcher that acts when the Program camera stops. |
+| `js/video/production-window.js` | The **Production window** (`?view=prod`). It only shows and sends: its monitors draw `screenState()` exactly as the screens do, and its buttons send `{type: 'prod', cmd}` messages to the control window. Closing it changes nothing on the screens. |
 | `js/output/stage.js` | Draws a `camera` background. A new **framing** moves the existing picture (a CSS transition) instead of starting a new one, so framing changes are smooth and don't reopen the camera. |
 | `js/output/receivers.js` | Each screen (`main`, `alt`, `stream`) takes **its own** camera from `live.cams`. Black and Output off still win. The OBS Browser Source page can't open cameras (it runs inside OBS), so it never shows one. |
 | `main.js` | Camera permission is given **only to SanctuaryCue's own pages** (`file://`). Web pages shown inside SanctuaryCue (such as YouTube players) can't open cameras. |
@@ -33,6 +35,32 @@ live.cams  = { main: { camId, frame } | null, alt: …, stream: … }
 - `deviceId` is Windows' id for the camera as seen by SanctuaryCue's pages. When it changes (for example, the camera is plugged into another port), the camera is found again by `devLabel`.
 - Older libraries get `cameras: []`. The Live cameras box starts hidden until the first camera is added.
 - Camera routing (`live.cams`) is part of the live state that goes to the screens. It isn't saved in the library.
+
+## Switching cameras
+
+The Program camera reaches the screens through `live.cams`, like a camera chosen in the Live cameras box, with extra fields:
+
+```js
+live.cams.stream = { camId, frame, tr: {mode: 'cut' | 'mix' | 'dip' | '', ms}, freeze, hold,
+                     mix: {camId, frame, a} | null }   // or {black: true, tr}
+```
+
+- **tr** is the camera transition. The stage uses it instead of the slide transition only when the camera changes, so changing the words never re-runs a camera transition.
+- **Mix** lays the new picture over the old and fades it in; **dip** fades the old one out to black and the new one in.
+- **Cut:** a new camera picture is drawn only after its first frame arrives (or after about a second), so a cut never shows black. While a render waits, a newer one may start; the older render then stops so it can't undo the newer one.
+- **T-bar:** while it moves, the Preview camera is laid over the Program camera with opacity `a`. This moves the existing pictures and doesn't start new ones. At the bottom, the Preview becomes the Program.
+- **Black** blanks the Output and Alternate with their black layer; the Stream window turns black.
+- **Freeze** pauses the picture. **Hold** keeps the last picture showing when the camera stops.
+- `screenState(live, variant)` in `receivers.js` works out what each screen shows. The Production window's monitors call it too, so they always match the screens.
+
+## When a camera stops
+
+While a production screen is set, the control window keeps a tiny hidden picture of the Program camera, and of one that stopped. Every second it checks the feed (`camHealth`): no live track, or a muted track (no frames) for 3 seconds, counts as stopped. It then does what the church chose:
+- switch to the backup camera (or, without one, the slides without a camera);
+- hold the last picture;
+- fade to black.
+
+The event is written to the log. When the stopped camera works again, the operator is told. Switching back is left to them, so the screens never jump by themselves.
 
 ## Digital framing (pan, tilt, zoom)
 
@@ -52,5 +80,6 @@ The picture fills the screen (`object-fit: cover`). `frame = {z, x, y}` sets the
   - a camera and preset can be chosen for the Output;
   - the Output plays the camera at the asked-for size, zoomed, with the words over it;
   - changing the framing moves the same picture;
-  - a missing camera says so and keeps trying.
+  - a missing camera says so and keeps trying;
+  - in the Production window: keys, cut, the T-bar mix at 40 % and all the way, Auto with a mix and a preset, Previous, fade to black, the backup camera taking over when the Program camera's track is stopped, and the control-link commands.
 - **Not tested:** real cameras, including the Mevo Start. Measured performance with several real cameras is still to come (see the roadmap).

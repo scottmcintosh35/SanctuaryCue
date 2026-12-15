@@ -8,11 +8,21 @@ const camDev = c => ({deviceId: c.deviceId, w: c.w || 0, h: c.h || 0, fps: c.fps
 // what each screen shows, for the live payload: the camera's device and settings, and the framing
 function camPayload(){
   const out = {};
-  for (const [k] of CAM_SCREENS) { const r = live.cams && live.cams[k], c = r && camById(r.camId); if (c) out[k] = {dev: camDev(c), frame: r.frame || null, camId: c.id}; }
+  for (const [k] of CAM_SCREENS) { const r = live.cams && live.cams[k], c = r && camById(r.camId);
+    if (r && r.black) { out[k] = {black: true, tr: r.tr || null}; continue; }
+    if (!c) continue;
+    const m = r.mix && camById(r.mix.camId);
+    out[k] = {dev: camDev(c), frame: r.frame || null, camId: c.id, tr: r.tr || null, freeze: !!r.freeze, hold: !!r.hold,
+      mix: m ? {dev: camDev(m), frame: r.mix.frame || null, a: r.mix.a} : null}; }
   return out;
 }
 function setScreenCam(k, camId, frame){
   live.cams ||= {};
+  if (db.settings.prod && prodCfg().targets.includes(k)) {   // a screen the Production window drives: change its Program camera there too
+    const P = prodState(); camId = camId && camById(camId) ? camId : null;
+    if (camId !== P.program) { P.prev = P.program; P.program = camId; }
+    if (camId && frame) P.frames[camId] = frame;
+    Object.assign(P, {black: false, mix: null, freeze: false}); return prodApply({mode: 'cut', ms: 0}); }
   live.cams[k] = camId && camById(camId) ? {camId, frame: frame || (live.cams[k]?.camId === camId ? live.cams[k].frame : null) || null} : null;
   broadcast(); renderCamBox();
 }
@@ -32,7 +42,7 @@ function renderCamBox(){
   const B = $('#camBox'); if (!B) return;
   if (!db.cameras.length) { B.innerHTML = '<p class="muted" style="margin:0">No cameras yet. <b>⚙ Cameras…</b> adds a USB camera, a capture card or a Mevo.</p>'; return; }
   B.innerHTML = CAM_SCREENS.map(([k, n]) => { const r = live.cams?.[k], c = r && camById(r.camId);
-    return `<div class="camrow" data-cs="${k}"><div class="row"><span class="camsn">${n}</span><select data-csel="${k}" class="grow"><option value="">No camera</option>${db.cameras.map(x => `<option value="${x.id}" ${c && c.id === x.id ? 'selected' : ''}>📷 ${esc(x.name)}</option>`).join('')}</select></div>
+    return `<div class="camrow" data-cs="${k}"><div class="row"><span class="camsn">${n}${db.settings.prod && prodCfg().targets.includes(k) ? ' <small title="Switched in the Production window">🎬</small>' : ''}</span><select data-csel="${k}" class="grow"><option value="">No camera</option>${db.cameras.map(x => `<option value="${x.id}" ${c && c.id === x.id ? 'selected' : ''}>📷 ${esc(x.name)}</option>`).join('')}</select></div>
       ${c ? `<div class="campre">${[{id: '', name: 'Full', z: 1, x: 0, y: 0}, ...(c.presets || [])].map(p => `<button class="sm ${camSameFrame(r.frame, p) ? 'on' : ''}" data-cp="${k}:${p.id}" title="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : ''}</div>`; }).join('');
   B.querySelectorAll('[data-csel]').forEach(s => s.onchange = () => setScreenCam(s.dataset.csel, s.value, null));
   B.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const [k, pid] = b.dataset.cp.split(':'), r = live.cams[k], c = camById(r.camId);

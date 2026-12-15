@@ -40,6 +40,14 @@ function remoteCmd(c){
     case 'lt': { if (c.n) { const x = ltList()[(+c.n || 1) - 1]; if (x) ltShow(x.l1, x.l2, c.secs != null ? +c.secs : 15); else toast(`There is no saved lower third ${c.n}`); }
       else ltShow(String(c.l1 || c.text || '').slice(0, 120), String(c.l2 || '').slice(0, 160), +c.secs || 0); break; }
     case 'ltHide': ltHide(); break;
+    // live production (cameras): cam is a number in the camera list (1 = first) or a name; preset a number or a name
+    case 'camPreview': prodCmd({cmd: 'preview', cam: c.cam}); break;
+    case 'camCut': prodCmd({cmd: 'cut', cam: c.cam}); break;
+    case 'camAuto': prodCmd({cmd: 'auto', cam: c.cam}); break;
+    case 'camBlack': prodCmd({cmd: 'black', on: c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true}); break;
+    case 'camFreeze': prodCmd({cmd: 'freeze', on: c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true}); break;
+    case 'camPrevious': prodCmd({cmd: 'previous'}); break;
+    case 'camPreset': prodCmd({cmd: 'preset', cam: c.cam, preset: c.preset}); break;
     case 'audioFade': fadeOutAudio(Math.min(30, +c.secs || 3)); break;
   }
 }

@@ -25,6 +25,36 @@ function listen(fn){
   window.addEventListener('message', e => { if (okOrigin(e.origin) && e.data && e.data.type) fn(e.data); });
 }
 
+// What one screen shows, from the live state: the Output ('main'), Alternate ('alt'), Stream window ('stream') or OBS page ('obs').
+// The Production window's monitors use it too, so they show exactly what the screens show.
+function screenState(L, variant){
+  const obs = variant === 'obs', stream = variant === 'stream' || obs, alt = variant === 'alt';
+  let S = L; const a = (S.screens && S.screens.alt) || {};
+  const aspect = alt ? a.aspect : S.aspect;
+  const key = obs ? 'transparent' : S.stream.key;
+  if (S.outputOff) S = stream
+    ? {transition: S.transition, bg: {kind:'color', color: key}, timer: {showOnOutput: false}, logo: {}, bug: {}}
+    : {transition: S.transition, aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
+  else if (stream) S = {...S, aspect: '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
+    slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: S.stream.theme, timer: {...S.timer, showOnOutput:false}};
+  else if (alt && S.altOwn) { const o = S.altOwn;
+    S = {...S, aspect: o.aspect || aspect, slide: o.slide, theme: o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
+      message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
+  else if (alt) { const atb = S.altTheme && S.altTheme.bg && S.altTheme.bg.kind && S.altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? S.altTheme.bg : null;
+    S = {...S, aspect, theme: S.altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
+      message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, logo: a.showLogo === false ? {} : S.logo, bug: a.showLogo === false ? {} : S.bug,
+      timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
+  // A live camera chosen for this screen goes behind the words. Black and Output off still win; the OBS page can't open cameras.
+  // From the Production window: its transition (tr), a T-bar mix to the next camera, freeze, hold the last picture, and fade to black.
+  const cv = obs ? null : L.cams && L.cams[alt ? 'alt' : stream ? 'stream' : 'main'];
+  if (cv && !L.outputOff) {
+    if (cv.black) S = stream ? {...S, bg: {kind: 'color', color: '#000000'}, clearBg: false, slide: null, lt: null, message: '', ticker: null, bgTr: cv.tr || null}
+      : {...S, black: true};
+    else if (cv.dev && !S.black) S = {...S, bg: {kind: 'camera', ...cv.dev, frame: cv.frame, freeze: !!cv.freeze, hold: !!cv.hold,
+      mix: cv.mix && cv.mix.dev ? {dev: cv.mix.dev, frame: cv.mix.frame, a: cv.mix.a} : undefined}, clearBg: false, bgTr: cv.tr || null};
+  }
+  return S;
+}
 function runOutput(variant){
   const obs = variant === 'obs', stream = variant === 'stream' || obs, alt = variant === 'alt';
   document.title = stream ? 'SanctuaryCue — Stream Overlay' : alt ? 'SanctuaryCue — Alternate Output' : 'SanctuaryCue — Output';
@@ -46,24 +76,7 @@ function runOutput(variant){
     if (d.type === 'vid') return alt && ownNow ? undefined : st.vid(d.cmd, d.val);   // the Output's video controls don't touch the Alternate output's own video
     if (d.type !== 'live') return;
     ownNow = !!(alt && d.live.altOwn);
-    let S = d.live; const a = (S.screens && S.screens.alt) || {};
-    const aspect = alt ? a.aspect : S.aspect;
-    const key = obs ? 'transparent' : S.stream.key;
-    if (S.outputOff) S = stream
-      ? {transition: S.transition, bg: {kind:'color', color: key}, timer: {showOnOutput: false}, logo: {}, bug: {}}
-      : {transition: S.transition, aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
-    else if (stream) S = {...S, aspect: '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
-      slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: S.stream.theme, timer: {...S.timer, showOnOutput:false}};
-    else if (alt && S.altOwn) { const o = S.altOwn;
-      S = {...S, aspect: o.aspect || aspect, slide: o.slide, theme: o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
-        message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
-    else if (alt) { const atb = S.altTheme && S.altTheme.bg && S.altTheme.bg.kind && S.altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? S.altTheme.bg : null;
-      S = {...S, aspect, theme: S.altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
-        message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, logo: a.showLogo === false ? {} : S.logo, bug: a.showLogo === false ? {} : S.bug,
-        timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
-    // a live camera chosen for this screen goes behind the words (Black and Output off still win; the OBS page can't open cameras)
-    const cv = obs ? null : d.live.cams && d.live.cams[alt ? 'alt' : stream ? 'stream' : 'main'];
-    if (cv && !S.black && !d.live.outputOff) S = {...S, bg: {kind: 'camera', ...cv.dev, frame: cv.frame}, clearBg: false};
+    const S = screenState(d.live, variant);
     st.render(S);
   });
   const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});

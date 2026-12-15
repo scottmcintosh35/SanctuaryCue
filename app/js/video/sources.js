@@ -21,9 +21,10 @@ function camFeed(d){
   f = {key, stream: null, error: '', since: Date.now()}; camFeeds.set(key, f);
   f.promise = (navigator.mediaDevices?.getUserMedia ? navigator.mediaDevices.getUserMedia(camConstraints(d)) : Promise.reject(new Error('no camera support')))
     .then(s => { f.stream = s; f.error = ''; f.promise = null;
-      for (const t of s.getVideoTracks()) t.addEventListener('ended', () => { if (camFeeds.get(key) === f) camFeeds.delete(key); camWake(); });
+      for (const t of s.getVideoTracks()) { t.addEventListener('ended', () => { if (camFeeds.get(key) === f) camFeeds.delete(key); camWake(); });
+        t.addEventListener('mute', () => { f.muted = Date.now(); }); t.addEventListener('unmute', () => { f.muted = 0; }); }
       return s; })
-    .catch(e => { f.error = camErrorText(e); f.promise = null; camFeeds.delete(key); return null; });
+    .catch(e => { f.error = camErrorText(e); camLastError.set(key, f.error); f.promise = null; camFeeds.delete(key); return null; });
   return f.promise;
 }
 function camErrorText(e){
@@ -41,6 +42,24 @@ async function camDevices(){
     list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
   }
   return list.map((d, i) => ({deviceId: d.deviceId, label: d.label || `Camera ${i + 1}`}));
+}
+// is this camera working in this window? 'live', 'opening', or 'off' (with the reason)
+function camHealth(d){
+  const f = camFeeds.get(camKey(d));
+  if (f && f.stream && f.stream.getVideoTracks().some(t => t.readyState === 'live')) return {state: 'live', muted: f.muted || 0};
+  if (f && f.promise) return {state: 'opening'};
+  return {state: 'off', error: (f && f.error) || camLastError.get(camKey(d)) || 'not connected'};
+}
+const camLastError = new Map();
+// frames actually arriving at a picture: frames a second, and how long since the last one (a frozen camera stops sending)
+function camMeter(v){
+  const m = {fps: 0, last: 0, n: 0, t0: performance.now()};
+  if (!v.requestVideoFrameCallback) return m;
+  const tick = () => { m.n++; m.last = performance.now(); const dt = m.last - m.t0;
+    if (dt >= 1000) { m.fps = Math.round(m.n * 1000 / dt); m.n = 0; m.t0 = m.last; }
+    if (v.isConnected || !m.last) v.requestVideoFrameCallback(tick); };
+  v.requestVideoFrameCallback(tick);
+  return m;
 }
 // what a live feed is actually giving: size, frame rate and the sizes the camera offers
 function camInfo(stream){
@@ -65,8 +84,8 @@ function camFrameCss(fr){
   return `scale(${z}) translate(${(-x * m).toFixed(3)}%, ${(-y * m).toFixed(3)}%)`;
 }
 // a live camera picture, for the screens and the operator's previews; keeps trying while it is on screen
-function camPicture(d, {frame, label = true, onInfo} = {}){
-  const box = document.createElement('div'); box.className = 'bgfill campic'; box.dataset.cam = camKey(d);
+function camPicture(d, {frame, label = true, hold = false, onInfo} = {}){
+  const box = document.createElement('div'); box.className = 'bgfill campic' + (hold ? ' hold' : ''); box.dataset.cam = camKey(d);
   const v = document.createElement('video'); Object.assign(v, {muted: true, autoplay: true, playsInline: true}); v.muted = true;
   const note = document.createElement('div'); note.className = 'camnote';
   box.append(v, note);
@@ -82,6 +101,9 @@ function camPicture(d, {frame, label = true, onInfo} = {}){
   };
   camWaiters.add(attach); attach();
   box.setFrame = fr => { v.style.transform = camFrameCss(fr); };
+  box.setFreeze = on => { if (on) v.pause(); else if (v.paused && v.srcObject) v.play().catch(() => {}); };
   box.video = v;
+  // resolves once the picture shows a frame (or after ms), so a cut never shows black while the camera starts
+  box.ready = (ms = 1200) => new Promise(r => { if (v.readyState >= 2) return r(); const t = setTimeout(r, ms); v.addEventListener('loadeddata', () => { clearTimeout(t); r(); }, {once: true}); });
   return box;
 }

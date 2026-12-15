@@ -183,7 +183,7 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .slidetext{display:flex;flex-direction:column;align-items:stretch}
 .campic{background:#000;overflow:hidden}.campic video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .9s cubic-bezier(.4,0,.2,1);transform-origin:50% 50%}
 .campic .camnote{position:absolute;left:0;right:0;bottom:12%;text-align:center;color:#ddd;font:600 32px "Segoe UI",sans-serif;text-shadow:0 2px 8px #000}
-.campic.off video{opacity:0}
+.campic.off:not(.hold) video{opacity:0}.campic .cammix{position:absolute;inset:0;transition:opacity 60ms linear}
 #modal .card.wide{width:min(1180px,96vw)}
 .camwin{display:grid;grid-template-columns:270px 1fr;gap:16px;min-height:520px}.camleft{border-right:1px solid var(--line);padding-right:12px}
 .camcard{border:2px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;margin-bottom:8px}.camcard.sel{border-color:var(--acc)}
@@ -430,3 +430,24 @@ body.sd.custom .cb-plan{flex-direction:row;align-items:center;justify-content:ce
 .dsLayers>div{display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:4px;cursor:pointer;font-size:13px}.dsLayers>div:hover{background:var(--panel2)}.dsLayers>div.on{background:var(--panel2);outline:1px solid var(--acc)}
 .dsLayers b{font-weight:normal;opacity:.7}
 .msKinds{display:grid;gap:4px;margin-top:10px}.msKinds label{display:block}
+/* Production window */
+body.prod{background:#15171c;color:#e6e8ee;display:flex;flex-direction:column;height:100vh;margin:0;overflow:hidden;font:14px system-ui,sans-serif}
+body.prod button{background:#262a33;color:#e6e8ee;border:1px solid #3a3f4b;border-radius:6px;padding:6px 10px;cursor:pointer}
+body.prod button.on{background:#3b5bdb;border-color:#5c7cfa}body.prod select,body.prod input[type=number]{background:#262a33;color:#e6e8ee;border:1px solid #3a3f4b;border-radius:6px;padding:4px}
+body.prod .grow{flex:1}body.prod .muted{color:#8b91a0;font-size:12px}body.prod .bad{color:#ff6b6b}body.prod .warn{color:#fcc419}body.prod .ok{color:#69db7c}
+.pdtop,.pdfoot{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#1c1f26;border-bottom:1px solid #2b2f39}.pdfoot{border:0;border-top:1px solid #2b2f39}
+.pdgrp{display:flex;gap:4px}.pdstat{font-size:13px;color:#ff8787}
+.pdmain{display:grid;grid-template-columns:1fr 150px 1fr;gap:12px;padding:12px;flex:0 0 auto}
+.pdmon{display:flex;flex-direction:column;gap:6px;min-width:0}.pdlab{display:flex;gap:8px;align-items:baseline;font-size:12px;letter-spacing:.08em}
+.pdmon.pv .pdlab span{color:#51cf66;font-weight:700}.pdmon.pg .pdlab span{color:#ff4d4f;font-weight:700}
+.pdscr{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;border:3px solid #2b2f39;border-radius:4px}
+.pdmon.pv .pdscr{border-color:#2f9e44}.pdmon.pg .pdscr{border-color:#e03131}
+.pdpre{display:flex;flex-wrap:wrap;gap:4px;min-height:30px}.pdpre button{display:flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px}.pdpre img{width:40px;height:22px;object-fit:cover;border-radius:2px}
+.pdctl{display:flex;flex-direction:column;gap:8px;align-items:stretch;justify-content:center}
+.pdctl .pdbig{font-weight:800;font-size:16px;padding:12px 6px}.pdctl .pdbig.auto{background:#c92a2a;border-color:#e03131}
+.pdms{display:flex;gap:4px;align-items:center;font-size:12px}.pdms input{width:70px}
+.pdtbar{display:flex;justify-content:center;height:120px}.pdtbar input{writing-mode:vertical-lr;direction:ltr;width:28px;height:120px}
+.pdcams{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;padding:0 12px 12px;align-content:start}
+.pdcam{background:#1c1f26;border:3px solid #2b2f39;border-radius:6px;cursor:pointer;overflow:hidden}.pdcam.pv{border-color:#2f9e44}.pdcam.pg{border-color:#e03131}.pdcam.fail{box-shadow:0 0 0 2px #fcc419}
+.pdpic{position:relative;aspect-ratio:16/9;background:#000}.pdcn{display:flex;gap:6px;align-items:center;padding:5px 8px;font-size:13px}.pdcn b{background:#343a46;border-radius:4px;padding:0 6px}
+.pdh{margin-left:auto;font-size:11px}

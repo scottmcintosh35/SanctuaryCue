@@ -1,0 +1,111 @@
+"use strict";
+/* --- Live production (control window): a Preview camera and a Program camera, as on a vision mixer. Take puts the
+   Preview on the Program screens (the Stream window by default) with a cut, a mix or a dip to black; a T-bar mixes by
+   hand; fade to black, freeze and back to the previous camera; framing presets per camera; and what to do when the
+   Program camera stops. The Production window (video/production-window.js) sends its buttons here as messages, and
+   Companion / Stream Deck control links can send the same commands. --- */
+const PROD_TR = [['mix', 'Mix'], ['dip', 'Dip to black'], ['cut', 'Cut']];
+const PROD_FALLBACK = [['backup', 'Switch to the backup camera'], ['words', 'Show the slides without a camera'], ['hold', 'Hold the last picture'], ['black', 'Fade to black']];
+function prodCfg(){
+  const p = db.settings.prod ||= {};
+  p.targets ||= ['stream']; p.tr ||= {mode: 'mix', ms: 800}; p.fallback ||= {mode: 'backup', backup: ''};
+  return p;
+}
+const prodState = () => live.prod ||= {preview: null, program: null, prev: null, frames: {}, black: false, freeze: false, mix: null, failed: null};
+const prodWinOpen = () => { const w = winByName['sanctuary-prod']; return !!(w && !w.closed); };
+function openProduction(){
+  const w = winByName['sanctuary-prod'];
+  if (w && !w.closed) { w.focus(); return; }
+  openWin('prod', 'sanctuary-prod', 'width=1440,height=900');
+}
+// a camera by id, by number in the camera list (1 = first) or by name
+function camRef(x){
+  if (x == null || x === '') return null;
+  if (camById(String(x))) return String(x);
+  const n = +x; if (n >= 1 && db.cameras[n - 1]) return db.cameras[n - 1].id;
+  const s = String(x).toLowerCase(); return db.cameras.find(c => c.name.toLowerCase() === s)?.id || null;
+}
+// what the Program screens show now
+function prodApply(tr){
+  const P = prodState(), cfg = prodCfg(), hold = cfg.fallback.mode === 'hold';
+  live.cams ||= {};
+  for (const [k] of CAM_SCREENS) if (cfg.targets.includes(k))
+    live.cams[k] = P.black ? {black: true, tr} : P.program && camById(P.program)
+      ? {camId: P.program, frame: P.frames[P.program] || null, tr, freeze: P.freeze, hold, mix: P.mix ? {camId: P.mix.camId, frame: P.frames[P.mix.camId] || null, a: P.mix.a} : null}
+      : null;
+  broadcast(); renderCamBox();
+}
+function prodTake(tr){
+  const P = prodState(), to = P.preview;
+  if (!to || !camById(to)) return toast('Choose a Preview camera first (click it, or press its number)');
+  if (to !== P.program) { P.prev = P.program; P.preview = P.program || to; P.program = to; }
+  Object.assign(P, {black: false, freeze: false, mix: null});
+  if (P.failed === to) P.failed = null;
+  prodApply(tr);
+}
+function prodCmd(c){
+  const P = prodState(), cfg = prodCfg(), auto = () => cfg.tr.mode === 'cut' ? {mode: 'cut', ms: 0} : {...cfg.tr};
+  switch (c.cmd) {
+    case 'preview': { const id = camRef(c.cam); if (id) { P.preview = id; broadcast(); } else toast(`There is no camera ${c.cam}`); break; }
+    case 'cut': case 'auto': if (c.cam != null && c.cam !== '') { const id = camRef(c.cam); if (!id) return toast(`There is no camera ${c.cam}`); P.preview = id; }
+      prodTake(c.cmd === 'cut' ? {mode: 'cut', ms: 0} : auto()); break;
+    case 'tbar': { const a = Math.max(0, Math.min(1, +c.a || 0));
+      if (!P.preview || P.preview === P.program || !P.program) { if (a >= .999) prodTake({mode: 'cut', ms: 0}); break; }
+      if (a >= .999) { P.mix = null; prodTake({mode: 'cut', ms: 0}); }
+      else { P.mix = a > 0 ? {camId: P.preview, a} : null; prodApply({mode: 'cut', ms: 0}); }
+      break; }
+    case 'black': P.black = c.on != null ? !!c.on : !P.black; P.mix = null; prodApply({mode: '', ms: cfg.tr.mode === 'cut' ? 0 : cfg.tr.ms || 800}); break;
+    case 'freeze': P.freeze = c.on != null ? !!c.on : !P.freeze; prodApply(null); break;
+    case 'previous': { if (!P.prev || !camById(P.prev)) return toast('No previous camera yet');
+      const to = P.prev; P.prev = P.program; P.program = to; Object.assign(P, {black: false, mix: null, freeze: false}); prodApply({mode: 'cut', ms: 0}); break; }
+    case 'preset': { const id = camRef(c.cam) || P.preview || P.program, cam = camById(id); if (!cam) return;
+      const k = c.preset; const p = k == null || k === '' || k === 'full' ? {z: 1, x: 0, y: 0}
+        : (cam.presets || []).find((x, i) => x.id === k || String(i + 1) === String(k) || x.name.toLowerCase() === String(k).toLowerCase());
+      if (!p) return toast(`${cam.name} has no preset “${k}”`);
+      P.frames[id] = {z: p.z, x: p.x, y: p.y};
+      if (id === P.program || (P.mix && P.mix.camId === id)) prodApply(null); else { broadcast(); renderCamBox(); }
+      break; }
+    case 'targets': { const t = (c.targets || []).filter(k => CAM_SCREENS.some(s => s[0] === k));
+      for (const k of cfg.targets) if (!t.includes(k) && live.cams) live.cams[k] = null;
+      cfg.targets = t; save(); prodApply(null); break; }
+    case 'settings':
+      if (c.tr) cfg.tr = {mode: PROD_TR.some(t => t[0] === c.tr.mode) ? c.tr.mode : 'mix', ms: Math.max(0, Math.min(5000, +c.tr.ms || 0))};
+      if (c.fallback) cfg.fallback = {mode: PROD_FALLBACK.some(f => f[0] === c.fallback.mode) ? c.fallback.mode : 'backup', backup: camRef(c.fallback.backup) || ''};
+      if ('simple' in c) cfg.simple = !!c.simple;
+      save(); prodApply(null); break;
+  }
+}
+// what the Production window needs: the cameras with their presets, the Preview / Program state and the settings
+function prodPayload(){
+  if (!prodWinOpen()) return null;
+  return {cams: db.cameras.map(c => ({id: c.id, name: c.name, dev: camDev(c), presets: c.presets || []})), st: prodState(), cfg: prodCfg()};
+}
+
+/* When the Program camera stops (unplugged, switched off, a dropped NDI link), do what the church chose: switch to the
+   backup camera, show the slides without a camera, hold the last picture, or fade to black. A camera that comes back
+   is announced; switching back is left to the operator. The main window keeps a tiny hidden picture of the Program
+   camera (and of a stopped one) to watch it. */
+const prodWatchers = new Map();   // camId -> {el, bad}
+function prodWatch(){
+  if (!db || !live.prod) return;
+  const P = live.prod, cfg = prodCfg(), want = new Set([P.program, P.failed].filter(id => id && camById(id) && cfg.targets.length));
+  for (const [id, w] of prodWatchers) if (!want.has(id)) { w.el.remove(); prodWatchers.delete(id); }
+  for (const id of want) if (!prodWatchers.has(id)) { const el = camPicture(camDev(camById(id)), {label: false});
+    el.style.cssText = 'position:fixed;left:-50px;top:0;width:16px;height:9px;opacity:0;pointer-events:none'; document.body.appendChild(el); prodWatchers.set(id, {el, bad: 0}); }
+  for (const [id, w] of prodWatchers) { const h = camHealth(camDev(camById(id)));
+    if (h.state === 'off' || (h.muted && Date.now() - h.muted > 3000)) w.bad++; else if (h.state === 'live') w.bad = 0;
+    if (id === P.program && w.bad === 3 && P.failed !== id) prodFail(id, h.error);
+    if (id === P.failed && id !== P.program && h.state === 'live') { P.failed = null; toast(`📷 ${camById(id).name} is back. Take it again when you're ready.`); broadcast(); } }
+}
+function prodFail(id, why){
+  const P = live.prod, cfg = prodCfg(), c = camById(id), fb = cfg.fallback, b = camById(fb.backup);
+  P.failed = id;
+  let did = 'holding the last picture';
+  if (fb.mode === 'backup' && b && b.id !== id) { P.prev = id; P.program = b.id; P.mix = null; did = `switched to ${b.name}`; prodApply({mode: 'cut', ms: 0}); }
+  else if (fb.mode === 'black') { P.black = true; did = 'faded to black'; prodApply({mode: '', ms: 600}); }
+  else if (fb.mode === 'words' || fb.mode === 'backup') { P.prev = id; P.program = null; P.mix = null; did = 'showing the slides without a camera'; prodApply({mode: '', ms: 600}); }
+  else broadcast();
+  toast(`⚠ ${c.name} stopped (${why}): ${did}`);
+  host && host.log && host.log('warn', `production: ${c.name} stopped (${why}); ${did}`);
+}
+if (VIEW === 'control') setInterval(prodWatch, 1000);
