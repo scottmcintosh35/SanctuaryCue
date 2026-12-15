@@ -347,7 +347,9 @@ function netcamStart(n){
   const w = Math.max(160, Math.min(3840, +c.w || 1280)), h = Math.max(90, Math.min(2160, +c.h || 720)), fps = Math.max(5, Math.min(60, +c.fps || 30));
   const rtsp = /^rtsps?:/i.test(url);
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...(rtsp ? ['-rtsp_transport', c.transport === 'udp' ? 'udp' : 'tcp', '-timeout', '5000000'] : ['-rw_timeout', '5000000']),
-    '-fflags', 'nobuffer', '-flags', 'low_delay', '-threads', '2', '-i', url, '-an', '-filter_threads', '1',   // two decoding threads: one per core used far more memory (about 200 MB a camera on 24 cores)
+    '-fflags', 'nobuffer', '-flags', 'low_delay', '-threads', '2', '-i', url, '-an', '-filter_threads', '1', '-threads', '1',
+    // two decoding threads and one picture-encoding thread: by default FFmpeg starts one encoder thread per core, which
+    // took about 200 MB a camera on a 24-core PC; one thread takes about 45 MB and keeps up with 1080p at 30 fps
     '-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,fps=${fps}`, '-q:v', '5', '-f', 'mjpeg', 'pipe:1'];
   n.state = 'connecting'; n.error = ''; n.buf = Buffer.alloc(0); n.starts = (n.starts || 0) + 1; netcamTell(n);
   log('info', `network camera ${c.name || n.id}: connecting to ${redact(c.url, n.id)}`);

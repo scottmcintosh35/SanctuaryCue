@@ -122,7 +122,7 @@ The picture fills the screen (`object-fit: cover`). `frame = {z, x, y}` sets the
 - Each window opens a camera once and shares it between everything it draws. The browser engine hands one capture to every window that uses the same device, so a camera shown on three screens isn't opened three times by Windows.
 - Feeds nothing shows are stopped after about 8 seconds, so the camera light goes off.
 - Decoding and drawing use Chromium's video pipeline, with GPU acceleration where the computer supports it.
-- A network camera runs one FFmpeg, however many windows show it. Measured figures for 1–8 cameras are in `LIVE_VIDEO_ROADMAP.md`.
+- A network camera runs one FFmpeg, however many windows show it. FFmpeg gets two decoding threads and one encoding thread: by default it starts an encoder thread per processor core, which used about 200 MB a camera on a 24-core PC (now about 45 MB). Measured figures for 1–8 cameras are in `LIVE_VIDEO_ROADMAP.md`.
 
 ## How it's tested
 

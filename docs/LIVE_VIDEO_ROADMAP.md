@@ -74,19 +74,19 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Diagnostics window (🩺, in the Cameras and Production windows): each process's CPU and memory, each window's frames a second, each camera's size and frame rate, network connections, sound levels, recording and free disk space; saved as a text report 🧪 👀
 - [x] Measured with 1, 2, 4 and 8 network cameras (see *Measured performance* below)
 - [ ] NDI runtime in diagnostics (with native NDI, see below)
-- [ ] One FFmpeg for several cameras (each FFmpeg takes about 200 MB with the "full" FFmpeg build)
+- [x] Less memory per network camera (1.34.1): the 200 MB came from FFmpeg starting one picture-encoder thread per processor core. With one encoder thread a camera takes about 45 MB and still keeps up with 1080p at 30 fps, so one shared FFmpeg (where one bad camera could stop them all) isn't needed
 - [ ] Measured with real cameras and an RTSP camera
 
-### Measured performance (1.32)
+### Measured performance (1.32; FFmpeg figures updated in 1.34.1)
 
 On the development PC (24 cores, 16 GB, 3 screens), with 1280 × 720 at 30 fps SRT test streams. The test streams were encoded on the same PC, so the FFmpeg figures are higher than they'd be with real cameras. Every camera was shown in the Production window, with one also on the Stream window:
 
-| Cameras | Frames shown, each camera | Production / Stream window | SanctuaryCue CPU | FFmpeg CPU (all) | SanctuaryCue memory | FFmpeg memory (all) |
+| Cameras | Frames shown, each camera | Production / Stream window | SanctuaryCue CPU | FFmpeg CPU (all) | SanctuaryCue memory | FFmpeg memory (all), 1.32 → 1.34.1 |
 |---|---|---|---|---|---|---|
-| 1 | 30 | 60 / 60 fps | 2 % of a core | 11 % of a core | 860 MB | 190 MB |
-| 2 | 30 | 60 / 60 fps | 2 % | 43 % | 790 MB | 390 MB |
-| 4 | 30 | 60 / 60 fps | 6 % | 123 % | 970 MB | 780 MB |
-| 8 | 30 | 60 / 60 fps | 18 % | 370 % | 1.1 GB | 1.6 GB |
+| 1 | 30 | 60 / 60 fps | 2 % of a core | 10 % of a core | 730 MB | 190 MB → 44 MB |
+| 2 | 30 | 60 / 60 fps | 2 % | 17 % | 790 MB | 390 MB → 89 MB |
+| 4 | 30 | 60 / 60 fps | 5 % | 40 % | 950 MB | 780 MB → 178 MB |
+| 8 | 29–30 | 60 / 60 fps | 13 % | 385 % | 990 MB | 1.6 GB → 379 MB |
 
 A computer with fewer cores reaches its limit sooner. Diagnostics shows the same figures on the church's own computer; check them in a rehearsal.
 
