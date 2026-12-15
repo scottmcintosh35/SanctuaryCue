@@ -58,7 +58,7 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   netcamSub: (id, on) => ipcRenderer.send('netcam-sub', id, !!on),
   onNetcamFrame: cb => ipcRenderer.on('netcam-frame', (_e, id, bytes) => cb(id, bytes)),
   onNetcamState: cb => ipcRenderer.on('netcam-state', (_e, s) => cb(s)),
-  recStart: () => ipcRenderer.invoke('rec-start'),
+  recStart: what => ipcRenderer.invoke('rec-start', what),
   recStop: () => ipcRenderer.invoke('rec-stop'),
   recState: () => ipcRenderer.invoke('rec-state'),
   recFolder: () => ipcRenderer.invoke('rec-folder'),

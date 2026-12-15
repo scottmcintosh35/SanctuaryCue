@@ -672,6 +672,25 @@ test('a picture in a layout, the standby picture when a camera in a layout stops
   await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.recSize = undefined; live.prod = null; db.settings.prod = undefined; db.layouts = []; db.cameras = []; live.cams = {}; save(); broadcast(); return 1;`);
 });
 
+test('scenes set the screens, brand, ticker and privacy; recording the Stream window and the Output as two files', async () => {
+  await page.run(`const d = (await camDevices())[0]; db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}, {id: 'c2', name: 'Pulpit', deviceId: d.deviceId, devLabel: d.label, w: 320, h: 180, fps: 30, presets: []}];
+    db.settings.tickerText = 'Welcome'; live.ticker = null; live.bug = false; live.privacy = false;
+    db.scenes = [{id: 'sA', name: 'Pre-service', src: 'c1', tr: 'cut', lt: null, targets: ['main', 'stream'], bug: 'on', ticker: 'on', privacy: 'on'}, {id: 'sB', name: 'Sermon', src: 'c2', tr: 'cut', lt: null, targets: ['stream'], bug: 'off', ticker: 'off', privacy: 'off'}];
+    live.prod = null; db.settings.prod = undefined; prodCmd({cmd: 'targets', targets: ['stream']}); save(); broadcast();
+    openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
+  const st = () => page.run(`${W(1200)} return [prodCfg().targets.join(), !!live.bug, !!live.ticker, !!live.privacy, live.cams.main ? live.cams.main.camId : null, live.cams.stream ? live.cams.stream.camId : null];`);
+  await page.run(`sceneRecall('Pre-service', true); return 1;`);
+  eq(await st(), ['main,stream', true, true, true, 'c1', 'c1'], 'Pre-service: Program on the Output and the stream, brand, ticker and privacy on');
+  await page.run(`sceneRecall('Sermon', true); return 1;`);
+  eq(await st(), ['stream', false, false, false, null, 'c2'], 'Sermon: Program on the stream only, overlays off');
+  // record both: two files, the Output's named so
+  const r = await page.run(`db.settings.recWhat = 'both'; save(); broadcast(); ${W(600)} const a = await host.recStart(recWhatCfg()); ${W(3500)} const mid = await host.recState(); await host.recStop(); ${W(3000)} return {ok: a.ok, note: a.note || '', files: mid.files};`);
+  ok(r.ok && !r.note && r.files.length === 2 && r.files.some(f => / Output\.(mkv|webm)$/.test(f)), 'recording both windows starts two files: ' + JSON.stringify(r));
+  let files = []; for (let i = 0; i < 20; i++) { files = fs.readdirSync(RECDIR).filter(f => f.includes(r.files[0].replace(/\.(mkv|webm)$/, '')) || f.includes(r.files[1].replace(/\.(mkv|webm)$/, ''))); if (files.length === 2 && files.every(f => fs.statSync(path.join(RECDIR, f)).size > 5000)) break; await sleep(500); }
+  ok(files.length === 2, 'both recordings are saved: ' + files);
+  await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.recWhat = undefined; db.scenes = []; db.cameras = []; live.prod = null; db.settings.prod = undefined; live.cams = {}; live.ticker = null; save(); broadcast(); return 1;`);
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

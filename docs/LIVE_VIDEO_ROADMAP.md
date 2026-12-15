@@ -53,7 +53,7 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Preview keeps its own framing, so one camera can be wide on Program while its close-up waits on Preview 🧪
 - [x] Lower thirds: five looks (band, full-width bar, name tag, text only, frosted glass) and six ways in and out (slide, rise, wipe, fade, zoom, none) 🧪 👀
 - [x] Pictures (a logo, an image or a looping video from Media) as a box or the background of a layout (1.33) 🧪 👀
-- [ ] Scenes that also change which screens the Program goes to, and other overlays (logo, ticker)
+- [x] Scenes that also set which screens the Program goes to, the brand (corner logo), the ticker and stream privacy (1.34) 🧪 👀
 - [x] The "camera stopped" watcher also watches every camera inside a layout on Program (1.33) 🧪
 
 ## Phase 4: outputs, sound and privacy (1.31) ✔
@@ -64,7 +64,7 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] The mix can be played to an audio output (e.g. a virtual cable into OBS); by default it isn't played, so it can't echo in the room 👀
 - [x] Recording the Stream window with the mix: H.264 + Opus in MKV, written every second (a crash keeps all but the last second); with FFmpeg on the computer, copied to MP4 afterwards; `recStart` / `recStop` commands 🧪 👀
 - [x] Recording size: 1920 × 1080 (default) or 1280 × 720 whatever the window's size (scaled to fit with black edges), or the window's own size; a steady 30 frames a second, also of a still slide (1.33) 🧪 👀
-- [ ] Recording the Output (the room's picture) as well as the Stream window
+- [x] Recording the Output (the room's picture, without sound) as well as, or instead of, the Stream window: a second file named "… Output" (1.34) 🧪
 - [ ] NDI output (see *Native NDI*)
 
 ## Phase 5: other sources and checks (1.32) ✔

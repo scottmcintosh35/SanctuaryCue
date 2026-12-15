@@ -115,7 +115,8 @@ function createMain() {
     const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay', 'sanctuary-prod': 'Production' })[det && det.frameName] || 'window';
     const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}`);
     w.on('closed', () => log('info', `${name} closed`));
-    if (det && det.frameName === 'sanctuary-stream') { streamWin = w; w.on('closed', () => { if (streamWin === w) streamWin = null; recClose('the Stream window was closed'); }); }
+    if (det && det.frameName === 'sanctuary-stream') { streamWin = w; w.on('closed', () => { if (streamWin === w) streamWin = null; recClose('the Stream window was closed', 'stream'); }); }
+    if (det && det.frameName === 'sanctuary-output') { outputWin = w; w.on('closed', () => { if (outputWin === w) outputWin = null; recClose('the Output was closed', 'output'); }); }
     w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
     const appPage = path.join(__dirname, 'app', 'index.html').replace(/\\/g, '/').toLowerCase();
     w.webContents.on('will-navigate', (e, url) => {
@@ -254,14 +255,19 @@ const fromMain = e => mainWin && e.sender === mainWin.webContents;
 /* --- Recording the Stream window (live video phase 4). The Stream window records its own picture with SanctuaryCue's
    sound mix (MediaRecorder) and sends the pieces here; they are written to Videos\SanctuaryCue Recordings. Only the
    main window can start and stop it, and only the Stream window can send pieces; the file name is chosen here. --- */
-let streamWin = null, rec = null;
-const fromStream = e => streamWin && !streamWin.isDestroyed() && e.sender === streamWin.webContents;
+// Recording: the Stream window (the livestream's picture with the sound mix) and, if chosen, the Output (the room's
+// picture) as a second file. Each window captures itself and sends its pieces here; each has its own file.
+let streamWin = null, outputWin = null;
+const recs = new Map();   // 'stream' | 'output' -> {file, out, bytes, since}
+const recWins = () => ({ stream: streamWin, output: outputWin });
+const recKind = e => Object.entries(recWins()).find(([, w]) => w && !w.isDestroyed() && e.sender === w.webContents)?.[0] || null;
 const recFolder = () => process.env.SANCTUARYCUE_REC_DIR || path.join(app.getPath('videos'), 'SanctuaryCue Recordings');   // the tests record into a folder of their own
-const recState = () => rec ? { on: true, file: path.basename(rec.file), bytes: rec.bytes, since: rec.since } : { on: false, last: lastRec };
+const recState = () => recs.size ? { on: true, file: path.basename([...recs.values()][0].file), files: [...recs.values()].map(r => path.basename(r.file)),
+  bytes: [...recs.values()].reduce((a, r) => a + r.bytes, 0), since: Math.min(...[...recs.values()].map(r => r.since)) } : { on: false, last: lastRec };
 let lastRec = null;
 const recTell = () => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('rec-state', recState()); };
-function recClose(why){
-  if (!rec) return; const r = rec; rec = null;
+function recClose(why, kind = 'stream'){
+  const r = recs.get(kind); if (!r) return; recs.delete(kind);
   r.out.end(() => { lastRec = { file: path.basename(r.file), bytes: r.bytes, secs: Math.round((Date.now() - r.since) / 1000), why: why || '' };
     log('info', `recording saved: ${path.basename(r.file)} (${Math.round(r.bytes / 1048576)} MB, ${lastRec.secs} s)${why ? ' · ' + why : ''}`); recTell();
     recToMp4(r.file); });
@@ -277,26 +283,34 @@ function recToMp4(file){
     else { try { fs.unlinkSync(mp4); } catch {} log('warn', `recording kept as MKV (MP4 copy failed: ${err ? err.message.split('\n')[0] : 'empty'})`); }
   });
 }
-ipcMain.handle('rec-start', async e => {
+ipcMain.handle('rec-start', async (e, what) => {
   if (!fromMain(e)) return null;
-  if (rec) return { ok: true, ...recState() };
-  if (!streamWin || streamWin.isDestroyed()) return { ok: false, error: 'Open the Stream window first: it is what gets recorded' };
-  let r;   // started from here so the window may capture itself (it counts as a click in that window)
-  try { r = await streamWin.webContents.executeJavaScript('recBegin()', true); } catch (err) { r = { ok: false, error: String(err && err.message || err) }; }
-  if (!r || !r.ok) { log('warn', 'recording could not start: ' + (r && r.error)); return { ok: false, error: (r && r.error) || 'could not start' }; }
-  fs.mkdirSync(recFolder(), { recursive: true });
-  const d = new Date(), p2 = n => String(n).padStart(2, '0');
-  const file = path.join(recFolder(), `SanctuaryCue ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}.${r.ext === 'mkv' ? 'mkv' : 'webm'}`);
-  rec = { file, out: fs.createWriteStream(file), bytes: 0, since: Date.now() };
-  rec.out.on('error', err => { log('error', 'recording: ' + err.message); recClose('could not write: ' + err.message); });
-  log('info', `recording started: ${path.basename(file)} (${r.mime})`); recTell();
-  return { ok: true, ...recState() };
+  if (recs.size) return { ok: true, ...recState() };
+  const kinds = what === 'both' ? ['stream', 'output'] : what === 'output' ? ['output'] : ['stream'];
+  const name = { stream: 'the Stream window', output: 'the Output' }, notes = [];
+  const d = new Date(), p2 = n => String(n).padStart(2, '0'), stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`;
+  for (const k of kinds) {
+    const w = recWins()[k];
+    if (!w || w.isDestroyed()) { notes.push(`open ${name[k]} first`); continue; }
+    let r;   // started from here so the window may capture itself (it counts as a click in that window)
+    try { r = await w.webContents.executeJavaScript('recBegin()', true); } catch (err) { r = { ok: false, error: String(err && err.message || err) }; }
+    if (!r || !r.ok) { log('warn', `recording ${k} could not start: ` + (r && r.error)); notes.push(`${name[k]}: ${(r && r.error) || 'could not start'}`); continue; }
+    fs.mkdirSync(recFolder(), { recursive: true });
+    const file = path.join(recFolder(), `SanctuaryCue ${stamp}${k === 'output' ? ' Output' : ''}.${r.ext === 'mkv' ? 'mkv' : 'webm'}`);
+    const rr = { file, out: fs.createWriteStream(file), bytes: 0, since: Date.now() }; recs.set(k, rr);
+    rr.out.on('error', err => { log('error', 'recording: ' + err.message); recClose('could not write: ' + err.message, k); });
+    log('info', `recording started: ${path.basename(file)} (${r.mime})`);
+  }
+  recTell();
+  if (!recs.size) return { ok: false, error: 'Recording could not start: ' + notes.join('; ') };
+  return { ok: true, ...recState(), note: notes.join('; ') };
 });
-ipcMain.on('rec-chunk', (e, bytes) => { if (!fromStream(e) || !rec || !(bytes instanceof Uint8Array)) return; rec.out.write(Buffer.from(bytes)); rec.bytes += bytes.length; });
-ipcMain.on('rec-end', (e, why) => { if (fromStream(e)) recClose(typeof why === 'string' ? why.slice(0, 200) : ''); });
+ipcMain.on('rec-chunk', (e, bytes) => { const k = recKind(e), r = k && recs.get(k); if (!r || !(bytes instanceof Uint8Array)) return; r.out.write(Buffer.from(bytes)); r.bytes += bytes.length; });
+ipcMain.on('rec-end', (e, why) => { const k = recKind(e); if (k) recClose(typeof why === 'string' ? why.slice(0, 200) : '', k); });
 ipcMain.handle('rec-stop', async e => {
-  if (!fromMain(e) || !rec) return recState();
-  try { await streamWin.webContents.executeJavaScript('recEnd()', true); } catch { recClose(); }
+  if (!fromMain(e) || !recs.size) return recState();
+  for (const k of [...recs.keys()]) { const w = recWins()[k];
+    try { await w.webContents.executeJavaScript('recEnd()', true); } catch { recClose('', k); } }
   return recState();
 });
 ipcMain.handle('rec-state', e => fromMain(e) ? recState() : null);
@@ -881,7 +895,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb(perm !== 'media' || appPage((details && details.requestingUrl) || wc.getURL())));
     // the Stream window may capture its own picture for a recording; nothing else may capture the screen
     session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
-      const ok = streamWin && !streamWin.isDestroyed() && req.frame && req.frame === streamWin.webContents.mainFrame;
+      const ok = req.frame && [streamWin, outputWin].some(w => w && !w.isDestroyed() && req.frame === w.webContents.mainFrame);   // a recording window capturing itself, nothing else
       if (ok) cb({ video: req.frame }); else cb({});
     });
     session.defaultSession.setPermissionCheckHandler((wc, perm, origin, details) => perm !== 'media' || appPage((details && details.requestingUrl) || origin) || origin === 'file:///');

@@ -132,7 +132,8 @@ Show a camera live behind the words on the Output, the Alternate output or the S
 - **🔒 Privacy** shows a privacy screen on the livestream only (and mutes its sound if you like); the room's screens carry on. Right-click to set the text and background.
 - **🔊 Stream sound** (Production window): the soundboard and camera mics, with level, mute, lip-sync delay, *With [camera]*, and meters. It's mixed in the Stream window and can be sent to another program through an audio output.
 - Layouts can show a **picture or looping video from Media** in a box. If the Program camera (or a camera in a layout) stops, the Production window can switch to a **standby picture**.
-- **● Record** saves the Stream window with the sound to *Videos\SanctuaryCue Recordings*, written as it goes; with FFmpeg installed it is also turned into an MP4.
+- A **scene** can also set the screens the Program goes to, and the brand, the ticker and stream privacy.
+- **● Record** can record the Stream window, the Output (the room's picture), or both as two files. It saves the Stream window with the sound to *Videos\SanctuaryCue Recordings*, written as it goes; with FFmpeg installed it is also turned into an MP4.
 - **📡 Network cameras** (⚙ Cameras… → ＋ Network camera): RTSP or SRT cameras and encoders, through FFmpeg. The password goes in its own box and is kept encrypted.
 - **🩺 Diagnostics** shows the computer's load, each window's frames a second, the cameras, sound and recording, and saves a report.
 - Stream Deck / Companion: `privacy`, `recStart`, `recStop`, `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.

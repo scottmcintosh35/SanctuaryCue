@@ -9,7 +9,7 @@ function runProduction(){
   document.body.innerHTML = `<div class="pdtop"><b>🎬 Production</b>
       <span class="pdgrp" id="pdTargets" title="The screens that show the Program camera"></span>
       <button id="pdPriv" title="Show the privacy screen on the livestream only (P stays Previous). Right-click to set it up.">🔓 Privacy</button>
-      <button id="pdRec" title="Record the Stream window with the sound mix">● Record</button><span id="pdRecT" class="pdrect"></span><select id="pdRecSz" title="The size of the recording">${REC_SIZES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><button class="sm" id="pdRecF" title="Open the recordings folder">📁</button><button class="sm" id="pdDiag" title="Diagnostics: frames a second, cameras, sound, recording (opens in the main window)">🩺</button>
+      <button id="pdRec" title="Record the Stream window with the sound mix">● Record</button><span id="pdRecT" class="pdrect"></span><select id="pdRecW" title="What to record: the livestream's picture with the sound mix, the room's Output (picture only), or both as two files">${REC_WHAT.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select id="pdRecSz" title="The size of the recording">${REC_SIZES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><button class="sm" id="pdRecF" title="Open the recordings folder">📁</button><button class="sm" id="pdDiag" title="Diagnostics: frames a second, cameras, sound, recording (opens in the main window)">🩺</button>
       <span class="grow"></span><span id="pdStatus" class="pdstat"></span>
       <button id="pdCams" title="Add cameras, name them and save framing presets">⚙ Cameras…</button></div>
     <div class="pdmain">
@@ -179,6 +179,7 @@ function runProduction(){
     $p('#pdPic').innerHTML = `<option value="">${L.prod.media.length ? 'choose…' : 'add a picture in Media first'}</option>` + L.prod.media.map(x => `<option value="${x.id}" ${x.id === cfg.fallback.media ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
     $p('#pdPicL').style.display = cfg.fallback.mode === 'picture' ? '' : 'none';
     if (document.activeElement !== $p('#pdRecSz')) $p('#pdRecSz').value = L.prod.recSize;
+    if (document.activeElement !== $p('#pdRecW')) $p('#pdRecW').value = L.prod.recWhat;
     presets($p('#pvPre'), P.preview, 'pv'); presets($p('#pgPre'), P.program, 'pg');
     const S = $p('#pdScenes');
     const at = (s, id, pv) => s.src === id && (!s.frame || camSameFrame(pv ? P.pvFrames[id] || P.frames[id] : P.frames[id], s.frame));   // a scene is on Preview / Program when its source and framing are
@@ -191,6 +192,7 @@ function runProduction(){
   const settings = () => cmd({cmd: 'settings', tr: {mode: $p('#pdTr').value, ms: +$p('#pdMs').value}, fallback: {mode: $p('#pdFb').value, backup: $p('#pdBk').value, media: $p('#pdPic').value}});
   $p('#pdTr').onchange = settings; $p('#pdMs').onchange = settings; $p('#pdFb').onchange = settings; $p('#pdBk').onchange = settings; $p('#pdPic').onchange = settings;
   $p('#pdRecSz').onchange = e => cmd({cmd: 'recSize', size: e.target.value});
+  $p('#pdRecW').onchange = e => cmd({cmd: 'recWhat', what: e.target.value});
   $p('#pdCut').onclick = () => cmd({cmd: 'cut'}); $p('#pdAuto').onclick = () => cmd({cmd: 'auto'});
   $p('#pdFtb').onclick = () => cmd({cmd: 'black'}); $p('#pdFrz').onclick = () => cmd({cmd: 'freeze'}); $p('#pdPrev').onclick = () => cmd({cmd: 'previous'});
   $p('#pdCams').onclick = () => cmd({cmd: 'cameras'});

@@ -5,6 +5,8 @@
    (video/sound.js). Recording is started and stopped through the main process, which writes the file. --- */
 // the recording's picture size: always 1080p or 720p (scaled, with black edges if the window isn't 16:9), or the Stream window's own
 const REC_SIZES = [['1080', '1920 × 1080'], ['720', '1280 × 720'], ['window', 'Window size']];
+const REC_WHAT = [['stream', 'Stream window'], ['output', 'Output'], ['both', 'Stream + Output']];
+const recWhatCfg = () => REC_WHAT.some(r => r[0] === (db.settings.recWhat || '')) ? db.settings.recWhat : 'stream';
 const recSizeCfg = () => REC_SIZES.some(r => r[0] === (db.settings.recSize || '')) ? db.settings.recSize : '1080';
 const privCfg = () => db.settings.privacy ||= {text: "We'll be right back", sub: '', color: '#10131a', mediaId: '', mute: true};
 function privacySet(on){
@@ -63,7 +65,7 @@ let recNow = {on: false};
 function recSet(on){
   if (!host || !host.recStart) return toast('Recording works in the SanctuaryCue app');
   const want = on == null ? !recNow.on : !!on;
-  (want ? host.recStart() : host.recStop()).then(r => { if (r && r.ok === false) toast('⚠ ' + r.error); if (r) { recNow = r; renderStreamState(); broadcast(); } });
+  (want ? host.recStart(recWhatCfg()) : host.recStop()).then(r => { if (r && r.ok === false) toast('⚠ ' + r.error); else if (r && r.note) toast('⚠ Recording, but ' + r.note); if (r) { recNow = r; renderStreamState(); broadcast(); } });
 }
 function recPayload(){ return {...recNow, privacy: !!live.privacy}; }
 if (VIEW === 'control' && host && host.onRec) {
