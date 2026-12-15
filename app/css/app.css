@@ -481,3 +481,5 @@ body.prod.private .pdtop{box-shadow:inset 0 -3px 0 #e03131}.pdrect{font:600 14px
 .pdsr{gap:6px;align-items:center;font-size:12px}.pdsr input[type=range]{flex:1}.pdsr input[type=number]{width:60px}.pddb{width:58px;font-size:11px;color:#aab}.pdsr button.on{background:#e03131;border-color:#ff8787}
 body.sndshut .pdstrips,body.sndshut .pdsh>:not(#pdSndT):not(.grow):not(#pdSndNote){display:none}
 .pdcams{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));min-height:150px}
+.netcam{gap:8px;align-items:flex-end;margin:6px 0}.netcam>div{min-width:140px}
+.diag table{width:100%;border-collapse:collapse;font-size:13px}.diag td{padding:3px 6px;border-bottom:1px solid var(--line,#2a2f3a);vertical-align:top}.diag td:first-child{width:220px;color:var(--mut,#9aa3b2)}

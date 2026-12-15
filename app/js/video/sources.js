@@ -15,6 +15,7 @@ function camConstraints(d){
 }
 // one shared feed per camera and settings; resolves to a MediaStream, or null when the camera can't be opened right now
 function camFeed(d){
+  if (/^net:/.test(d.deviceId || '')) return Promise.resolve(netFeed(d));
   const key = camKey(d); let f = camFeeds.get(key);
   if (f && f.stream && f.stream.getVideoTracks().some(t => t.readyState === 'live')) return Promise.resolve(f.stream);
   if (f && f.promise) return f.promise;
@@ -45,6 +46,11 @@ async function camDevices(){
 }
 // is this camera working in this window? 'live', 'opening', or 'off' (with the reason)
 function camHealth(d){
+  if (/^net:/.test(d.deviceId || '')) { const n = netFeeds.get(d.deviceId.slice(4)), st = netStates.get(d.deviceId.slice(4));
+    if (st && st.state === 'error') return {state: 'off', error: st.error};
+    if (n && Date.now() - n.last < 2000) return {state: 'live', muted: 0};
+    if (n && n.last && st && st.state === 'live') return {state: 'live', muted: n.last};   // pictures stopped arriving: shown like a camera that went quiet
+    return {state: n ? 'opening' : 'off', error: 'not connected'}; }
   const f = camFeeds.get(camKey(d));
   if (f && f.stream && f.stream.getVideoTracks().some(t => t.readyState === 'live')) return {state: 'live', muted: f.muted || 0};
   if (f && f.promise) return {state: 'opening'};
@@ -67,6 +73,38 @@ function camInfo(stream){
   const s = t.getSettings ? t.getSettings() : {}, c = t.getCapabilities ? t.getCapabilities() : {};
   return {w: s.width || 0, h: s.height || 0, fps: s.frameRate ? Math.round(s.frameRate) : 0, maxW: c.width?.max || 0, maxH: c.height?.max || 0, maxFps: c.frameRate?.max || 0, label: t.label || ''};
 }
+/* Network cameras (RTSP / SRT): the main process runs FFmpeg and sends JPEG pictures here. Each picture is decoded and
+   written as a frame of a video track of our own (MediaStreamTrackGenerator), which is an ordinary video feed, so
+   everything that shows a USB camera shows these the same way. (A canvas with captureStream() lost about a third of
+   the frames; it is kept only for a browser without the track generator.) */
+const netFeeds = new Map(), netStates = new Map();   // id -> {stream, write, last, frames, busy, since}; id -> {state, error}
+function netFeed(d){
+  const id = d.deviceId.slice(4); let n = netFeeds.get(id);
+  if (n) return n.stream;
+  if (!host || !host.netcamSub) { netStates.set(id, {state: 'error', error: 'network cameras work in the SanctuaryCue app only'}); return null; }
+  n = {id, last: 0, frames: 0, busy: false, since: Date.now()};
+  if (typeof MediaStreamTrackGenerator === 'function' && typeof VideoFrame === 'function') {
+    const gen = new MediaStreamTrackGenerator({kind: 'video'}), w = gen.writable.getWriter();
+    n.stream = new MediaStream([gen]);
+    n.write = async b => { const f = new VideoFrame(b, {timestamp: Math.round(performance.now() * 1000)}); try { await w.write(f); } finally { f.close(); } };
+  } else {
+    const canvas = document.createElement('canvas'); canvas.width = +d.w || 1280; canvas.height = +d.h || 720;
+    const ctx = canvas.getContext('2d'); n.stream = canvas.captureStream(Math.max(5, +d.fps || 30));
+    n.write = async b => { if (canvas.width !== b.width || canvas.height !== b.height) { canvas.width = b.width; canvas.height = b.height; } ctx.drawImage(b, 0, 0); };
+  }
+  netFeeds.set(id, n); host.netcamSub(id, true);
+  return n.stream;
+}
+if (host && host.onNetcamFrame) {
+  host.onNetcamFrame(async (id, bytes) => {
+    const n = netFeeds.get(id); if (!n || n.busy) return;   // a picture still being drawn: skip this one rather than fall behind
+    n.busy = true;
+    try { const b = await createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}));
+      try { await n.write(b); } finally { b.close(); } const first = !n.last; n.last = Date.now(); n.frames++; if (first || (netStates.get(id) || {}).state !== 'live') { netStates.set(id, {id, state: 'live', error: ''}); if (first) camWake(); } } catch {}
+    n.busy = false;
+  });
+  host.onNetcamState(s => { netStates.set(s.id, s); camWake(); });
+}
 // screens and previews redraw cameras that were waiting when something changes (a camera plugged in or back)
 const camWaiters = new Set();
 function camWake(){ for (const fn of [...camWaiters]) fn(); }
@@ -75,6 +113,7 @@ if (navigator.mediaDevices?.addEventListener) navigator.mediaDevices.addEventLis
 setInterval(() => {
   const used = new Set([...document.querySelectorAll('video')].map(v => v.srcObject).filter(Boolean));
   for (const [k, f] of camFeeds) if (f.stream && !used.has(f.stream) && Date.now() - f.since > 8000) { f.stream.getTracks().forEach(t => t.stop()); camFeeds.delete(k); }
+  for (const [id, n] of netFeeds) if (!used.has(n.stream) && Date.now() - n.since > 8000) { n.stream.getTracks().forEach(t => t.stop()); netFeeds.delete(id); host.netcamSub(id, false); }
 }, 4000);
 
 // Digital framing (pan, tilt and zoom on the picture itself): z = zoom (1 = whole picture), x / y = -1…1 across what the zoom leaves
@@ -95,7 +134,10 @@ function camPicture(d, {frame, label = true, hold = false, onInfo} = {}){
     clearTimeout(timer); if (tries && !box.isConnected) { camWaiters.delete(attach); return; }
     tries++;
     const s = await camFeed(d);
-    if (s) { if (v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); } note.textContent = ''; box.classList.remove('off'); onInfo && onInfo(camInfo(s)); }
+    const net = s && /^net:/.test(d.deviceId || '') ? camHealth(d) : null;   // a network camera's feed exists while it connects: say how it is doing
+    if (net && net.state !== 'live') { if (v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); } box.classList.add('off');
+      note.textContent = label ? `📡 ${d.name || 'Camera'}: ${net.state === 'opening' ? 'connecting…' : net.error + ' · trying again…'}` : ''; onInfo && onInfo(null); }
+    else if (s) { if (v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); } note.textContent = ''; box.classList.remove('off'); onInfo && onInfo(camInfo(s)); }
     else { box.classList.add('off'); note.textContent = label ? `📷 ${d.name || 'Camera'}: ${camFeeds.get(camKey(d))?.error || 'not connected'} · trying again…` : '';
       onInfo && onInfo(null); timer = setTimeout(attach, Math.min(10000, 2000 + tries * 1000)); }
   };

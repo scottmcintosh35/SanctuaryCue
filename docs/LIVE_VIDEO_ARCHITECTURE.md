@@ -25,6 +25,7 @@ So everything that already sits over a background (themes, lyrics, Scripture wit
 | `js/video/scenes.js` | **Control window only.** Production scenes: recall onto Preview, take with a transition and a lower third, the scene editor. |
 | `js/video/sound.js` | **Stream window.** The sound mix (inputs, levels, delay, follows a camera, meters) and the recorder. |
 | `js/video/stream-out.js` | **Control window.** Stream privacy and its setup, the mix settings and commands, starting and stopping recordings, the privacy / record buttons in the Live cameras box. |
+| `js/video/diagnostics.js` | Every window: reports frames a second and camera frames. Control window: the 🩺 Diagnostics window and its report. |
 | `js/output/stage.js` | Draws a `camera` background. A new **framing** moves the existing picture (a CSS transition) instead of starting a new one, so framing changes are smooth and don't reopen the camera. |
 | `js/output/receivers.js` | Each screen (`main`, `alt`, `stream`) takes **its own** camera from `live.cams`. Black and Output off still win. The OBS Browser Source page can't open cameras (it runs inside OBS), so it never shows one. |
 | `main.js` | Camera permission is given **only to SanctuaryCue's own pages** (`file://`). Web pages shown inside SanctuaryCue (such as YouTube players) can't open cameras. |
@@ -83,6 +84,14 @@ live.cams.stream = { camId, frame, tr: {mode: 'cut' | 'mix' | 'dip' | '', ms}, f
   - Afterwards, if FFmpeg is found, the MKV is copied (`-c copy`) to an MP4 and removed once the MP4 is complete.
   - The tests record into their own folder (`SANCTUARYCUE_REC_DIR`).
 
+## Network cameras and diagnostics
+
+- **Network cameras** (`main.js`, *Network cameras* block): the main window sends the network cameras' addresses (`netcam-config`), never their passwords.
+  - Passwords are set with `netcam-pass`, encrypted with Electron's `safeStorage` (Windows DPAPI) into `netcam-secrets.json` and added to the address only when FFmpeg is started. Anything FFmpeg prints is cleaned of them before it reaches the log.
+  - A window that shows the camera subscribes (`netcam-sub`; only SanctuaryCue's own pages may). The first subscriber starts one FFmpeg for that camera, which reads the stream and writes JPEG pictures of the chosen size to its output. The main process cuts them apart and sends each one to the subscribed windows. FFmpeg stops 5 seconds after the last window lets go, and restarts after a drop (1.5 s, then longer, up to 10 s). No network port is opened.
+  - In each window (`sources.js`, `netFeed`) the pictures are decoded and written into a `MediaStreamTrackGenerator`, an ordinary video track, so the rest of the app treats it like a USB camera. A canvas with `captureStream()` showed only about 21 of 30 frames, so it's used only where the generator doesn't exist.
+- **Diagnostics** (`js/video/diagnostics.js`): every picture window reports its frames a second and, for each camera picture, the frames decoded and dropped every two seconds (`perf` on the BroadcastChannel). The main process adds `app.getAppMetrics()` (CPU and memory per process), the network cameras, the recording and the free disk space (`diag-info`). Chromium counts every frame of a generated track as dropped, so dropped frames aren't reported for network cameras.
+
 ## When a camera stops
 
 While a production screen is set, the control window keeps a tiny hidden picture of the Program camera, and of one that stopped. Every second it checks the feed (`camHealth`): no live track, or a muted track (no frames) for 3 seconds, counts as stopped. It then does what the church chose:
@@ -103,6 +112,7 @@ The picture fills the screen (`object-fit: cover`). `frame = {z, x, y}` sets the
 - Each window opens a camera once and shares it between everything it draws. The browser engine hands one capture to every window that uses the same device, so a camera shown on three screens isn't opened three times by Windows.
 - Feeds nothing shows are stopped after about 8 seconds, so the camera light goes off.
 - Decoding and drawing use Chromium's video pipeline, with GPU acceleration where the computer supports it.
+- A network camera runs one FFmpeg, however many windows show it. Measured figures for 1–8 cameras are in `LIVE_VIDEO_ROADMAP.md`.
 
 ## How it's tested
 
@@ -113,5 +123,6 @@ The picture fills the screen (`object-fit: cover`). `frame = {z, x, y}` sets the
   - a missing camera says so and keeps trying;
   - layouts: picture in picture with both cameras playing, a box moved live in the same picture, camera over the slides with the words in the slide's box; a scene on Preview not moving the Program, then taken with its lower third in the chosen look; the layout editor;
   - stream sound with a simulated microphone playing a 440 Hz tone at −12 dB: the meters, a level change, a source that follows a camera, privacy's screen and mute, and a recording that grows while it records and is saved as a real MKV or MP4;
+  - a network camera: the test starts its own SRT stream with FFmpeg (skipped without FFmpeg). A wrong passphrase shows a message, the right one shows 1280 × 720 at about 30 frames a second, diagnostics reports it, and the passphrase is in neither the saved file, the log nor the data;
   - in the Production window: keys, cut, the T-bar mix at 40 % and all the way, Auto with a mix and a preset, Previous, fade to black, the backup camera taking over when the Program camera's track is stopped, and the control-link commands.
 - **Not tested:** real cameras, including the Mevo Start. Measured performance with several real cameras is still to come (see the roadmap).

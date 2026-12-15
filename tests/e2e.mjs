@@ -612,6 +612,35 @@ test('stream sound, privacy and recording: meters, level, follows a camera, priv
   await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); live.prod = null; db.settings.prod = undefined; db.settings.mix = undefined; live.cams = {}; db.cameras = []; save(); broadcast(); return 1;`);
 });
 
+test('network camera (SRT through FFmpeg): an encrypted passphrase, a wrong one refused, every frame shown, diagnostics', async () => {
+  let ff = null; try { ff = execFileSync('where.exe', ['ffmpeg'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)[0].trim(); } catch {}
+  if (!ff) { console.log('    (skipped: FFmpeg is not installed on this computer)'); return; }
+  const port = 20000 + Math.floor(Math.random() * 5000), PASS = 'test-pass-' + Math.random().toString(36).slice(2, 10);
+  const src = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '30',
+    '-f', 'mpegts', `srt://127.0.0.1:${port}?mode=listener&passphrase=${PASS}`], { stdio: 'ignore', windowsHide: true });
+  try {
+    const until = (cond, s) => `for (let i = 0; i < ${s * 4}; i++) { if (${cond}) break; ${W(250)} }`;
+    await page.run(`db.cameras = [{id: 'n1', net: true, name: 'Balcony', deviceId: 'net:n1', url: 'srt://127.0.0.1:${port}', user: '', transport: 'tcp', w: 1280, h: 720, fps: 30, presets: []}];
+      save(); broadcast(); await host.netcamPass('n1', 'wrong-pass-123'); const p = camPicture(camDev(db.cameras[0]), {}); p.id = 'netpic'; p.style.cssText = 'position:fixed;right:0;bottom:0;width:320px;height:180px'; document.body.appendChild(p); return 1;`);
+    const bad = await page.run(`${until("(netStates.get('n1') || {}).state === 'error'", 20)} return [netStates.get('n1'), document.querySelector('#netpic .camnote').textContent];`);
+    ok(bad[0] && bad[0].state === 'error' && /passphrase is wrong/.test(bad[0].error) && /Balcony/.test(bad[1]), 'a wrong passphrase gets no picture, and says so: ' + JSON.stringify(bad));
+    const good = await page.run(`await host.netcamPass('n1', '${PASS}'); ${until("(netStates.get('n1') || {}).state === 'live'", 25)} ${W(2500)}
+      const v = document.querySelector('#netpic video'); let n = 0; const f = () => { n++; v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f); ${W(2000)}
+      return {st: netStates.get('n1').state, w: v.videoWidth, h: v.videoHeight, shown: n / 2, health: camHealth(camDev(db.cameras[0])).state, note: document.querySelector('#netpic .camnote').textContent};`);
+    ok(good.st === 'live' && good.w === 1280 && good.h === 720 && good.shown >= 24 && good.health === 'live' && !good.note, 'the right passphrase: 1280 × 720 at about 30 frames a second: ' + JSON.stringify(good));
+    const d = await page.run(`const S = await diagSnapshot(); return S.find(s => s.title === 'Cameras').rows.map(r => r.join(' ')).join(' | ');`);
+    ok(/Balcony/.test(d) && /receiving \d+ fps/.test(d), 'diagnostics shows the network camera receiving: ' + d);
+    const secrets = fs.readFileSync(path.join(PROFILE, 'netcam-secrets.json'), 'utf8');
+    ok(!secrets.includes(PASS) && JSON.parse(secrets).n1, 'the passphrase is stored encrypted');
+    const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+    ok(/network camera Balcony: receiving/.test(logs) && !logs.includes(PASS) && !logs.includes('wrong-pass-123'), 'the log tells the story without the passphrase');
+    eq(await page.run(`return !!(await host.netcamHasPass('n1')) && !JSON.stringify(db).includes('${PASS}');`), true, 'the schedule data never holds the passphrase');
+  } finally {
+    src.kill();
+    await page.run(`document.querySelector('#netpic')?.remove(); await host.netcamPass('n1', ''); db.cameras = []; save(); broadcast(); return 1;`);
+  }
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

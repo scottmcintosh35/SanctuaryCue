@@ -15,8 +15,17 @@ function srcOut(id, frame){
   return {camId: l.id, layout: {id: l.id, back: one(l.back, l.backFrame), boxes: l.boxes.map(b => ({x: b.x, y: b.y, w: b.w, h: b.h, r: b.r || 0, bw: b.bw || 0, bc: b.bc || '#ffffff', shadow: !!b.shadow, crop: b.crop || null, src: one(b.src, b.frame)}))}};
 }
 const camDev = c => ({deviceId: c.deviceId, w: c.w || 0, h: c.h || 0, fps: c.fps || 0, name: c.name});
+// network cameras: the main process needs their addresses (never their passwords: those are kept there, encrypted)
+const NET_SCHEMES = /^(rtsps?|srt|rtmps?|https?|udp|rtp):\/\//i;
+let netcamSent = '';
+function netcamSync(){
+  if (VIEW !== 'control' || !host || !host.netcamConfig) return;
+  const list = db.cameras.filter(c => c.net).map(c => ({id: c.id, name: c.name, url: c.url || '', user: c.user || '', w: c.w || 1280, h: c.h || 720, fps: c.fps || 30, transport: c.transport || 'tcp'}));
+  const j = JSON.stringify(list); if (j !== netcamSent) { netcamSent = j; host.netcamConfig(list); }
+}
 // what each screen shows, for the live payload: the camera's device and settings, and the framing
 function camPayload(){
+  netcamSync();
   const out = {};
   for (const [k] of CAM_SCREENS) { const r = live.cams && live.cams[k];
     if (r && r.black) { out[k] = {black: true, tr: r.tr || null}; continue; }
@@ -38,7 +47,7 @@ function setScreenCam(k, camId, frame){
 // a camera that came back under a new id (another USB port) is found again by its name
 async function camRelink(){
   const devs = await camDevices(); let changed = false;
-  for (const c of db.cameras) if (!devs.some(d => d.deviceId === c.deviceId)) {
+  for (const c of db.cameras) if (!c.net && !devs.some(d => d.deviceId === c.deviceId)) {
     const d = devs.find(x => x.label === c.devLabel && !db.cameras.some(o => o !== c && o.deviceId === x.deviceId));
     if (d) { c.deviceId = d.deviceId; changed = true; } }
   if (changed) { save(); broadcast(); }
@@ -65,12 +74,17 @@ async function openCameras(selId){
   const E = {sel: selId || db.cameras[0]?.id || null, fr: {z: 1, x: 0, y: 0}, devs: []};
   const m = modal('📷 Cameras', `<div class="camwin"><div class="camleft"><div class="side-h" style="margin-top:0">Your cameras</div><div id="cmList"></div>
       <div class="side-h">On this computer <button class="sm" id="cmScan" title="Look for cameras again">↻</button></div><div id="cmDevs" class="muted">Looking…</div>
+      <button class="sm" id="cmDiag" style="margin-top:6px" title="How the cameras, screens and sound are doing">🩺 Diagnostics</button> <button class="sm" id="cmNet" style="margin-top:6px" title="A camera on the network that sends RTSP or SRT (an IP camera, a PTZ camera, an encoder)">＋ Network camera (RTSP / SRT)…</button>
       <p class="muted" style="font-size:12px">USB webcams, HDMI capture cards and the <b>Mevo Start in webcam mode</b> appear here. An <b>NDI</b> camera (Mevo over the network) appears once NDI Tools' free <b>Webcam Input</b> is running. <a href="#" id="cmGuide" style="color:var(--acc)">Mevo Start setup guide</a></p></div>
     <div class="camright" id="cmDetail"></div></div>`);
   m.querySelector('.card').classList.add('wide');
   $('#cmGuide', m).onclick = e => { e.preventDefault(); window.open(MEVO_GUIDE); };
   const scan = async () => { $('#cmDevs', m).textContent = 'Looking…'; E.devs = await camRelink(); drawDevs(); drawList(); };
   $('#cmScan', m).onclick = scan;
+  $('#cmDiag', m).onclick = () => openDiagnostics();
+  $('#cmNet', m).onclick = () => { const id = uid();
+    const c = {id, net: true, name: `Camera ${db.cameras.length + 1}`, deviceId: 'net:' + id, url: '', user: '', transport: 'tcp', w: 1280, h: 720, fps: 30, presets: []};
+    db.cameras.push(c); save(); camShowBox(); renderCamBox(); E.sel = c.id; E.fr = {z: 1, x: 0, y: 0}; drawList(); drawDetail(); setTimeout(() => $('#cmUrl', m)?.focus(), 50); };
   const drawDevs = () => { const free = E.devs.filter(d => !db.cameras.some(c => c.deviceId === d.deviceId));
     $('#cmDevs', m).innerHTML = !E.devs.length ? 'No cameras found. Plug one in, or start NDI Webcam Input.'
       : free.length ? free.map(d => `<div class="row camdev"><span class="grow">${esc(d.label)}</span><button class="sm acc" data-cadd="${esc(d.deviceId)}">＋ Add</button></div>`).join('') : 'All of them are added.';
@@ -87,9 +101,14 @@ async function openCameras(selId){
     if (!c) { D.innerHTML = '<p class="muted" style="margin-top:40px;text-align:center">Add a camera on the left to set it up.</p>'; return; }
     const devOpts = [...E.devs, ...(E.devs.some(d => d.deviceId === c.deviceId) ? [] : [{deviceId: c.deviceId, label: (c.devLabel || 'Camera') + ' (not connected)'}])];
     D.innerHTML = `<div class="grid3"><div><label>Name</label><input id="cmName" value="${esc(c.name)}" placeholder="e.g. Pulpit"></div>
-        <div><label>Device</label><select id="cmDev">${devOpts.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === c.deviceId ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>
+        ${c.net ? `<div><label>Address</label><input id="cmUrl" value="${esc(c.url || '')}" placeholder="rtsp://192.168.1.50:554/stream1 or srt://…" spellcheck="false"></div>`
+          : `<div><label>Device</label><select id="cmDev">${devOpts.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === c.deviceId ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>`}
         <div class="row" style="gap:6px"><div class="grow"><label>Size</label><select id="cmRes"><option value="">Camera's own</option>${CAM_RES.map(([v, n]) => `<option value="${v}" ${v === c.w + 'x' + c.h ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
           <div><label>Frames / s</label><select id="cmFps"><option value="">Auto</option>${CAM_FPS.map(v => `<option ${+c.fps === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div></div>
+      ${c.net ? `<div class="row netcam"><div><label>User name</label><input id="cmUser" value="${esc(c.user || '')}" autocomplete="off" spellcheck="false"></div>
+        <div><label>Password <span class="muted" id="cmPassSt"></span></label><input id="cmPass" type="password" autocomplete="new-password" placeholder="kept encrypted on this computer"></div>
+        <div><label>RTSP over</label><select id="cmTr"><option value="tcp">TCP (reliable)</option><option value="udp" ${c.transport === 'udp' ? 'selected' : ''}>UDP (less delay)</option></select></div>
+        <div id="cmFf" class="muted grow"></div></div>` : ''}
       <div class="caminfo muted" id="cmInfo">Connecting…</div>
       <div class="camstage" id="cmStage" title="Drag to move the picture; the mouse wheel zooms"></div>
       <div class="row camctl"><button class="sm" data-mv="-1,0" title="Pan left">◀</button><button class="sm" data-mv="0,-1" title="Tilt up">▲</button><button class="sm" data-mv="0,1" title="Tilt down">▼</button><button class="sm" data-mv="1,0" title="Pan right">▶</button>
@@ -107,7 +126,21 @@ async function openCameras(selId){
     setFr(E.fr);
     $('#cmName', m).oninput = e => { c.name = e.target.value || 'Camera'; save(); renderCamBox(); m.querySelector(`.camcard[data-csel="${c.id}"] .camnm`).childNodes[1].textContent = c.name; };
     $('#cmName', m).onchange = () => { broadcast(); drawList(); };
-    $('#cmDev', m).onchange = e => { const d = E.devs.find(x => x.deviceId === e.target.value); c.deviceId = e.target.value; if (d) c.devLabel = d.label; save(); broadcast(); drawList(); drawDetail(); };
+    if (c.net) {
+      const netChanged = () => { save(); netcamSync(); broadcast(); };
+      $('#cmUrl', m).onchange = e => { const v = e.target.value.trim();
+        if (v && !NET_SCHEMES.test(v)) { toast('The address starts with rtsp://, srt://, rtmp:// or http://'); return; }
+        if (/:\/\/[^/@\s]*:[^/@\s]*@/.test(v) || /passphrase=/i.test(v)) { toast('Put the password in the Password box, not in the address: it is kept encrypted there'); e.target.value = c.url || ''; return; }
+        c.url = v; netChanged(); };
+      $('#cmUser', m).onchange = e => { c.user = e.target.value.trim(); netChanged(); };
+      $('#cmTr', m).onchange = e => { c.transport = e.target.value; netChanged(); };
+      const passSt = async () => { $('#cmPassSt', m).textContent = (await host?.netcamHasPass?.(c.id)) ? '(saved)' : ''; };
+      $('#cmPass', m).onchange = async e => { const ok = await host?.netcamPass?.(c.id, e.target.value); e.target.value = ''; toast(ok ? 'Password saved (encrypted)' : 'The password could not be saved on this computer'); passSt(); };
+      passSt();
+      (async () => { const ff = await host?.ffmpegInfo?.(); if (!$('#cmFf', m)) return;
+        $('#cmFf', m).innerHTML = ff ? 'Received through <b>FFmpeg</b> (found).' : 'Network cameras need <b>FFmpeg</b> on this computer. <button class="sm" id="cmFfPick">Find ffmpeg.exe…</button>';
+        if ($('#cmFfPick', m)) $('#cmFfPick', m).onclick = async () => { if (await host.ffmpegChoose()) { netcamSent = ''; netcamSync(); drawDetail(); } }; })();
+    } else $('#cmDev', m).onchange = e => { const d = E.devs.find(x => x.deviceId === e.target.value); c.deviceId = e.target.value; if (d) c.devLabel = d.label; save(); broadcast(); drawList(); drawDetail(); };
     $('#cmRes', m).onchange = e => { const [w, h] = (e.target.value || '0x0').split('x').map(Number); c.w = w; c.h = h; save(); broadcast(); drawList(); drawDetail(); };
     $('#cmFps', m).onchange = e => { c.fps = +e.target.value || 0; save(); broadcast(); drawList(); drawDetail(); };
     m.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const [dx, dy] = b.dataset.mv.split(',').map(Number); setFr({...E.fr, x: E.fr.x + dx * .2, y: E.fr.y + dy * .2}); });
@@ -133,6 +166,7 @@ async function openCameras(selId){
       (await openCameras(sel))._setFrame(fr); };
     $('#cmDel', m).onclick = () => { if (!confirm(`Remove ${c.name}? Its presets go too.`)) return;
       for (const [k] of CAM_SCREENS) if (live.cams?.[k]?.camId === c.id) live.cams[k] = null;
+      if (c.net) host?.netcamPass?.(c.id, '');
       db.cameras = db.cameras.filter(x => x !== c); E.sel = db.cameras[0]?.id || null; save(); broadcast(); renderCamBox(); drawDevs(); drawList(); drawDetail(); };
   };
   drawList(); drawDetail(); scan().then(drawDetail);

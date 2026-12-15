@@ -2,7 +2,7 @@
 // Operator console on the main monitor. Output, Alternate output and Foldback each go
 // full-screen on the display chosen in Displays (Auto = the next free external display).
 // Optional phone remote: a small web server on the local network, protected by a PIN.
-const { app, BrowserWindow, screen, shell, Menu, ipcMain, session, dialog, net } = require('electron');
+const { app, BrowserWindow, screen, shell, Menu, ipcMain, session, dialog, net, safeStorage } = require('electron');
 const path = require('path');
 const http = require('http');
 const os = require('os');
@@ -300,6 +300,117 @@ ipcMain.handle('rec-stop', async e => {
   return recState();
 });
 ipcMain.handle('rec-state', e => fromMain(e) ? recState() : null);
+
+/* --- Network cameras (RTSP, SRT, RTMP, HTTP): FFmpeg (the church's own copy, found like the audio converter's) reads
+   the stream and turns it into JPEG pictures of the chosen size, which go to the windows showing the camera through
+   the app's own messaging (no network port is opened). One FFmpeg per camera, started when a window shows it, stopped
+   a few seconds after none does, restarted when the connection drops. Passwords are kept encrypted with Windows'
+   protection (safeStorage) in netcam-secrets.json, never sent back to the pages and never written to the log. --- */
+const netcams = new Map();   // id -> {cfg, proc, subs: Set<webContents>, state, error, buf, retry, tries, stopT, frames}
+let netcamCfg = {};          // id -> {url, user, w, h, fps, transport} from the main window (no passwords)
+const secretsFile = () => path.join(app.getPath('userData'), 'netcam-secrets.json');
+let secrets = null;
+const loadSecrets = () => secrets ||= (() => { try { return JSON.parse(fs.readFileSync(secretsFile(), 'utf8')); } catch { return {}; } })();
+const getSecret = id => { const s = loadSecrets()[id]; if (!s || !safeStorage.isEncryptionAvailable()) return ''; try { return safeStorage.decryptString(Buffer.from(s, 'base64')); } catch { return ''; } };
+const fromApp = e => /^file:\/\//i.test(e.sender.getURL());
+const redact = (s, id) => { let t = String(s || '').replace(/(\w+:\/\/)[^/@\s]*@/g, '$1***@').replace(/(passphrase|password|pass|pwd)=[^&\s]*/gi, '$1=***');
+  const p = id && getSecret(id); if (p) t = t.split(p).join('***'); return t; };
+function netcamUrl(id){
+  const c = netcamCfg[id]; if (!c) return null;
+  const u = new URL(c.url), pass = getSecret(id);
+  if (u.protocol === 'srt:') { if (pass) u.searchParams.set('passphrase', pass); if (!u.searchParams.has('mode')) u.searchParams.set('mode', 'caller'); }
+  else if (c.user || pass) { u.username = encodeURIComponent(c.user || ''); u.password = encodeURIComponent(pass); }
+  return u.toString();
+}
+function netcamTell(n){ const msg = { id: n.id, state: n.state, error: n.error };
+  for (const wc of [...n.subs, mainWin && mainWin.webContents].filter(Boolean)) if (!wc.isDestroyed()) wc.send('netcam-state', msg); }
+function netcamStart(n){
+  clearTimeout(n.retry); n.retry = null;
+  const ff = findFfmpeg(), c = netcamCfg[n.id];
+  if (!ff) { n.state = 'error'; n.error = 'needs FFmpeg (see the Cameras window)'; return netcamTell(n); }
+  if (!c) { n.state = 'error'; n.error = 'unknown camera'; return netcamTell(n); }
+  let url; try { url = netcamUrl(n.id); } catch { n.state = 'error'; n.error = 'the address is not valid'; return netcamTell(n); }
+  const w = Math.max(160, Math.min(3840, +c.w || 1280)), h = Math.max(90, Math.min(2160, +c.h || 720)), fps = Math.max(5, Math.min(60, +c.fps || 30));
+  const rtsp = /^rtsps?:/i.test(url);
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...(rtsp ? ['-rtsp_transport', c.transport === 'udp' ? 'udp' : 'tcp', '-timeout', '5000000'] : ['-rw_timeout', '5000000']),
+    '-fflags', 'nobuffer', '-flags', 'low_delay', '-threads', '2', '-i', url, '-an', '-filter_threads', '1',   // two decoding threads: one per core used far more memory (about 200 MB a camera on 24 cores)
+    '-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,fps=${fps}`, '-q:v', '5', '-f', 'mjpeg', 'pipe:1'];
+  n.state = 'connecting'; n.error = ''; n.buf = Buffer.alloc(0); n.starts = (n.starts || 0) + 1; netcamTell(n);
+  log('info', `network camera ${c.name || n.id}: connecting to ${redact(c.url, n.id)}`);
+  const p = n.proc = require('child_process').spawn(ff, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let errText = '';
+  p.stderr.on('data', d => { errText = (errText + d).slice(-600); });
+  p.stdout.on('data', d => {
+    n.buf = n.buf.length ? Buffer.concat([n.buf, d]) : d;
+    for (;;) {   // whole JPEG pictures: from the start marker FFD8 to the end marker FFD9 (FFmpeg's pictures carry nothing else)
+      const s = n.buf.indexOf(Buffer.from([0xff, 0xd8])); if (s < 0) { n.buf = Buffer.alloc(0); break; }
+      const e = n.buf.indexOf(Buffer.from([0xff, 0xd9]), s + 2); if (e < 0) { if (s) n.buf = n.buf.subarray(s); break; }
+      const frame = n.buf.subarray(s, e + 2); n.buf = n.buf.subarray(e + 2);
+      if (n.state !== 'live') { n.state = 'live'; n.error = ''; n.tries = 0; netcamTell(n); log('info', `network camera ${c.name || n.id}: receiving`); }
+      n.frames = (n.frames || 0) + 1;
+      for (const wc of n.subs) if (!wc.isDestroyed()) wc.send('netcam-frame', n.id, new Uint8Array(frame));
+    }
+  });
+  p.on('error', err => { errText = err.message; });
+  p.on('exit', code => {
+    if (n.proc !== p) return; n.proc = null;
+    if (!n.subs.size) { n.state = 'off'; return; }
+    const why = redact(errText.trim().split(/\r?\n/).pop() || `stopped (${code})`, n.id), was = n.state;
+    n.state = 'error';
+    n.error = /401|Unauthorized/i.test(why) ? 'the user name or password was refused'
+      : /404|Not Found/i.test(why) ? 'the camera has no stream at that address (check the path after the port)'
+      : was === 'live' ? 'the connection dropped: reconnecting'
+      : /refused|timed out|Network is unreachable|No route|I\/O error|Connection setup/i.test(why) ? (/^srt:/i.test(c.url) ? 'no picture: the camera isn\'t sending, or the address or passphrase is wrong' : 'cannot reach the camera at that address')
+      : /Invalid data|could not find codec|Unsupported/i.test(why) ? 'the camera sends a format FFmpeg can\'t read' : why.slice(0, 160);
+    netcamTell(n); log('warn', `network camera ${c.name || n.id}: ${n.error} (${why.slice(0, 200)})`);
+    n.tries = (n.tries || 0) + 1; n.retry = setTimeout(() => n.subs.size && netcamStart(n), Math.min(10000, 1500 * n.tries));
+  });
+}
+function netcamStop(n){ clearTimeout(n.retry); n.retry = null; if (n.proc) { const p = n.proc; n.proc = null; try { p.kill(); } catch {} } n.state = 'off'; }
+ipcMain.on('netcam-config', (e, list) => {
+  if (!fromMain(e) || !Array.isArray(list)) return;
+  const next = {}, prev = netcamCfg;
+  for (const c of list.slice(0, 32)) if (c && typeof c.id === 'string' && /^(rtsps?|srt|rtmps?|https?|udp|rtp):\/\//i.test(String(c.url || '')))
+    next[c.id] = { url: String(c.url).slice(0, 500), user: String(c.user || '').slice(0, 100), name: String(c.name || '').slice(0, 60), w: +c.w || 1280, h: +c.h || 720, fps: +c.fps || 30, transport: c.transport === 'udp' ? 'udp' : 'tcp' };
+  netcamCfg = next;
+  for (const [id, n] of netcams) if (JSON.stringify(prev[id]) !== JSON.stringify(next[id]) && n.subs.size) { netcamStop(n); netcamStart(n); }
+});
+ipcMain.handle('netcam-pass', (e, id, pass) => {
+  if (!fromMain(e) || typeof id !== 'string') return false;
+  const s = loadSecrets();
+  if (!pass) delete s[id];
+  else { if (!safeStorage.isEncryptionAvailable()) return false; s[id] = safeStorage.encryptString(String(pass).slice(0, 200)).toString('base64'); }
+  fs.writeFileSync(secretsFile(), JSON.stringify(s));
+  const n = netcams.get(id); if (n && (n.proc || n.retry)) { netcamStop(n); if (n.subs.size) netcamStart(n); }
+  return true;
+});
+ipcMain.handle('netcam-has-pass', (e, id) => fromMain(e) && !!loadSecrets()[id]);
+ipcMain.on('netcam-sub', (e, id, on) => {
+  if (!fromApp(e) || typeof id !== 'string') return;
+  let n = netcams.get(id); if (!n) { n = { id, subs: new Set(), state: 'off', error: '' }; netcams.set(id, n); }
+  const wc = e.sender;
+  if (on) { if (!n.subs.has(wc)) { n.subs.add(wc); wc.once('destroyed', () => { n.subs.delete(wc); netcamIdle(n); }); }
+    clearTimeout(n.stopT); if (!n.proc && !n.retry) netcamStart(n); else wc.send('netcam-state', { id, state: n.state, error: n.error }); }
+  else { n.subs.delete(wc); netcamIdle(n); }
+});
+function netcamIdle(n){ clearTimeout(n.stopT); if (!n.subs.size) n.stopT = setTimeout(() => { if (!n.subs.size) { netcamStop(n); log('info', `network camera ${(netcamCfg[n.id] || {}).name || n.id}: stopped (not shown)`); } }, 5000); }
+app.on('before-quit', () => { for (const n of netcams.values()) { n.subs.clear(); netcamStop(n); } });
+setInterval(() => { for (const n of netcams.values()) { n.fps = (n.frames || 0) - (n.f0 || 0); n.f0 = n.frames || 0; } }, 1000).unref();
+
+// Diagnostics: each process's CPU and memory, the network cameras, the recording and the disk it goes to
+ipcMain.handle('diag-info', async e => {
+  if (!fromMain(e)) return null;
+  const wins = new Map(BrowserWindow.getAllWindows().map(w => { try { return [w.webContents.getOSProcessId(), w.getTitle().replace(/^SanctuaryCue — /, '')]; } catch { return [0, '']; } }));
+  const procs = app.getAppMetrics().map(p => ({ name: p.type === 'Browser' ? 'Main process' : p.type === 'GPU' ? 'Graphics (GPU process)' : p.type === 'Tab' ? (wins.get(p.pid) || 'Window') : (p.name || p.type),
+    cpu: p.cpu.percentCPUUsage || 0, mem: (p.memory.workingSetSize || 0) * 1024 }));
+  const ffs = [...netcams.values()].filter(n => n.proc).length;
+  let recFree = 0; try { const st = await fs.promises.statfs(fs.existsSync(recFolder()) ? recFolder() : app.getPath('videos')); recFree = st.bavail * st.bsize; } catch {}
+  return { summary: systemSummary().replace(/ · graphics:.*$/, ''), gpu: gpuStatus().replace(/^graphics: /, ''), cpus: os.cpus().length,
+    cpu: procs.reduce((a, p) => a + p.cpu, 0), mem: procs.reduce((a, p) => a + p.mem, 0), freeMem: os.freemem(), totalMem: os.totalmem(),
+    procs: [...procs, ...(ffs ? [{ name: `FFmpeg for network cameras (${ffs})`, cpu: 0, mem: 0, note: 'running (its own programs: see Task Manager for their use)' }] : [])].filter(p => p.cpu >= 0.05 || p.mem > 30e6 || p.note),
+    netcams: [...netcams.values()].map(n => ({ id: n.id, state: n.state, error: n.error, fps: n.state === 'live' ? n.fps || 0 : 0, restarts: Math.max(0, (n.starts || 1) - 1), shownIn: n.subs.size })),
+    rec: recState(), recFolder: recFolder(), recFree, ffmpeg: !!findFfmpeg() };
+});
 ipcMain.handle('rec-folder', e => { if (!fromMain(e)) return; fs.mkdirSync(recFolder(), { recursive: true }); shell.openPath(recFolder()); });
 ipcMain.on('remote-state', (e, s) => { if (fromMain(e)) remoteState = s; });
 const remoteInfo = () => ({ enabled: C.enabled, obs: C.obs, api: C.api, pin: C.pin, port: C.port, urls: lanUrls(), local: `http://127.0.0.1:${C.port}`, running: !!server, obsClients: obsClients.size });
@@ -596,8 +707,8 @@ ipcMain.handle('take-open-files', e => {
 ipcMain.handle('save-file', async (e, name, bytes, kind) => {
   if (!fromMain(e) || !(bytes instanceof Uint8Array)) return null;
   const png = kind === 'png';
-  const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : png ? [{ name: 'PNG picture', extensions: ['png'] }] : [{ name: 'All files', extensions: ['*'] }];
-  const r = await dialog.showSaveDialog(mainWin, { title: png ? 'Save picture' : 'Save schedule', defaultPath: path.join(app.getPath(png ? 'pictures' : 'documents'), String(name || 'schedule').replace(/[\\/:*?"<>|]/g, '_')), filters });
+  const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : png ? [{ name: 'PNG picture', extensions: ['png'] }] : kind === 'text' ? [{ name: 'Text', extensions: ['txt'] }] : [{ name: 'All files', extensions: ['*'] }];
+  const r = await dialog.showSaveDialog(mainWin, { title: png ? 'Save picture' : kind === 'text' ? 'Save report' : 'Save schedule', defaultPath: path.join(app.getPath(png ? 'pictures' : 'documents'), String(name || 'schedule').replace(/[\\/:*?"<>|]/g, '_')), filters });
   if (r.canceled || !r.filePath) return null;
   await fs.promises.writeFile(r.filePath, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   return r.filePath;

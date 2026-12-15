@@ -67,11 +67,28 @@ Nothing here has been checked with a real Mevo Start yet.
 - [ ] Recording the Output (the room's picture) as well as the Stream window
 - [ ] NDI output (see *Native NDI*)
 
-## Phase 5: other sources and checks
+## Phase 5: other sources and checks (1.32) ✔
 
-- [ ] RTSP / SRT network cameras: these need a helper program (for example FFmpeg) to decode the stream. Passwords would be kept in Windows' protected storage and never written to the log.
-- [ ] Diagnostics window: cameras, NDI runtime, graphics acceleration, CPU and memory, with an exportable report
-- [ ] Measured performance with 1, 2, 4 and 8 cameras on real hardware
+- [x] Network cameras over **SRT** (tested with a local SRT stream with a passphrase) and **RTSP / RTMP / HTTP** (the same FFmpeg path, but not tested: no RTSP camera or server here). FFmpeg on the computer is needed. Passwords and passphrases are kept encrypted with Windows' protection, never in the schedule data, the log or the addresses shown 🧪 👀
+- [x] Clear messages (wrong passphrase or address, connection dropped, password refused, no stream at that path) and reconnecting by itself 🧪 👀
+- [x] Diagnostics window (🩺, in the Cameras and Production windows): each process's CPU and memory, each window's frames a second, each camera's size and frame rate, network connections, sound levels, recording and free disk space; saved as a text report 🧪 👀
+- [x] Measured with 1, 2, 4 and 8 network cameras (see *Measured performance* below)
+- [ ] NDI runtime in diagnostics (with native NDI, see below)
+- [ ] One FFmpeg for several cameras (each FFmpeg takes about 200 MB with the "full" FFmpeg build)
+- [ ] Measured with real cameras and an RTSP camera
+
+### Measured performance (1.32)
+
+On the development PC (24 cores, 16 GB, 3 screens), with 1280 × 720 at 30 fps SRT test streams. The test streams were encoded on the same PC, so the FFmpeg figures are higher than they'd be with real cameras. Every camera was shown in the Production window, with one also on the Stream window:
+
+| Cameras | Frames shown, each camera | Production / Stream window | SanctuaryCue CPU | FFmpeg CPU (all) | SanctuaryCue memory | FFmpeg memory (all) |
+|---|---|---|---|---|---|---|
+| 1 | 30 | 60 / 60 fps | 2 % of a core | 11 % of a core | 860 MB | 190 MB |
+| 2 | 30 | 60 / 60 fps | 2 % | 43 % | 790 MB | 390 MB |
+| 4 | 30 | 60 / 60 fps | 6 % | 123 % | 970 MB | 780 MB |
+| 8 | 30 | 60 / 60 fps | 18 % | 370 % | 1.1 GB | 1.6 GB |
+
+A computer with fewer cores reaches its limit sooner. Diagnostics shows the same figures on the church's own computer; check them in a rehearsal.
 
 ## Needs something from outside
 

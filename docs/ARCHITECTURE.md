@@ -35,7 +35,7 @@ One page, `app/index.html`, is every window. Its address says which window it is
 | `js/editor/` | The full-screen song / presentation / text editor |
 | `js/studio/` | The Studio: QR codes, templates and brand kit, drawing, the Studio window, matching sets |
 | `js/features/` | Volunteer mode, Sunday check, playlists, lower thirds, slide actions, schedule files, sermon notes and hymn numbers, the run sheet, backups, backgrounds and countdown, updates, the pre-service check |
-| `js/video/` | Live cameras: the shared camera feeds (`sources.js`, loaded early so every window can draw them) the camera list, routing and framing (`cameras.js`), live production with its window (`production.js`, `production-window.js`), layouts and their editor (`layouts.js`, `layout-editor.js`) scenes (`scenes.js`), and the stream's privacy, sound and recording (`stream-out.js`, `sound.js`). See [LIVE_VIDEO_ARCHITECTURE.md](LIVE_VIDEO_ARCHITECTURE.md). |
+| `js/video/` | Live cameras: the shared camera feeds (`sources.js`, loaded early so every window can draw them) the camera list, routing and framing (`cameras.js`), live production with its window (`production.js`, `production-window.js`), layouts and their editor (`layouts.js`, `layout-editor.js`) scenes (`scenes.js`), the stream's privacy, sound and recording (`stream-out.js`, `sound.js`), and diagnostics (`diagnostics.js`). See [LIVE_VIDEO_ARCHITECTURE.md](LIVE_VIDEO_ARCHITECTURE.md). |
 | `js/integrations/` | OBS, SongSelect, PowerPoint, EasyWorship, YouTube, the phone remote |
 | `js/start.js` | Loaded last: starts the window the address asks for |
 

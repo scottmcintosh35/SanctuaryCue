@@ -9,7 +9,7 @@ function runProduction(){
   document.body.innerHTML = `<div class="pdtop"><b>🎬 Production</b>
       <span class="pdgrp" id="pdTargets" title="The screens that show the Program camera"></span>
       <button id="pdPriv" title="Show the privacy screen on the livestream only (P stays Previous). Right-click to set it up.">🔓 Privacy</button>
-      <button id="pdRec" title="Record the Stream window with the sound mix">● Record</button><span id="pdRecT" class="pdrect"></span><button class="sm" id="pdRecF" title="Open the recordings folder">📁</button>
+      <button id="pdRec" title="Record the Stream window with the sound mix">● Record</button><span id="pdRecT" class="pdrect"></span><button class="sm" id="pdRecF" title="Open the recordings folder">📁</button><button class="sm" id="pdDiag" title="Diagnostics: frames a second, cameras, sound, recording (opens in the main window)">🩺</button>
       <span class="grow"></span><span id="pdStatus" class="pdstat"></span>
       <button id="pdCams" title="Add cameras, name them and save framing presets">⚙ Cameras…</button></div>
     <div class="pdmain">
@@ -170,7 +170,7 @@ function runProduction(){
   $p('#pdFtb').onclick = () => cmd({cmd: 'black'}); $p('#pdFrz').onclick = () => cmd({cmd: 'freeze'}); $p('#pdPrev').onclick = () => cmd({cmd: 'previous'});
   $p('#pdCams').onclick = () => cmd({cmd: 'cameras'});
   $p('#pdPriv').onclick = () => cmd({cmd: 'privacy'}); $p('#pdPriv').oncontextmenu = e => { e.preventDefault(); cmd({cmd: 'privacySetup'}); };
-  $p('#pdRec').onclick = () => cmd({cmd: 'rec'}); $p('#pdRecF').onclick = () => cmd({cmd: 'recFolder'});
+  $p('#pdRec').onclick = () => cmd({cmd: 'rec'}); $p('#pdRecF').onclick = () => cmd({cmd: 'recFolder'}); $p('#pdDiag').onclick = () => cmd({cmd: 'diag'});
   let recSince = 0;
   setInterval(() => { const s = recSince ? Math.max(0, Math.round((Date.now() - recSince) / 1000)) : 0;
     $p('#pdRecT').textContent = recSince ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : ''; }, 500);
