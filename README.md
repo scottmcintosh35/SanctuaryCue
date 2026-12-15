@@ -17,7 +17,7 @@ Windows 10 or 11. The app isn't code-signed, so Windows SmartScreen may say *"Wi
 
 ## See it in action
 
-A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and smaller slides, John 3:16 in two versions side by side, a hymn brought up by typing its number, the video controls, and moving a box to a new place:
+A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in two versions side by side and a hymn brought up by typing its number. Then the Production window for the livestream: scenes that change the camera, the name titles and the ticker in one click, the words beside the camera, and recording:
 
 ![SanctuaryCue demo](docs/demo.gif)
 
@@ -28,6 +28,10 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 **The main window:** schedule on the left, slides in the middle, Live and Next Up on the right, and the library along the bottom.
 
 ![Main window](docs/screenshots/main.png)
+
+**The Production window** for the livestream: Preview and Program, Cut and Auto with a T-bar, scenes along the middle, the cameras and layouts below, and the stream's sound mixer. (The camera picture here is a drawing standing in for a real camera.)
+
+![Production window](docs/screenshots/production.png)
 
 | What the congregation sees | Two Bible versions side by side |
 |---|---|
@@ -76,7 +80,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, bigger and sm
 - **Foldback 2:** a second confidence monitor with its own display, layout and options.
 - **Foldback layout designer:** drag and resize the current and next slide, clock, timer, stage message, sermon notes, audience view and key & tempo, with ready-made Preacher, Band and Audience layouts.
 - **Foldback layouts:** current + next, current only, what the audience sees + next, or your own. Optional clock, timer, section names, **chords**, **key & tempo**, **sermon notes** and stage messages.
-- **📷 Live cameras:** a USB webcam, capture card, Logitech Mevo Start (webcam mode) or NDI camera (through NDI Tools' Webcam Input) live behind the words on the Output, Alternate output or Stream window, each with its own camera. Digital pan, tilt and zoom with framing presets that glide. A **🎬 Production window** with Preview and Program, cut / mix / dip to black, a T-bar, fade to black, freeze, camera health, a backup camera if one stops, keys and Stream Deck commands. **Layouts** (picture in picture, side by side, camera over the slides) with a drag-and-drop editor, and **scenes** that recall a camera or layout with its transition and lower third. **Network cameras** (RTSP / SRT through FFmpeg), a **diagnostics** window, **stream privacy** (a privacy screen on the livestream only), a **stream sound mixer** (soundboard and camera mics, meters, lip-sync delay, audio that follows a camera) and **recording** of the stream. See the [Mevo Start setup guide](docs/MEVO_START_SETUP.md) and the [live video roadmap](docs/LIVE_VIDEO_ROADMAP.md).
+- **📷 Live cameras:** a USB webcam, capture card, Logitech Mevo Start (webcam mode) or NDI camera (through NDI Tools' Webcam Input) live behind the words on the Output, Alternate output or Stream window, each with its own camera. Digital pan, tilt and zoom with framing presets that glide. A **🎬 Production window** with Preview and Program, cut / mix / dip to black, a T-bar, fade to black, freeze, camera health, a backup camera if one stops, keys and Stream Deck commands. **Layouts** (picture in picture, side by side, camera over the slides) with a drag-and-drop editor, and **scenes** that recall a camera or layout with its transition and lower third, and can also set which screens the Program goes to and turn the brand, ticker and stream privacy on or off. Layouts can show a **picture or looping video from Media**, and if a camera stops the Production window can switch to a **standby picture**. **Network cameras** (RTSP / SRT through FFmpeg), a **diagnostics** window, **stream privacy** (a privacy screen on the livestream only), a **stream sound mixer** (soundboard and camera mics, meters, lip-sync delay, audio that follows a camera) and **recording** of the stream, the room's Output, or both. See the [Mevo Start setup guide](docs/MEVO_START_SETUP.md) and the [live video roadmap](docs/LIVE_VIDEO_ROADMAP.md).
 - **Stream overlay for OBS:** lower-third lyrics as a see-through **OBS Browser Source** (no green screen; OBS can be on another computer), or a green-screen window for vMix.
 - **OBS scene switching:** connects to OBS's built-in WebSocket server and switches scenes when a video goes live, when anything else goes live, and when the screens are cleared.
 - **Slide actions (⚡):** a slide can play, stop or fade audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or move on to the next item after N seconds.
