@@ -397,6 +397,21 @@ function netcamIdle(n){ clearTimeout(n.stopT); if (!n.subs.size) n.stopT = setTi
 app.on('before-quit', () => { for (const n of netcams.values()) { n.subs.clear(); netcamStop(n); } });
 setInterval(() => { for (const n of netcams.values()) { n.fps = (n.frames || 0) - (n.f0 || 0); n.f0 = n.frames || 0; } }, 1000).unref();
 
+// A dialog in the main window asked for from another window (e.g. the Production window): bring the main window in front
+// of it, then give the focus back to that window when the dialog closes.
+let raisedFrom = null;
+ipcMain.on('raise-main', e => {
+  if (!fromMain(e) || !mainWin) return;
+  const f = BrowserWindow.getFocusedWindow(); raisedFrom = f && f !== mainWin ? f : null;
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show(); mainWin.moveTop(); mainWin.focus();
+});
+ipcMain.on('raise-back', e => {
+  if (!fromMain(e)) return;
+  const w = raisedFrom; raisedFrom = null;
+  if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.moveTop(); w.focus(); }
+});
+
 // Diagnostics: each process's CPU and memory, the network cameras, the recording and the disk it goes to
 ipcMain.handle('diag-info', async e => {
   if (!fromMain(e)) return null;

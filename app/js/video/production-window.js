@@ -37,6 +37,25 @@ function runProduction(){
   const $p = s => document.querySelector(s), m = receiverMedia();
   const pv = createStage($p('#pvScr'), m.mediaURL, {yt: 'mute'}), pg = createStage($p('#pgScr'), m.mediaURL, {yt: 'mute'});
   const cmd = o => rsend({type: 'prod', ...o});
+  // The monitors are 16:9 and as wide as their column, which on a shorter screen pushes the camera grid, the sound and
+  // the bottom row off the window. Narrow them until everything fits, keeping the camera grid at least 120 px high.
+  const fitMon = () => {
+    document.body.classList.toggle('pdcompact', window.innerHeight < 880);   // smaller buttons and T-bar in the middle
+    const scr = [$p('#pvScr'), $p('#pgScr')], grid = $p('#pdGrid'), col = scr[0].parentElement.getBoundingClientRect().width;
+    const others = [...document.body.children].filter(e => e !== grid && getComputedStyle(e).position !== 'fixed' && getComputedStyle(e).display !== 'none').reduce((a, e) => a + e.getBoundingClientRect().height, 0);
+    const h = scr[0].getBoundingClientRect().height, over = others + 120 - window.innerHeight;
+    // never smaller than the middle column's height allows: the row is that tall anyway (on a very short window the page scrolls)
+    const mon = scr[0].parentElement, ctl = $p('.pdctl'), hOf = e => e.getBoundingClientRect().height;
+    const around = [...mon.children].filter(e => e !== scr[0]).reduce((a, e) => a + hOf(e), 0) + 12;   // the label and the presets, with the gaps
+    const ctlH = [...ctl.children].reduce((a, e) => a + hOf(e), 0) + (ctl.children.length - 1) * parseFloat(getComputedStyle(ctl).rowGap || 0);
+    const floor = Math.max(240, (ctlH - around) * 16 / 9);
+    const w = Math.max(floor, Math.min(col, (h - over) * 16 / 9));
+    if (Math.abs(w - scr[0].getBoundingClientRect().width) > 2) scr.forEach(s => { s.parentElement.style.setProperty('--monw', w + 'px'); });
+  };
+  window.addEventListener('resize', fitMon);
+  const ro = new ResizeObserver(() => requestAnimationFrame(fitMon));
+  for (const e of document.body.children) if (e.id !== 'pdGrid') ro.observe(e);   // the sound panel opening, a new sound strip, a wrapped bottom row
+  setTimeout(fitMon, 50);
   let L = null, tiles = new Map(), tdrag = false;
   const target = () => (L.prod.cfg.targets[0] || 'stream'), camOf = id => L.prod.cams.find(c => c.id === id) || L.prod.layouts.find(c => c.id === id)
     || (typeof id === 'string' && id.startsWith('media:') && L.prod.media.filter(x => 'media:' + x.id === id).map(x => ({id, name: '🖼 ' + x.name}))[0]) || null;

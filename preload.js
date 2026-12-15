@@ -50,6 +50,8 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   logOpen: () => ipcRenderer.invoke('log-open'),
   logSave: () => ipcRenderer.invoke('log-save'),
   diagInfo: () => ipcRenderer.invoke('diag-info'),
+  raiseMain: () => ipcRenderer.send('raise-main'),
+  raiseBack: () => ipcRenderer.send('raise-back'),
   netcamConfig: list => ipcRenderer.send('netcam-config', list),
   netcamPass: (id, pass) => ipcRenderer.invoke('netcam-pass', id, pass),
   netcamHasPass: id => ipcRenderer.invoke('netcam-has-pass', id),

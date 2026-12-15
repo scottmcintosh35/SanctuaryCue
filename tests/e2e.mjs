@@ -516,6 +516,8 @@ test('live production: Preview and Program, take with a mix, the T-bar, black, p
     save(); live.prod = null; prodCmd({cmd: 'targets', targets: ['main']}); prodCmd({cmd: 'settings', tr: {mode: 'mix', ms: 400}, fallback: {mode: 'backup', backup: 'Pulpit'}});
     goLive(svc().items.find(i => i.type === 'song').id, 0); openProduction(); ${W(2500)} return 1;`);
   const prod = await connect(u => u.includes('view=prod'));
+  const fit = await prod.run(`${W(1200)} const f = document.querySelector('.pdfoot').getBoundingClientRect(); return {inner: innerHeight, bottom: Math.round(f.bottom), mon: Math.round(document.querySelector('#pvScr').getBoundingClientRect().width)};`);
+  ok(fit.bottom <= fit.inner + 1 && fit.mon >= 400, 'the Production window fits its window, bottom row included: ' + JSON.stringify(fit));
   const tiles = await prod.run(`${W(1500)} return [...document.querySelectorAll('.pdcam')].map(t => t.innerText.replace(/\\s+/g, ' ').trim());`);
   ok(tiles.length === 2 && /1 Wide \d+ fps · 720p/.test(tiles[0]) && /2 Pulpit \d+ fps · 360p/.test(tiles[1]), 'the Production window lists both cameras with their frames a second and size: ' + tiles);
   // keys in the Production window: 1 = Preview, Enter = cut

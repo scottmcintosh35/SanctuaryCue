@@ -37,8 +37,14 @@ function openPanels(){
   m.querySelectorAll('[data-pn]').forEach(cb => cb.onchange = () => { const c = panelCfg(); c.hidden = c.hidden.filter(x => x !== cb.dataset.pn); if (!cb.checked) c.hidden.push(cb.dataset.pn); applyPanels(); save(); });
   $('#pnReset', m).onclick = () => { db.settings.panels = {}; applyPanels(); save(); m.classList.remove('open'); toast('Boxes reset'); };
 }
+// A dialog asked for from another SanctuaryCue window (the Production window's ⚙ Cameras…, ＋ Scene, ▦ Layouts…) opens
+// here in the main window: bring this window to the front for it, and give the other window its place back afterwards.
+let modalRaised = false, modalWatch = null;
 function modal(title, bodyHTML, onSave, saveLabel = 'Save'){
   const m = $('#modal');
+  if (!modalWatch) { modalWatch = new MutationObserver(() => { if (modalRaised && !m.classList.contains('open')) { modalRaised = false; host?.raiseBack?.(); } });
+    modalWatch.observe(m, {attributes: true, attributeFilter: ['class']}); }
+  if (!modalRaised && host?.raiseMain && !document.hasFocus()) { modalRaised = true; host.raiseMain(); }
   m.innerHTML = `<div class="card"><h2>${esc(title)}</h2><div class="mb">${bodyHTML}</div><div class="foot"><button data-x>${onSave ? 'Cancel' : 'Close'}</button>${onSave ? `<button class="acc" data-s>${esc(saveLabel)}</button>` : ''}</div></div>`;
   m.classList.add('open');
   const close = () => m.classList.remove('open');
