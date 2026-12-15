@@ -23,6 +23,8 @@ So everything that already sits over a background (themes, lyrics, Scripture wit
 | `js/video/layouts.js` | Draws layouts and any source picture (`srcPicture`), in every window. |
 | `js/video/layout-editor.js` | **Control window only.** The ▦ Layouts window and the ready-made layouts. |
 | `js/video/scenes.js` | **Control window only.** Production scenes: recall onto Preview, take with a transition and a lower third, the scene editor. |
+| `js/video/sound.js` | **Stream window.** The sound mix (inputs, levels, delay, follows a camera, meters) and the recorder. |
+| `js/video/stream-out.js` | **Control window.** Stream privacy and its setup, the mix settings and commands, starting and stopping recordings, the privacy / record buttons in the Live cameras box. |
 | `js/output/stage.js` | Draws a `camera` background. A new **framing** moves the existing picture (a CSS transition) instead of starting a new one, so framing changes are smooth and don't reopen the camera. |
 | `js/output/receivers.js` | Each screen (`main`, `alt`, `stream`) takes **its own** camera from `live.cams`. Black and Output off still win. The OBS Browser Source page can't open cameras (it runs inside OBS), so it never shows one. |
 | `main.js` | Camera permission is given **only to SanctuaryCue's own pages** (`file://`). Web pages shown inside SanctuaryCue (such as YouTube players) can't open cameras. |
@@ -66,6 +68,21 @@ live.cams.stream = { camId, frame, tr: {mode: 'cut' | 'mix' | 'dip' | '', ms}, f
 
 **Scenes** (`js/video/scenes.js`, `db.scenes`) recall a source with its framing onto Preview, and on Take apply their transition and lower third. Preview has its own framing (`live.prod.pvFrames`), applied when it is taken, so recalling a scene never moves what's on Program.
 
+## The stream's sound, privacy and recording
+
+- **Privacy** (`js/video/stream-out.js`): `live.privacy` adds `privacy` to the live message, and `screenState()` gives the Stream window the privacy screen (the OBS page shows nothing). The Output and Alternate are not affected. The Production window's Program monitor shows it; Preview keeps showing the next shot.
+- **Sound** (`js/video/sound.js`, running in the Stream window, the picture that is streamed and recorded):
+  - Each source is a `getUserMedia` audio input, with echo cancellation and noise suppression off. It runs through a delay node, a gain node and an analyser into the master.
+  - The settings (`db.settings.mix`) arrive with every live message (`mixPayload()`), together with `onAir`, the cameras on the stream (a layout's too). A source that *follows* a camera fades out while that camera isn't on air.
+  - Levels glide over 50 ms, so changes never click. The mix is only played to a speaker when an output is chosen (`AudioContext.setSinkId`).
+  - The meters are peak dBFS sent on the BroadcastChannel ten times a second; the Production window draws them, and "stale" meters mean the Stream window is closed.
+- **Recording:**
+  - The main process starts it by running `recBegin()` in the Stream window as a user action. That window captures its own frame with `getDisplayMedia`; `setDisplayMediaRequestHandler` in `main.js` allows that frame only.
+  - It adds the mix's audio track and records with `MediaRecorder` (MKV, H.264 + Opus) in one-second pieces. The pieces go to the main process in order (`rec-chunk`), which writes them to `Videos\SanctuaryCue Recordings` with a name it chooses. Only the Stream window may send pieces, and only the main window may start or stop.
+  - Chromium's MP4 recorder keeps everything in memory until it stops, which is why MKV is used.
+  - Afterwards, if FFmpeg is found, the MKV is copied (`-c copy`) to an MP4 and removed once the MP4 is complete.
+  - The tests record into their own folder (`SANCTUARYCUE_REC_DIR`).
+
 ## When a camera stops
 
 While a production screen is set, the control window keeps a tiny hidden picture of the Program camera, and of one that stopped. Every second it checks the feed (`camHealth`): no live track, or a muted track (no frames) for 3 seconds, counts as stopped. It then does what the church chose:
@@ -95,5 +112,6 @@ The picture fills the screen (`object-fit: cover`). `frame = {z, x, y}` sets the
   - changing the framing moves the same picture;
   - a missing camera says so and keeps trying;
   - layouts: picture in picture with both cameras playing, a box moved live in the same picture, camera over the slides with the words in the slide's box; a scene on Preview not moving the Program, then taken with its lower third in the chosen look; the layout editor;
+  - stream sound with a simulated microphone playing a 440 Hz tone at −12 dB: the meters, a level change, a source that follows a camera, privacy's screen and mute, and a recording that grows while it records and is saved as a real MKV or MP4;
   - in the Production window: keys, cut, the T-bar mix at 40 % and all the way, Auto with a mix and a preset, Previous, fade to black, the backup camera taking over when the Program camera's track is stopped, and the control-link commands.
 - **Not tested:** real cameras, including the Mevo Start. Measured performance with several real cameras is still to come (see the roadmap).

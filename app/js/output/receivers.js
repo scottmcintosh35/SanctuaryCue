@@ -29,6 +29,9 @@ function listen(fn){
 // The Production window's monitors use it too, so they show exactly what the screens show.
 function screenState(L, variant){
   const obs = variant === 'obs', stream = variant === 'stream' || obs, alt = variant === 'alt';
+  // stream privacy: the livestream shows the privacy screen (the OBS page shows nothing); the room's screens carry on
+  if (L.privacy && stream) return obs ? {transition: L.transition, bg: {kind: 'color', color: 'transparent'}, slide: null, timer: {showOnOutput: false}, logo: {}, bug: {}}
+    : {aspect: '16:9', transition: L.transition, bg: L.privacy.bg, clearBg: false, slide: {text: L.privacy.text}, theme: L.privacy.theme, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
   let S = L; const a = (S.screens && S.screens.alt) || {};
   const aspect = alt ? a.aspect : S.aspect;
   const key = obs ? 'transparent' : S.stream.key;
@@ -88,6 +91,7 @@ function runOutput(variant){
     if (d.type !== 'live') return;
     ownNow = !!(alt && d.live.altOwn);
     const S = screenState(d.live, variant);
+    if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here
     st.render(S);
   });
   const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});

@@ -88,6 +88,7 @@ function prodPayload(){
   if (!prodWinOpen()) return null;
   return {cams: db.cameras.map(c => ({id: c.id, name: c.name, dev: camDev(c), presets: c.presets || []})),
     layouts: db.layouts.map(l => ({id: l.id, name: l.name, spec: srcOut(l.id).layout})),
+    mix: mixCfg(), rec: recNow, privacy: !!live.privacy,
     scenes: db.scenes.map(s => ({id: s.id, name: s.name, src: s.src, frame: camById(s.src) ? s.frame || {z: 1, x: 0, y: 0} : null})), st: prodState(), cfg: prodCfg()};
 }
 

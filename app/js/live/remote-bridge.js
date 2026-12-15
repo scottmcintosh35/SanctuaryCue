@@ -47,6 +47,9 @@ function remoteCmd(c){
     case 'camBlack': prodCmd({cmd: 'black', on: c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true}); break;
     case 'camFreeze': prodCmd({cmd: 'freeze', on: c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true}); break;
     case 'camPrevious': prodCmd({cmd: 'previous'}); break;
+    case 'privacy': privacySet(c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true); break;
+    case 'recStart': recSet(true); break;
+    case 'recStop': recSet(false); break;
     case 'camScene': prodCmd({cmd: 'scene', scene: c.n ?? c.scene, go: c.go}); break;
     case 'camPreset': prodCmd({cmd: 'preset', cam: c.cam, preset: c.preset}); break;
     case 'audioFade': fadeOutAudio(Math.min(30, +c.secs || 3)); break;

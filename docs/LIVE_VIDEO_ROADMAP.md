@@ -56,11 +56,15 @@ Nothing here has been checked with a real Mevo Start yet.
 - [ ] Scenes that also change which screens the Program goes to, and other overlays (logo, ticker)
 - [ ] The "camera stopped" watcher for cameras inside a layout (today it watches a camera on Program)
 
-## Phase 4: outputs, sound and privacy
+## Phase 4: outputs, sound and privacy (1.31) ✔
 
-- [ ] Livestream privacy: hide the camera and mute the stream only, show a privacy slide, with a clear indicator
-- [ ] Camera and soundboard audio: meters, mute, delay for lip sync, audio follows video
-- [ ] Recording output
+- [x] Stream privacy: the Stream window (and recordings, and the OBS page) shows a privacy screen (text, colour or a picture or video from Media) while the room's screens carry on; mutes the stream's sound if chosen; red indicators in the main and Production windows; `privacy` command 🧪 👀
+- [x] Stream sound mixer: any audio input (a soundboard through a USB interface, a camera's microphone), level in dB, mute, lip-sync delay up to 2 s, *follows a camera* (only heard while that camera is on the stream), master level and mute 🧪 👀
+- [x] Meters for every source and the stream, ten times a second, with "not connected" / "in use" and reconnecting 🧪 👀
+- [x] The mix can be played to an audio output (e.g. a virtual cable into OBS); by default it isn't played, so it can't echo in the room 👀
+- [x] Recording the Stream window with the mix: H.264 + Opus in MKV, written every second (a crash keeps all but the last second); with FFmpeg on the computer, copied to MP4 afterwards; `recStart` / `recStop` commands 🧪 👀
+- [ ] Recording size follows the Stream window (1280 × 720 inside = 1920 × 1080 at 150 % display scaling); a fixed size regardless of the window
+- [ ] Recording the Output (the room's picture) as well as the Stream window
 - [ ] NDI output (see *Native NDI*)
 
 ## Phase 5: other sources and checks

@@ -52,7 +52,11 @@ Digital zoom enlarges the camera's own pixels, so set the camera to 1080p (or 4K
 
 ## Sound
 
-SanctuaryCue doesn't take sound from cameras yet. For the livestream, use the **soundboard** feed into your streaming program; it sounds better than the camera's microphones anyway.
+In webcam mode the Mevo also appears as a microphone. Add it, and the **soundboard** feed (through a USB audio interface), in **🎬 Production → 🔊 Stream sound**:
+- Set each level; the meters show what reaches the stream.
+- The soundboard usually sounds far better. Use the Mevo's microphone for the room's sound, a little lower, or set it to *With* the Mevo so it's only heard while that camera is on the stream.
+- If the sound is ahead of the picture, raise the source's **Delay** (try 60–120 ms) until lips and words line up.
+- **Recording** includes this mix. To send it to OBS as well, choose an output under *Send the mix to* (for example a virtual audio cable).
 
 ## If the camera doesn't show
 

@@ -50,7 +50,14 @@ async function connect(match, timeout = 30000) {
 }
 
 /* ---------- start the app ---------- */
-const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--inspect=${IPORT}`, `--user-data-dir=${PROFILE}`, '--use-fake-device-for-media-stream'], { stdio: 'ignore' });   // a simulated camera for the live-camera test
+// a simulated microphone that plays a 440 Hz tone at -12 dB, and a folder of its own for recordings
+const TONE = path.join(PROFILE, 'tone.wav'), RECDIR = path.join(PROFILE, 'recordings');
+{ const n = 48000 * 2, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(48000, 24); b.writeUInt32LE(96000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(0.25 * 32767 * Math.sin(2 * Math.PI * 440 * i / 48000)), 44 + i * 2);
+  fs.writeFileSync(TONE, b); }
+const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--inspect=${IPORT}`, `--user-data-dir=${PROFILE}`, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${TONE}`],
+  { stdio: 'ignore', env: { ...process.env, SANCTUARYCUE_REC_DIR: RECDIR } });   // a simulated camera for the live-camera test
 // run code in the main process (to close the console window the way its ✕ button does)
 async function inMain(expr) {
   const t = (await (await fetch(`http://127.0.0.1:${IPORT}/json/list`)).json())[0];
@@ -571,6 +578,38 @@ test('layouts and scenes: picture in picture, camera over the slides, a scene wi
   eq(ed, [1, 'Picture in picture', 1], 'the layout editor shows the layout and its box');
   out.close();
   await page.run(`ltHide(); live.prod = null; db.settings.prod = undefined; delete db.settings.ltStyle; live.cams = {}; db.cameras = []; db.layouts = []; db.scenes = []; save(); broadcast(); return 1;`);
+});
+
+test('stream sound, privacy and recording: meters, level, follows a camera, privacy screen and mute, a recording written as it goes', async () => {
+  await page.run(`const d = (await camDevices())[0]; db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []},
+      {id: 'c2', name: 'Pulpit', deviceId: d.deviceId, devLabel: d.label, w: 320, h: 180, fps: 30, presets: []}];
+    const ai = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audioinput' && x.deviceId !== 'default' && x.deviceId !== 'communications');
+    db.settings.mix = undefined; mixCmd({op: 'add', deviceId: ai[0].deviceId, label: 'Soundboard'}); mixCmd({op: 'add', deviceId: ai[1].deviceId, label: 'Pulpit mic'});
+    mixCmd({op: 'set', id: mixCfg().sources[1].id, field: 'follow', value: 'c2'});
+    live.prod = null; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'cut', cam: 'c1'}); goLive(svc().items.find(i => i.type === 'song').id, 0);
+    openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(4000)} return 1;`);
+  // meters come from the Stream window, where the sound is mixed
+  const meters = `new Promise(r => { const f = e => { if (e.data && e.data.type === 'meters') { bc.removeEventListener('message', f); r(e.data.lv); } }; bc.addEventListener('message', f); })`;
+  const lv = () => page.run(`${W(900)} const lv = await ${meters}, [a, b] = mixCfg().sources.map(s => lv[s.id]); return [a, b, lv.master];`);
+  eq(await lv(), [-12, -60, -12], 'the soundboard is heard at -12 dB; the pulpit mic follows camera 2, which is not on the stream');
+  await page.run(`prodCmd({cmd: 'cut', cam: 'c2'}); mixCmd({op: 'set', id: mixCfg().sources[0].id, field: 'gain', value: -6}); return 1;`);
+  const b = await lv(); ok(b[0] === -18 && b[1] === -12 && b[2] > -19 && b[2] < -6, 'camera 2 on the stream brings its mic in; the soundboard 6 dB down: ' + b);
+  // privacy: the stream shows the privacy screen and goes quiet, the room's Output carries on
+  const stream = await connect(u => u.includes('view=stream'));
+  await page.run(`privCfg().text = 'Back soon'; privacySet(true); ${W(1200)} return 1;`);
+  eq(await stream.run(`return [document.querySelector('body > .host > .stage > .layer.txt').innerText.trim(), !!document.querySelector('body > .host > .stage > .layer.bg .campic')];`), ['Back soon', false], 'privacy: the Stream window shows the privacy screen, no camera');
+  eq((await lv())[2], -60, 'privacy mutes the stream');
+  eq(await page.run(`return [document.querySelector('#csPriv').textContent, livePayload().privacy && livePayload().privacy.text];`), ['🔒 Privacy ON', 'Back soon'], 'the main window shows privacy is on');
+  await page.run(`privacySet(false); ${W(500)} return 1;`);
+  // recording: written to the file while it records (MKV), stopped cleanly, with sound and picture
+  const r = await page.run(`const a = await host.recStart(); ${W(3500)} const mid = await host.recState(); ${W(1000)} await host.recStop(); ${W(2500)} return {a, mid: mid.bytes, last: (await host.recState()).last};`);
+  ok(r.a.ok && r.mid > 20000 && r.last && r.last.bytes > r.mid, 'the recording grows while it records and is saved: ' + JSON.stringify(r));
+  let files = fs.readdirSync(RECDIR); for (let i = 0; i < 20 && files.length !== 1; i++) { await sleep(500); files = fs.readdirSync(RECDIR); }   // (with FFmpeg, the MKV becomes an MP4)
+  ok(files.length === 1 && /^SanctuaryCue \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.(mkv|mp4)$/.test(files[0]), 'one recording in the recordings folder: ' + files);
+  const head = fs.readFileSync(path.join(RECDIR, files[0])).subarray(0, 12);
+  ok(head.readUInt32BE(0) === 0x1a45dfa3 || head.toString('latin1', 4, 8) === 'ftyp', 'it is a real MKV or MP4 file');
+  stream.close();
+  await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); live.prod = null; db.settings.prod = undefined; db.settings.mix = undefined; live.cams = {}; db.cameras = []; save(); broadcast(); return 1;`);
 });
 
 test('big library: 5,000 songs stay quick to list, search and save', async () => {

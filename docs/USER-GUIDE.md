@@ -129,7 +129,10 @@ Show a camera live behind the words on the Output, the Alternate output or the S
   - if the Program camera stops, SanctuaryCue switches to a backup camera, shows the slides, holds the last picture or fades to black, whichever you chose.
 - **▦ Layouts:** picture in picture, side by side, camera over the slides (the slide's words drawn in it), the slide beside the camera, or one camera twice (wide and close-up). Drag and resize boxes; set corners, border, shadow, crop and framing. Layouts go on screens like cameras.
 - **Scenes** in the Production window: a camera (framed) or a layout, a transition and a lower third under one name such as *Welcome*, *Worship* or *Sermon*. Click for Preview, double-click to take; Alt+1–9.
-- Stream Deck / Companion: `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
+- **🔒 Privacy** shows a privacy screen on the livestream only (and mutes its sound if you like); the room's screens carry on. Right-click to set the text and background.
+- **🔊 Stream sound** (Production window): the soundboard and camera mics, with level, mute, lip-sync delay, *With [camera]*, and meters. It's mixed in the Stream window and can be sent to another program through an audio output.
+- **● Record** saves the Stream window with the sound to *Videos\SanctuaryCue Recordings*, written as it goes; with FFmpeg installed it is also turned into an MP4.
+- Stream Deck / Companion: `privacy`, `recStart`, `recStop`, `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
 - See the [Mevo Start setup guide](MEVO_START_SETUP.md) and the [live video roadmap](LIVE_VIDEO_ROADMAP.md).
 
 ## Lower thirds

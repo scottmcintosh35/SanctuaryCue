@@ -8,6 +8,8 @@ function runProduction(){
   document.body.className = 'prod';
   document.body.innerHTML = `<div class="pdtop"><b>🎬 Production</b>
       <span class="pdgrp" id="pdTargets" title="The screens that show the Program camera"></span>
+      <button id="pdPriv" title="Show the privacy screen on the livestream only (P stays Previous). Right-click to set it up.">🔓 Privacy</button>
+      <button id="pdRec" title="Record the Stream window with the sound mix">● Record</button><span id="pdRecT" class="pdrect"></span><button class="sm" id="pdRecF" title="Open the recordings folder">📁</button>
       <span class="grow"></span><span id="pdStatus" class="pdstat"></span>
       <button id="pdCams" title="Add cameras, name them and save framing presets">⚙ Cameras…</button></div>
     <div class="pdmain">
@@ -27,6 +29,8 @@ function runProduction(){
     <div class="pdscenes"><span class="muted">Scenes</span><span id="pdScenes" class="pdgrp"></span><button class="sm" id="pdScNew" title="Save what is on Preview as a scene">＋ Scene</button>
       <span class="grow"></span><button class="sm" id="pdLay" title="Picture in picture, side by side, camera over the slides…">▦ Layouts…</button></div>
     <div class="pdcams" id="pdGrid"></div>
+    <div class="pdsound"><div class="pdsh"><button class="sm" id="pdSndT" title="Show or hide the sound mixer">🔊 Stream sound ▾</button><select id="pdAddSnd"><option value="">＋ Add a sound source…</option></select>
+        <span class="muted">Send the mix to</span><select id="pdSink"></select><span class="grow"></span><span class="muted" id="pdSndNote"></span></div><div class="pdstrips" id="pdStrips"></div></div>
     <div class="pdfoot"><label>If the Program camera stops: <select id="pdFb">${PROD_FALLBACK.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
       <label id="pdBkL">Backup camera <select id="pdBk"></select></label>
       <span class="grow"></span><span class="muted">Click a camera for Preview · double-click to cut · keys: 1–9 Preview, Alt+1–9 scenes, Space Auto, Enter Cut, B black, F freeze, P previous</span></div>`;
@@ -41,7 +45,7 @@ function runProduction(){
     const P = L.prod.st, k = target(), c = camOf(P.preview);
     pg.render({...screenState(L, k), transition: 0});
     const cams = {...L.cams, [k]: c ? routeOf(c) : null};
-    pv.render({...screenState({...L, cams, black: false}, k), transition: 0});
+    pv.render({...screenState({...L, cams, black: false, privacy: null}, k), transition: 0});   // Preview shows the next shot, also during privacy
   }
   function presets(el, id, on){
     const c = camOf(id); if (!c) { el.innerHTML = ''; return; }
@@ -79,8 +83,62 @@ function runProduction(){
       const [s, cls] = x.pic.classList.contains('off') ? ['No signal', 'bad'] : !v.videoWidth ? ['Starting…', 'warn']
         : x.meter.last && now - x.meter.last > 2000 ? ['Picture stopped', 'bad'] : [`${x.meter.fps || '…'} fps · ${v.videoHeight}p`, 'ok'];
       h.textContent = s; h.className = 'pdh ' + cls; } }, 1000);
+  // the sound panel: one strip per source (meter, level, mute, lip-sync delay, follows a camera) and the master
+  let meters = {}, sndK = '';
+  async function devs(){
+    const ds = await navigator.mediaDevices.enumerateDevices().catch(() => []), mix = L.prod.mix;
+    const ins = ds.filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications' && !mix.sources.some(s => s.deviceId === d.deviceId));
+    $p('#pdAddSnd').innerHTML = '<option value="">＋ Add a sound source…</option>' + ins.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Microphone')}</option>`).join('');
+    const outs = ds.filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    $p('#pdSink').innerHTML = `<option value="">Recordings only (not played)</option>` + outs.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === mix.sink ? 'selected' : ''}>${esc(d.label || 'Speakers')}</option>`).join('');
+  }
+  navigator.mediaDevices.addEventListener('devicechange', () => L && devs());
+  $p('#pdAddSnd').onchange = e => { const o = e.target.selectedOptions[0]; if (e.target.value) cmd({cmd: 'mix', op: 'add', deviceId: e.target.value, label: o.textContent}); };
+  $p('#pdSink').onchange = e => cmd({cmd: 'mix', op: 'sink', value: e.target.value});
+  function strips(){
+    const mix = L.prod.mix, k = JSON.stringify([mix.sources.map(s => [s.id, s.name]), L.prod.cams.map(c => [c.id, c.name])]);
+    const strip = (id, name, s, master) => `<div class="pdstrip ${master ? 'mst' : ''}" data-ss="${id}"><div class="pdsn">${master ? '<b>Stream</b>' : `<input class="pdsnm" value="${esc(name)}" data-f="name">`}<span class="pdsst"></span>
+        ${master ? '' : '<button class="sm" data-f="del" title="Remove this source">✕</button>'}</div>
+      <div class="pdmeter"><i></i><b></b></div>
+      <div class="row pdsr"><input type="range" min="-60" max="12" step="0.5" data-f="gain" title="Level (dB)"><span class="pddb"></span><button class="sm" data-f="mute">M</button></div>
+      ${master ? '' : `<div class="row pdsr"><label title="Delay the sound to line it up with the picture">Delay <input type="number" min="0" max="2000" step="10" data-f="delay"> ms</label>
+        <select data-f="follow" title="Only heard while this camera is on the stream"><option value="">Always on</option>${L.prod.cams.map(c => `<option value="${c.id}">With ${esc(c.name)}</option>`).join('')}</select></div>`}</div>`;
+    if (k !== sndK) { sndK = k;
+      $p('#pdStrips').innerHTML = mix.sources.map(s => strip(s.id, s.name, s)).join('') + strip('master', 'Stream', mix.master, true);
+      $p('#pdStrips').querySelectorAll('[data-ss]').forEach(el => { const id = el.dataset.ss, m = id === 'master';
+        const set = (field, value) => cmd(m ? {cmd: 'mix', op: 'master', field, value} : {cmd: 'mix', op: 'set', id, field, value});
+        el.querySelectorAll('[data-f]').forEach(c => { const f = c.dataset.f;
+          if (f === 'del') c.onclick = () => cmd({cmd: 'mix', op: 'del', id});
+          else if (f === 'mute') c.onclick = () => set('mute', !c.classList.contains('on'));
+          else if (f === 'gain') c.oninput = () => { el.querySelector('.pddb').textContent = dbText(+c.value); set('gain', +c.value); };
+          else c.onchange = () => set(f, c.value); }); });
+      devs(); }
+    for (const s of [...mix.sources, {id: 'master', ...mix.master}]) { const el = $p(`[data-ss="${s.id}"]`); if (!el) continue;
+      const g = el.querySelector('[data-f=gain]'); if (document.activeElement !== g) { g.value = s.gain || 0; el.querySelector('.pddb').textContent = dbText(+s.gain || 0); }
+      el.querySelector('[data-f=mute]').classList.toggle('on', !!s.mute);
+      const d = el.querySelector('[data-f=delay]'); if (d && document.activeElement !== d) d.value = s.delay || 0;
+      const f = el.querySelector('[data-f=follow]'); if (f) f.value = s.follow || ''; }
+    $p('#pdSndNote').textContent = L.prod.privacy && L.prod.mixMuted ? 'Muted by privacy' : '';
+  }
+  const dbText = v => v <= -60 ? '−∞' : (v > 0 ? '+' : '') + v.toFixed(1) + ' dB';
+  function showMeters(){ const now = Date.now();
+    const stale = now - (meters.t || 0) > 1500;   // no meters: the Stream window is closed
+    for (const el of document.querySelectorAll('[data-ss]')) { const id = el.dataset.ss, v = stale ? -60 : meters.lv?.[id] ?? -60, st = meters.st?.[id];
+      el.querySelector('.pdmeter i').style.width = Math.max(0, (v + 60) / 60 * 100) + '%'; el.querySelector('.pdmeter b').textContent = v <= -60 ? '' : v.toFixed(0);
+      el.querySelector('.pdmeter').classList.toggle('hot', v > -3);
+      const sst = el.querySelector('.pdsst'); if (sst) { sst.textContent = stale ? '' : st && st !== 'ok' ? (st === 'opening' ? 'starting…' : st) : ''; sst.className = 'pdsst ' + (st && st !== 'ok' && st !== 'opening' ? 'bad' : 'muted'); } }
+    if (stale && L && L.prod.mix.sources.length) $p('#pdSndNote').textContent = 'Open the Stream window: the sound is mixed there';
+  }
+  setInterval(showMeters, 150);
+  const sndOpen = on => { document.body.classList.toggle('sndshut', !on); $p('#pdSndT').textContent = `🔊 Stream sound ${on ? '▾' : '▸'}`; try { localStorage.setItem('pdSnd', on ? '1' : '0'); } catch {} };
+  $p('#pdSndT').onclick = () => sndOpen(document.body.classList.contains('sndshut'));
+  sndOpen(localStorage.getItem('pdSnd') !== '0');
   function ui(){
     const P = L.prod.st, cfg = L.prod.cfg;
+    $p('#pdPriv').textContent = L.prod.privacy ? '🔒 PRIVACY ON' : '🔓 Privacy'; $p('#pdPriv').classList.toggle('privon', L.prod.privacy);
+    document.body.classList.toggle('private', L.prod.privacy);
+    const R = L.prod.rec || {}; $p('#pdRec').textContent = R.on ? '■ Stop recording' : '● Record'; $p('#pdRec').classList.toggle('recon', !!R.on); recSince = R.on ? R.since : 0;
+    strips();
     $p('#pdTargets').innerHTML = CAM_SCREENS.map(([k, n]) => `<button class="sm ${cfg.targets.includes(k) ? 'on' : ''}" data-tg="${k}">${n}</button>`).join('');
     $p('#pdTargets').querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg;
       cmd({cmd: 'targets', targets: cfg.targets.includes(k) ? cfg.targets.filter(x => x !== k) : [...cfg.targets, k]}); });
@@ -111,6 +169,11 @@ function runProduction(){
   $p('#pdCut').onclick = () => cmd({cmd: 'cut'}); $p('#pdAuto').onclick = () => cmd({cmd: 'auto'});
   $p('#pdFtb').onclick = () => cmd({cmd: 'black'}); $p('#pdFrz').onclick = () => cmd({cmd: 'freeze'}); $p('#pdPrev').onclick = () => cmd({cmd: 'previous'});
   $p('#pdCams').onclick = () => cmd({cmd: 'cameras'});
+  $p('#pdPriv').onclick = () => cmd({cmd: 'privacy'}); $p('#pdPriv').oncontextmenu = e => { e.preventDefault(); cmd({cmd: 'privacySetup'}); };
+  $p('#pdRec').onclick = () => cmd({cmd: 'rec'}); $p('#pdRecF').onclick = () => cmd({cmd: 'recFolder'});
+  let recSince = 0;
+  setInterval(() => { const s = recSince ? Math.max(0, Math.round((Date.now() - recSince) / 1000)) : 0;
+    $p('#pdRecT').textContent = recSince ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : ''; }, 500);
   $p('#pdLay').onclick = () => cmd({cmd: 'layouts', id: L && camOf(L.prod.st.preview)?.spec ? L.prod.st.preview : undefined});
   $p('#pdScNew').onclick = () => cmd({cmd: 'sceneEdit'});
   const T = $p('#pdT');
@@ -131,7 +194,9 @@ function runProduction(){
   listen(d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
     if (d.type === 'forget') return m.forget(d.id);
+    if (d.type === 'meters') { meters = {...d, t: Date.now()}; return; }
     if (d.type !== 'live' || !d.live.prod) return;
+    d.live.prod.mixMuted = !!(d.live.mix && d.live.mix.muted);
     L = d.live; grid(); ui(); monitors();
   });
   rsend({type: 'hello'});

@@ -9,6 +9,10 @@ const os = require('os');
 const fs = require('fs');
 const ew = require('./easyworship');
 
+// Windows treats a window that other windows cover completely as hidden, and Chromium then stops drawing it. The screens,
+// the Stream window (captured by OBS and recorded) and the Production window must keep drawing when covered.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 let mainWin = null;
 
 /* ---------------- diagnostic log ---------------- */
@@ -70,7 +74,7 @@ function windowOptionsFor(frameName) {
   // Screens must keep rendering even when another window covers them.
   const base = { backgroundColor: '#000000', autoHideMenuBar: true, title: 'SanctuaryCue',
     icon: path.join(__dirname, 'app', 'icon.png'), webPreferences: { ...webPreferences, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } };
-  if (frameName === 'sanctuary-stream') return { ...base, width: 1280, height: 720 };
+  if (frameName === 'sanctuary-stream') return { ...base, width: 1280, height: 720, useContentSize: true };   // exactly 16:9 inside, so captures and recordings have no edges
   if (frameName === 'sanctuary-prod') return { ...base, backgroundColor: '#15171c', width: 1440, height: 900, minWidth: 960, minHeight: 600 };
   const target = ROLE[frameName] ? targetFor(ROLE[frameName]) : undefined;
   if (target) {
@@ -111,6 +115,7 @@ function createMain() {
     const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay', 'sanctuary-prod': 'Production' })[det && det.frameName] || 'window';
     const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}`);
     w.on('closed', () => log('info', `${name} closed`));
+    if (det && det.frameName === 'sanctuary-stream') { streamWin = w; w.on('closed', () => { if (streamWin === w) streamWin = null; recClose('the Stream window was closed'); }); }
     w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
     const appPage = path.join(__dirname, 'app', 'index.html').replace(/\\/g, '/').toLowerCase();
     w.webContents.on('will-navigate', (e, url) => {
@@ -170,7 +175,7 @@ const failures = new Map();   // ip -> {n, until}: slow down PIN guessing
 let obsLive = null; const obsClients = new Set();
 const API_CMDS = new Set(['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker',
   'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror', 'lt', 'ltHide',
-  'camPreview', 'camCut', 'camAuto', 'camBlack', 'camFreeze', 'camPrevious', 'camPreset', 'camScene']);
+  'camPreview', 'camCut', 'camAuto', 'camBlack', 'camFreeze', 'camPrevious', 'camPreset', 'camScene', 'privacy', 'recStart', 'recStop']);
 // The OBS Browser Source gets the app as one page: the stylesheet and scripts index.html lists are put inside it,
 // so OBS needs nothing else from this server (and the PIN in the page's address covers everything).
 function obsPage() {
@@ -245,6 +250,57 @@ function stopRemote() { if (server) { for (const r of obsClients) r.end(); obsCl
 setInterval(() => { for (const r of obsClients) r.write(': ping\n\n'); }, 15000).unref();
 
 const fromMain = e => mainWin && e.sender === mainWin.webContents;
+
+/* --- Recording the Stream window (live video phase 4). The Stream window records its own picture with SanctuaryCue's
+   sound mix (MediaRecorder) and sends the pieces here; they are written to Videos\SanctuaryCue Recordings. Only the
+   main window can start and stop it, and only the Stream window can send pieces; the file name is chosen here. --- */
+let streamWin = null, rec = null;
+const fromStream = e => streamWin && !streamWin.isDestroyed() && e.sender === streamWin.webContents;
+const recFolder = () => process.env.SANCTUARYCUE_REC_DIR || path.join(app.getPath('videos'), 'SanctuaryCue Recordings');   // the tests record into a folder of their own
+const recState = () => rec ? { on: true, file: path.basename(rec.file), bytes: rec.bytes, since: rec.since } : { on: false, last: lastRec };
+let lastRec = null;
+const recTell = () => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('rec-state', recState()); };
+function recClose(why){
+  if (!rec) return; const r = rec; rec = null;
+  r.out.end(() => { lastRec = { file: path.basename(r.file), bytes: r.bytes, secs: Math.round((Date.now() - r.since) / 1000), why: why || '' };
+    log('info', `recording saved: ${path.basename(r.file)} (${Math.round(r.bytes / 1048576)} MB, ${lastRec.secs} s)${why ? ' · ' + why : ''}`); recTell();
+    recToMp4(r.file); });
+}
+// With FFmpeg on this computer, the finished MKV is copied into an MP4 (no re-encoding: seconds, not minutes), which
+// every editing program opens with its length known. The MKV is removed only once the MP4 is complete.
+function recToMp4(file){
+  const ff = findFfmpeg(); if (!ff || !/\.mkv$/i.test(file)) return;
+  const mp4 = file.replace(/\.mkv$/i, '.mp4');
+  require('child_process').execFile(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-c', 'copy', '-movflags', '+faststart', mp4], { windowsHide: true, timeout: 30 * 60000 }, err => {
+    let ok = !err; try { ok = ok && fs.statSync(mp4).size > 1000; } catch { ok = false; }
+    if (ok) { try { fs.unlinkSync(file); } catch {} if (lastRec && lastRec.file === path.basename(file)) lastRec = { ...lastRec, file: path.basename(mp4), mp4: true }; log('info', `recording copied to ${path.basename(mp4)}`); recTell(); }
+    else { try { fs.unlinkSync(mp4); } catch {} log('warn', `recording kept as MKV (MP4 copy failed: ${err ? err.message.split('\n')[0] : 'empty'})`); }
+  });
+}
+ipcMain.handle('rec-start', async e => {
+  if (!fromMain(e)) return null;
+  if (rec) return { ok: true, ...recState() };
+  if (!streamWin || streamWin.isDestroyed()) return { ok: false, error: 'Open the Stream window first: it is what gets recorded' };
+  let r;   // started from here so the window may capture itself (it counts as a click in that window)
+  try { r = await streamWin.webContents.executeJavaScript('recBegin()', true); } catch (err) { r = { ok: false, error: String(err && err.message || err) }; }
+  if (!r || !r.ok) { log('warn', 'recording could not start: ' + (r && r.error)); return { ok: false, error: (r && r.error) || 'could not start' }; }
+  fs.mkdirSync(recFolder(), { recursive: true });
+  const d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const file = path.join(recFolder(), `SanctuaryCue ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}.${r.ext === 'mkv' ? 'mkv' : 'webm'}`);
+  rec = { file, out: fs.createWriteStream(file), bytes: 0, since: Date.now() };
+  rec.out.on('error', err => { log('error', 'recording: ' + err.message); recClose('could not write: ' + err.message); });
+  log('info', `recording started: ${path.basename(file)} (${r.mime})`); recTell();
+  return { ok: true, ...recState() };
+});
+ipcMain.on('rec-chunk', (e, bytes) => { if (!fromStream(e) || !rec || !(bytes instanceof Uint8Array)) return; rec.out.write(Buffer.from(bytes)); rec.bytes += bytes.length; });
+ipcMain.on('rec-end', (e, why) => { if (fromStream(e)) recClose(typeof why === 'string' ? why.slice(0, 200) : ''); });
+ipcMain.handle('rec-stop', async e => {
+  if (!fromMain(e) || !rec) return recState();
+  try { await streamWin.webContents.executeJavaScript('recEnd()', true); } catch { recClose(); }
+  return recState();
+});
+ipcMain.handle('rec-state', e => fromMain(e) ? recState() : null);
+ipcMain.handle('rec-folder', e => { if (!fromMain(e)) return; fs.mkdirSync(recFolder(), { recursive: true }); shell.openPath(recFolder()); });
 ipcMain.on('remote-state', (e, s) => { if (fromMain(e)) remoteState = s; });
 const remoteInfo = () => ({ enabled: C.enabled, obs: C.obs, api: C.api, pin: C.pin, port: C.port, urls: lanUrls(), local: `http://127.0.0.1:${C.port}`, running: !!server, obsClients: obsClients.size });
 ipcMain.handle('remote-info', () => remoteInfo());
@@ -697,6 +753,11 @@ if (!app.requestSingleInstanceLock()) {
     // (a YouTube player, for instance) may not. Other permissions are left as they were.
     const appPage = u => /^file:\/\//i.test(u || '');
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => cb(perm !== 'media' || appPage((details && details.requestingUrl) || wc.getURL())));
+    // the Stream window may capture its own picture for a recording; nothing else may capture the screen
+    session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
+      const ok = streamWin && !streamWin.isDestroyed() && req.frame && req.frame === streamWin.webContents.mainFrame;
+      if (ok) cb({ video: req.frame }); else cb({});
+    });
     session.defaultSession.setPermissionCheckHandler((wc, perm, origin, details) => perm !== 'media' || appPage((details && details.requestingUrl) || origin) || origin === 'file:///');
     log('info', '---- started: ' + systemSummary().replace(/ · graphics:.*$/, ''));
     setTimeout(() => log('info', gpuStatus()), 8000);   // the graphics process is only ready after a few seconds

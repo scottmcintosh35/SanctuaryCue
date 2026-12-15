@@ -47,7 +47,7 @@ function livePayload(){
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
-    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
+    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), privacy: privacyPayload(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
 }
 let previewStage, cueStage;
 function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
@@ -57,7 +57,7 @@ function pushObs(p){
   if (!OBS_ON || !host || !host.obsLive || VIEW !== 'control') return;
   p ||= livePayload();
   const s = JSON.stringify({outputOff: p.outputOff, black: p.black, clearText: p.clearText, slide: p.slide ? {...p.slide, media: undefined, foot: ''} : null, theme: p.theme,
-    transition: p.transition, message: p.message, lt: p.lt, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}});
+    transition: p.transition, message: p.message, lt: p.lt, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}, privacy: p.privacy ? {} : null});
   if (s !== obsLast) { obsLast = s; host.obsLive(s); }
 }
 const opMediaCache = {};
@@ -67,7 +67,8 @@ function onReceiverMsg(d){
   else if (d.type === 'need') idb.get(d.id).then(blob => send({type:'media', id:d.id, blob}));
   else if (d.type === 'ytInfo') onYtInfo(d.info || {});
   else if (d.type === 'notesPages') { live.notesPages = Math.max(1, +d.n || 1); if (live.notesPage > live.notesPages - 1) { live.notesPage = live.notesPages - 1; broadcast(); } else { renderNotesBox(); pushRemote(); } }
-  else if (d.type === 'prod') { if (d.cmd === 'cameras') openCameras(); else if (d.cmd === 'layouts') openLayouts(d.id); else if (d.cmd === 'sceneEdit') openScene(d.id); else prodCmd(d); }
+  else if (d.type === 'prod') { if (d.cmd === 'cameras') openCameras(); else if (d.cmd === 'mix') mixCmd(d); else if (d.cmd === 'privacy') privacySet(d.on); else if (d.cmd === 'privacySetup') openPrivacy();
+    else if (d.cmd === 'rec') recSet(d.on); else if (d.cmd === 'recFolder') host && host.recFolder && host.recFolder(); else if (d.cmd === 'layouts') openLayouts(d.id); else if (d.cmd === 'sceneEdit') openScene(d.id); else prodCmd(d); }
   else if (d.type === 'key') handleKey({key:d.key, preventDefault(){}, target:document.body});
 }
 

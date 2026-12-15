@@ -469,3 +469,15 @@ body.prod .grow{flex:1}body.prod .muted{color:#8b91a0;font-size:12px}body.prod .
 .ltbox.look-tag.lt-center .l1,.ltbox.look-tag.lt-center .l2{margin-left:auto;margin-right:auto}.ltbox.look-tag.lt-right .l1,.ltbox.look-tag.lt-right .l2{margin-left:auto}
 .ltbox.look-minimal{text-shadow:0 3px 14px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8)}.ltbox.look-minimal .l1{display:inline-block;border-bottom:7px solid var(--ltac);padding-bottom:6px}.ltbox.look-minimal .l2{color:#fff}
 .layer.lt3>.ltbox.look-glass{background:rgba(255,255,255,.16);backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,.3)!important;border-radius:24px}.ltbox.look-glass .l2{color:#fff;opacity:.9}
+.camstream{gap:6px;align-items:center;margin-bottom:6px}.camstream .privon{background:#c92a2a;color:#fff;border-color:#e03131}.camstream .recon{background:#e03131;color:#fff;border-color:#e03131;animation:recpulse 1.6s infinite}
+@keyframes recpulse{50%{opacity:.7}}
+body.prod .privon{background:#c92a2a!important;border-color:#ff6b6b!important;font-weight:700}body.prod .recon{background:#e03131!important;border-color:#ff8787!important;animation:recpulse 1.6s infinite}
+body.prod.private .pdtop{box-shadow:inset 0 -3px 0 #e03131}.pdrect{font:600 14px ui-monospace,monospace;color:#ff8787;min-width:64px}
+.pdsound{padding:0 12px 10px}.pdsh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.pdstrips{display:flex;gap:8px;overflow-x:auto}
+.pdstrip{background:#1c1f26;border:1px solid #2b2f39;border-radius:6px;padding:6px 8px;min-width:230px;display:flex;flex-direction:column;gap:5px}.pdstrip.mst{border-color:#3b5bdb}
+.pdsn{display:flex;align-items:center;gap:6px;font-size:13px}.pdsnm{flex:1;min-width:0;background:transparent!important;border:none!important;font-weight:600;padding:0!important}.pdsst{font-size:11px}
+.pdmeter{position:relative;height:10px;background:#0b0d11;border-radius:3px;overflow:hidden}.pdmeter i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#2f9e44 0%,#2f9e44 70%,#fab005 85%,#e03131 100%);background-size:230px 100%;transition:width 90ms linear}
+.pdmeter b{position:absolute;right:4px;top:-2px;font-size:10px;color:#ccc}.pdmeter.hot{box-shadow:0 0 0 1px #e03131}
+.pdsr{gap:6px;align-items:center;font-size:12px}.pdsr input[type=range]{flex:1}.pdsr input[type=number]{width:60px}.pddb{width:58px;font-size:11px;color:#aab}.pdsr button.on{background:#e03131;border-color:#ff8787}
+body.sndshut .pdstrips,body.sndshut .pdsh>:not(#pdSndT):not(.grow):not(#pdSndNote){display:none}
+.pdcams{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));min-height:150px}

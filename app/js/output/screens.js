@@ -145,7 +145,7 @@ function buildControl(){
           <div class="row" style="margin-top:6px"><button id="tmGo" class="grow">Start / Pause</button><button id="tmReset">Reset</button>
             <input id="tmTo" type="time" title="Count down to a time of day"><button id="tmToBtn">To time</button></div>
         </div>
-        <div class="box" data-panel="cam"><h3><span>Live cameras</span><button class="sm" id="camLay" title="Picture in picture, side by side, camera over the slides">▦</button><button class="sm" id="camProd" title="Preview and Program, Take with a transition, health of each camera">🎬 Production</button><button class="sm" id="camSetup" title="Add cameras, frame them and save framing presets">⚙ Cameras…</button></h3><div id="camBox"></div></div>
+        <div class="box" data-panel="cam"><h3><span>Live cameras</span><button class="sm" id="camLay" title="Picture in picture, side by side, camera over the slides">▦</button><button class="sm" id="camProd" title="Preview and Program, Take with a transition, health of each camera">🎬 Production</button><button class="sm" id="camSetup" title="Add cameras, frame them and save framing presets">⚙ Cameras…</button></h3><div id="camStream" class="row camstream"></div><div id="camBox"></div></div>
         <button id="panelsBtn" title="Show, hide and reorder these boxes">⚙ Arrange boxes</button>
       </aside>
       <div id="split" title="Drag to resize the library"></div>
@@ -265,7 +265,7 @@ function buildControl(){
     const keep = () => { st.tickerText = $('#tkIn').value; st.tickerSpeed = $('#tkSpeed').value; st.tickerAuto = $('#tkAuto').checked; save(); };
     $('#tkIn').onchange = () => { keep(); if (live.ticker) tickerShow(); }; $('#tkSpeed').onchange = () => { keep(); if (live.ticker) tickerShow(); }; $('#tkAuto').onchange = () => { keep(); if (live.ticker) live.ticker.auto = $('#tkAuto').checked; };
     $('#tkShow').onclick = () => { keep(); tickerShow(); }; $('#tkHide').onclick = tickerHide; }
-  if ($('#camSetup')) { $('#camSetup').onclick = () => openCameras(); $('#camProd').onclick = openProduction; $('#camLay').onclick = () => openLayouts(); renderCamBox(); }
+  if ($('#camSetup')) { $('#camSetup').onclick = () => openCameras(); $('#camProd').onclick = openProduction; renderStreamState(); $('#camLay').onclick = () => openLayouts(); renderCamBox(); }
   $('#snEdit').onclick = editNotes; $('#snShow').onclick = () => notesShow(!live.notesOn);
   $('#snUp').onclick = () => notesPage(-1); $('#snDown').onclick = () => notesPage(1); $('#snTop').onclick = () => notesPage(0);
   $('#tmSet').onclick = () => { live.timer.label = $('#tmLabel').value; timerSet(Math.round(parseFloat($('#tmMin').value || 0) * 60)); };
