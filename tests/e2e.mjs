@@ -522,7 +522,9 @@ test('live production: Preview and Program, take with a mix, the T-bar, black, p
   await prod.run(`for (const k of ['1', 'Enter']) document.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true})); ${W(600)} return 1;`);
   eq(await page.run(`return [live.prod.program, live.cams.main.camId, live.cams.main.tr.mode];`), ['c1', 'c1', 'cut'], 'keys 1 then Enter cut to camera 1');
   const out = await output();
-  eq(await out.run(`${W(1500)} const v = document.querySelector('.layer.bg .campic video'); return [!!v && v.videoWidth, !!document.querySelector('.layer.txt .slidetext')];`), [1280, true], 'the Output shows camera 1 under the words');
+  eq(await out.run(`${W(1500)} const v = document.querySelector('.layer.bg .campic video');
+    for (let i = 0; i < 20 && v && v.videoWidth < 100; i++) ${W(250)}   // the simulated camera's first frames can be tiny while it starts
+    return [!!v && v.videoWidth, !!document.querySelector('.layer.txt .slidetext')];`), [1280, true], 'the Output shows camera 1 under the words');
   // the T-bar lays the Preview camera over the Program, and taking it all the way makes it the Program
   await page.run(`prodCmd({cmd: 'preview', cam: '2'}); prodCmd({cmd: 'tbar', a: 0.4}); ${W(1200)} return 1;`);
   eq(await out.run(`const m = document.querySelector('.layer.bg .campic .cammix'); return [!!m, m && m.style.opacity, m && m.querySelector('video').videoWidth];`), [true, '0.4', 640], 'at 40% the Output shows camera 2 over camera 1');
@@ -639,6 +641,31 @@ test('network camera (SRT through FFmpeg): an encrypted passphrase, a wrong one 
     src.kill();
     await page.run(`document.querySelector('#netpic')?.remove(); await host.netcamPass('n1', ''); db.cameras = []; save(); broadcast(); return 1;`);
   }
+});
+
+test('a picture in a layout, the standby picture when a camera in a layout stops, and recordings of a still scene at a fixed size', async () => {
+  const id = await page.run(`if (!db.media.some(x => x.type === 'image')) await importStock(); const d = (await camDevices())[0], img = db.media.find(x => x.type === 'image');
+    db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
+    db.layouts = [{id: 'layP', name: 'Logo PiP', back: 'c1', boxes: [{src: 'media:' + img.id, x: .75, y: .05, w: .2, h: .2, r: 12}]}];
+    live.prod = null; db.settings.prod = undefined; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'settings', fallback: {mode: 'picture', media: img.id}});
+    openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} prodCmd({cmd: 'cut', cam: 'layP'}); ${W(3000)} return img.id;`);
+  const stream = await connect(u => u.includes('view=stream'));
+  eq(await stream.run(`${W(500)} const i = document.querySelector('.layer.bg .laypic .laymedia img'); return [!!i && i.naturalWidth > 0, !!document.querySelector('.layer.bg .laypic .campic video')];`), [true, true], 'the layout shows the camera with the picture in its box');
+  // the camera inside the layout stops: the standby picture takes the Program
+  const f = await page.run(`camFeeds.get(camKey(camDev(camById('c1')))).stream.getVideoTracks().forEach(t => t.stop()); ${W(5000)} return [live.prod.program, live.prod.failed, live.prod.prev];`);
+  eq(f, ['media:' + id, 'c1', 'layP'], 'a camera inside a layout on Program stopped: the standby picture is on');
+  eq(await stream.run(`${W(1500)} const i = document.querySelector('.layer.bg .laymedia img'); return [!!i && i.naturalWidth > 0, document.querySelectorAll('.layer.bg .campic').length];`), [true, 0], 'the Stream window shows the standby picture');
+  // a still scene recorded at 1280 × 720 still has a steady frame rate (window capture only sends a frame when something changes)
+  await page.run(`onReceiverMsg({type: 'prod', cmd: 'recSize', size: '720'}); ${W(600)} await host.recStart(); ${W(4000)} await host.recStop(); ${W(3000)} return 1;`);
+  let files = fs.readdirSync(RECDIR).filter(x => !x.startsWith('.')); for (let i = 0; i < 20 && files.some(x => x.endsWith('.mkv')) && files.length > 1; i++) { await sleep(500); files = fs.readdirSync(RECDIR); }
+  const newest = files.map(x => path.join(RECDIR, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+  let ffprobe = null; try { ffprobe = execFileSync('where.exe', ['ffprobe'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)[0].trim(); } catch {}
+  if (ffprobe) {
+    const [w, h, n] = execFileSync(ffprobe, ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,nb_read_frames', '-of', 'csv=p=0', newest], { encoding: 'utf8', windowsHide: true }).trim().split(',').map(Number);
+    ok(w === 1280 && h === 720 && n >= 90, `a 4-second recording of a still picture: ${w} × ${h}, ${n} frames`);
+  } else ok(fs.statSync(newest).size > 20000, 'the recording was saved (FFprobe not installed: frames not counted)');
+  stream.close();
+  await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.recSize = undefined; live.prod = null; db.settings.prod = undefined; db.layouts = []; db.cameras = []; live.cams = {}; save(); broadcast(); return 1;`);
 });
 
 test('big library: 5,000 songs stay quick to list, search and save', async () => {

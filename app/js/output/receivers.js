@@ -91,7 +91,7 @@ function runOutput(variant){
     if (d.type !== 'live') return;
     ownNow = !!(alt && d.live.altOwn);
     const S = screenState(d.live, variant);
-    if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here
+    if (variant === 'stream') { soundEngine(d.live.mix || null); SND.recSize = d.live.recSize || '1080'; }   // the stream's sound mix plays and records here
     st.render(S);
   });
   const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});

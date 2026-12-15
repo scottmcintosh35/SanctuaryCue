@@ -38,7 +38,7 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Companion / Stream Deck commands over the existing PIN-protected control links: camPreview, camCut, camAuto, camPreset, camBlack, camFreeze, camPrevious 🧪
 - [x] Health on every camera: frames a second and size actually arriving, "Starting…", "No signal", "Picture stopped" 👀
 - [x] When the Program camera stops: switch to a backup camera, show the slides without a camera, hold the last picture, or fade to black; the window says which camera stopped and when it is back 🧪
-- [ ] A standby picture (an image) as a failure choice
+- [x] A standby picture (an image or looping video from Media) as a failure choice (1.33) 🧪 👀
 - [ ] Dropped-frame counts (Chromium doesn't report them for cameras; frames a second are shown instead)
 - [ ] An emergency black for the stream only while the room keeps the slides (today: put only the Stream window in the Program screens and use FTB)
 
@@ -52,9 +52,9 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Production scenes: a camera with its framing or a layout, a transition and a lower third (show, or hide); click for Preview, double-click / ▶ to take; Alt+1–9; `camScene` for Stream Deck 🧪 👀
 - [x] Preview keeps its own framing, so one camera can be wide on Program while its close-up waits on Preview 🧪
 - [x] Lower thirds: five looks (band, full-width bar, name tag, text only, frosted glass) and six ways in and out (slide, rise, wipe, fade, zoom, none) 🧪 👀
-- [ ] Pictures (a logo or image) as a box in a layout
+- [x] Pictures (a logo, an image or a looping video from Media) as a box or the background of a layout (1.33) 🧪 👀
 - [ ] Scenes that also change which screens the Program goes to, and other overlays (logo, ticker)
-- [ ] The "camera stopped" watcher for cameras inside a layout (today it watches a camera on Program)
+- [x] The "camera stopped" watcher also watches every camera inside a layout on Program (1.33) 🧪
 
 ## Phase 4: outputs, sound and privacy (1.31) ✔
 
@@ -63,7 +63,7 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Meters for every source and the stream, ten times a second, with "not connected" / "in use" and reconnecting 🧪 👀
 - [x] The mix can be played to an audio output (e.g. a virtual cable into OBS); by default it isn't played, so it can't echo in the room 👀
 - [x] Recording the Stream window with the mix: H.264 + Opus in MKV, written every second (a crash keeps all but the last second); with FFmpeg on the computer, copied to MP4 afterwards; `recStart` / `recStop` commands 🧪 👀
-- [ ] Recording size follows the Stream window (1280 × 720 inside = 1920 × 1080 at 150 % display scaling); a fixed size regardless of the window
+- [x] Recording size: 1920 × 1080 (default) or 1280 × 720 whatever the window's size (scaled to fit with black edges), or the window's own size; a steady 30 frames a second, also of a still slide (1.33) 🧪 👀
 - [ ] Recording the Output (the room's picture) as well as the Stream window
 - [ ] NDI output (see *Native NDI*)
 

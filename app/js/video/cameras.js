@@ -6,12 +6,17 @@ const MEVO_GUIDE = 'https://github.com/scottmcintosh35/SanctuaryCue/blob/main/do
 const camById = id => db.cameras.find(c => c.id === id);
 // a source for a screen: a camera or a layout (video/layout-editor.js)
 const layById = id => db.layouts.find(l => l.id === id);
-const srcById = id => camById(id) || layById(id);
+// a picture or video from Media as a source of its own ('media:<id>'): a box in a layout, or the standby picture
+const mediaSrc = id => { const m = typeof id === 'string' && id.startsWith('media:') && mediaItem(id.slice(6));
+  return m && (m.type === 'image' || m.type === 'video') ? {id, name: '🖼 ' + m.name, media: m} : null; };
+const srcById = id => camById(id) || layById(id) || mediaSrc(id);
 // what the screens need to draw a source: a camera with its framing, or a layout with its cameras looked up
 function srcOut(id, frame){
   const c = camById(id); if (c) return {dev: camDev(c), frame: frame || null, camId: c.id};
+  const one = (v, fr) => v === 'slide' ? 'slide' : typeof v === 'string' && v.startsWith('#') ? {color: v} : camById(v) ? {kind: 'camera', ...camDev(camById(v)), frame: fr || null}
+    : mediaSrc(v) ? {kind: 'media', mediaId: mediaSrc(v).media.id, video: mediaSrc(v).media.type === 'video'} : null;
+  const ms = mediaSrc(id); if (ms) return {camId: id, layout: {id, back: one(id), boxes: []}};   // a picture alone fills the screen
   const l = layById(id); if (!l) return null;
-  const one = (v, fr) => v === 'slide' ? 'slide' : typeof v === 'string' && v.startsWith('#') ? {color: v} : camById(v) ? {kind: 'camera', ...camDev(camById(v)), frame: fr || null} : null;
   return {camId: l.id, layout: {id: l.id, back: one(l.back, l.backFrame), boxes: l.boxes.map(b => ({x: b.x, y: b.y, w: b.w, h: b.h, r: b.r || 0, bw: b.bw || 0, bc: b.bc || '#ffffff', shadow: !!b.shadow, crop: b.crop || null, src: one(b.src, b.frame)}))}};
 }
 const camDev = c => ({deviceId: c.deviceId, w: c.w || 0, h: c.h || 0, fps: c.fps || 0, name: c.name});

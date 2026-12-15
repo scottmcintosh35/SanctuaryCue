@@ -9,7 +9,7 @@ function runProduction(){
   document.body.innerHTML = `<div class="pdtop"><b>🎬 Production</b>
       <span class="pdgrp" id="pdTargets" title="The screens that show the Program camera"></span>
       <button id="pdPriv" title="Show the privacy screen on the livestream only (P stays Previous). Right-click to set it up.">🔓 Privacy</button>
-      <button id="pdRec" title="Record the Stream window with the sound mix">● Record</button><span id="pdRecT" class="pdrect"></span><button class="sm" id="pdRecF" title="Open the recordings folder">📁</button><button class="sm" id="pdDiag" title="Diagnostics: frames a second, cameras, sound, recording (opens in the main window)">🩺</button>
+      <button id="pdRec" title="Record the Stream window with the sound mix">● Record</button><span id="pdRecT" class="pdrect"></span><select id="pdRecSz" title="The size of the recording">${REC_SIZES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><button class="sm" id="pdRecF" title="Open the recordings folder">📁</button><button class="sm" id="pdDiag" title="Diagnostics: frames a second, cameras, sound, recording (opens in the main window)">🩺</button>
       <span class="grow"></span><span id="pdStatus" class="pdstat"></span>
       <button id="pdCams" title="Add cameras, name them and save framing presets">⚙ Cameras…</button></div>
     <div class="pdmain">
@@ -32,14 +32,15 @@ function runProduction(){
     <div class="pdsound"><div class="pdsh"><button class="sm" id="pdSndT" title="Show or hide the sound mixer">🔊 Stream sound ▾</button><select id="pdAddSnd"><option value="">＋ Add a sound source…</option></select>
         <span class="muted">Send the mix to</span><select id="pdSink"></select><span class="grow"></span><span class="muted" id="pdSndNote"></span></div><div class="pdstrips" id="pdStrips"></div></div>
     <div class="pdfoot"><label>If the Program camera stops: <select id="pdFb">${PROD_FALLBACK.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
-      <label id="pdBkL">Backup camera <select id="pdBk"></select></label>
+      <label id="pdBkL">Backup camera <select id="pdBk"></select></label><label id="pdPicL">Picture <select id="pdPic"></select></label>
       <span class="grow"></span><span class="muted">Click a camera for Preview · double-click to cut · keys: 1–9 Preview, Alt+1–9 scenes, Space Auto, Enter Cut, B black, F freeze, P previous</span></div>`;
   const $p = s => document.querySelector(s), m = receiverMedia();
   const pv = createStage($p('#pvScr'), m.mediaURL, {yt: 'mute'}), pg = createStage($p('#pgScr'), m.mediaURL, {yt: 'mute'});
   const cmd = o => rsend({type: 'prod', ...o});
   let L = null, tiles = new Map(), tdrag = false;
-  const target = () => (L.prod.cfg.targets[0] || 'stream'), camOf = id => L.prod.cams.find(c => c.id === id) || L.prod.layouts.find(c => c.id === id);
-  const routeOf = c => c.spec ? {layout: c.spec, camId: c.id} : {dev: c.dev, frame: L.prod.st.pvFrames[c.id] || L.prod.st.frames[c.id] || null, camId: c.id};
+  const target = () => (L.prod.cfg.targets[0] || 'stream'), camOf = id => L.prod.cams.find(c => c.id === id) || L.prod.layouts.find(c => c.id === id)
+    || (typeof id === 'string' && id.startsWith('media:') && L.prod.media.filter(x => 'media:' + x.id === id).map(x => ({id, name: '🖼 ' + x.name}))[0]) || null;
+  const routeOf = c => !c.spec && !c.dev ? null : c.spec ? {layout: c.spec, camId: c.id} : {dev: c.dev, frame: L.prod.st.pvFrames[c.id] || L.prod.st.frames[c.id] || null, camId: c.id};
   // the monitors: Program is the first Program screen as it is; Preview is that screen with the Preview camera on it
   function monitors(){
     const P = L.prod.st, k = target(), c = camOf(P.preview);
@@ -49,6 +50,7 @@ function runProduction(){
   }
   function presets(el, id, on){
     const c = camOf(id); if (!c) { el.innerHTML = ''; return; }
+    if (!c.presets && !c.spec) { el.innerHTML = '<span class="muted">Standby picture</span>'; return; }
     if (c.spec) { el.innerHTML = `<span class="muted">Layout</span><button class="sm" data-ly="${c.id}">✎ Edit layout</button>`; el.querySelector('[data-ly]').onclick = () => cmd({cmd: 'layouts', id: c.id}); return; }
     const st = L.prod.st, fr = on === 'pv' ? st.pvFrames[id] || st.frames[id] : st.frames[id];
     el.innerHTML = [{id: 'full', name: 'Full', z: 1, x: 0, y: 0}, ...c.presets].map(p => `<button class="sm ${camSameFrame(fr, p) ? 'on' : ''}" data-pp="${p.id}">${p.thumb ? `<img src="${p.thumb}" alt="">` : ''}${esc(p.name)}</button>`).join('');
@@ -70,7 +72,7 @@ function runProduction(){
       L.prod.layouts.forEach(l => {   // layouts: a live small picture of each (the slide's box shows a placeholder here)
         const t = document.createElement('div'); t.className = 'pdcam lay'; t.dataset.id = l.id;
         t.innerHTML = `<div class="pdpic"></div><div class="pdcn"><b>▦</b> ${esc(l.name)}<span class="pdh muted">Layout</span></div>`;
-        const pic = layoutPicture(l.spec, {label: false}); t.querySelector('.pdpic').appendChild(pic);
+        const pic = layoutPicture(l.spec, {label: false, mediaURL: m.mediaURL}); t.querySelector('.pdpic').appendChild(pic);
         t.onclick = () => cmd({cmd: 'preview', cam: l.id}); t.ondblclick = () => cmd({cmd: 'cut', cam: l.id});
         G.appendChild(t); tiles.set(l.id, {t, pic, lay: true});
       }); }
@@ -155,6 +157,9 @@ function runProduction(){
     $p('#pdFb').value = cfg.fallback.mode;
     $p('#pdBk').innerHTML = '<option value="">choose…</option>' + L.prod.cams.map(c => `<option value="${c.id}" ${c.id === cfg.fallback.backup ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
     $p('#pdBkL').style.display = cfg.fallback.mode === 'backup' ? '' : 'none';
+    $p('#pdPic').innerHTML = `<option value="">${L.prod.media.length ? 'choose…' : 'add a picture in Media first'}</option>` + L.prod.media.map(x => `<option value="${x.id}" ${x.id === cfg.fallback.media ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    $p('#pdPicL').style.display = cfg.fallback.mode === 'picture' ? '' : 'none';
+    if (document.activeElement !== $p('#pdRecSz')) $p('#pdRecSz').value = L.prod.recSize;
     presets($p('#pvPre'), P.preview, 'pv'); presets($p('#pgPre'), P.program, 'pg');
     const S = $p('#pdScenes');
     const at = (s, id, pv) => s.src === id && (!s.frame || camSameFrame(pv ? P.pvFrames[id] || P.frames[id] : P.frames[id], s.frame));   // a scene is on Preview / Program when its source and framing are
@@ -164,8 +169,9 @@ function runProduction(){
     S.querySelectorAll('[data-scgo]').forEach(b => b.onclick = () => cmd({cmd: 'scene', scene: b.dataset.scgo, go: true}));
     S.querySelectorAll('[data-sced]').forEach(b => b.onclick = () => cmd({cmd: 'sceneEdit', id: b.dataset.sced}));
   }
-  const settings = () => cmd({cmd: 'settings', tr: {mode: $p('#pdTr').value, ms: +$p('#pdMs').value}, fallback: {mode: $p('#pdFb').value, backup: $p('#pdBk').value}});
-  $p('#pdTr').onchange = settings; $p('#pdMs').onchange = settings; $p('#pdFb').onchange = settings; $p('#pdBk').onchange = settings;
+  const settings = () => cmd({cmd: 'settings', tr: {mode: $p('#pdTr').value, ms: +$p('#pdMs').value}, fallback: {mode: $p('#pdFb').value, backup: $p('#pdBk').value, media: $p('#pdPic').value}});
+  $p('#pdTr').onchange = settings; $p('#pdMs').onchange = settings; $p('#pdFb').onchange = settings; $p('#pdBk').onchange = settings; $p('#pdPic').onchange = settings;
+  $p('#pdRecSz').onchange = e => cmd({cmd: 'recSize', size: e.target.value});
   $p('#pdCut').onclick = () => cmd({cmd: 'cut'}); $p('#pdAuto').onclick = () => cmd({cmd: 'auto'});
   $p('#pdFtb').onclick = () => cmd({cmd: 'black'}); $p('#pdFrz').onclick = () => cmd({cmd: 'freeze'}); $p('#pdPrev').onclick = () => cmd({cmd: 'previous'});
   $p('#pdCams').onclick = () => cmd({cmd: 'cameras'});

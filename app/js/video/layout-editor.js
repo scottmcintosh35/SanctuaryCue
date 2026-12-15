@@ -35,7 +35,7 @@ function openLayouts(selId){
       <div class="side-h">New layout</div><div id="lyNew"></div></div><div class="camright" id="lyDetail"></div></div>`);
   m.querySelector('.card').classList.add('wide');
   const srcOpts = (v, withBlack) => [...(withBlack ? [['', 'Black'], ['#0d0f14', 'Dark grey'], ['#ffffff', 'White']] : []), ['slide', '📄 The slide (words and background)'],
-    ...db.cameras.map(c => [c.id, '📷 ' + c.name])].map(([k, n]) => `<option value="${esc(k)}" ${k === (v || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')
+    ...db.cameras.map(c => [c.id, '📷 ' + c.name]), ...db.media.filter(x => x.type === 'image' || x.type === 'video').map(x => ['media:' + x.id, (x.type === 'video' ? '🎞 ' : '🖼 ') + x.name])].map(([k, n]) => `<option value="${esc(k)}" ${k === (v || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')
     + (v && v.startsWith('#') && !['#0d0f14', '#ffffff'].includes(v) ? `<option value="${esc(v)}" selected>Colour ${esc(v)}</option>` : '');
   const drawNew = () => { $('#lyNew', m).innerHTML = LAY_STARTS.map(([k, n, d]) => `<button class="sm laynew" data-lnew="${k}" title="${esc(d)}">＋ ${esc(n)}</button>`).join('')
       + (db.cameras.length ? '' : '<p class="muted" style="font-size:12px">Add cameras first (⚙ Cameras…) so the boxes have something to show.</p>');
@@ -44,7 +44,7 @@ function openLayouts(selId){
     el.innerHTML = db.layouts.length ? db.layouts.map(l => `<div class="camcard ${l.id === E.sel ? 'sel' : ''}" data-lsel="${l.id}"><div class="camth"></div><div class="camnm">${esc(l.name)}
       <span class="muted">${layoutLive(l.id) ? 'on a screen' : ''}</span></div></div>`).join('') : '<p class="muted">None yet: start one below.</p>';
     el.querySelectorAll('[data-lsel]').forEach(c => { const l = layById(c.dataset.lsel);
-      c.querySelector('.camth').appendChild(layoutPicture(srcOut(l.id).layout, {label: false}));
+      c.querySelector('.camth').appendChild(layoutPicture(srcOut(l.id).layout, {label: false, mediaURL: opMediaURL}));
       c.onclick = () => { if (E.sel !== l.id) { E.sel = l.id; E.box = 0; drawList(); drawDetail(); } }; }); };
   const drawDetail = () => { const D = $('#lyDetail', m), L = layById(E.sel);
     if (!L) { D.innerHTML = '<p class="muted" style="margin-top:40px;text-align:center">Start a layout on the left: picture in picture, side by side, camera over the slides…</p>'; return; }

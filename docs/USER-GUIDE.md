@@ -131,6 +131,7 @@ Show a camera live behind the words on the Output, the Alternate output or the S
 - **Scenes** in the Production window: a camera (framed) or a layout, a transition and a lower third under one name such as *Welcome*, *Worship* or *Sermon*. Click for Preview, double-click to take; Alt+1–9.
 - **🔒 Privacy** shows a privacy screen on the livestream only (and mutes its sound if you like); the room's screens carry on. Right-click to set the text and background.
 - **🔊 Stream sound** (Production window): the soundboard and camera mics, with level, mute, lip-sync delay, *With [camera]*, and meters. It's mixed in the Stream window and can be sent to another program through an audio output.
+- Layouts can show a **picture or looping video from Media** in a box. If the Program camera (or a camera in a layout) stops, the Production window can switch to a **standby picture**.
 - **● Record** saves the Stream window with the sound to *Videos\SanctuaryCue Recordings*, written as it goes; with FFmpeg installed it is also turned into an MP4.
 - **📡 Network cameras** (⚙ Cameras… → ＋ Network camera): RTSP or SRT cameras and encoders, through FFmpeg. The password goes in its own box and is kept encrypted.
 - **🩺 Diagnostics** shows the computer's load, each window's frames a second, the cameras, sound and recording, and saves a report.

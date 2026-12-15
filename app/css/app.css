@@ -483,3 +483,4 @@ body.sndshut .pdstrips,body.sndshut .pdsh>:not(#pdSndT):not(.grow):not(#pdSndNot
 .pdcams{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));min-height:150px}
 .netcam{gap:8px;align-items:flex-end;margin:6px 0}.netcam>div{min-width:140px}
 .diag table{width:100%;border-collapse:collapse;font-size:13px}.diag td{padding:3px 6px;border-bottom:1px solid var(--line,#2a2f3a);vertical-align:top}.diag td:first-child{width:220px;color:var(--mut,#9aa3b2)}
+.laymedia img,.laymedia video{width:100%;height:100%;object-fit:cover;display:block}

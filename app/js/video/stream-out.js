@@ -3,6 +3,9 @@
    Privacy replaces the Stream window (and the OBS page) with a privacy screen and, if chosen, mutes the stream's sound,
    while the room's screens carry on. The mix settings are db.settings.mix; the Stream window plays and records them
    (video/sound.js). Recording is started and stopped through the main process, which writes the file. --- */
+// the recording's picture size: always 1080p or 720p (scaled, with black edges if the window isn't 16:9), or the Stream window's own
+const REC_SIZES = [['1080', '1920 × 1080'], ['720', '1280 × 720'], ['window', 'Window size']];
+const recSizeCfg = () => REC_SIZES.some(r => r[0] === (db.settings.recSize || '')) ? db.settings.recSize : '1080';
 const privCfg = () => db.settings.privacy ||= {text: "We'll be right back", sub: '', color: '#10131a', mediaId: '', mute: true};
 function privacySet(on){
   live.privacy = on == null ? !live.privacy : !!on;

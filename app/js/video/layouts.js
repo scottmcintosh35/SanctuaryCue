@@ -13,6 +13,7 @@ function srcKey(sp){
   if (sp === 'slide') return 'slide';
   if (sp.color) return 'c' + sp.color;
   if (sp.kind === 'camera') return 'cam' + camKey(sp);
+  if (sp.kind === 'media') return 'm' + sp.mediaId;
   if (sp.kind === 'layout') return JSON.stringify(['L', srcKey(sp.back), sp.boxes.map(b => srcKey(b.src))]);
   return 'x';
 }
@@ -39,6 +40,13 @@ function layoutPicture(sp, {mediaURL, slideS, label} = {}){
       else h.innerHTML = '<div class="laynote">📄 Slide</div>';
       return h; }
     if (src && src.kind === 'camera') { const p = camPicture(src, {frame: src.frame, label: label !== false}); cams.push(p); return p; }
+    if (src && src.kind === 'media') {   // a logo, picture or looping video from Media
+      const d = document.createElement('div'); d.className = 'bgfill laymedia';
+      const el = document.createElement(src.video ? 'video' : 'img'); if (src.video) Object.assign(el, {muted: true, loop: true, autoplay: true, playsInline: true});
+      d.appendChild(el);
+      if (mediaURL) mediaURL(src.mediaId).then(u => { if (u) { el.src = u; if (src.video) el.play().catch(() => {}); } });
+      else d.innerHTML = '<div class="laynote">🖼</div>';
+      return d; }
     const d = document.createElement('div'); d.className = 'bgfill'; d.style.background = src && src.color || '#000'; return d;
   };
   const back = part(sp.back); back.classList.add('layback'); box.appendChild(back);

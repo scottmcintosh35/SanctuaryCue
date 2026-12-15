@@ -5,10 +5,10 @@
    Program camera stops. The Production window (video/production-window.js) sends its buttons here as messages, and
    Companion / Stream Deck control links can send the same commands. --- */
 const PROD_TR = [['mix', 'Mix'], ['dip', 'Dip to black'], ['cut', 'Cut']];
-const PROD_FALLBACK = [['backup', 'Switch to the backup camera'], ['words', 'Show the slides without a camera'], ['hold', 'Hold the last picture'], ['black', 'Fade to black']];
+const PROD_FALLBACK = [['backup', 'Switch to the backup camera'], ['words', 'Show the slides without a camera'], ['picture', 'Show a standby picture'], ['hold', 'Hold the last picture'], ['black', 'Fade to black']];
 function prodCfg(){
   const p = db.settings.prod ||= {};
-  p.targets ||= ['stream']; p.tr ||= {mode: 'mix', ms: 800}; p.fallback ||= {mode: 'backup', backup: ''};
+  p.targets ||= ['stream']; p.tr ||= {mode: 'mix', ms: 800}; p.fallback ||= {mode: 'backup', backup: ''}; p.fallback.media ||= '';
   return p;
 }
 // frames: each camera's framing on Program; pvFrames: a framing waiting on Preview (applied when it is taken), so one camera
@@ -78,7 +78,8 @@ function prodCmd(c){
     case 'scene': sceneRecall(c.scene, !!c.go && c.go !== '0' && c.go !== 'false'); break;
     case 'settings':
       if (c.tr) cfg.tr = {mode: PROD_TR.some(t => t[0] === c.tr.mode) ? c.tr.mode : 'mix', ms: Math.max(0, Math.min(5000, +c.tr.ms || 0))};
-      if (c.fallback) cfg.fallback = {mode: PROD_FALLBACK.some(f => f[0] === c.fallback.mode) ? c.fallback.mode : 'backup', backup: camRef(c.fallback.backup) || ''};
+      if (c.fallback) cfg.fallback = {mode: PROD_FALLBACK.some(f => f[0] === c.fallback.mode) ? c.fallback.mode : 'backup', backup: camRef(c.fallback.backup) || '',
+        media: mediaSrc('media:' + (c.fallback.media || '')) ? String(c.fallback.media) : ''};
       if ('simple' in c) cfg.simple = !!c.simple;
       save(); prodApply(null); break;
   }
@@ -88,7 +89,8 @@ function prodPayload(){
   if (!prodWinOpen()) return null;
   return {cams: db.cameras.map(c => ({id: c.id, name: c.name, dev: camDev(c), presets: c.presets || []})),
     layouts: db.layouts.map(l => ({id: l.id, name: l.name, spec: srcOut(l.id).layout})),
-    mix: mixCfg(), rec: recNow, privacy: !!live.privacy,
+    mix: mixCfg(), rec: recNow, privacy: !!live.privacy, recSize: recSizeCfg(),
+    media: db.media.filter(m => m.type === 'image' || m.type === 'video').map(m => ({id: m.id, name: m.name})),
     scenes: db.scenes.map(s => ({id: s.id, name: s.name, src: s.src, frame: camById(s.src) ? s.frame || {z: 1, x: 0, y: 0} : null})), st: prodState(), cfg: prodCfg()};
 }
 
@@ -99,24 +101,31 @@ function prodPayload(){
 const prodWatchers = new Map();   // camId -> {el, bad}
 function prodWatch(){
   if (!db || !live.prod) return;
-  const P = live.prod, cfg = prodCfg(), want = new Set([P.program, P.failed].filter(id => id && camById(id) && cfg.targets.length));
+  const P = live.prod, cfg = prodCfg(), onPg = prodCamsOf(P.program), want = new Set([...onPg, P.failed].filter(id => id && camById(id) && cfg.targets.length));
   for (const [id, w] of prodWatchers) if (!want.has(id)) { w.el.remove(); prodWatchers.delete(id); }
   for (const id of want) if (!prodWatchers.has(id)) { const el = camPicture(camDev(camById(id)), {label: false});
     el.style.cssText = 'position:fixed;left:-50px;top:0;width:16px;height:9px;opacity:0;pointer-events:none'; document.body.appendChild(el); prodWatchers.set(id, {el, bad: 0}); }
   for (const [id, w] of prodWatchers) { const h = camHealth(camDev(camById(id)));
     if (h.state === 'off' || (h.muted && Date.now() - h.muted > 3000)) w.bad++; else if (h.state === 'live') w.bad = 0;
-    if (id === P.program && w.bad === 3 && P.failed !== id) prodFail(id, h.error);
-    if (id === P.failed && id !== P.program && h.state === 'live') { P.failed = null; toast(`📷 ${camById(id).name} is back. Take it again when you're ready.`); broadcast(); } }
+    if (onPg.includes(id) && w.bad === 3 && P.failed !== id && !P.black) prodFail(id, h.error);
+    if (id === P.failed && !onPg.includes(id) && h.state === 'live') { P.failed = null; toast(`📷 ${camById(id).name} is back. Take it again when you're ready.`); broadcast(); } }
+}
+// the cameras a source shows: a camera itself, or the cameras in a layout's boxes and behind them
+function prodCamsOf(id){
+  if (camById(id)) return [id];
+  const l = layById(id); return l ? [...new Set([l.back, ...l.boxes.map(b => b.src)].filter(x => camById(x)))] : [];
 }
 function prodFail(id, why){
-  const P = live.prod, cfg = prodCfg(), c = camById(id), fb = cfg.fallback, b = camById(fb.backup);
+  const P = live.prod, cfg = prodCfg(), c = camById(id), fb = cfg.fallback, b = camById(fb.backup), pic = mediaSrc('media:' + (fb.media || ''));
   P.failed = id;
+  const inLay = layById(P.program) ? ` (in ${layById(P.program).name})` : '';
   let did = 'holding the last picture';
-  if (fb.mode === 'backup' && b && b.id !== id) { P.prev = id; P.program = b.id; P.mix = null; did = `switched to ${b.name}`; prodApply({mode: 'cut', ms: 0}); }
+  if (fb.mode === 'backup' && b && !prodCamsOf(P.program).includes(b.id)) { P.prev = P.program; P.program = b.id; P.mix = null; did = `switched to ${b.name}`; prodApply({mode: 'cut', ms: 0}); }
+  else if (fb.mode === 'picture' && pic) { P.prev = P.program; P.program = pic.id; P.mix = null; did = `showing ${pic.media.name}`; prodApply({mode: 'mix', ms: 600}); }
   else if (fb.mode === 'black') { P.black = true; did = 'faded to black'; prodApply({mode: '', ms: 600}); }
-  else if (fb.mode === 'words' || fb.mode === 'backup') { P.prev = id; P.program = null; P.mix = null; did = 'showing the slides without a camera'; prodApply({mode: '', ms: 600}); }
+  else if (fb.mode === 'words' || fb.mode === 'backup' || fb.mode === 'picture') { P.prev = P.program; P.program = null; P.mix = null; did = 'showing the slides without a camera'; prodApply({mode: '', ms: 600}); }
   else broadcast();
-  toast(`⚠ ${c.name} stopped (${why}): ${did}`);
-  host && host.log && host.log('warn', `production: ${c.name} stopped (${why}); ${did}`);
+  toast(`⚠ ${c.name}${inLay} stopped (${why}): ${did}`);
+  host && host.log && host.log('warn', `production: ${c.name}${inLay} stopped (${why}); ${did}`);
 }
 if (VIEW === 'control') setInterval(prodWatch, 1000);

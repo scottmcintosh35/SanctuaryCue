@@ -81,6 +81,7 @@ live.cams.stream = { camId, frame, tr: {mode: 'cut' | 'mix' | 'dip' | '', ms}, f
   - The main process starts it by running `recBegin()` in the Stream window as a user action. That window captures its own frame with `getDisplayMedia`; `setDisplayMediaRequestHandler` in `main.js` allows that frame only.
   - It adds the mix's audio track and records with `MediaRecorder` (MKV, H.264 + Opus) in one-second pieces. The pieces go to the main process in order (`rec-chunk`), which writes them to `Videos\SanctuaryCue Recordings` with a name it chooses. Only the Stream window may send pieces, and only the main window may start or stop.
   - Chromium's MP4 recorder keeps everything in memory until it stops, which is why MKV is used.
+  - The picture goes through `recScaled()`: a `MediaStreamTrackProcessor` reads the captured frames and draws each into an `OffscreenCanvas` of the chosen size (`db.settings.recSize`: 1080, 720 or the window's size), and a timer writes a frame from it 30 times a second into a `MediaStreamTrackGenerator`. Window capture only sends a frame when the window changes, so a still slide gave recordings of 2 frames in 4 seconds; now it gives about 120.
   - Afterwards, if FFmpeg is found, the MKV is copied (`-c copy`) to an MP4 and removed once the MP4 is complete.
   - The tests record into their own folder (`SANCTUARYCUE_REC_DIR`).
 
@@ -91,6 +92,10 @@ live.cams.stream = { camId, frame, tr: {mode: 'cut' | 'mix' | 'dip' | '', ms}, f
   - A window that shows the camera subscribes (`netcam-sub`; only SanctuaryCue's own pages may). The first subscriber starts one FFmpeg for that camera, which reads the stream and writes JPEG pictures of the chosen size to its output. The main process cuts them apart and sends each one to the subscribed windows. FFmpeg stops 5 seconds after the last window lets go, and restarts after a drop (1.5 s, then longer, up to 10 s). No network port is opened.
   - In each window (`sources.js`, `netFeed`) the pictures are decoded and written into a `MediaStreamTrackGenerator`, an ordinary video track, so the rest of the app treats it like a USB camera. A canvas with `captureStream()` showed only about 21 of 30 frames, so it's used only where the generator doesn't exist.
 - **Diagnostics** (`js/video/diagnostics.js`): every picture window reports its frames a second and, for each camera picture, the frames decoded and dropped every two seconds (`perf` on the BroadcastChannel). The main process adds `app.getAppMetrics()` (CPU and memory per process), the network cameras, the recording and the free disk space (`diag-info`). Chromium counts every frame of a generated track as dropped, so dropped frames aren't reported for network cameras.
+
+## Pictures from Media as sources
+
+A picture or looping video from Media is a source of its own, `media:<id>` (`mediaSrc()` in `cameras.js`). It can be a box or the background of a layout (`{kind: 'media', mediaId, video}`, drawn by `layoutPicture`), and the Program can show one by itself: `srcOut('media:…')` is a layout with only that picture behind. The standby picture uses this.
 
 ## When a camera stops
 

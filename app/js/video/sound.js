@@ -70,19 +70,51 @@ let REC = null;
 async function recBegin(){   // called by the main process
   if (REC) return {ok: true, mime: REC.mime, ext: REC.ext};
   try {
-    const vs = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 30, width: {ideal: 1920}, height: {ideal: 1080}, resizeMode: 'crop-and-scale'}, audio: false});
+    const vs = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 30}, audio: false});
+    const vt = recScaled(vs.getVideoTracks()[0], SND.recSize || '1080');
     sndCtx(); if (SND.ctx.state === 'suspended') await SND.ctx.resume();
     // MKV with H.264 (like OBS's default): written every second, so a crash or power cut keeps all but the last second.
     // (Chromium's MP4 recorder keeps everything in memory until it stops, so it isn't used.)
     const mime = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
-    const mr = new MediaRecorder(new MediaStream([...vs.getVideoTracks(), ...SND.dest.stream.getAudioTracks()]), {mimeType: mime, videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000});
+    const mr = new MediaRecorder(new MediaStream([vt, ...SND.dest.stream.getAudioTracks()]), {mimeType: mime, videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000});
     let chain = Promise.resolve();   // pieces go to the file in order
     mr.ondataavailable = e => { if (e.data.size) chain = chain.then(() => e.data.arrayBuffer()).then(b => host.recChunk(new Uint8Array(b))); };
-    mr.onstop = () => chain.then(() => { host.recEnd(REC && REC.why || ''); vs.getTracks().forEach(t => t.stop()); REC = null; });
+    mr.onstop = () => chain.then(() => { host.recEnd(REC && REC.why || ''); vs.getTracks().forEach(t => t.stop()); vt.stop(); REC = null; });
     vs.getVideoTracks()[0].addEventListener('ended', () => recEnd('the picture stopped'));
     REC = {mr, mime, ext: mime.includes('matroska') ? 'mkv' : 'webm'};
     mr.start(1000);
     return {ok: true, mime, ext: REC.ext};
   } catch (e) { return {ok: false, error: e.message || String(e)}; }
+}
+// The recording's picture: every captured frame is drawn into a frame of the chosen size (1920 × 1080 or 1280 × 720,
+// scaled to fit with black edges; 'window' keeps the captured size), and a steady 30 frames a second are written from it.
+// Chromium's window capture only sends a frame when something on screen changes, so a still slide or standby picture
+// would otherwise give a recording with almost no frames, which editing programs handle badly.
+function recScaled(track, size){
+  if (typeof MediaStreamTrackProcessor !== 'function' || typeof MediaStreamTrackGenerator !== 'function') return track;
+  const fixed = size === '720' ? [1280, 720] : size === 'window' ? null : [1920, 1080];
+  const reader = new MediaStreamTrackProcessor({track}).readable.getReader(), gen = new MediaStreamTrackGenerator({kind: 'video'}), writer = gen.writable.getWriter();
+  const cv = new OffscreenCanvas(fixed ? fixed[0] : 16, fixed ? fixed[1] : 16), ctx = cv.getContext('2d');
+  let got = false, busy = false, stop = false;
+  (async () => {
+    for (;;) {
+      const {value: f, done} = await reader.read(); if (done) break;
+      try {
+        if (!fixed && (cv.width !== f.displayWidth || cv.height !== f.displayHeight)) { cv.width = f.displayWidth; cv.height = f.displayHeight; }
+        const k = Math.min(cv.width / f.displayWidth, cv.height / f.displayHeight), w = Math.round(f.displayWidth * k), h = Math.round(f.displayHeight * k);
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(f, (cv.width - w) / 2, (cv.height - h) / 2, w, h); got = true;
+      } catch {} finally { f.close(); }
+    }
+    stop = true;
+  })();
+  const t0 = performance.now(), tick = setInterval(async () => {
+    if (stop) { clearInterval(tick); try { await writer.close(); } catch {} return; }
+    if (!got || busy) return;   // nothing captured yet, or the last frame is still being written
+    busy = true;
+    const o = new VideoFrame(cv, {timestamp: Math.round((performance.now() - t0) * 1000)});
+    try { await writer.write(o); } catch {} finally { o.close(); busy = false; }
+  }, 1000 / 30);
+  track.addEventListener('ended', () => { stop = true; gen.stop(); });
+  return gen;
 }
 function recEnd(why){ if (!REC) return false; REC.why = why || ''; if (REC.mr.state !== 'inactive') REC.mr.stop(); return true; }
