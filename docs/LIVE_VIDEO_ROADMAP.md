@@ -14,7 +14,7 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Video source manager: open, share, reconnect and release cameras (`js/video/sources.js`) 🧪
 - [x] USB / UVC webcams, HDMI-to-USB capture cards, virtual cameras: anything Windows lists as a camera 👀
 - [x] Mevo Start in USB webcam mode: it appears as a USB camera (not 🎥 yet)
-- [x] NDI / NDI HX cameras through NDI Tools' free **Webcam Input** (as a webcam). See *Native NDI* below.
+- [x] NDI / NDI HX cameras through NDI Tools' free **Webcam Input** (as a webcam). Native NDI is not planned (decided December 2026, see *Decided* below).
 - [x] Find cameras, and spot cameras plugged in or out (`devicechange`) 👀
 - [x] Size (720p / 1080p / 4K) and frame rate, from what the camera offers, with the size and frame rate actually received 👀
 - [x] Names, saved camera list, found again after moving to another USB port 👀
@@ -65,7 +65,7 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Recording the Stream window with the mix: H.264 + Opus in MKV, written every second (a crash keeps all but the last second); with FFmpeg on the computer, copied to MP4 afterwards; `recStart` / `recStop` commands 🧪 👀
 - [x] Recording size: 1920 × 1080 (default) or 1280 × 720 whatever the window's size (scaled to fit with black edges), or the window's own size; a steady 30 frames a second, also of a still slide (1.33) 🧪 👀
 - [x] Recording the Output (the room's picture, without sound) as well as, or instead of, the Stream window: a second file named "… Output" (1.34) 🧪
-- [ ] NDI output (see *Native NDI*)
+- NDI output: not planned. To send SanctuaryCue's picture as NDI, NDI Tools' Screen Capture can send a whole screen as NDI, so put the Stream window full screen on a spare display (untested here)
 
 ## Phase 5: other sources and checks (1.32) ✔
 
@@ -73,7 +73,6 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Clear messages (wrong passphrase or address, connection dropped, password refused, no stream at that path) and reconnecting by itself 🧪 👀
 - [x] Diagnostics window (🩺, in the Cameras and Production windows): each process's CPU and memory, each window's frames a second, each camera's size and frame rate, network connections, sound levels, recording and free disk space; saved as a text report 🧪 👀
 - [x] Measured with 1, 2, 4 and 8 network cameras (see *Measured performance* below)
-- [ ] NDI runtime in diagnostics (with native NDI, see below)
 - [x] Less memory per network camera (1.34.1): the 200 MB came from FFmpeg starting one picture-encoder thread per processor core. With one encoder thread a camera takes about 45 MB and still keeps up with 1080p at 30 fps, so one shared FFmpeg (where one bad camera could stop them all) isn't needed
 - [ ] Measured with real cameras and an RTSP camera
 
@@ -90,11 +89,14 @@ On the development PC (24 cores, 16 GB, 3 screens), with 1280 × 720 at 30 fps S
 
 A computer with fewer cores reaches its limit sooner. Diagnostics shows the same figures on the church's own computer; check them in a rehearsal.
 
+## Decided
+
+- **No native NDI** (December 2026). NDI cameras come in through NDI Tools' free **Webcam Input**, which needs no NDI SDK in SanctuaryCue. The NDI SDK licence is royalty-free but would make the maintainer the licensee, with ongoing duties: keeping up with each new SDK, adding NDI terms to SanctuaryCue's licence, keeping the SDK private apart from its headers, and an indemnity to NDI. Revisit only if Webcam Input stops being enough.
+
 ## Needs something from outside
 
 | Item | What's needed |
 |---|---|
-| **Native NDI receive** (without Webcam Input) | A native module or helper process built on the **NDI SDK**. The SDK is free, but its licence has redistribution and branding conditions to review before the runtime ships with SanctuaryCue. This needs your decision. Until then, NDI Tools' Webcam Input works and is free. |
 | **NDI HX on the Mevo Start** | Logitech lists NDI HX output with **Mevo Pro**. Check your subscription. |
 | **Real Mevo Start test** | A Mevo Start (USB and NDI) to confirm each step of the setup guide. |
 | **Motorised PTZ** (VISCA / ONVIF) | A PTZ camera to test with. The Mevo Start has no motorised PTZ. |
