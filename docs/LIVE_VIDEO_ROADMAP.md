@@ -42,12 +42,19 @@ Nothing here has been checked with a real Mevo Start yet.
 - [ ] Dropped-frame counts (Chromium doesn't report them for cameras; frames a second are shown instead)
 - [ ] An emergency black for the stream only while the room keeps the slides (today: put only the Stream window in the Program screens and use FTB)
 
-## Phase 3: graphics and compositing
+## Phase 3: graphics and compositing (1.30) ✔
 
-- [ ] Picture-in-picture, side by side, camera over slides, slides over camera
-- [ ] Layout editor (drag, resize, borders, rounded corners, crop) and saved layouts
-- [ ] Production scenes (Welcome, Worship, Scripture, Sermon, Offering, Baptism, …) combining camera, layout, overlays and routing
-- [ ] Lower-third templates with entrance and exit animations (lower thirds exist; templates and animation are next)
+- [x] Layouts: picture in picture, side by side, camera over the slides, the slide beside the camera, wide and close-up from one camera; slides over a camera is the plain camera background 🧪 👀
+- [x] A layout's slide box draws the slide with its words; the screen's own words step aside 🧪 👀
+- [x] Layout editor: drag and resize boxes (16:9 or free), what each box shows, its framing preset, corners, border, shadow, crop, order; saved layouts with live thumbnails 🧪 👀
+- [x] Box changes reach the screens live and move the same pictures (no restart) 🧪
+- [x] Layouts as Preview / Program sources in the Production window, with cut, mix, dip and the T-bar; and in the Live cameras box 🧪 👀
+- [x] Production scenes: a camera with its framing or a layout, a transition and a lower third (show, or hide); click for Preview, double-click / ▶ to take; Alt+1–9; `camScene` for Stream Deck 🧪 👀
+- [x] Preview keeps its own framing, so one camera can be wide on Program while its close-up waits on Preview 🧪
+- [x] Lower thirds: five looks (band, full-width bar, name tag, text only, frosted glass) and six ways in and out (slide, rise, wipe, fade, zoom, none) 🧪 👀
+- [ ] Pictures (a logo or image) as a box in a layout
+- [ ] Scenes that also change which screens the Program goes to, and other overlays (logo, ticker)
+- [ ] The "camera stopped" watcher for cameras inside a layout (today it watches a camera on Program)
 
 ## Phase 4: outputs, sound and privacy
 

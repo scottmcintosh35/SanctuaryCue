@@ -180,7 +180,7 @@ const HELP = [
    <li>The <b>Lower third</b> box on the right puts a name and a second line (a title, a Bible reference) in a band at the bottom of the screen, over whatever is showing. The slide stays as it is.</li>
    <li>Type the two lines, choose how long (or <i>Until hidden</i>) and click <b>Show</b>. <b>📖</b> fills them in from what's on screen: the Bible reference, or the song and its author.</li>
    <li><b>★ Save</b> keeps it in the list above for next week; choose it there to fill the lines in.</li>
-   <li><b>🎨 Style</b> sets the accent colour, position (left, centre, right), how dark the band is and the font, with a preview.</li>
+   <li><b>🎨 Style</b> sets the look (band, full-width bar, name tag, text only or frosted glass), how it comes in and goes out (slide, rise, wipe, fade, zoom or none: <b>▶ Play it</b> shows it), the accent colour, position (left, centre, right), how dark the background is and the font.</li>
    <li>It shows on the Output, the livestream overlay and OBS, and on the Alternate output when its <i>Audience alerts</i> are on. <b>Esc</b> (clear all) hides it.</li>
    <li>A slide can show one by itself: ⚡ slide actions → <b>Show a lower third</b>. Stream Deck buttons can too (<i>lt?n=1</i>, <i>ltHide</i>; see <a href="#" data-help="remote">Phone remote</a>).</li>
    <li>If you don't use it, hide the box with <b>⚙ Arrange boxes</b> in the right-hand column.</li></ul>`],
@@ -256,6 +256,10 @@ const HELP = [
    <li><b>Framing:</b> in the Cameras window, zoom with the slider or the mouse wheel and drag the picture to pan and tilt, then <b>＋ Save this framing as a preset</b> (e.g. <i>Pastor close-up</i>, <i>Choir</i>). During the service, click a preset in the Live cameras box and the screen glides to it. <b>Move it live</b> makes the screens follow while you adjust.</li>
    <li>If a camera is unplugged or busy, the screen says so and SanctuaryCue keeps trying until it is back.</li>
    <li>Sound from cameras isn't used yet: use the soundboard feed for the livestream.</li></ul>
+  <h4>▦ Layouts</h4><ul>
+   <li><b>▦</b> (Live cameras box) or <b>▦ Layouts…</b> (Production window) opens the layout editor. Start from <i>Picture in picture</i>, <i>Side by side</i>, <i>Camera over the slides</i>, <i>Slide beside the camera</i> or <i>Wide and close-up</i> (one camera twice).</li>
+   <li>Drag a box to move it and its corner to resize it. For each box choose what it shows (a camera or <b>the slide</b>), a framing preset, rounded corners, a border, a shadow and crop. Changes show on the screens as you make them.</li>
+   <li>A layout can go on any screen from the Live cameras box, or on Preview and Program in the Production window. When a box shows the slide, the words are drawn inside it.</li></ul>
   <h4>🎬 Production window</h4><ul>
    <li><b>🎬 Production</b> (in the Live cameras box) opens a window with a <b>Preview</b> (green) and a <b>Program</b> (red) monitor, both showing the camera with the words as the screens show them, and every camera with how it's doing (frames a second, size, <i>No signal</i>, <i>Picture stopped</i>).</li>
    <li>Click a camera to put it on Preview, then <b>CUT</b> or <b>AUTO</b> (mix, dip to black or cut, with the time you set). Double-click a camera to cut to it. Drag the <b>T-bar</b> to mix by hand.</li>
@@ -263,7 +267,8 @@ const HELP = [
    <li>The buttons at the top choose which screens the Program goes to: usually just the <b>Stream window</b>, so the room keeps its own screens.</li>
    <li>Keys in that window: <b>1–9</b> Preview (Shift+number cuts), <b>Space</b> Auto, <b>Enter</b> Cut, <b>B</b> black, <b>F</b> freeze, <b>P</b> previous. Arrow keys still move the slides.</li>
    <li><b>If the Program camera stops</b> (bottom of the window): switch to a backup camera, show the slides without a camera, hold the last picture, or fade to black. The window says which camera stopped and when it's back.</li>
-   <li>Stream Deck / Companion: <i>camPreview?cam=2</i>, <i>camCut?cam=2</i>, <i>camAuto</i>, <i>camPreset?cam=1&amp;preset=2</i>, <i>camBlack</i>, <i>camFreeze</i>, <i>camPrevious</i> (see <a href="#" data-help="remote">Phone remote</a>). Cameras by number or name.</li></ul>
+   <li><b>Scenes</b> (above the cameras): <b>＋ Scene</b> saves what's on Preview with a transition and a lower third (e.g. <i>Sermon</i>: close-up of the pulpit, dip to black, <i>Pastor Sam Lee · Lead Pastor</i>). Click a scene for Preview, double-click or ▶ to take it now; <b>Alt+1–9</b>. ✎ edits it. Preview keeps its own framing, so a close-up waiting on Preview never moves the Program.</li>
+   <li>Stream Deck / Companion: <i>camScene?n=1</i> or <i>camScene?n=Sermon&amp;go=1</i>, <i>camPreview?cam=2</i>, <i>camCut?cam=2</i>, <i>camAuto</i>, <i>camPreset?cam=1&amp;preset=2</i>, <i>camBlack</i>, <i>camFreeze</i>, <i>camPrevious</i> (see <a href="#" data-help="remote">Phone remote</a>). Cameras by number or name.</li></ul>
   <p>The <b>Mevo Start setup guide</b> (link in the Cameras window) covers USB webcam mode, NDI over Wi-Fi or Ethernet, and troubleshooting.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>

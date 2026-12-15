@@ -127,10 +127,13 @@ Show a camera live behind the words on the Output, the Alternate output or the S
   - keys: 1–9, Space, Enter, B, F, P;
   - the Program goes to the screens you choose, usually just the Stream window;
   - if the Program camera stops, SanctuaryCue switches to a backup camera, shows the slides, holds the last picture or fades to black, whichever you chose.
-- Stream Deck / Companion: `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
+- **▦ Layouts:** picture in picture, side by side, camera over the slides (the slide's words drawn in it), the slide beside the camera, or one camera twice (wide and close-up). Drag and resize boxes; set corners, border, shadow, crop and framing. Layouts go on screens like cameras.
+- **Scenes** in the Production window: a camera (framed) or a layout, a transition and a lower third under one name such as *Welcome*, *Worship* or *Sermon*. Click for Preview, double-click to take; Alt+1–9.
+- Stream Deck / Companion: `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
 - See the [Mevo Start setup guide](MEVO_START_SETUP.md) and the [live video roadmap](LIVE_VIDEO_ROADMAP.md).
 
 ## Lower thirds
+**🎨 Style** offers five looks (band, full-width bar, name tag, text only, frosted glass) and six ways to come in and go out (slide, rise, wipe, fade, zoom, none).
 The **Lower third** box on the right shows a name and a second line (*Pastor Sam Lee · Lead Pastor*, or a Bible reference) in a band at the bottom of the screen, over the slide. Click **Show**; choose a time or *Until hidden*. **📖** fills it from the reference or song on screen, **★ Save** keeps it for next time, and **🎨 Style** sets the colour, position and font. It also shows on the livestream overlay and OBS, and can be shown by a ⚡ slide action or a Stream Deck button (`lt?n=1`, `ltHide`).
 
 ## Media playlists

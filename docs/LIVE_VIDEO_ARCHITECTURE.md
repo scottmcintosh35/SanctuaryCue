@@ -20,6 +20,9 @@ So everything that already sits over a background (themes, lyrics, Scripture wit
 | `js/video/cameras.js` | **Control window only.** The saved cameras (`db.cameras`), which camera each screen shows (`live.cams`), the **Live cameras** box, the **📷 Cameras** window (add, name, size, frame rate, digital framing, presets), finding a camera again after it moves to another USB port, and the camera part of the live message (`camPayload`). |
 | `js/video/production.js` | **Control window only.** Live production: the Preview and Program cameras (`live.prod`), Take with a transition, the T-bar mix, fade to black, freeze, previous camera, framing presets, which screens the Program goes to (`db.settings.prod`), the commands for keys and control links, and the watcher that acts when the Program camera stops. |
 | `js/video/production-window.js` | The **Production window** (`?view=prod`). It only shows and sends: its monitors draw `screenState()` exactly as the screens do, and its buttons send `{type: 'prod', cmd}` messages to the control window. Closing it changes nothing on the screens. |
+| `js/video/layouts.js` | Draws layouts and any source picture (`srcPicture`), in every window. |
+| `js/video/layout-editor.js` | **Control window only.** The ▦ Layouts window and the ready-made layouts. |
+| `js/video/scenes.js` | **Control window only.** Production scenes: recall onto Preview, take with a transition and a lower third, the scene editor. |
 | `js/output/stage.js` | Draws a `camera` background. A new **framing** moves the existing picture (a CSS transition) instead of starting a new one, so framing changes are smooth and don't reopen the camera. |
 | `js/output/receivers.js` | Each screen (`main`, `alt`, `stream`) takes **its own** camera from `live.cams`. Black and Output off still win. The OBS Browser Source page can't open cameras (it runs inside OBS), so it never shows one. |
 | `main.js` | Camera permission is given **only to SanctuaryCue's own pages** (`file://`). Web pages shown inside SanctuaryCue (such as YouTube players) can't open cameras. |
@@ -53,6 +56,16 @@ live.cams.stream = { camId, frame, tr: {mode: 'cut' | 'mix' | 'dip' | '', ms}, f
 - **Freeze** pauses the picture. **Hold** keeps the last picture showing when the camera stops.
 - `screenState(live, variant)` in `receivers.js` works out what each screen shows. The Production window's monitors call it too, so they always match the screens.
 
+## Layouts and scenes
+
+`js/video/layouts.js` (loaded in every window, before the stage) draws a **layout**: a background plus boxes, each showing a camera, the slide or a colour. Box positions are parts of the screen (0–1); corners and borders are pixels on a 1920-wide screen; crop is a part of the picture cut from each side.
+
+- `srcPicture()` draws any source (a camera or a layout) and gives it `.apply(spec)`, which changes it in place: box positions, styles and framing, the T-bar's opacity, freeze. Only a change in *what* the boxes show (`srcKey()`) makes a new picture, so dragging a box in the editor moves it on the screens smoothly. A picture only takes updates whose `srcKey` matches its own, so a newer picture that is still starting can't be confused with the old one.
+- **The slide in a box** is a small stage of its own inside the layout. `screenState()` gives it the slide as that screen would show it (for the Stream window: the Output's look) and hides the screen's own words. Each stage looks only at its own layers (`:scope > .layer`), so the outer stage never touches the small one.
+- Saved layouts are `db.layouts` (`js/video/layout-editor.js`), with camera ids; `srcOut()` in `cameras.js` looks the cameras up for the screens. A layout id can go anywhere a camera id can: `live.cams[k].camId`, the Production window's Preview and Program, scenes.
+
+**Scenes** (`js/video/scenes.js`, `db.scenes`) recall a source with its framing onto Preview, and on Take apply their transition and lower third. Preview has its own framing (`live.prod.pvFrames`), applied when it is taken, so recalling a scene never moves what's on Program.
+
 ## When a camera stops
 
 While a production screen is set, the control window keeps a tiny hidden picture of the Program camera, and of one that stopped. Every second it checks the feed (`camHealth`): no live track, or a muted track (no frames) for 3 seconds, counts as stopped. It then does what the church chose:
@@ -81,5 +94,6 @@ The picture fills the screen (`object-fit: cover`). `frame = {z, x, y}` sets the
   - the Output plays the camera at the asked-for size, zoomed, with the words over it;
   - changing the framing moves the same picture;
   - a missing camera says so and keeps trying;
+  - layouts: picture in picture with both cameras playing, a box moved live in the same picture, camera over the slides with the words in the slide's box; a scene on Preview not moving the Program, then taken with its lower third in the chosen look; the layout editor;
   - in the Production window: keys, cut, the T-bar mix at 40 % and all the way, Auto with a mix and a preset, Previous, fade to black, the backup camera taking over when the Program camera's track is stopped, and the control-link commands.
 - **Not tested:** real cameras, including the Mevo Start. Measured performance with several real cameras is still to come (see the roadmap).

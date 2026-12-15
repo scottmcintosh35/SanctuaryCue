@@ -170,7 +170,7 @@ const failures = new Map();   // ip -> {n, until}: slow down PIN guessing
 let obsLive = null; const obsClients = new Set();
 const API_CMDS = new Set(['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker',
   'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item', 'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror', 'lt', 'ltHide',
-  'camPreview', 'camCut', 'camAuto', 'camBlack', 'camFreeze', 'camPrevious', 'camPreset']);
+  'camPreview', 'camCut', 'camAuto', 'camBlack', 'camFreeze', 'camPrevious', 'camPreset', 'camScene']);
 // The OBS Browser Source gets the app as one page: the stylesheet and scripts index.html lists are put inside it,
 // so OBS needs nothing else from this server (and the PIN in the page's address covers everything).
 function obsPage() {

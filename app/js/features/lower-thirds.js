@@ -1,6 +1,8 @@
 "use strict";
 /* --- lower thirds: a name or reference over whatever is on screen --- */
 let ltTimer = null;
+const LT_LOOKS = [['band', 'Band with a coloured edge'], ['bar', 'Full-width bar'], ['tag', 'Name tag'], ['minimal', 'Text only, underlined'], ['glass', 'Frosted glass']];
+const LT_ANIMS = [['slide', 'Slide in'], ['rise', 'Rise up'], ['wipe', 'Wipe'], ['fade', 'Fade'], ['zoom', 'Zoom'], ['cut', 'No animation']];
 const ltList = () => db.ltSaved ||= [];
 function ltShow(l1, l2, secs){
   l1 = String(l1 || '').trim(); l2 = String(l2 || '').trim(); clearTimeout(ltTimer);
@@ -37,15 +39,19 @@ function wireLowerThird(){
 }
 function openLtStyle(){
   const st = db.settings.ltStyle ||= {};
-  const m = modal('Lower third style', `<div class="grid3"><div><label>Accent colour</label><input type="color" id="lsAc" value="${esc(st.accent || '#d9a441')}" style="width:100%"></div>
+  const m = modal('Lower third style', `<div class="grid3"><div><label>Look</label><select id="lsLook" style="width:100%">${LT_LOOKS.map(([v, n]) => `<option value="${v}" ${(st.look || 'band') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Comes in and goes out</label><select id="lsAn" style="width:100%">${LT_ANIMS.map(([v, n]) => `<option value="${v}" ${(st.anim || 'slide') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div style="align-self:end"><button class="sm" id="lsTry" title="Show it again in the preview to see the animation">▶ Play it</button></div></div><div class="grid3" style="margin-top:8px"><div><label>Accent colour</label><input type="color" id="lsAc" value="${esc(st.accent || '#d9a441')}" style="width:100%"></div>
       <div><label>Position</label><select id="lsPos" style="width:100%">${[['left', 'Bottom left'], ['center', 'Bottom centre'], ['right', 'Bottom right']].map(([v, n]) => `<option value="${v}" ${(st.pos || 'left') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div><label>Background darkness</label><input type="range" id="lsDk" min="40" max="100" step="5" value="${st.dark ?? 85}" style="width:100%"></div></div>
     <label style="margin-top:8px">Font</label><input id="lsFont" value="${esc(st.font || '')}" placeholder="Segoe UI (leave empty for the default)" style="width:100%">
     <div class="host" id="lsPrev" style="position:relative;width:100%;aspect-ratio:16/9;margin-top:10px;border-radius:6px;overflow:hidden;background:#000"></div>
     <p class="muted">It shows on the Output, the livestream overlay and OBS, and on the Alternate output when its <i>Audience alerts</i> are on.</p>`, null);
   const stg = createStage($('#lsPrev', m), opMediaURL);
-  const draw = () => stg.render({aspect: '16:9', slide: null, bg: live.bg, clearBg: false, transition: 0, timer: {}, logo: {}, bug: {}, lt: {l1: $('#ltL1').value || 'Pastor Sam Lee', l2: $('#ltL2').value || 'Lead Pastor', n: 1, style: st}});
-  const upd = () => { st.accent = $('#lsAc', m).value; st.pos = $('#lsPos', m).value; st.dark = +$('#lsDk', m).value; const f = $('#lsFont', m).value.trim(); if (f) st.font = f; else delete st.font; save(); draw(); if (live.lt) broadcast(); };
+  let n = 1;
+  const draw = (hide) => stg.render({aspect: '16:9', slide: null, bg: live.bg, clearBg: false, transition: 400, timer: {}, logo: {}, bug: {}, lt: hide ? null : {l1: $('#ltL1').value || 'Pastor Sam Lee', l2: $('#ltL2').value || 'Lead Pastor', n, style: {...st}}});
+  $('#lsTry', m).onclick = () => { draw(true); setTimeout(() => { n++; draw(); }, 700); };
+  const upd = () => { st.look = $('#lsLook', m).value; st.anim = $('#lsAn', m).value; st.accent = $('#lsAc', m).value; st.pos = $('#lsPos', m).value; st.dark = +$('#lsDk', m).value; const f = $('#lsFont', m).value.trim(); if (f) st.font = f; else delete st.font; save(); draw(); if (live.lt) broadcast(); };
   m.querySelectorAll('input,select').forEach(el => el.oninput = el.onchange = upd); draw();
 }
 

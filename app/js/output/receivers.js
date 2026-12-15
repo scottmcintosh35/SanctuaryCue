@@ -50,8 +50,19 @@ function screenState(L, variant){
   if (cv && !L.outputOff) {
     if (cv.black) S = stream ? {...S, bg: {kind: 'color', color: '#000000'}, clearBg: false, slide: null, lt: null, message: '', ticker: null, bgTr: cv.tr || null}
       : {...S, black: true};
-    else if (cv.dev && !S.black) S = {...S, bg: {kind: 'camera', ...cv.dev, frame: cv.frame, freeze: !!cv.freeze, hold: !!cv.hold,
-      mix: cv.mix && cv.mix.dev ? {dev: cv.mix.dev, frame: cv.mix.frame, a: cv.mix.a} : undefined}, clearBg: false, bgTr: cv.tr || null};
+    else if ((cv.dev || cv.layout) && !S.black) {
+      const one = x => x.layout ? {kind: 'layout', ...x.layout} : {kind: 'camera', ...x.dev, frame: x.frame};
+      const bg = {...one(cv), freeze: !!cv.freeze, hold: !!cv.hold, mix: cv.mix && (cv.mix.dev || cv.mix.layout) ? {src: one(cv.mix), a: cv.mix.a} : undefined};
+      // a layout that shows the slide draws it (words and all) in its box, so the screen's own words step aside
+      if (layUsesSlide(bg) || (bg.mix && layUsesSlide(bg.mix.src))) {
+        const base = stream ? {...L, aspect: '16:9'} : S;
+        bg.slide = {aspect: '16:9', slide: L.black ? null : base.slide, theme: base.theme, bg: base.bg, clearBg: base.clearBg, clearText: base.clearText, transition: base.transition, trMode: base.trMode,
+          timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
+        if (bg.mix) bg.mix.src = {...bg.mix.src, slide: bg.slide};
+        S = {...S, clearText: true};
+      }
+      S = {...S, bg, clearBg: false, bgTr: cv.tr || null};
+    }
   }
   return S;
 }

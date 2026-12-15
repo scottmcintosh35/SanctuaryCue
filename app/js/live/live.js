@@ -67,7 +67,7 @@ function onReceiverMsg(d){
   else if (d.type === 'need') idb.get(d.id).then(blob => send({type:'media', id:d.id, blob}));
   else if (d.type === 'ytInfo') onYtInfo(d.info || {});
   else if (d.type === 'notesPages') { live.notesPages = Math.max(1, +d.n || 1); if (live.notesPage > live.notesPages - 1) { live.notesPage = live.notesPages - 1; broadcast(); } else { renderNotesBox(); pushRemote(); } }
-  else if (d.type === 'prod') { if (d.cmd === 'cameras') openCameras(); else prodCmd(d); }
+  else if (d.type === 'prod') { if (d.cmd === 'cameras') openCameras(); else if (d.cmd === 'layouts') openLayouts(d.id); else if (d.cmd === 'sceneEdit') openScene(d.id); else prodCmd(d); }
   else if (d.type === 'key') handleKey({key:d.key, preventDefault(){}, target:document.body});
 }
 

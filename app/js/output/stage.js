@@ -22,7 +22,7 @@ function createStage(hostEl, mediaURL, opts = {}){
   const ytMode = opts.yt || 'thumb';   // 'play' (with sound) · 'mute' · 'thumb' (picture only, for previews)
   hostEl.classList.add('host');
   hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer lt3"></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
-  const stage = hostEl.firstElementChild, L = n => stage.querySelector('.layer.'+n);
+  const stage = hostEl.firstElementChild, L = n => stage.querySelector(':scope > .layer.' + n);   // its own layers only (a layout can hold a small stage of its own)
   let W = 1920, aspect = '16:9';
   const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
   const setAspect = a => { aspect = a; W = Math.round(1080 * (ASPECTS[a] || 16/9)); stage.style.width = W + 'px'; fit(); };
@@ -82,7 +82,7 @@ function createStage(hostEl, mediaURL, opts = {}){
     let fs = size; b.style.fontSize = fs+'px';
     while ((b.offsetHeight > avail || b.scrollWidth > b.clientWidth + 2) && fs > 18) { fs -= fs > 120 ? 6 : 3; b.style.fontSize = fs+'px'; }
   }
-  let camNow = null, renderGen = 0;   // the camera background the latest render asked for
+  let camNow = null, renderGen = 0, lastLtAnim = 'slide';   // the camera background the latest render asked for
   async function bgEl(bg){
     if (!bg || bg.kind === 'none') return null;
     if (bg.kind === 'youtube') {
@@ -91,10 +91,8 @@ function createStage(hostEl, mediaURL, opts = {}){
       ytInfo = {}; f.onload = () => { ytPost(f, {event: 'listening', id: 'sc', channel: 'widget'}); };
       return f; }
     if (bg.kind === 'color') { const d = document.createElement('div'); d.className='bgfill'; d.style.background = bg.color; return d; }
-    if (bg.kind === 'camera') {   // a live camera; during a T-bar move, the next camera is laid over it (bg.mix)
-      const el = camPicture(bg, {frame: bg.frame, hold: !!bg.hold});
-      if (bg.mix && bg.mix.dev) { const top = camPicture(bg.mix.dev, {frame: bg.mix.frame, label: false}); top.classList.add('cammix'); top.style.opacity = bg.mix.a || 0; el.appendChild(top); el.mixEl = top; await top.ready(); }
-      el.setFreeze(!!bg.freeze); await el.ready(); return el; }
+    if (bg.kind === 'camera' || bg.kind === 'layout') {   // a live camera or a layout of cameras; during a T-bar move, the next one is laid over it (bg.mix)
+      const el = srcPicture(bg, {mediaURL, slideS: bg.slide}); await el.ready(); return el; }
     const url = await mediaURL(bg.mediaId); if (!url) return null;
     if (bg.kind === 'video') { const v = document.createElement('video'); Object.assign(v, {src:url, autoplay: !vidState.paused, loop: bg.loop !== false, playsInline:true});
       if (!S_vid_has()) vidState = {muted: !bg.audio}; applySound(v); if (!vidState.paused) v.play().catch(()=>{}); return v; }
@@ -139,12 +137,11 @@ function createStage(hostEl, mediaURL, opts = {}){
       if ((S.aspect || '16:9') !== aspect) { setAspect(S.aspect || '16:9'); keys.txt = null; }
       timerState = S.timer; tickTimer(); vidState = S.vid || {}; applySound(curVid());
       // a live camera: a new framing, freeze or T-bar position changes the picture already there instead of starting a new one
-      const cam = !S.clearBg && S.bg && S.bg.kind === 'camera';
-      const bgKey = S.clearBg ? 'x' : JSON.stringify(cam ? {...S.bg, frame: undefined, freeze: undefined, mix: S.bg.mix ? camKey(S.bg.mix.dev) : undefined} : S.bg);
+      const cam = !S.clearBg && S.bg && (S.bg.kind === 'camera' || S.bg.kind === 'layout');
+      const bgKey = S.clearBg ? 'x' : cam ? JSON.stringify([srcKey(S.bg), !!S.bg.hold, S.bg.mix ? srcKey(S.bg.mix.src) : '']) : JSON.stringify(S.bg);
       const bdur = S.bgTr ? (S.bgTr.mode === 'cut' ? 0 : +S.bgTr.ms || 0) : dur, bmode = S.bgTr ? S.bgTr.mode : S.trMode;   // camera switches have their own transition
       camNow = cam ? S.bg : null;
-      const camSet = c => { const b = camNow; if (!b || !c || !c.setFrame) return; c.setFrame(b.frame); c.setFreeze(!!b.freeze);
-        if (c.mixEl && b.mix) { c.mixEl.style.opacity = b.mix.a || 0; c.mixEl.setFrame(b.mix.frame); } };
+      const camSet = c => { const b = camNow; if (b && c && c.apply) c.apply(b); };
       if (keys.bg !== bgKey) { keys.bg = bgKey; const el = S.clearBg ? null : await bgEl(S.bg);
         if (keys.bg === bgKey) { camSet(el); swap(L('bg'), el, bdur, bmode); }
         if (gen !== renderGen) return; }   // the latest framing, also if it changed while the camera started
@@ -167,12 +164,13 @@ function createStage(hostEl, mediaURL, opts = {}){
         swap(L('tick'), el, dur ? 400 : 0); }
       const lt = S.lt && (S.lt.l1 || S.lt.l2) ? S.lt : null, ltKey = lt ? JSON.stringify([lt.l1, lt.l2, lt.n, lt.style]) : '';
       if (keys.lt !== ltKey) { keys.lt = ltKey; let el = null;
-        if (lt) { const st = lt.style || {}; el = document.createElement('div'); el.className = 'ltbox lt-' + (st.pos || 'left');
+        if (lt) { const st = lt.style || {}; el = document.createElement('div'); el.className = 'ltbox lt-' + (st.pos || 'left') + ' look-' + (st.look || 'band');
           el.style.setProperty('--ltac', st.accent || '#d9a441'); el.style.setProperty('--ltbg', `rgba(12,16,24,${(st.dark ?? 85) / 100})`);
           if (st.font) el.style.fontFamily = st.font;
           const a = document.createElement('div'); a.className = 'l1'; a.textContent = lt.l1 || ''; const b = document.createElement('div'); b.className = 'l2'; b.textContent = lt.l2 || '';
           if (lt.l1) el.appendChild(a); if (lt.l2) el.appendChild(b); }
-        swap(L('lt3'), el, dur ? 450 : 0, 'slide'); }
+        const an = (lt && lt.style && lt.style.anim) || (S.lt && S.lt.style && S.lt.style.anim) || lastLtAnim;   // the way it comes in, and goes out
+        lastLtAnim = an; swap(L('lt3'), el, an === 'cut' || !dur ? 0 : 550, an === 'fade' ? '' : an); }
       const msgKey = S.message || '';
       if (keys.msg !== msgKey) { keys.msg = msgKey; let el = null; if (msgKey) { el = document.createElement('div'); el.className='lower'; el.textContent = msgKey; } swap(L('msg'), el, dur ? 350 : 0); }
       const bug = S.bug || {}; const bugKey = bug.show ? (bug.mediaId||'') + '|' + (bug.text||'') : 'x';

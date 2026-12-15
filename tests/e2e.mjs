@@ -540,6 +540,39 @@ test('live production: Preview and Program, take with a mix, the T-bar, black, p
   await page.run(`winByName['sanctuary-prod'] && winByName['sanctuary-prod'].close(); live.prod = null; db.settings.prod = undefined; live.cams = {}; db.cameras = []; save(); broadcast(); return 1;`);
 });
 
+test('layouts and scenes: picture in picture, camera over the slides, a scene with its lower third, and lower-third looks', async () => {
+  const top = 'body > .host > .stage';   // the screen's own stage (a layout's slide box holds a small stage of its own)
+  await page.run(`const d = (await camDevices())[0];
+    db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 1280, h: 720, fps: 30, presets: [{id: 'p1', name: 'Close-up', z: 2, x: 0, y: 0}]},
+                  {id: 'c2', name: 'Pulpit', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
+    const pip = layStart('pip'), cs = layStart('camslide'); pip.id = 'L1'; cs.id = 'L2'; db.layouts = [pip, cs];
+    db.scenes = [{id: 's1', name: 'Sermon', src: 'c1', frame: {z: 2, x: 0, y: 0}, tr: 'cut', lt: {l1: 'Pastor Sam Lee', l2: 'Lead Pastor'}, ltSecs: 0}];
+    db.settings.ltStyle = {look: 'tag', anim: 'rise'}; save();
+    goLive(svc().items.find(i => i.type === 'song').id, 0); setScreenCam('main', 'L1'); ${W(2500)} return 1;`);
+  const out = await output();
+  const o = await out.run(`${W(1500)} const lp = document.querySelector('${top} > .layer.bg .laypic'), bx = lp && lp.querySelector('.laybox');
+    return {back: lp && lp.querySelector('.layback video').videoWidth, box: bx && bx.querySelector('video').videoWidth, left: bx && bx.style.left, words: !!document.querySelector('${top} > .layer.txt .slidetext')};`);
+  eq(o, {back: 1280, box: 640, left: '66%', words: true}, 'picture in picture: camera 1 full, camera 2 in the corner, words over both');
+  await page.run(`db.layouts[0].boxes[0].x = .04; db.layouts[0].boxes[0].r = 40; broadcast(); ${W(600)} return 1;`);
+  eq(await out.run(`const ls = document.querySelectorAll('${top} > .layer.bg .laypic'), bx = ls[0].querySelector('.laybox'); return [ls.length, bx.style.left, bx.style.borderRadius];`), [1, '4%', '40px'],
+    'moving a box changes the same picture (no new one)');
+  await page.run(`setScreenCam('main', 'L2'); ${W(2500)} return 1;`);
+  const c = await out.run(`const box = document.querySelector('${top} > .layer.bg .laypic .layback .slidetext');
+    return {own: document.querySelector('${top} > .layer.txt').children.length, inBox: box && box.innerText.split('\\n')[0], cam: document.querySelector('${top} > .layer.bg .laybox video').videoWidth};`);
+  ok(c.own === 0 && /Amazing grace/.test(c.inBox) && c.cam === 1280, 'camera over the slides: the words are drawn in the slide, with the camera on top: ' + JSON.stringify(c));
+  // a scene: on Preview with its framing (the Program camera stays as it is), then taken with its lower third
+  const sc = await page.run(`setScreenCam('main', null); live.prod = null; prodCmd({cmd: 'targets', targets: ['main']}); prodCmd({cmd: 'cut', cam: 'c1'});
+    prodCmd({cmd: 'scene', scene: 'Sermon'}); const a = [live.prod.preview, live.prod.pvFrames.c1, live.cams.main.frame];
+    remoteCmd({cmd: 'camScene', n: '1', go: '1'}); ${W(1500)} return {a, frame: live.cams.main.frame, lt: live.lt && live.lt.l1};`);
+  eq(sc, {a: ['c1', {z: 2, x: 0, y: 0}, null], frame: {z: 2, x: 0, y: 0}, lt: 'Pastor Sam Lee'}, 'a scene waits on Preview without moving the Program, then goes live with its lower third');
+  eq(await out.run(`${W(800)} const b = document.querySelector('${top} > .layer.lt3 .ltbox'); return [b && b.className, b && b.innerText.split('\\n')[0]];`), ['ltbox lt-left look-tag', 'Pastor Sam Lee'], 'the lower third has the chosen look');
+  // the layout editor shows the layout with a box to drag
+  const ed = await page.run(`const m = openLayouts('L1'); ${W(800)} const r = [m.querySelectorAll('.layol').length, m.querySelector('#lyName').value, m.querySelectorAll('#lyHost .laybox').length]; $('#modal').classList.remove('open'); return r;`);
+  eq(ed, [1, 'Picture in picture', 1], 'the layout editor shows the layout and its box');
+  out.close();
+  await page.run(`ltHide(); live.prod = null; db.settings.prod = undefined; delete db.settings.ltStyle; live.cams = {}; db.cameras = []; db.layouts = []; db.scenes = []; save(); broadcast(); return 1;`);
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

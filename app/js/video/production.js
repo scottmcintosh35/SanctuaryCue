@@ -11,7 +11,10 @@ function prodCfg(){
   p.targets ||= ['stream']; p.tr ||= {mode: 'mix', ms: 800}; p.fallback ||= {mode: 'backup', backup: ''};
   return p;
 }
-const prodState = () => live.prod ||= {preview: null, program: null, prev: null, frames: {}, black: false, freeze: false, mix: null, failed: null};
+// frames: each camera's framing on Program; pvFrames: a framing waiting on Preview (applied when it is taken), so one camera
+// can be on Program wide while its close-up waits on Preview
+const prodState = () => { const P = live.prod ||= {preview: null, program: null, prev: null, frames: {}, black: false, freeze: false, mix: null, failed: null}; P.pvFrames ||= {}; return P; };
+const pvFrame = (P, id) => P.pvFrames[id] || P.frames[id] || null;
 const prodWinOpen = () => { const w = winByName['sanctuary-prod']; return !!(w && !w.closed); };
 function openProduction(){
   const w = winByName['sanctuary-prod'];
@@ -21,24 +24,26 @@ function openProduction(){
 // a camera by id, by number in the camera list (1 = first) or by name
 function camRef(x){
   if (x == null || x === '') return null;
-  if (camById(String(x))) return String(x);
-  const n = +x; if (n >= 1 && db.cameras[n - 1]) return db.cameras[n - 1].id;
-  const s = String(x).toLowerCase(); return db.cameras.find(c => c.name.toLowerCase() === s)?.id || null;
+  if (srcById(String(x))) return String(x);
+  const n = +x; if (n >= 1 && db.cameras[n - 1]) return db.cameras[n - 1].id;   // numbers are cameras; layouts go by name
+  const s = String(x).toLowerCase(); return [...db.cameras, ...db.layouts].find(c => c.name.toLowerCase() === s)?.id || null;
 }
 // what the Program screens show now
 function prodApply(tr){
   const P = prodState(), cfg = prodCfg(), hold = cfg.fallback.mode === 'hold';
   live.cams ||= {};
   for (const [k] of CAM_SCREENS) if (cfg.targets.includes(k))
-    live.cams[k] = P.black ? {black: true, tr} : P.program && camById(P.program)
-      ? {camId: P.program, frame: P.frames[P.program] || null, tr, freeze: P.freeze, hold, mix: P.mix ? {camId: P.mix.camId, frame: P.frames[P.mix.camId] || null, a: P.mix.a} : null}
+    live.cams[k] = P.black ? {black: true, tr} : P.program && srcById(P.program)
+      ? {camId: P.program, frame: P.frames[P.program] || null, tr, freeze: P.freeze, hold, mix: P.mix ? {camId: P.mix.camId, frame: pvFrame(P, P.mix.camId), a: P.mix.a} : null}
       : null;
   broadcast(); renderCamBox();
 }
 function prodTake(tr){
   const P = prodState(), to = P.preview;
-  if (!to || !camById(to)) return toast('Choose a Preview camera first (click it, or press its number)');
+  if (!to || !srcById(to)) return toast('Choose a Preview camera first (click it, or press its number)');
+  const nf = P.pvFrames[to]; delete P.pvFrames[to];
   if (to !== P.program) { P.prev = P.program; P.preview = P.program || to; P.program = to; }
+  if (nf) P.frames[to] = nf;
   Object.assign(P, {black: false, freeze: false, mix: null});
   if (P.failed === to) P.failed = null;
   prodApply(tr);
@@ -56,18 +61,21 @@ function prodCmd(c){
       break; }
     case 'black': P.black = c.on != null ? !!c.on : !P.black; P.mix = null; prodApply({mode: '', ms: cfg.tr.mode === 'cut' ? 0 : cfg.tr.ms || 800}); break;
     case 'freeze': P.freeze = c.on != null ? !!c.on : !P.freeze; prodApply(null); break;
-    case 'previous': { if (!P.prev || !camById(P.prev)) return toast('No previous camera yet');
+    case 'previous': { if (!P.prev || !srcById(P.prev)) return toast('No previous camera yet');
       const to = P.prev; P.prev = P.program; P.program = to; Object.assign(P, {black: false, mix: null, freeze: false}); prodApply({mode: 'cut', ms: 0}); break; }
     case 'preset': { const id = camRef(c.cam) || P.preview || P.program, cam = camById(id); if (!cam) return;
       const k = c.preset; const p = k == null || k === '' || k === 'full' ? {z: 1, x: 0, y: 0}
         : (cam.presets || []).find((x, i) => x.id === k || String(i + 1) === String(k) || x.name.toLowerCase() === String(k).toLowerCase());
       if (!p) return toast(`${cam.name} has no preset “${k}”`);
-      P.frames[id] = {z: p.z, x: p.x, y: p.y};
-      if (id === P.program || (P.mix && P.mix.camId === id)) prodApply(null); else { broadcast(); renderCamBox(); }
+      // which picture moves: the one asked for (on: 'pv' / 'pg'), else Preview if the camera is there, else Program
+      const on = c.on === 'pg' || c.on === 'pv' ? c.on : id === P.preview ? 'pv' : 'pg', fr = {z: p.z, x: p.x, y: p.y};
+      if (on === 'pv') P.pvFrames[id] = fr; else { P.frames[id] = fr; delete P.pvFrames[id]; }
+      if (id === P.program && on === 'pg' || (P.mix && P.mix.camId === id)) prodApply(null); else { broadcast(); renderCamBox(); }
       break; }
     case 'targets': { const t = (c.targets || []).filter(k => CAM_SCREENS.some(s => s[0] === k));
       for (const k of cfg.targets) if (!t.includes(k) && live.cams) live.cams[k] = null;
       cfg.targets = t; save(); prodApply(null); break; }
+    case 'scene': sceneRecall(c.scene, !!c.go && c.go !== '0' && c.go !== 'false'); break;
     case 'settings':
       if (c.tr) cfg.tr = {mode: PROD_TR.some(t => t[0] === c.tr.mode) ? c.tr.mode : 'mix', ms: Math.max(0, Math.min(5000, +c.tr.ms || 0))};
       if (c.fallback) cfg.fallback = {mode: PROD_FALLBACK.some(f => f[0] === c.fallback.mode) ? c.fallback.mode : 'backup', backup: camRef(c.fallback.backup) || ''};
@@ -78,7 +86,9 @@ function prodCmd(c){
 // what the Production window needs: the cameras with their presets, the Preview / Program state and the settings
 function prodPayload(){
   if (!prodWinOpen()) return null;
-  return {cams: db.cameras.map(c => ({id: c.id, name: c.name, dev: camDev(c), presets: c.presets || []})), st: prodState(), cfg: prodCfg()};
+  return {cams: db.cameras.map(c => ({id: c.id, name: c.name, dev: camDev(c), presets: c.presets || []})),
+    layouts: db.layouts.map(l => ({id: l.id, name: l.name, spec: srcOut(l.id).layout})),
+    scenes: db.scenes.map(s => ({id: s.id, name: s.name, src: s.src, frame: camById(s.src) ? s.frame || {z: 1, x: 0, y: 0} : null})), st: prodState(), cfg: prodCfg()};
 }
 
 /* When the Program camera stops (unplugged, switched off, a dropped NDI link), do what the church chose: switch to the
