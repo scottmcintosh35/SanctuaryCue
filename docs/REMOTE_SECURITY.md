@@ -32,6 +32,22 @@ can't encrypt, the server listens on this computer only (`127.0.0.1`) and shows 
 on the same computer keep working; phones and other computers can't connect. When encryption is available again the
 setting has no effect.
 
+**What is reported is what was stored (1.35.3).** "Encrypted" means the PIN and keys in `remote.json` were encrypted
+when it was last written, not only that Windows says it could. SanctuaryCue encrypts, reads the result back, and only
+then writes it. If encrypting fails although Windows says it can, they are stored unencrypted (as when it can't), and
+everything above applies: the warnings say *encrypting failed*, and Strict security moves the server to this computer
+at once (and refuses requests from other computers even before the move completes). They are encrypted again on the
+next save that works.
+
+**A settings file that can't be written (1.35.3).** If `remote.json` can't be saved (no permission, disk full, the
+file in use), the change still takes effect: a new PIN or key works and the old one is refused. But the file keeps
+the old ones, so after SanctuaryCue restarts **the old one would work again**. Phone remote, the Sunday check and
+Diagnostics say so ("the remote settings could not be saved"); fix the cause, then change any remote setting to save
+again. The temporary file is removed, and the messages never contain the PIN or keys.
+
+Network camera passwords: a password Windows can't encrypt, or that can't be written, is refused ("could not be
+saved") and the stored ones are left as they were (1.35.3: written to a temporary file and renamed).
+
 Fixing it: sign in to Windows with your own account, don't start SanctuaryCue as another user or from a service, sign
 out and in after a profile was copied. SanctuaryCue encrypts the PIN and keys by itself the next time it saves them
 once Windows can. Making a **New PIN** and **New key** afterwards is wise, since the plain-text ones may have been

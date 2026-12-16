@@ -122,3 +122,31 @@ Each phase ships on its own and keeps the previous behaviour by default.
 - Two identical monitors (same EDID): names stay with the right one after a restart.
 - A USB/DisplayLink display; a display connected through a dock that sleeps.
 - A laptop lid closed and opened while presenting.
+
+## 10. Review against 1.35.3
+
+Reviewed against the code as of 1.35.3, before any Display Manager work starts. The architecture above still fits;
+nothing in 1.35.3 works against it. The following were checked, and the preparation each phase will need is listed.
+None of it is implemented here.
+
+| Area | What the code does now | Fits the plan? | Preparation needed (phase) |
+|---|---|---|---|
+| Placement | `display-plan.js` decides per role (`output`, `alt`, `foldback`, `foldback2`) from a fixed `ROLES` list; pure and unit tested | yes: the functions already take the config and the displays as arguments | make the role list an argument so outputs can be data, keeping the four names as today's default (1) |
+| Display identity | assignments are Electron display ids, which Windows can renumber after sleep or a dock change; 1.35.2 recovers by putting screens back, not by recognising displays | yes: this is what phase 1 replaces | see the finding below on identical monitors (1) |
+| Where assignments live | `db.settings.screens`, inside the library, so they travel with backups and exports to another computer where the display ids mean nothing | the plan moves them to `displays.json` (per computer) | a one-time migration that reads `db.settings.screens` and leaves it in place for older versions (1) |
+| Opening screens | the console opens each screen with `window.open` (`openWin`), and `windows.js` sets its options in `setWindowOpenHandler`; screens can share the console's renderer process | phase 5 needs each video output in its own process | create screen windows from the main process (still loading the same page), so each can have its own process; the 15 s stuck-screen reload then covers every screen (5) |
+| Recovery | `windows.js` watches display-added / -removed / -metrics-changed and resume, and re-places screens | yes: the plan's rules (section 4) extend these | none beyond phase 1 |
+| Cameras | 1.35.3 confirmed that each window has its own picture gate and that a closed window lets go (tested with the Production window) | yes: more output windows add gates, each bounded | none |
+| Diagnostics | per-window frames a second, displays, windows, memory, configurable warning levels | yes: per-output load can reuse them | add the output name to each window's row (4) |
+| Backups | `displays.json` would be per computer and not backed up, as intended; layouts in the library would be | yes | none |
+
+**Finding (checked on the development PC):** Electron 45 does give each display a name (`label`), but the three
+monitors on that PC are the same model and all report `DELL P2719H`, with the same size and scale. A name alone
+cannot tell identical monitors apart, so the position fallback in section 4, rule 1 is essential, not optional, and
+the "two identical monitors" check in section 9 should be a release blocker for phase 1. Windows does not give
+Electron the monitor's serial number or the connector, so a display that is both identical to another and moved to
+another position cannot be told apart automatically; the Display Manager should then ask (Identify) instead of
+guessing.
+
+Future outputs that are not displays stay as in section 7: only the `sink` field in the model, with NDI through NDI
+Tools' Webcam Input as today. Nothing else is proposed.

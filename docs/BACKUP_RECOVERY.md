@@ -22,30 +22,72 @@ SanctuaryCue Backup/
   library-2026-12-14.manifest.json        since 1.35.2: written last; the library's hash and every file it needs
   library-2026-12-14-kept-101500.json     an earlier backup of that day, kept because the library shrank a lot
   before-restore-2026-12-14-1015.json     the library as it was just before a restore
-  checksums.json                          since 1.35.2: hash and size of each file in media/ and bibles/
+  checksums.json                          since 1.35.2: hash and size of each file in media/ and bibles/;
+                                          since 1.35.3 also its time, when it was last hashed, and files found damaged
+  library-2026-12-14.json.txn-<id>        since 1.35.3: a backup in progress (removed if it never finishes)
   media/<id>                              pictures, videos and audio, copied once each
   bibles/<id>.json                        imported Bibles
 ```
 
 The last 14 days are kept (Backups → Keep); kept-, before-restore- files are not removed automatically.
 
-## How a backup is made (1.35.2)
+## How a backup is made (1.35.2, transactions and media checks since 1.35.3)
 
 1. **One at a time.** The main process runs backup operations one after another; a backup asked for while one runs
    (closing the app during the daily backup, say) waits for it.
 2. **Leftovers cleaned.** `.part` files older than 10 minutes, left by an interrupted backup, are removed.
-3. **The library.** Its checksum is written as `.sha256.next`, then the library (to a unique `.part`, read back and
-   compared, then renamed), then the checksum is moved into place. A stop at any point leaves either the old pair or
-   the new pair; a `.next` left behind is used on the next read if it matches.
-4. **The shrink guard.** If the new library has less than half the songs and schedules of today's earlier backup (and
-   that had at least 10), the earlier one is kept as `-kept-<time>` instead of being replaced.
-5. **Files.** Each picture, video, audio file and Bible not already there (or whose size no longer matches
-   `checksums.json`) is written the same verified way. Free space is checked first.
-6. **The manifest**, last. It lists the library's hash and every file's hash and size, and any file that could not be
-   found to copy. A library without a matching manifest is an interrupted backup.
+3. **The library, staged (1.35.3).** Each backup is a transaction with its own id. The library is written beside the
+   finished one as `library-<day>.json.txn-<id>`, with its checksum (each file to a unique `.part`, read back and
+   compared, then renamed). Today's finished backup is not touched yet. Staged files of a backup that never finished
+   (from an earlier run of SanctuaryCue, or more than 30 minutes old) are removed.
+4. **The rolling check (1.35.3).** Up to 256 MB of the files already in the folder are hashed and compared with
+   `checksums.json`: those never checked first, then those checked longest ago, so over several backups every file is
+   checked. A file that no longer matches is marked damaged and copied again in step 5.
+5. **Files.** A picture, video, audio file or Bible is copied again unless it is recorded in `checksums.json`,
+   unchanged since in size *and* time, and not marked damaged. A copy that turns out to have the same contents is not
+   rewritten (it is hashed and compared, not just measured); one with different contents is rewritten and counted as
+   **repaired**. Files without a record (folders from before 1.35.2) are compared this way once. Free space is checked
+   first.
+6. **The commit**, last, and only for the newest transaction of that library. The staged library is checked again;
+   the manifest is built, listing the library's hash and every file with the hash it was *written* with (never a fresh
+   hash of a file that no longer matches: that one is listed as damaged), plus any file that could not be found to
+   copy. Then, in order: the manifest as `.manifest.json.next`, the staged checksum as `.sha256.next`, the staged
+   library over today's, the checksum and manifest into place. A stop at any step leaves a finished backup: the old
+   one, or the new one whose `.next` files match it and are put in place on the next read. The **shrink guard** (if
+   the new library has less than half the songs and schedules of today's earlier backup, and that had at least 10,
+   the earlier one is kept as `-kept-<time>`) and the daily rotation run here.
+
+   A commit for an older transaction (a newer backup of the same library started since), an unknown one, or one
+   already committed is refused, and an older one's staged files are removed. The before-restore copy is a
+   transaction too.
 
 Automatic backups don't run while the stored library could not be read at start-up (it would be nearly empty); a
 manual backup then asks first.
+
+## How healthy is a backup? (1.35.3)
+
+A committed manifest (one that matches its library) means the backup *finished*; it doesn't mean every file is still
+there and sound. Each backup is described separately for its library and its files:
+
+| Health | Meaning |
+|---|---|
+| healthy | finished; the library and every picture, video, audio file and Bible it needs are there and match their hashes (checked before a restore) |
+| complete | in the restore list: finished, with nothing known to be missing or damaged (the list doesn't hash every file; a restore and the full check do) |
+| incomplete | finished, but files are missing (they couldn't be found to back up, or have gone since): ⚠ N files missing |
+| damaged | the library, or files it needs, don't match their hashes: ⚠ N damaged files (or ⚠ damaged for the library) |
+| interrupted | the library is newer than its manifest: the backup stopped before finishing (only possible with backups from 1.35.2) |
+| unverified | no manifest (a backup from before 1.35.2), or one that can't be used: only the library's checksum is known |
+
+**Manifests and `checksums.json` are checked** before they are used: their format and version, every hash and size,
+and every path. Only `media/<name>` and `bibles/<name>` are allowed: no `..`, no separators or absolute paths, no
+other folders, no Windows device names (`CON`, `NUL`…), no names ending in a dot or space, no `.part`. A manifest that
+fails is reported ("its list of files can't be used") and not followed; the files are then only checked for being
+there, as for older backups. Bad entries in `checksums.json` are dropped (the files are then compared again).
+
+**Check the whole backup…** (🛟 Backups) hashes every file in the folder and checks every library, then runs a backup
+straight away, which copies damaged and missing files again from the library. It reports how many were checked,
+damaged, missing and repaired, and any that couldn't be repaired because the library no longer has them (restoring
+an older backup that needs those leaves them out). It can take a few minutes on a large folder.
 
 ## Restoring
 
@@ -53,7 +95,7 @@ Backups → pick a backup → SanctuaryCue checks before anything changes:
 
 - **With a manifest (1.35.2 and later):** the library and every file are checked against their hashes. A damaged
   library is refused. Missing or damaged files are named, and are not restored (the rest is). An interrupted backup
-  is named as such.
+  is named as such, and so is a manifest that can't be used.
 - **Older backups:** the library's `.sha256` if there is one (`damaged` is refused, `none` means a backup from before
   1.35), and missing files are named.
 - The library is also checked for things that don't add up (duplicate ids, schedule items pointing at missing songs).
@@ -70,14 +112,20 @@ Backups → pick a backup → SanctuaryCue checks before anything changes:
 | Media storage error (disk full) | The import says which file failed; Diagnostics → Library → Media storage | Free disk space and import it again |
 | Backup drive full, read-only, unplugged | "Backup failed: the backup drive is full" (or read-only, no permission, not there) | Free space or plug the drive in; today's earlier backup is untouched |
 | A backup file was changed or damaged | "This backup is damaged" when restoring | Pick an earlier backup |
-| Some files missing or damaged in a backup | Named before restoring | Restore anyway (those files will be missing) or pick another backup |
+| Some files missing or damaged in a backup | Named before restoring; "⚠ N files missing / damaged" in the restore list | Restore anyway (those files will be missing) or pick another backup |
+| A file in the backup folder damaged (USB stick failing) | "N damaged files were repaired" after a backup, or the full check's report | Nothing, if it was repaired; if the stick keeps damaging files, replace it |
+| SanctuaryCue closed during a backup | Nothing: the finished backup is as it was | Nothing; the next backup removes the unfinished one |
 
 ## Tests
 
 - Unit: `tests/unit/backup-store.test.mjs`: interrupted writes and checksum updates, missing and wrong checksums,
-  concurrent operations, low disk, manifests, partial copies, old formats, generations.
+  concurrent operations, low disk, manifests, partial copies, old formats, generations; since 1.35.3 same-size
+  corruption and repair, the rolling check's budget, manifests never vouching for a damaged file, health, manifest and
+  path validation, transaction steps and interruptions, the full check.
 - End to end (`tests/e2e.mjs`): back up and restore; checks and refusals; the shrink guard and missing files; backup
   transactions (manifest, damaged media before restore, three backups at once, an unfinished backup, a full drive);
+  1.35.3: bit rot repaired by the next backup, overlapping backups (only the newer commits), an abandoned backup, the
+  full check from the Backups window, health in the restore list, an invalid manifest;
   library storage (storage full while saving, media storage errors, oversized imports).
 - Not automated: a real USB stick pulled out during a backup, a real full drive, OneDrive's own syncing. See the
   hardware checklist in RELEASE_CHECKLIST.md.

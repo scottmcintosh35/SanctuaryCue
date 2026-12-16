@@ -25,9 +25,12 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
+| A window subscribing again and again while stalled; a second camera window closed | unit `frame-gate`, e2e "a window that stops answering…" (1.35.3) | |
 | Several cameras at once | | §5 |
 | Interrupted backup, damaged or missing checksum, damaged media, concurrent backups, full drive, old backup formats | unit `backup-store`, e2e "backup transactions…", "backups are checked…" | a USB stick pulled out mid-backup |
 | Corrupted backup restore | e2e "backups are checked…", "backup transactions…" | |
+| Same-size damage in the backup folder and its repair; overlapping and abandoned backups; manifest paths outside the folder; the full check | unit `backup-store`, e2e "backups 1.35.3…" | a real failing USB stick; Check the whole backup on a large folder (time it) |
+| Remote credentials: encryption failing, settings that can't be saved, camera passwords | e2e "credential storage 1.35.3…", "remote credentials when Windows cannot encrypt…" | a real Windows account where encryption isn't available |
 | Library migration from older versions; a stored library that can't be read | e2e "library migrations…", "a stored library that cannot be read…" | an upgrade over a real installed copy (§4) |
 | Storage full while saving; media storage errors; oversized imports | e2e "library storage…" | |
 | Restart during Privacy Lock; screens closing | e2e "Privacy Lock…", "closing a screen…" | |

@@ -4,6 +4,46 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.35.3: targeted reliability corrections (not released yet)
+
+### Fixed
+- **Backups trusted a file for its size.** A picture, video or audio file already in the backup folder was not copied
+  again if its size matched, so a file damaged in place was never noticed, and the backup's file list then recorded
+  the damaged file's checksum as correct. Files are now reused only if recorded and unchanged in size and time; each
+  backup hashes up to 256 MB of them (all of them over a few backups) and copies damaged ones again from the library.
+- **Backup file lists could point outside the backup folder.** A manifest naming `media/../../x` made the check
+  before a restore read that file. Manifests and `checksums.json` are now checked: only `media/<name>` and
+  `bibles/<name>`, no absolute paths, `..`, other folders or Windows device names. A list that fails is reported and
+  not used.
+- **A backup that was interrupted, or overlapped by another, could vouch for the wrong library.** Each backup is now a
+  transaction: the library is staged beside today's and moved into place only when that backup commits; an older,
+  repeated or abandoned commit is refused. Closing SanctuaryCue during a backup leaves the last finished one as it was.
+- **"Complete" didn't mean healthy.** A backup with missing files was listed as complete. The restore list and the
+  check before restoring now report the library and its files separately: healthy, incomplete, damaged, interrupted
+  or unverified.
+- **Network cameras: subscribing again could get past the picture limit.** Each new subscription forgot the pictures
+  still on their way, so a stalled window that kept subscribing could be sent one more per subscription (301 in a
+  five-minute simulation; now at most 5). Earlier pictures keep counting, and their late answers are kept apart.
+- **Remote credentials: "encrypted" meant "Windows could encrypt".** If encrypting then failed, nothing was saved and
+  the PIN and keys were still reported as encrypted. What was actually stored is reported now; a failure counts as
+  not encrypted, and Strict security takes effect at once.
+- **A remote settings file that couldn't be written was only logged.** A new PIN or key worked until SanctuaryCue
+  closed, and then the old one worked again. Phone remote, the Sunday check and Diagnostics now say so.
+- **Network camera passwords** are written to a temporary file and renamed; a failure no longer throws.
+
+### Added
+- 🛟 Backups → **Check the whole backup…**: every file hashed, every library checked, and what can be repaired copied
+  again from the library.
+- Diagnostics: stale camera answers and repeated subscriptions; whether the remote settings could be saved.
+- `docs/DISPLAY_MANAGER_PLAN.md`: a review of the plan against 1.35.3 (still a proposal; nothing implemented).
+
+### Tests
+- Unit: 76 (66 in 1.35.2): same-size corruption and repair, the rolling check, manifest and path validation, health,
+  transaction steps and interruptions, the full check; repeated subscriptions, stale answers, reloaded pages.
+- End to end: backup repair, overlapping and abandoned backups, the full check, restore-list health, an invalid
+  manifest; a stalled window subscribing 60 times; a second camera window closed; encryption failing, a settings file
+  that can't be written, a camera password that can't be saved.
+
 ## 1.35.2: final technical hardening (16 December 2026)
 
 ### Fixed

@@ -30,6 +30,9 @@ says what you see, why, and what to do. Details: [DIAGNOSTICS.md](DIAGNOSTICS.md
 | "Backup failed: the backup drive is full" (or read-only, not there) | the USB stick or folder | free space, plug it in, or choose another folder; the previous backup is untouched |
 | "This backup is damaged" | the file changed since it was made | pick an earlier backup |
 | "N files have changed since the backup was made (damaged)" | some media in the backup folder changed | restore anyway (those files are left out) or pick another backup |
+| "⚠ N files missing" / "⚠ N damaged files" in the restore list | the backup finished, but some files it needs aren't there or don't match | 🛟 Backups → Check the whole backup… copies them again from your library where it can |
+| "N damaged files were repaired" | files in the backup folder had changed (a failing USB stick?) and were copied again | nothing; if it keeps happening, replace the stick |
+| "its list of files can't be used" when restoring | the backup's manifest is damaged or not SanctuaryCue's | the library is still checked; files are only checked for being there |
 | "…too large to import" | a song, Bible or library file over the limit (text 5 MB, JSON and XML 100 MB) | split it, or check it is the right file |
 
 ## Phone remote, OBS, Stream Deck / Companion
@@ -40,6 +43,8 @@ says what you see, why, and what to do. Details: [DIAGNOSTICS.md](DIAGNOSTICS.md
 | Phones can't connect, Companion on this computer can | Strict security is on and Windows can't encrypt, or *Listen on* is *This computer only* | fix the encryption, or change *Listen on* |
 | "Too many attempts, wait a minute" | 8 wrong PINs or keys from that device | wait a minute; check the PIN or key |
 | Buttons stopped after **New key** | they still have the old key | copy the new addresses or key into Companion |
+| "The remote settings could not be saved" | SanctuaryCue's settings folder can't be written (permissions, disk full, file in use) | fix that, then change any remote setting; until then a new PIN or key would revert after a restart |
+| "Encrypting the PIN and keys failed" | Windows said it could encrypt, then couldn't | as for "can't encrypt" above; Strict security keeps phones out meanwhile |
 
 ## Privacy and recording
 
