@@ -117,7 +117,11 @@ test('old formats: a folder from before 1.35 (no checksums, no manifest) still l
   const r = tmp(), name = 'library-2024-05-05.json'; fs.writeFileSync(path.join(r, name), lib(4)); fs.writeFileSync(path.join(r, 'media', 'm'), 'old');
   const v = await store.verifyBackup(r, name);
   assert.deepEqual([v.manifest, v.library, v.missing, v.damaged], [false, 'none', [], []]);
-  assert.deepEqual(await store.goodNames(r, 'media', await store.readSums(r)), ['m']);
+  // 1.35.3: a file with no checksum is no longer trusted for being there: the next backup sends it and putFile compares
+  assert.deepEqual(await store.goodNames(r, 'media', await store.readSums(r)), []);
+  const s = await store.readSums(r);
+  assert.deepEqual([(await store.putFile(r, 'media', 'm', Buffer.from('old'), s)).written, s.files['media/m'].size], [false, 3], 'the same contents: recorded, not copied');
+  assert.deepEqual((await store.putFile(r, 'media', 'm', Buffer.from('new'), s)), { ...s.files['media/m'], written: true, repaired: true }, 'different contents: repaired');
   fs.writeFileSync(path.join(r, 'checksums.json'), '{not json');
   assert.deepEqual((await store.readSums(r)).files, {}, 'an unreadable checksums.json is started again');
 });
@@ -131,4 +135,124 @@ test('generations move and go together: library, checksum and manifest', async (
   assert.equal((await store.verifyBackup(r, 'library-2026-12-01-kept-101010.json')).complete, true);
   await store.removeGeneration(r, 'library-2026-12-01-kept-101010.json');
   assert.deepEqual(fs.readdirSync(r).filter(f => f.startsWith('library')), []);
+});
+
+// ---- 1.35.3 ----
+const touch = (f, ms) => { const t = new Date(ms); fs.utimesSync(f, t, t); };
+
+test('same-size corruption: not trusted for its size, found by the rolling check, repaired from the library', async () => {
+  const r = tmp(), s = await store.readSums(r), f = path.join(r, 'media', 'pic');
+  await store.putFile(r, 'media', 'pic', Buffer.from('picture-bytes'), s);
+  assert.deepEqual(await store.goodNames(r, 'media', s), ['pic']);
+  // changed in place, same size (a program wrote over it): its time changed, so it is no longer taken as good
+  fs.writeFileSync(f, 'PICTURE-BYTES'); touch(f, Date.now() + 60e3);
+  assert.deepEqual(await store.goodNames(r, 'media', s), [], 'changed since recorded: sent again');
+  // bit rot: same size AND same time; only hashing finds it
+  const s2 = await store.readSums(r); fs.writeFileSync(f, 'picture-bytes'); await store.putFile(r, 'media', 'pic', Buffer.from('picture-bytes'), s2);
+  const rec = s2.files['media/pic']; fs.writeFileSync(f, 'picture-byteZ'); touch(f, rec.mtime);
+  assert.deepEqual(await store.goodNames(r, 'media', s2), ['pic'], 'size and time match: looks good without hashing');
+  const c = await store.verifySome(r, s2);
+  assert.deepEqual(c.damaged, ['media/pic']); assert.ok(s2.damaged['media/pic']);
+  assert.deepEqual(await store.goodNames(r, 'media', s2), [], 'once found damaged, it is sent again');
+  const p = await store.putFile(r, 'media', 'pic', Buffer.from('picture-bytes'), s2);
+  assert.deepEqual([p.written, p.repaired, fs.readFileSync(f, 'utf8'), !!s2.damaged['media/pic']], [true, true, 'picture-bytes', false]);
+  assert.equal((await store.verifySome(r, s2)).damaged.length, 0);
+});
+
+test('the rolling check stays within its budget, checking the files checked longest ago first', async () => {
+  const r = tmp(), s = await store.readSums(r);
+  for (const n of ['a', 'b', 'c', 'd']) await store.putFile(r, 'media', n, Buffer.alloc(1000, n), s);
+  s.files['media/a'].verified = 1; s.files['media/b'].verified = 2; s.files['media/c'].verified = 0; s.files['media/d'].verified = Date.now();
+  const c = await store.verifySome(r, s, 1500);
+  assert.equal(c.checked, 2); assert.ok(s.files['media/c'].verified > 2 && s.files['media/a'].verified > 2, 'c (never) and a (oldest) first');
+  assert.equal(s.files['media/b'].verified, 2);
+});
+
+test('a manifest never takes the hash of a damaged file as the truth', async () => {
+  const r = tmp(), name = 'library-2026-12-01.json', s = await store.readSums(r);
+  await store.writeLibrary(r, name, lib(2)); await store.putFile(r, 'media', 'm', Buffer.from('good'), s);
+  const good = s.files['media/m'].sha256, f = path.join(r, 'media', 'm');
+  fs.writeFileSync(f, 'bad!'); touch(f, Date.now() + 60e3);
+  const p = await store.publishManifest(r, name, { media: ['m'] }, s);
+  assert.deepEqual(p.damaged, ['media/m']); assert.equal(p.manifest.files['media/m'].sha256, good, 'listed with the hash it was written with');
+  const v = await store.verifyBackup(r, name);
+  assert.deepEqual([v.health, v.library, v.media.damaged, v.bibles.damaged], ['damaged', 'ok', ['media/m'], []]);
+});
+
+test('health: the library and its files are reported apart; missing or damaged files are never "healthy"', async () => {
+  const r = tmp(), name = 'library-2026-12-02.json', s = await store.readSums(r);
+  await store.writeLibrary(r, name, lib(2));
+  await store.putFile(r, 'media', 'm', Buffer.from('m'), s); await store.putFile(r, 'bibles', 'b.json', Buffer.from('{}'), s);
+  await store.publishManifest(r, name, { media: ['m'], bibles: ['b.json'] }, s);
+  let v = await store.verifyBackup(r, name);
+  assert.deepEqual([v.health, v.committed, v.library, v.media.listed, v.bibles.listed], ['healthy', true, 'ok', 1, 1]);
+  fs.unlinkSync(path.join(r, 'bibles', 'b.json'));
+  v = await store.verifyBackup(r, name); assert.deepEqual([v.health, v.library, v.bibles.missing, v.media.missing], ['incomplete', 'ok', ['bibles/b.json'], []]);
+  fs.writeFileSync(path.join(r, 'media', 'm'), 'M');
+  v = await store.verifyBackup(r, name); assert.deepEqual([v.health, v.library, v.media.damaged], ['damaged', 'ok', ['media/m']], 'files damaged, library fine');
+  await store.putFile(r, 'media', 'm', Buffer.from('m'), s); await store.putFile(r, 'bibles', 'b.json', Buffer.from('{}'), s);
+  fs.writeFileSync(path.join(r, name), lib(3));   // the library itself changed
+  v = await store.verifyBackup(r, name); assert.deepEqual([v.health, v.library, v.media.damaged, v.bibles.missing], ['damaged', 'damaged', [], []], 'library damaged, files fine');
+});
+
+test('manifests are checked: paths outside the folder, odd names and other shapes are refused, nothing outside is read', async () => {
+  const r = tmp(), name = 'library-2026-12-03.json', s = await store.readSums(r);
+  await store.writeLibrary(r, name, lib(1)); await store.publishManifest(r, name, {}, s);
+  const m = JSON.parse(fs.readFileSync(path.join(r, store.manifestName(name)), 'utf8')), rec = { sha256: 'ab'.repeat(32), size: 3 };
+  const outside = path.join(path.dirname(r), 'secret-' + path.basename(r)); fs.writeFileSync(outside, 'abc');
+  const bad = [['media/../../' + path.basename(outside)], ['media/..'], [outside], ['C:\\Windows\\win.ini'], ['/etc/passwd'], ['other/x'], ['media/a/b'], ['media/con'], ['media/NUL.txt'], ['media/x.'], ['media/.hidden'], ['media/x.part'], ['media/'], ['bibles']];
+  for (const [k] of bad) {
+    const c = store.checkManifest({ ...m, files: { [k]: rec } }, name);
+    assert.ok(c.invalid, 'refused: ' + k);
+    fs.writeFileSync(path.join(r, store.manifestName(name)), JSON.stringify({ ...m, files: { [k]: rec } }));
+    const v = await store.verifyBackup(r, name);
+    assert.deepEqual([v.manifest, v.health, v.missing, v.damaged], ['invalid', 'unverified', [], []], 'and not followed: ' + k);
+  }
+  for (const bad2 of [{ ...m, version: 2 }, { ...m, files: [] }, { ...m, library: { ...m.library, sha256: 'x' } }, { ...m, missing: ['../x'] }, { ...m, files: { 'media/a': { sha256: 'ab'.repeat(32), size: -1 } } }, 'not an object'])
+    assert.ok(store.checkManifest(bad2, name).invalid, JSON.stringify(bad2).slice(0, 80));
+  fs.writeFileSync(path.join(r, store.manifestName(name)), '{cut short');
+  assert.equal((await store.verifyBackup(r, name)).manifest, 'invalid');
+  assert.equal(store.keyPath(r, 'media/../x'), null); assert.equal(store.keyPath(r, 'media/ok'), path.join(path.resolve(r), 'media', 'ok'));
+  // checksums.json with bad entries: those are dropped, the rest kept
+  fs.writeFileSync(path.join(r, 'checksums.json'), JSON.stringify({ format: 1, files: { 'media/../../x': rec, 'media/fine': rec, 'media/odd': { sha256: 'zz', size: 1 } }, damaged: { '/abs': 1 } }));
+  const s2 = await store.readSums(r); assert.deepEqual(Object.keys(s2.files), ['media/fine']); assert.deepEqual(s2.damaged, {});
+});
+
+test('transactions: a staged library goes into place only on commit; a stop at any step leaves a finished backup', async () => {
+  const r = tmp(), name = 'library-2026-12-04.json', s = await store.readSums(r), file = path.join(r, name);
+  // the last finished backup
+  await store.writeStaged(r, name, 'aaaaaa', lib(5)); let b = await store.buildManifest(r, name, {}, s, '', store.stagedName(name, 'aaaaaa'));
+  await store.commitStaged(r, name, 'aaaaaa', b.manifest);
+  assert.equal((await store.verifyBackup(r, name)).health, 'healthy');
+  assert.deepEqual(fs.readdirSync(r).filter(f => f.includes('.txn-')), []);
+  const good = fs.readFileSync(file);
+  // a new backup staged but never committed: the finished one is untouched
+  await store.writeStaged(r, name, 'bbbbbb', lib(7));
+  assert.ok(good.equals(fs.readFileSync(file))); assert.equal((await store.verifyBackup(r, name)).health, 'healthy');
+  // a stop after the manifest's .next and the checksum's .next, before the library moved: still the old one, healthy
+  b = await store.buildManifest(r, name, {}, s, '', store.stagedName(name, 'bbbbbb'));
+  await store.writeVerified(path.join(r, store.manifestName(name)) + '.next', JSON.stringify(b.manifest));
+  fs.copyFileSync(path.join(r, store.stagedName(name, 'bbbbbb')) + '.sha256', file + '.sha256.next');
+  assert.equal(await store.checkFile(file), 'ok'); assert.equal((await store.verifyBackup(r, name)).health, 'healthy');
+  // a stop after the library moved, before the checksum and manifest: the new library, checked and committed by its .next files
+  fs.copyFileSync(path.join(r, store.stagedName(name, 'bbbbbb')), file);
+  assert.equal(await store.checkFile(file), 'ok');
+  const v = await store.verifyBackup(r, name); assert.deepEqual([v.health, v.committed], ['healthy', true], 'the .next manifest matched and was put in place');
+  assert.ok(!fs.existsSync(path.join(r, store.manifestName(name)) + '.next'));
+  // staged files of backups that will never commit are cleaned; a live one younger than the limit is kept
+  await store.writeStaged(r, name, 'cccccc', lib(1));
+  assert.equal(await store.cleanStaged(r, new Set(['cccccc'])), 2, 'bbbbbb (not live): library and checksum');
+  assert.ok(fs.existsSync(path.join(r, store.stagedName(name, 'cccccc'))));
+  assert.equal(await store.cleanStaged(r, new Set(), 30 * 60e3), 2, 'cccccc after a restart');
+});
+
+test('the full check: damaged, missing and unrecorded files, and every library', async () => {
+  const r = tmp(), s = await store.readSums(r), name = 'library-2026-12-05.json';
+  for (const n of ['a', 'b', 'c']) await store.putFile(r, 'media', n, Buffer.from('file ' + n), s);
+  await store.writeLibrary(r, name, lib(1)); await store.publishManifest(r, name, { media: ['a', 'b', 'c'] }, s);
+  fs.writeFileSync(path.join(r, 'media', 'a'), 'FILE a'); fs.unlinkSync(path.join(r, 'media', 'b')); fs.writeFileSync(path.join(r, 'media', 'extra'), 'x');
+  const out = await store.scanAll(r, s);
+  assert.deepEqual([out.files, out.damaged, out.missing, out.unrecorded], [2, ['media/a'], ['media/b'], ['media/extra']]);
+  assert.deepEqual(out.libraries.map(l => [l.name, l.library, l.health]), [[name, 'ok', 'damaged']]);
+  assert.ok(s.damaged['media/a']);
 });

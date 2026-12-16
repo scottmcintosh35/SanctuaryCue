@@ -76,7 +76,7 @@ async function diagSnapshot(){
     ...(DB_DAMAGED ? [['', '⚠ the stored library could not be read at start-up: restore a backup (🛟 Backups)']] : []),
     ...(SAVE_ERROR ? [['', `⚠ changes are not being saved: ${SAVE_ERROR}`]] : []),
     ['Backup', (() => { let l = null; try { l = JSON.parse(localStorage.getItem('sanctuary-backup-last') || 'null'); } catch {} const s = backupStatus();
-      return !db.settings.backupRoot ? s + ' ⚠' : l && (!l.ok || Date.now() - l.t > diagLimit('backupDays') * 86400e3) ? s + ' ⚠' : s + (l && l.missing ? ` · ${l.missing} file(s) could not be found to copy ⚠` : ''); })()],
+      return !db.settings.backupRoot ? s + ' ⚠' : l && (!l.ok || Date.now() - l.t > diagLimit('backupDays') * 86400e3) ? s + ' ⚠' : s + (l && (l.missing || l.damaged) ? ' ⚠ (Backups → Check the whole backup… for details)' : ''); })()],
     ['Stored size', (n => `${(n / 1048576).toFixed(1)} MB${n > LIB_WARN_BYTES ? ' ⚠ getting close to the most SanctuaryCue can store (about 10 MB): remove old schedules or unused songs' : ''}`)((UNDO.cur || '').length)],
     ...(idb.lastError ? [['Media storage', `⚠ ${idb.lastError}`]] : [])]); }
   const mt = diag.meters && now - diag.meters.at < 2000 ? diag.meters : null, mx = mixCfg();

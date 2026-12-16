@@ -31,16 +31,19 @@ async function runBackupNow(manual){
     const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id)}});
     const name = `library-${localDay()}.json`, r = await host.backupLibrary(st.backupRoot, name, text, +st.backupKeep || 14);
     if (r.error) throw new Error(r.error);
-    if (r.kept) toast(`The library is much smaller than this morning's backup: that one was kept as ${r.kept}`);
-    const have = new Set(r.media || []), haveB = new Set(r.bibles || []); let n = 0;
-    for (const id of Object.keys(blobs)) if (!have.has(id)) { const b = await idb.get(id); if (b) { const w = await host.backupPut(st.backupRoot, 'media', id, new Uint8Array(await b.arrayBuffer())); if (w && w.error) throw new Error(w.error); n++; } }
-    for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) { const w = await host.backupPut(st.backupRoot, 'bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); if (w && w.error) throw new Error(w.error); n++; } }
-    // last: the manifest, which marks this backup complete (and lists anything that couldn't be found to copy)
-    let missing = 0;
-    if (host.backupCommit) { const c = await host.backupCommit(st.backupRoot, name, {media: Object.keys(blobs), bibles: db.bibles.map(x => x.id + '.json')}); if (c && c.error) throw new Error(c.error); missing = (c && c.missing) || 0; }
-    localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n, missing}));
-    if (missing) toast(`Backed up, but ${missing} picture, video, audio or Bible file${missing === 1 ? '' : 's'} could not be found to copy (see Diagnostics)`);
-    else if (manual) toast(`Backed up${n ? `, including ${n} new picture/video/audio file${n === 1 ? '' : 's'}` : ''}`);
+    const have = new Set(r.media || []), haveB = new Set(r.bibles || []); let n = 0, repaired = 0;
+    const put = async (sub, id, bytes) => { const w = await host.backupPut(st.backupRoot, sub, id, bytes); if (w && w.error) throw new Error(w.error); if (w && w.written) n++; if (w && w.repaired) repaired++; };
+    for (const id of Object.keys(blobs)) if (!have.has(id)) { const b = await idb.get(id); if (b) await put('media', id, new Uint8Array(await b.arrayBuffer())); }
+    for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) await put('bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); }
+    // last: this backup's commit (1.35.3: its transaction), which puts the library in place with its manifest
+    let missing = 0, damaged = 0, health = 'healthy';
+    if (host.backupCommit) { const c = await host.backupCommit(st.backupRoot, name, {media: Object.keys(blobs), bibles: db.bibles.map(x => x.id + '.json')}, r.txn); if (c && c.error) throw new Error(c.error);
+      missing = (c && c.missing) || 0; damaged = (c && c.damaged) || 0; health = (c && c.health) || 'healthy';
+      if (c && c.kept) toast(`The library is much smaller than this morning's backup: that one was kept as ${c.kept}`); }
+    localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n, missing, damaged, repaired, health}));
+    if (repaired) host.log?.('info', `backup: ${repaired} damaged file${repaired === 1 ? '' : 's'} in the backup folder copied again`);
+    if (missing || damaged) toast(`Backed up, but ${[missing && `${missing} file${missing === 1 ? '' : 's'} could not be found to copy`, damaged && `${damaged} file${damaged === 1 ? ' is' : 's are'} damaged in the backup folder and no longer in the library`].filter(Boolean).join(', and ')} (see Diagnostics)`);
+    else if (manual || repaired) toast(`Backed up${n - repaired > 0 ? `, including ${n - repaired} new picture/video/audio file${n - repaired === 1 ? '' : 's'}` : ''}${repaired ? `; ${repaired} damaged file${repaired === 1 ? ' was' : 's were'} repaired` : ''}`);
   } catch (err) { localStorage.setItem(BK_DIRTY, '1'); localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, error: err.message})); host.log?.('warn', 'backup failed: ' + err.message);
     toast(`Backup failed: ${err.message}${/folder/.test(err.message) ? '' : ' (is the USB stick plugged in?)'}`); }
   finally { renderBackupInfo(); }
@@ -62,7 +65,28 @@ function backupStatus(){ let l = null; try { l = JSON.parse(localStorage.getItem
   if (!db.settings.backupRoot) return 'Not set up yet';
   if (!l) return 'No backup made yet';
   const when = new Date(l.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
-  return l.ok ? `Last backup ${when}` : `Last try ${when} failed: ${l.error}`; }
+  if (!l.ok) return `Last try ${when} failed: ${l.error}`;
+  const extra = [l.missing && `${l.missing} missing`, l.damaged && `${l.damaged} damaged`, l.repaired && `${l.repaired} repaired`].filter(Boolean);
+  return `Last backup ${when}${extra.length ? ` (${extra.join(', ')} file${(l.missing || 0) + (l.damaged || 0) + (l.repaired || 0) === 1 ? '' : 's'})` : ''}`; }
+// Backups → Check the whole backup…: every file in the folder hashed against its checksum; damaged files are copied
+// again from the library by a backup straight after.
+async function scanBackup(){
+  const root = db.settings.backupRoot; if (!root || !host || !host.backupScan) return;
+  const m = modal('Checking the backup', '<p>Reading every file in the backup folder and comparing it with its checksum… This can take a few minutes on a large backup.</p>', null);
+  const r = await host.backupScan(root);
+  m.classList.remove('open');
+  if (r.error) return toast(`The backup could not be checked: ${r.error}`);
+  const badLibs = r.libraries.filter(l => l.library === 'damaged');
+  let repaired = 0;
+  if (r.damaged.length || r.missing.length) { await runBackup(false); try { repaired = JSON.parse(localStorage.getItem(BK_LAST) || '{}').repaired || 0; } catch {} }
+  const left = Math.max(0, r.damaged.length + r.missing.length - repaired);
+  modal('Backup checked', `<p>${r.files} file${r.files === 1 ? '' : 's'} (${Math.max(1, Math.round(r.bytes / 1048576))} MB) checked in ${Math.max(1, Math.round(r.ms / 1000))} s.</p>
+    <ul>${[`<li>${r.damaged.length ? `<b>${r.damaged.length} damaged</b>` : 'No damaged files'}</li>`, r.missing.length && `<li><b>${r.missing.length} missing</b> from the folder</li>`,
+      (r.damaged.length || r.missing.length) && `<li>${repaired} copied again from your library${left ? `; ${left} could not be (no longer in the library): restoring an older backup that needs ${left === 1 ? 'it' : 'them'} will leave ${left === 1 ? 'it' : 'them'} out` : ''}</li>`,
+      `<li>Libraries: ${r.libraries.length - badLibs.length} of ${r.libraries.length} match their checksum${badLibs.length ? `; damaged: ${badLibs.map(l => esc(l.name)).join(', ')}` : ''}</li>`,
+      r.unrecorded.length && `<li class="muted">${r.unrecorded.length} file${r.unrecorded.length === 1 ? '' : 's'} from an older backup without a checksum yet (the next backup checks ${r.unrecorded.length === 1 ? 'it' : 'them'})</li>`].filter(Boolean).join('')}</ul>`);
+  renderBackupInfo();
+}
 function renderBackupInfo(){ const e = $('#bkStatus'); if (e) e.textContent = backupStatus(); }
 function openBackups(){
   const st = db.settings, can = !!(host && host.backupLibrary);
@@ -73,13 +97,14 @@ function openBackups(){
     <div class="row" style="align-items:center"><code id="bkDir" class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(st.backupRoot || '(none chosen)')}</code><button id="bkChoose">Choose folder…</button></div>
     <div class="row" style="margin-top:10px;align-items:center"><label style="margin:0">Keep</label><select id="bkKeep">${[7, 14, 30, 60].map(n => `<option value="${n}" ${(+st.backupKeep || 14) === n ? 'selected' : ''}>${n} days</option>`).join('')}</select>
       <span class="muted grow" id="bkStatus"></span></div>
-    <div class="row" style="margin-top:14px"><button class="acc" id="bkNow">Back up now</button><div class="grow"></div><button id="bkRestore">Restore from a backup…</button></div>`, null);
+    <div class="row" style="margin-top:14px"><button class="acc" id="bkNow">Back up now</button><button id="bkScan" title="Read every file in the backup folder and compare it with its checksum; damaged files are copied again from your library">Check the whole backup…</button><div class="grow"></div><button id="bkRestore">Restore from a backup…</button></div>`, null);
   renderBackupInfo();
   $('#bkOn', m).onchange = e => { st.backupOn = e.target.checked; save(); if (st.backupOn && !st.backupRoot) $('#bkChoose', m).click(); else if (backupDue()) runBackup(false); };
   $('#bkKeep', m).onchange = e => { st.backupKeep = +e.target.value; save(); };
   $('#bkChoose', m).onclick = async () => { if (!can) return; const d = await host.backupChoose(); if (!d) return;
     st.backupRoot = d; st.backupOn = true; save(); $('#bkDir', m).textContent = d; $('#bkOn', m).checked = true; runBackup(true); };
   $('#bkNow', m).onclick = () => runBackup(true);
+  $('#bkScan', m).onclick = () => { if (st.backupRoot) scanBackup(); else toast('Choose a backup folder first'); };
   $('#bkRestore', m).onclick = restoreBackup;
 }
 async function restoreBackup(){
@@ -90,7 +115,7 @@ async function restoreBackup(){
   const dayName = n => { const d = n.match(/(\d{4}-\d\d-\d\d)/); return d ? fmtDay(d[1], true) : n; };
   const m = modal('Restore from a backup', `<p class="muted" style="margin-top:0">Pick the backup to go back to. Your library as it is now is saved first, as <i>before-restore</i>, so you can change your mind.</p>
     <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name) + (/-kept-/.test(b.name) ? ' (kept: a smaller library replaced it)' : ''))}</b>
-      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span>${b.check === 'damaged' ? ' <b style="color:var(--warn,#e8a33d)">⚠ damaged</b>' : ''}</span><button class="sm" data-rs="${esc(b.name)}" ${b.check === 'damaged' ? 'disabled title="This backup changed after it was saved"' : ''}>Restore</button></div>`).join('')}</div>
+      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span>${b.check === 'damaged' ? ' <b style="color:var(--warn,#e8a33d)">⚠ damaged</b>' : b.health === 'damaged' ? ` <b style="color:var(--warn,#e8a33d)">⚠ ${b.damaged} damaged file${b.damaged === 1 ? '' : 's'}</b>` : b.health === 'incomplete' ? ` <span style="color:var(--warn,#e8a33d)">⚠ ${b.missing} file${b.missing === 1 ? '' : 's'} missing</span>` : b.health === 'interrupted' ? ' <span style="color:var(--warn,#e8a33d)">⚠ interrupted</span>' : b.manifest === 'invalid' ? ' <span style="color:var(--warn,#e8a33d)">⚠ its file list can\'t be used</span>' : ''}</span><button class="sm" data-rs="${esc(b.name)}" ${b.check === 'damaged' ? 'disabled title="This backup changed after it was saved"' : ''}>Restore</button></div>`).join('')}</div>
     <div class="row" style="margin-top:10px"><div class="grow"></div><button id="rsOther">Another backup file…</button></div>`, null);
   m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); await restoreFrom(r); });
   $('#rsOther', m).onclick = async () => { await restoreFrom(await host.backupPick()); };
@@ -106,22 +131,24 @@ async function restoreFrom(r){
   const need = Object.keys(info.blobs || {}), needB = (Array.isArray(info.bibles) ? info.bibles : []).map(id => id + '.json');
   let missing = 0, damaged = 0; const skip = new Set();   // files not to restore (missing, or not matching the manifest)
   const v = host.backupVerify && r.root && r.name ? await host.backupVerify(r.root, r.name) : null;
-  if (v && !v.error && v.manifest) {
+  if (v && !v.error && v.manifest === true) {
     if (v.library === 'damaged') { modal('This backup is damaged', `<p><b>${esc(r.name)}</b> doesn't match the checksum recorded when it was made, so it isn't used. Pick an earlier backup.</p>`); return false; }
     missing = v.missing.length; damaged = v.damaged.length; for (const k of [...v.missing, ...v.damaged]) skip.add(k);
   } else if (host.backupMissing) for (const [sub, names] of [['media', need], ['bibles', needB]]) if (names.length) { const m = await host.backupMissing(r.root, sub, names); missing += m && m.missing ? m.missing.length : 0; }
   let integ = {count: 0, list: []}; try { integ = libraryIntegrity(migrate(cleanJSON(JSON.parse(r.text)))); } catch {}
   const notes = [missing && `${missing} picture, video, audio or Bible file${missing === 1 ? ' is' : 's are'} not in the backup folder (they'll be missing)`,
     damaged && `${damaged} file${damaged === 1 ? ' has' : 's have'} changed since the backup was made (damaged): ${damaged === 1 ? 'it' : 'they'} won't be restored`,
-    v && v.manifest && !v.complete && 'this backup was interrupted before all its files were copied',
+    v && v.manifest === true && !v.complete && 'this backup was interrupted before all its files were copied',
+    v && v.manifest === 'invalid' && `its list of files can't be used (${v.invalid}): the files it needs are only checked for being there`,
     integ.count && `${integ.count} thing${integ.count === 1 ? '' : 's'} in it don't add up, e.g. ${integ.list.slice(0, 2).join('; ')}`].filter(Boolean);
   if (notes.length) host.log?.('warn', `restoring ${r.name}: ${notes.join('; ')}`);
   if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.${notes.length ? '\n\n⚠ ' + notes.join('\n⚠ ') : ''}\n\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
   // a safety copy of the library as it is now, next to the backup being restored; if it can't be made, ask
   let safe = '';
   try { const n = new Date(), stamp = `${localDay(n)}-${String(n.getHours()).padStart(2, '0')}${String(n.getMinutes()).padStart(2, '0')}`;
-    const w = await host.backupLibrary(r.root, `before-restore-${stamp}.json`, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: []}}), +db.settings.backupKeep || 14);
-    if (w && w.error) safe = w.error; } catch (err) { safe = String(err && err.message || err); }
+    const nm = `before-restore-${stamp}.json`, w = await host.backupLibrary(r.root, nm, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: []}}), +db.settings.backupKeep || 14);
+    if (w && w.error) safe = w.error;
+    else if (host.backupCommit) { const c = await host.backupCommit(r.root, nm, {media: [], bibles: []}, w.txn); if (c && c.error) safe = c.error; } } catch (err) { safe = String(err && err.message || err); }
   if (safe && !confirm(`Your library as it is now could not be saved first (${safe}).\n\nRestore anyway? Your current library will be replaced with no copy (Ctrl+Z still undoes it until you close SanctuaryCue).`)) return false;
   delete d._backup; const keepRoot = db.settings.backupRoot, keepOn = db.settings.backupOn;
   db = migrate(d); DB_DAMAGED = ''; db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;

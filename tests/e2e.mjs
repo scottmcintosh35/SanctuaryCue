@@ -685,7 +685,9 @@ test('backups protect the library: a much smaller library keeps today\'s backup,
   await page.run(`for (let i = 0; i < 12; i++) db.songs.push({id: 'bkx' + i, title: 'Backup test ' + i, text: 'x', arrangements: [], lines: '', copyright: ''}); await runBackup(true);
     db.songs = db.songs.filter(s => !/^bkx/.test(s.id)); save(); return 1;`);
   const before = fs.readFileSync(path.join(BKDIR, lib), 'utf8');
-  const r = await page.run(`return await host.backupLibrary(${dir}, ${JSON.stringify(lib)}, JSON.stringify({songs: [], services: [{id: 'x', items: []}]}), 14);`);
+  // (1.35.3: the earlier backup is kept when the smaller one commits)
+  const r = await page.run(`const w = await host.backupLibrary(${dir}, ${JSON.stringify(lib)}, JSON.stringify({songs: [], services: [{id: 'x', items: []}]}), 14);
+    return await host.backupCommit(${dir}, ${JSON.stringify(lib)}, {media: [], bibles: []}, w.txn);`);
   ok(r.kept && /^library-\d{4}-\d\d-\d\d-kept-\d{6}\.json$/.test(r.kept), 'the earlier backup was kept: ' + JSON.stringify(r).slice(0, 200));
   eq(fs.readFileSync(path.join(BKDIR, r.kept), 'utf8'), before, 'with what it had');
   const list = await page.run(`return (await host.backupList(${dir})).map(b => [b.name, b.check]);`);
@@ -760,6 +762,61 @@ test('backup transactions: a manifest marks a complete backup, damaged files are
   } finally { await inMain(`(() => { process.mainModule.require('fs').promises.statfs = globalThis.__keepStatfs; return 1; })()`); }
   ok(before.equals(fs.readFileSync(path.join(BKDIR, lib))) && (await page.run(`return (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)}).check;`)) === 'ok', "today's backup untouched and still checks out");
   await page.run(`await runBackup(true); return 1;`, 30000);
+});
+
+test('backups 1.35.3: same-size damage repaired, one commit per backup, an abandoned backup leaves the finished one, the full check', async () => {
+  const dir = JSON.stringify(BKDIR), day = await page.run(`return localDay();`), lib = `library-${day}.json`, file = path.join(BKDIR, lib);
+  const sha = b => require('node:crypto').createHash('sha256').update(b).digest('hex');
+  await page.run(`await runBackup(true); return 1;`, 30000);
+  const sums = () => JSON.parse(fs.readFileSync(path.join(BKDIR, 'checksums.json'), 'utf8'));
+  const key = Object.keys(sums().files).find(k => k.startsWith('media/')), f = path.join(BKDIR, ...key.split('/')), keep = fs.readFileSync(f), st = fs.statSync(f);
+  // same-size damage with the same time (bit rot): the next backup's rolling check finds it and copies it again from the library
+  const bad = Buffer.from(keep); bad[0] ^= 0xff; fs.writeFileSync(f, bad); fs.utimesSync(f, st.atime, st.mtime);
+  // (the test's media files are small, so the rolling check, 256 MB per backup, covers all of them each time)
+  const r1 = await page.run(`await runBackup(true); return JSON.parse(localStorage.getItem('sanctuary-backup-last'));`, 60000);
+  ok(r1.ok && r1.repaired >= 1 && keep.equals(fs.readFileSync(f)), 'the damaged file was found and repaired: ' + JSON.stringify(r1));
+  ok(r1.health === 'healthy' && !sums().damaged[key], 'and the backup is healthy again');
+  // two backups of the same library started one after the other: only the newer one may commit; the older is refused
+  const t = await page.run(`const a = await host.backupLibrary(${dir}, ${JSON.stringify(lib)}, JSON.stringify({...db, songs: db.songs.slice(0, 1)}), 14);
+    const b = await host.backupLibrary(${dir}, ${JSON.stringify(lib)}, JSON.stringify(db), 14);
+    const ca = await host.backupCommit(${dir}, ${JSON.stringify(lib)}, {media: [], bibles: []}, a.txn);
+    const cb = await host.backupCommit(${dir}, ${JSON.stringify(lib)}, {media: [], bibles: []}, b.txn);
+    const again = await host.backupCommit(${dir}, ${JSON.stringify(lib)}, {media: [], bibles: []}, b.txn);
+    const forged = await host.backupCommit(${dir}, ${JSON.stringify(lib)}, {media: [], bibles: []}, 'deadbeef');
+    return {a: a.txn, b: b.txn, ca, cb, again, forged, songs: db.songs.length};`, 30000);
+  ok(t.a && t.b && t.a !== t.b, 'each backup has its own transaction');
+  ok(t.ca.error && /newer backup|interrupted or replaced/.test(t.ca.error), 'the older one is refused: ' + JSON.stringify(t.ca));
+  ok(t.cb.ok && t.again.error && t.forged.error, 'the newer one commits once; a repeated or unknown commit is refused');
+  eq(JSON.parse(fs.readFileSync(file, 'utf8')).songs.length, t.songs, 'the committed library is the newer one');
+  ok(!fs.readdirSync(BKDIR).some(n => n.includes('.txn-')), 'no staged files left');
+  // an abandoned backup (SanctuaryCue stopped before the commit): the finished backup is untouched and still healthy
+  const before = fs.readFileSync(file);
+  const ab = await page.run(`const w = await host.backupLibrary(${dir}, ${JSON.stringify(lib)}, JSON.stringify({songs: [], services: []}), 14); return w.txn;`);
+  ok(fs.readdirSync(BKDIR).some(n => n.includes('.txn-' + ab)), 'staged beside it');
+  ok(before.equals(fs.readFileSync(file)), 'the finished backup is untouched');
+  const v = await page.run(`return await host.backupVerify(${dir}, ${JSON.stringify(lib)});`);
+  eq([v.health, v.library, v.committed], ['healthy', 'ok', true], 'and still healthy');
+  await page.run(`await runBackup(true); return 1;`, 30000);
+  ok(!fs.readdirSync(BKDIR).some(n => n.includes('.txn-' + ab)), 'the next backup replaced the abandoned one and removed its files');
+  // the full check from the Backups window: a damaged file is found and copied again; a file the library no longer has is reported
+  fs.writeFileSync(f, bad);
+  const scan = await page.run(`openBackups(); ${W(200)} document.querySelector('#bkScan').click(); ${W(4000)}
+    const t = (document.querySelector('#modal.open') || {}).textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return t;`, 60000);
+  ok(/Backup checked/.test(scan) && /1 damaged/.test(scan) && /1 copied again from your library/.test(scan), 'the full check reports and repairs: ' + scan.slice(0, 300));
+  ok(keep.equals(fs.readFileSync(f)), 'the file is right again');
+  // a restore list entry says what's wrong with a backup without hashing everything
+  const man = path.join(BKDIR, lib.replace(/\.json$/, '.manifest.json')), mk = fs.readFileSync(man), m = JSON.parse(mk);
+  try {
+    fs.writeFileSync(man, JSON.stringify({...m, missing: ['media/gone-1', 'media/gone-2']}));
+    let li = await page.run(`return (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)});`);
+    eq([li.health, li.missing, li.complete], ['incomplete', 2, true], 'committed but missing files: not described as complete-and-healthy');
+    fs.writeFileSync(man, JSON.stringify({...m, files: {...m.files, 'media/../../outside': {sha256: 'ab'.repeat(32), size: 1}}}));
+    li = await page.run(`return (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)});`);
+    eq([li.manifest, li.health], ['invalid', 'unverified'], 'a manifest naming a path outside the folder is not used');
+    const q = await page.run(`const c = window.confirm; let q = ''; window.confirm = t => { q = t; return false; }; await restoreFrom(await host.backupRead(${dir}, ${JSON.stringify(lib)})); window.confirm = c; return q;`);
+    ok(/its list of files can't be used \(it names a file outside the backup folder/.test(q), 'and the operator is told before restoring: ' + q.slice(0, 300));
+  } finally { fs.writeFileSync(man, mk); }
+  eq(sha(fs.readFileSync(file)), JSON.parse(fs.readFileSync(man, 'utf8')).library.sha256, 'the manifest still matches today\'s library');
 });
 
 test('schedule files are checked before opening, and cannot change prototypes', async () => {
