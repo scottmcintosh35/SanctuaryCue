@@ -13,7 +13,7 @@ const procs = require('./procs');
 
 // Free space: a recording needs minFreeMB to start, and stops by itself (cleanly) if the drive gets below stopFreeMB
 // while recording (checked every checkMs). quitWaitMs: how long closing SanctuaryCue waits for recordings to finish.
-const LIMITS = { minFreeMB: 2048, stopFreeMB: 500, checkMs: 10000, quitWaitMs: 8000 };
+const LIMITS = { minFreeMB: 2048, stopFreeMB: 500, checkMs: 10000, quitWaitMs: 8000, stalledMs: 20000 };
 const MB = 1048576;
 async function freeBytes(dir) { try { const st = await fs.promises.statfs(dir); return st.bavail * st.bsize; } catch { return null; } }
 const gb = b => (b / 1073741824).toFixed(b < 10 * 1073741824 ? 1 : 0);
@@ -27,7 +27,7 @@ let lastRec = null;
 const recWins = () => ({ stream: ctx.streamWin, output: ctx.outputWin });
 const recKind = e => Object.entries(recWins()).find(([, w]) => w && !w.isDestroyed() && e.sender === w.webContents)?.[0] || null;
 const recFolder = () => process.env.SANCTUARYCUE_REC_DIR || path.join(app.getPath('videos'), 'SanctuaryCue Recordings');   // the tests record into a folder of their own
-const recState = () => recs.size ? { on: true, file: path.basename([...recs.values()][0].file), files: [...recs.values()].map(r => path.basename(r.file)),
+const recState = () => recs.size ? { on: true, stalled: [...recs.values()].some(r => r.stalled), file: path.basename([...recs.values()][0].file), files: [...recs.values()].map(r => path.basename(r.file)),
   bytes: [...recs.values()].reduce((a, r) => a + r.bytes, 0), since: Math.min(...[...recs.values()].map(r => r.since)) } : { on: false, last: lastRec };
 const recTell = () => ctx.toMain('rec-state', recState());
 // Close one recording's file. Resolves once the file is finished (also after a write error).
@@ -54,7 +54,9 @@ function startMonitor(){
   monitor = setInterval(async () => {
     if (!recs.size) return;
     const free = await freeBytes(recFolder());
-    if (free != null && free < LIMITS.stopFreeMB * MB) { log('warn', `recording stopped: only ${gb(free)} GB free`); recStopAll('the disk is nearly full'); }
+    if (free != null && free < LIMITS.stopFreeMB * MB) { log('warn', `recording stopped: only ${gb(free)} GB free`); recStopAll('the disk is nearly full'); return; }
+    // a window that stops sending (its page is stuck): said once in the log and on the Record button
+    for (const [k, r] of recs) if (Date.now() - (r.lastChunk || r.since) > LIMITS.stalledMs && !r.stalled) { r.stalled = true; log('warn', `recording ${k}: nothing received for ${Math.round(LIMITS.stalledMs / 1000)} s`); recTell(); }
   }, LIMITS.checkMs);
   monitor.unref();
 }
@@ -71,6 +73,18 @@ function recToMp4(file){
     else { try { fs.unlinkSync(mp4); } catch {} log('warn', `recording kept as MKV (MP4 copy failed: ${err ? err.message.split('\n')[0] : 'empty'})`); }
   });
   if (child) converting.set(mp4, child);
+}
+// A recording window whose page crashes or reloads can't finish its file: close it here, keeping everything written so
+// far (MKV and WebM written as they go play up to that point), and say so. The window reloads by itself.
+const watchedRec = new WeakSet();
+function watchRecWin(wc) {
+  if (watchedRec.has(wc)) return; watchedRec.add(wc);
+  const kindOf = () => Object.entries(recWins()).find(([, w]) => w && !w.isDestroyed() && w.webContents === wc)?.[0];
+  const stop = what => { const k = kindOf(); if (!k || !recs.has(k)) return;
+    const why = `${k === 'output' ? 'the Output' : 'the Stream window'} ${what}: the recording up to then is saved`;
+    log('warn', `recording ${k}: ${why}`); recClose(why, k); };
+  wc.on('render-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit') stop('stopped unexpectedly'); });
+  wc.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) stop('reloaded'); });
 }
 function register() {
   ipc.handle('rec-start', 'main', async (_e, what) => {
@@ -93,12 +107,13 @@ function register() {
       rr.out.on('error', err => { const why = plainWriteError(err); log('error', `recording ${k}: ${why} (${err.message})`); recClose(why, k);
         try { w.webContents.executeJavaScript(`recEnd(${JSON.stringify(why)})`, true).catch(() => {}); } catch {} });
       log('info', `recording started: ${path.basename(file)} (${r.mime})`);
+      watchRecWin(w.webContents);
     }
     recTell(); if (recs.size) startMonitor();
     if (!recs.size) return { ok: false, error: 'Recording could not start: ' + notes.join('; ') };
     return { ok: true, ...recState(), note: notes.join('; ') };
   });
-  ipc.on('rec-chunk', recKind, (e, bytes) => { const r = recs.get(recKind(e)); if (!r || !(bytes instanceof Uint8Array)) return; r.out.write(Buffer.from(bytes)); r.bytes += bytes.length; });
+  ipc.on('rec-chunk', recKind, (e, bytes) => { const r = recs.get(recKind(e)); if (!r || !(bytes instanceof Uint8Array)) return; r.out.write(Buffer.from(bytes)); r.bytes += bytes.length; r.lastChunk = Date.now(); if (r.stalled) { r.stalled = false; recTell(); } });
   ipc.on('rec-end', recKind, (e, why) => recClose(typeof why === 'string' ? why.slice(0, 200) : '', recKind(e)));
   ipc.handle('rec-stop', 'main', async () => { if (recs.size) await recStopAll(''); return recState(); }, () => recState());
   // Closing SanctuaryCue while recording: the windows finish their files first (at most quitWaitMs), then it closes.

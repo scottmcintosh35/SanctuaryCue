@@ -940,6 +940,50 @@ test('network cameras over time: steady memory, one picture at a time for a busy
   }
 });
 
+test('recording recovery: the Stream window crashing, reloading or getting stuck while recording', async () => {
+  const L = `process.mainModule.require('./desktop/recording').LIMITS`, keep = await inMain(`({...${L}})`);
+  const SW = `process.mainModule.require('./desktop/context').streamWin`;
+  const rec = () => page.run(`return await host.recState();`);
+  const start = async () => { const a = await page.run(`return await host.recStart('stream');`); ok(a.ok, 'recording starts: ' + JSON.stringify(a)); await sleep(3000); };
+  const fileOk = s => { const f = path.join(RECDIR, s.last.file); return fs.existsSync(f) && fs.statSync(f).size > 10000; };
+  const openStream = async () => { await page.run(`openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); return 1;`);
+    (await connect(u => u.includes('view=stream'))).close(); await sleep(2000); };
+  await openStream();
+  try {
+    // the page crashes: the file is closed with what it has. (The Stream window shares the console's page process, so
+    // the console crashes too: it reloads and closes the screens, as it does after any crash.)
+    await start();
+    await inMain(`(() => { ${SW}.webContents.forcefullyCrashRenderer(); return 1; })()`);
+    await sleep(2500);
+    let s = await rec();
+    ok(!s.on && /stopped unexpectedly: the recording up to then is saved/.test(s.last.why) && s.last.bytes > 10000 && fileOk(s), 'closed after a crash, file kept: ' + JSON.stringify(s));
+    page.close(); page = await connect(isMain); await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
+    await sleep(2000); await openStream();
+    // reloaded
+    await start();
+    await inMain(`(() => { ${SW}.webContents.reload(); return 1; })()`);
+    await sleep(1500); s = await rec();
+    ok(!s.on && /reloaded: the recording up to then is saved/.test(s.last.why) && fileOk(s), 'closed after a reload: ' + JSON.stringify(s));
+    await sleep(3000);
+    // stuck: nothing arrives for a while (the page is busy); said, and cleared once pieces arrive again
+    await inMain(`(() => { Object.assign(${L}, {stalledMs: 1500, checkMs: 500}); return 1; })()`);
+    await start();
+    const sw = await connect(u => u.includes('view=stream'));
+    sw.run(`const t = Date.now(); while (Date.now() - t < 4000) {} return 1;`).catch(() => {});
+    await sleep(3000);
+    eq((await rec()).stalled, true, 'a stuck window is noticed');
+    await sleep(3500);
+    eq((await rec()).stalled, false, 'and cleared when pieces arrive again');
+    sw.close();
+    s = await page.run(`await host.recStop(); ${W(1500)} return await host.recState();`);
+    ok(!s.on && s.last.bytes > 10000, 'and it still stops normally');
+  } finally {
+    await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
+    await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); return 1;`);
+    await inMain(`(() => { const w = ${SW}; if (w && !w.isDestroyed()) w.close(); return 1; })()`);
+  }
+});
+
 test('recording: refuses to start without enough free space, and stops cleanly when the disk runs low', async () => {
   const L = `process.mainModule.require('./desktop/recording').LIMITS`, keep = await inMain(`({...${L}})`);
   await page.run(`openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);

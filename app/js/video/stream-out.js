@@ -110,5 +110,5 @@ function renderStreamState(){
   $('#csRec').onclick = () => recSet();
   if (live.privacy && recOutputNow()) b.insertAdjacentHTML('beforeend', '<span class="muted" title="Privacy covers the livestream; the room\'s screens are still being recorded">· Output (room) still recording</span>');
 }
-if (VIEW === 'control') setInterval(() => { const t = $('#csRecT'); if (t) t.textContent = recNow.on ? recClock(recNow.since) : ''; }, 1000);
+if (VIEW === 'control') setInterval(() => { const t = $('#csRecT'); if (t) t.textContent = recNow.on ? recClock(recNow.since) + (recNow.stalled ? ' ⚠ nothing arriving' : '') : ''; }, 1000);
 const recClock = since => { const s = Math.max(0, Math.round((Date.now() - since) / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
