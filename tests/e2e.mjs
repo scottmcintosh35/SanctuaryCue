@@ -1076,7 +1076,8 @@ test('network cameras over time: steady memory, one picture at a time for a busy
     await sleep(7000);
     const gone = await inMain(`(() => { const s = ${S}; let alive = true; try { process.kill(${pid}, 0); } catch { alive = false; } return [s ? s.shownIn : 0, s ? s.pid : null, alive, ${M('procs')}.count()]; })()`);
     eq(gone, [0, null, false, 0], 'released on reload, FFmpeg stopped and gone');
-    ok(/released by a window \(reloaded\)/.test(fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n')), 'logged');
+    // (the page lets go when the picture is removed, or the reload does if it comes first: either is logged)
+    ok(/Soak: released by a window \(reloaded\)|s1: stopped \(not shown\)/.test(fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n')), 'logged');
   } finally {
     await page.run(`document.querySelector('#soakpic')?.remove(); db.cameras = []; save(); broadcast(); return 1;`);
     cam.closeAllConnections(); cam.close();
@@ -1285,6 +1286,83 @@ test('Privacy Lock: remotes, control links, scenes and the Production window can
   await page.run(`privCfg().mute = true; db.scenes = []; db.cameras = []; live.prod = null; db.settings.prod = undefined; live.cams = {}; save(); broadcast(); return 1;`);
 });
 
+test('library storage: a full disk while saving is said and retried, media storage errors settle, oversized imports are refused', async () => {
+  // saving when the storage is full: no exception out of save(), the operator is told, the stored library is the last good one
+  const full = await page.run(`const before = localStorage.getItem('sanctuary-db'), real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'sanctuary-db') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); };
+    let threw = false; try { db.songs[0].title += ' (unsaved)'; save(); saveFlush(); } catch { threw = true; }
+    ${W(300)} const msg = document.querySelector('#modal.open')?.textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click());
+    const diagRows = JSON.stringify((await diagSnapshot()).find(s => s.title === 'Library'));
+    openSundayCheck(); for (let i = 0; i < 60 && /Checking|Waiting/.test(document.querySelector('#sunL')?.innerText || 'Checking'); i++) ${W(250)}
+    const sun = document.querySelector('#sunL').innerText; sunTestSlide(false); document.querySelectorAll('#modal [data-x]').forEach(b => b.click());
+    const kept = localStorage.getItem('sanctuary-db') === before, err = SAVE_ERROR;
+    Storage.prototype.setItem = real; db.songs[0].title = db.songs[0].title.replace(' (unsaved)', ''); save(); saveFlush();
+    return {threw, msg, diagRows, sun, kept, err, after: SAVE_ERROR, saved: localStorage.getItem('sanctuary-db') === JSON.stringify(db)};`, 30000);
+  eq([full.threw, full.kept], [false, true], 'save() does not throw, and the stored library stays the last good one');
+  ok(/Changes are not being saved/.test(full.msg) && /too big/.test(full.err), 'the operator is told: ' + full.msg.slice(0, 160));
+  ok(/changes are not being saved/.test(full.diagRows) && /Stored size/.test(full.diagRows), 'Diagnostics says so, with the size');
+  ok(/Changes are not being saved/.test(full.sun), 'and so does the Sunday check');
+  eq([full.after, full.saved], ['', true], 'saved again once there is room');
+  // media storage: an aborted transaction is an error, not a wait for ever; a closed connection is opened again
+  const m = await page.run(`const t = (p, ms) => Promise.race([p.then(() => 'ok', e => 'error: ' + e.message), new Promise(r => setTimeout(() => r('never settled'), ms))]);
+    const aborted = await t(idb.tx('readwrite', s => { s.put('x', 'abort-test'); s.transaction.abort(); }), 3000);
+    (await idb.open()).close(); const reopened = await t(idb.put('reopen-test', new Blob(['x'])), 3000); await idb.del('reopen-test');
+    return {aborted, reopened};`);
+  ok(/^error: media storage could not be written/.test(m.aborted), 'an aborted write rejects: ' + m.aborted);
+  eq(m.reopened, 'ok', 'a closed connection is opened again');
+  // oversized imports: a big text file, and a zip entry that unpacks to far more than its limit
+  const big = await page.run(`await importFilesNow([new File(['x'.repeat(6 * 1048576)], 'huge-song.txt')]); ${W(200)}
+    const msg = document.querySelector('#modal.open')?.textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click());
+    const zeros = new Uint8Array(8 * 1048576), packed = new Uint8Array(await new Response(new Blob([zeros]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    let bomb = ''; try { await inflateEntry({name: 'bible.xml', method: 8, data: packed}, 1048576); bomb = 'unpacked'; } catch (e) { bomb = e.message; }
+    const z = new Uint8Array(await new Blob([zipStore([{name: 'a.xml', data: new Uint8Array(5000)}])]).arrayBuffer()), dv = new DataView(z.buffer);
+    for (let i = 0; i < z.length - 4; i++) if (dv.getUint32(i, true) === 0x02014b50) { dv.setUint32(i + 20, 0x7fffffff, true); break; }   // claims far more than the file holds
+    let cut = ''; try { await unzipEntries(new Blob([z])); cut = 'read'; } catch (e) { cut = e.message; }
+    return {msg, bomb, packed: packed.length, cut};`, 30000);
+  ok(/huge-song\.txt: too large to import \(6 MB; the limit for this kind of file is 5 MB\)/.test(big.msg), 'a big text file is refused with the reason: ' + big.msg.slice(0, 200));
+  ok(/unpacks to more than 1 MB/.test(big.bomb), `a ${big.packed}-byte entry that unpacks to 8 MB stops at its limit: ${big.bomb}`);
+  ok(/damaged/.test(big.cut), 'a zip that claims more than it holds is refused: ' + big.cut);
+  // replacing the library from a file says how much each has, and warns when the file has far less
+  const q = await page.run(`const c = window.confirm; let q = ''; window.confirm = t => { q = t; return false; };
+    for (let i = 0; i < 10; i++) db.songs.push({id: 'rq' + i, title: 'Replace test ' + i, text: 'x', arrangements: [], lines: '', copyright: ''});
+    await importFilesNow([new File([JSON.stringify({songs: [{id: 'one', title: 'Only one'}], services: [{id: 's1', name: 'S', items: []}]})], 'small-backup.json')]);
+    window.confirm = c; db.songs = db.songs.filter(s => s.id !== 'one' && !/^rq/.test(s.id)); save(); document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return q;`);
+  ok(/with this backup \(1 songs, 1 schedules\)/.test(q) && /far less in it/.test(q), 'the replace question gives both sizes and warns: ' + q.slice(0, 200));
+});
+
+test('displays, diagnostics and privacy: screens go back after a display change, Diagnostics shows the computer and its levels, privacy says the room is still recorded', async () => {
+  const SC = `process.mainModule.require('electron').screen`, logs = () => fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  await page.run(`if (!anyScreenOpen()) openScreens(); ${W(2000)} return 1;`);
+  // a display connected (the same displays as now): checked, and nothing that is in place is moved
+  await inMain(`(() => { ${SC}.emit('display-added', {}, ${SC}.getPrimaryDisplay()); return 1; })()`); await sleep(2500);
+  const l1 = logs().split('\n').filter(x => /displays changed \(one connected\)/.test(x)).pop() || '';
+  ok(l1 && !/shown as a window|back on its display/.test(l1), 'a display change is checked, and screens already in place stay: ' + l1.slice(25));
+  // the Output's display unplugged: if it is full screen on another display, it becomes a window on the console's monitor; then back
+  const st = await inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'), s = ${SC}, p = s.getPrimaryDisplay();
+    const w = BrowserWindow.getAllWindows().find(x => /Output/.test(x.getTitle()) || x.webContents.getURL().includes('view=output')); if (!w) return null;
+    const b = w.getBounds(), d = s.getDisplayMatching(b); return {full: w.isFullScreen(), external: d.id !== p.id}; })()`);
+  if (st && st.full && st.external) {
+    await inMain(`(() => { const s = ${SC}; globalThis.__keepAll = s.getAllDisplays; const p = s.getPrimaryDisplay(); s.getAllDisplays = () => [p]; s.emit('display-removed', {}, p); return 1; })()`);
+    await sleep(2500);
+    ok(/Output shown as a window \(its display is not connected\)/.test(logs()), 'unplugged: the Output becomes a window instead of covering the console');
+    await inMain(`(() => { const s = ${SC}; s.getAllDisplays = globalThis.__keepAll; s.emit('display-added', {}, s.getPrimaryDisplay()); return 1; })()`);
+    await sleep(3000);
+    ok(/Output back on its display/.test(logs()), 'plugged in again: back full screen on its display');
+  } else console.log('    (the Output is not full screen on a second display here: the unplug check needs two displays)');
+  // Diagnostics: the computer, and warning levels that change what is marked
+  const d = await page.run(`const S = await diagSnapshot(), rows = S.find(s => s.title === 'This computer').rows.map(r => r[0].trim());
+    db.settings.diagLimits = {fps: 200}; const fpsWarn = JSON.stringify((await diagSnapshot()).find(s => s.title === 'Screens and windows'));
+    delete db.settings.diagLimits; save(); return {rows, fpsWarn, lib: JSON.stringify(S.find(s => s.title === 'Library'))};`);
+  for (const r of ['Running for', 'Displays', 'Windows', 'Main process memory']) ok(d.rows.includes(r), `Diagnostics shows ${r}`);
+  ok(/Backup/.test(d.lib), 'and the backup in the Library section');
+  ok(/frames a second ⚠/.test(d.fpsWarn), 'a warning level of 200 frames a second marks the screens');
+  // privacy while the room's screens are recorded: said plainly, in the box and as a message
+  const pv = await page.run(`const keep = recNow; recNow = {on: true, since: Date.now(), files: ['SanctuaryCue test.mkv', 'SanctuaryCue test Output.mkv']};
+    live.privacy = false; privacySet(true); ${W(200)} const t = document.querySelector('#toast')?.textContent || '', box = document.querySelector('#csPrivRec')?.textContent || '';
+    privacySet(false); recNow = keep; renderStreamState(); return {t, box};`);
+  ok(/Room recording continues: privacy does not cover it/.test(pv.box) && /room's screens \(Output\) carries on and is not covered/.test(pv.t), 'privacy says the room recording carries on: ' + pv.box);
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');
@@ -1312,23 +1390,6 @@ test('no errors in the console', async () => {
 });
 
 // last: closing the app brings today's backup up to date with changes made since
-test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
-  await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
-  const rec = await page.run(`const a = await host.recStart(); ${W(2500)} return a;`);
-  ok(rec.ok, 'recording before closing: ' + JSON.stringify(rec));
-  const f = fs.readdirSync(BKDIR).find(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), before = fs.statSync(path.join(BKDIR, f)).mtimeMs;
-  const said = await inMain(`(() => { const w = process.mainModule.require('electron').BrowserWindow.getAllWindows().find(x => /Worship Presentation/.test(x.getTitle())); if (!w) return 'none'; w.close(); return 'ok'; })()`);
-  eq(said, 'ok', 'console window found');
-  const end = Date.now() + 25000; let txt = '';
-  while (Date.now() < end) { await sleep(300); try { if (fs.statSync(path.join(BKDIR, f)).mtimeMs > before) { await sleep(300); txt = fs.readFileSync(path.join(BKDIR, f), 'utf8'); if (txt.includes('Saved when closing')) break; } } catch {} }
-  ok(txt.includes('Saved when closing'), 'the backup made when closing has the latest change');
-  let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
-  ok(gone, 'the app closed after the backup');
-  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
-  ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.()]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
-  const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete');
-});
-
 // After everything else: no PIN, key or camera password appeared in the logs at any point of the run.
 test('credentials: no PIN, key or camera password in the logs of the whole run', async () => {
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
@@ -1345,6 +1406,24 @@ test('IPC: no call the app made during this run was refused for its arguments', 
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
   const refused = [...logs.matchAll(/ipc ([a-z0-9-]+): refused \(([^)]*)\)( from [^\n]*)?/g)].filter(m => !TEST_REFUSALS.has(`${m[1]}: ${m[2]}`)).map(m => m[0]);
   eq([...new Set(refused)], [], 'calls refused');
+});
+
+// Last of all: it closes the app.
+test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
+  await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
+  const rec = await page.run(`const a = await host.recStart(); ${W(2500)} return a;`);
+  ok(rec.ok, 'recording before closing: ' + JSON.stringify(rec));
+  const f = fs.readdirSync(BKDIR).find(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), before = fs.statSync(path.join(BKDIR, f)).mtimeMs;
+  const said = await inMain(`(() => { const w = process.mainModule.require('electron').BrowserWindow.getAllWindows().find(x => /Worship Presentation/.test(x.getTitle())); if (!w) return 'none'; w.close(); return 'ok'; })()`);
+  eq(said, 'ok', 'console window found');
+  const end = Date.now() + 25000; let txt = '';
+  while (Date.now() < end) { await sleep(300); try { if (fs.statSync(path.join(BKDIR, f)).mtimeMs > before) { await sleep(300); txt = fs.readFileSync(path.join(BKDIR, f), 'utf8'); if (txt.includes('Saved when closing')) break; } } catch {} }
+  ok(txt.includes('Saved when closing'), 'the backup made when closing has the latest change');
+  let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
+  ok(gone, 'the app closed after the backup');
+  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.()]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
+  const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete');
 });
 
 /* ---------- run ---------- */

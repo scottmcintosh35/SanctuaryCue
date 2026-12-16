@@ -37,4 +37,6 @@ function killAll() {
   return n;
 }
 const count = () => running.size;
-module.exports = { spawn, execFile, killAll, count };
+// For Diagnostics: what is running now (process id and program name).
+const list = () => [...running].filter(c => c.pid && c.exitCode === null).map(c => ({ pid: c.pid, name: String(c.spawnfile || '').split(/[\\/]/).pop() }));
+module.exports = { spawn, execFile, killAll, count, list };

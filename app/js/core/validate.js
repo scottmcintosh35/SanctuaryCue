@@ -7,6 +7,9 @@
 /* tests run it on its own.)                                           */
 /* ------------------------------------------------------------------ */
 const DB_VERSION = 1;   // the library's format; migrate() brings older ones up to it
+// Largest files read whole when importing (pictures, videos and audio are stored as they are and have no limit here).
+const LIB_WARN_BYTES = 7 * 1048576;   // Diagnostics and the Sunday check warn above this (the browser's storage holds about 10 MB)
+const IMPORT_MAX = {json: 100 * 1048576, xml: 100 * 1048576, text: 5 * 1048576};
 const SCHEDULE_FILE_VERSION = 1;
 // The kinds of schedule item this version can show.
 const ITEM_TYPES = ['song', 'presentation', 'scripture', 'text', 'media', 'playlist', 'youtube', 'header', 'countdown', 'audio'];

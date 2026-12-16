@@ -11,6 +11,26 @@ const netcams = require('./netcams');
 const recording = require('./recording');
 const { findFfmpeg } = require('./ffmpeg');
 const remote = require('./remote-server');
+const children = require('./procs');
+const { screen } = require('electron');
+
+// Memory of the programs SanctuaryCue started (FFmpeg): one tasklist call, at most every 5 s.
+let childMem = { t: 0, map: new Map() };
+function childMemory() {
+  const mine = children.list();
+  if (!mine.length || process.platform !== 'win32') return Promise.resolve(new Map());
+  if (Date.now() - childMem.t < 5000) return Promise.resolve(childMem.map);
+  return new Promise(res => {
+    children.execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 4000, maxBuffer: 4 << 20 }, (err, out) => {
+      const map = new Map(), want = new Set(mine.map(p => p.pid));
+      if (!err) for (const line of String(out).split(/\r?\n/)) {
+        const f = line.match(/"([^"]*)"/g); if (!f || f.length < 5) continue;
+        const pid = +f[1].slice(1, -1); if (want.has(pid)) map.set(pid, +f[4].replace(/[^\d]/g, '') * 1024);
+      }
+      childMem = { t: Date.now(), map }; res(map);
+    });
+  });
+}
 
 function register() {
   ipc.handle('diag-info', 'main', async () => {
@@ -19,7 +39,14 @@ function register() {
       cpu: p.cpu.percentCPUUsage || 0, mem: (p.memory.workingSetSize || 0) * 1024 }));
     const ffs = netcams.running(), recFolder = recording.recFolder();
     let recFree = 0; try { const st = await fs.promises.statfs(fs.existsSync(recFolder) ? recFolder : app.getPath('videos')); recFree = st.bavail * st.bsize; } catch {}
-    return { summary: systemSummary().replace(/ · graphics:.*$/, ''), gpu: gpuStatus().replace(/^graphics: /, ''), cpus: os.cpus().length,
+    const kids = children.list(), kidMem = await childMemory();
+    let dataFree = 0; try { const st = await fs.promises.statfs(app.getPath('userData')); dataFree = st.bavail * st.bsize; } catch {}
+    const mu = process.memoryUsage();
+    return { uptime: Math.round(process.uptime()), started: Date.now() - Math.round(process.uptime() * 1000),
+      main: { rss: mu.rss, heap: mu.heapUsed }, windows: BrowserWindow.getAllWindows().length, registered: ctx.registeredCount(),
+      displays: screen.getAllDisplays().map(d => ({ w: Math.round(d.bounds.width * d.scaleFactor), h: Math.round(d.bounds.height * d.scaleFactor), hz: d.displayFrequency || 0, primary: d.id === screen.getPrimaryDisplay().id })),
+      children: kids.map(k => ({ ...k, mem: kidMem.get(k.pid) || 0 })), dataFree,
+      summary: systemSummary().replace(/ · graphics:.*$/, ''), gpu: gpuStatus().replace(/^graphics: /, ''), cpus: os.cpus().length,
       cpu: procs.reduce((a, p) => a + p.cpu, 0), mem: procs.reduce((a, p) => a + p.mem, 0), freeMem: os.freemem(), totalMem: os.totalmem(),
       procs: [...procs, ...(ffs ? [{ name: `FFmpeg for network cameras (${ffs})`, cpu: 0, mem: 0, note: 'running (its own programs: see Task Manager for their use)' }] : [])].filter(p => p.cpu >= 0.05 || p.mem > 30e6 || p.note),
       netcams: netcams.summary(), rec: recording.recState(), recFolder, recFree, ffmpeg: !!findFfmpeg(), remote: remote.status() };

@@ -67,7 +67,7 @@ function addSchedule(name, items, notes){
 async function openScheduleFile(f){
   const ents = await unzipEntries(asBlob(f)), man0 = ents.find(e => e.name === 'schedule.json');
   if (!man0) throw new Error('not a SanctuaryCue schedule file');
-  let m; try { m = cleanJSON(JSON.parse(new TextDecoder().decode(await inflateEntry(man0)))); } catch { throw new Error('not a SanctuaryCue schedule file'); }
+  let m; try { m = cleanJSON(JSON.parse(new TextDecoder().decode(await inflateEntry(man0, IMPORT_MAX.json)))); } catch (e) { throw new Error(/more than/.test(e.message) ? e.message : 'not a SanctuaryCue schedule file'); }
   const probs = scheduleFileProblems(m);
   if (probs.length) throw new Error(probs.length === 1 ? probs[0] : probs.join('; '));
   toast(`Opening “${m.schedule.name}”…`);

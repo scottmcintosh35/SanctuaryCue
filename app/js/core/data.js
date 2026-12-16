@@ -2,16 +2,36 @@
 /* ------------------------------------------------------------------ */
 /* CONTROL (operator) view — data                                      */
 /* ------------------------------------------------------------------ */
+// Pictures, videos, audio and imported Bibles (IndexedDB). Every transaction settles: an aborted one (the disk full,
+// the database closed under it) is an error, not a promise that never ends. A failed or closed connection is opened
+// again on the next use instead of failing for the rest of the session.
 const idb = {
-  _db: null,
-  open(){ return this._db ||= new Promise((res, rej) => { const r = indexedDB.open('sanctuary', 2);
-    r.onupgradeneeded = () => { const d = r.result; for (const n of ['media', 'bibles']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); };
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
-  async tx(mode, fn, store = 'media'){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction(store, mode); const r = fn(t.objectStore(store)); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); },
+  _db: null, lastError: '',
+  open(){
+    if (this._db) return this._db;
+    const p = this._db = new Promise((res, rej) => { const r = indexedDB.open('sanctuary', 2);
+      const drop = () => { if (this._db === p) this._db = null; };
+      r.onupgradeneeded = () => { const d = r.result; for (const n of ['media', 'bibles']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); };
+      r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); drop(); }; d.onclose = drop; res(d); };
+      r.onerror = () => { drop(); rej(idbError(r.error, 'open')); };
+      r.onblocked = () => host?.log?.('warn', 'media storage: waiting for another SanctuaryCue window to let go of it'); });
+    return p; },
+  async tx(mode, fn, store = 'media', again = true){ const db = await this.open(); return new Promise((res, rej) => {
+    let t; try { t = db.transaction(store, mode); }
+    catch (e) { this._db = null;   // the connection was closed under us: open it again once
+      if (again && e && e.name === 'InvalidStateError') return this.tx(mode, fn, store, false).then(res, rej);
+      return rej(idbError(e, mode)); }
+    const r = fn(t.objectStore(store)), fail = () => { const e = idbError(t.error || (r && r.error), mode); this.lastError = e.message; rej(e); };
+    t.oncomplete = () => res(r && r.result); t.onerror = fail; t.onabort = fail; }); },
   put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store); },
   get(k, store){ return this.tx('readonly', s => s.get(k), store); },
   del(k, store){ return this.tx('readwrite', s => s.delete(k), store); }
 };
+function idbError(e, mode){
+  const name = e && e.name, full = name === 'QuotaExceededError';
+  const err = new Error(full ? 'the disk is full: the picture, video or audio file could not be stored' : `media storage could not be ${mode === 'readonly' ? 'read' : mode === 'open' ? 'opened' : 'written'} (${name || 'error'}${e && e.message ? ': ' + e.message : ''})`);
+  err.code = name || 'error'; host?.log?.('warn', 'media storage: ' + err.message); return err;
+}
 
 const GRADIENTS = [['Midnight','linear-gradient(135deg,#0f2027,#203a43,#2c5364)'],['Ember','linear-gradient(135deg,#2b0a0a,#7a1f0f,#c0561e)'],
   ['Violet dusk','linear-gradient(135deg,#1d1135,#4b2a7a,#9a4f9e)'],['Forest','linear-gradient(135deg,#0b1f14,#1f4d33,#4f7d4a)'],
@@ -123,10 +143,23 @@ function save(){ const j = JSON.stringify(db);
   if (host && host.flushStorage) { clearTimeout(save._f); save._f = setTimeout(() => host.flushStorage(), 1500); } }   // write to disk soon, not whenever Chromium gets round to it
 
 /* Several saves in quick succession (typing, dragging) write to disk once. Anything waiting is written straight away when the window closes. */
-let SAVE_PENDING = null;
-function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; localStorage.setItem('sanctuary-db', j); return; }
+let SAVE_PENDING = null, SAVE_ERROR = '';
+function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; storeLibrary(j); return; }
   SAVE_PENDING = j; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
-function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; localStorage.setItem('sanctuary-db', j); }
+function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; storeLibrary(j); }
+// The one place the library is written. If it can't be (storage full), the stored library stays as it was (the
+// browser writes all of it or none), the operator is told once, and it is tried again in 30 s and at every change.
+function storeLibrary(j){
+  try { localStorage.setItem('sanctuary-db', j);
+    if (SAVE_ERROR) { SAVE_ERROR = ''; host?.log?.('info', 'library saved again'); if (VIEW === 'control') toast('Your library is being saved again'); }
+    return true; }
+  catch (e) { const first = !SAVE_ERROR;
+    SAVE_ERROR = e && e.name === 'QuotaExceededError' ? `the library (${(j.length / 1048576).toFixed(1)} MB) is too big for SanctuaryCue's storage` : String(e && e.message || e);
+    if (first) { host?.log?.('error', 'library could not be saved: ' + SAVE_ERROR);
+      if (VIEW === 'control') modal('⚠ Changes are not being saved', `<p>SanctuaryCue could not save your library: ${esc(SAVE_ERROR)}.</p><p>What you see is still here until you close SanctuaryCue, and your last saved library is safe. <b>Make a backup now</b> (🛟 Backups → Back up now), then remove things you no longer need (old schedules, unused songs or presentations) and it will save again by itself.</p>`); }
+    clearTimeout(storeLibrary._t); storeLibrary._t = setTimeout(() => { if (SAVE_ERROR && SAVE_PENDING === null) storeLibrary(JSON.stringify(db)); }, 30000);
+    return false; }
+}
 window.addEventListener('pagehide', saveFlush); window.addEventListener('beforeunload', saveFlush);
 const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, cams:{}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
   notesOn:false, notesPage:0, notesPages:0, ticker:null,

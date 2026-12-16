@@ -32,6 +32,12 @@ async function openSundayCheck(){
     {k: 'sound', t: 'Test sound', hint: `Plays two chimes through ${st.audioSink ? 'the sound output chosen for audio' : 'the computer\'s sound output'}`, ask: `Did you hear the two chimes${st.audioSink ? ' through the sound system' : ''}?`, act: {label: '♪ Play the test sound', run: playTestTone}},
     {k: 'check', t: 'Check the schedule', run: async () => { const r = await preflight(true); preflightBadge();
       return [r.bad ? 'bad' : r.warn ? 'warn' : 'ok', r.bad ? `${r.bad} problem${r.bad === 1 ? '' : 's'} to fix in “${s.name}”` : r.warn ? `Ready, with ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : `“${s.name}” is ready: ${r.checked} item${r.checked === 1 ? '' : 's'} checked`, {label: 'See the details', run: openPreflight}]; }},
+    {k: 'lib', t: 'Library and backup', run: async () => {
+      if (SAVE_ERROR) return ['bad', `Changes are not being saved: ${SAVE_ERROR}. Make a backup now.`, {label: 'Backups…', run: () => openBackups()}];
+      if (DB_DAMAGED) return ['bad', 'The stored library could not be read at start-up: restore a backup', {label: 'Backups…', run: () => openBackups()}];
+      const size = (UNDO.cur || JSON.stringify(db)).length, l = (() => { try { return JSON.parse(localStorage.getItem('sanctuary-backup-last') || 'null'); } catch { return null; } })();
+      const w = [size > LIB_WARN_BYTES && `the library is ${(size / 1048576).toFixed(1)} MB, close to the most that can be stored`, !db.settings.backupRoot ? 'no backup folder chosen' : l && !l.ok ? 'the last backup failed: ' + l.error : l && Date.now() - l.t > 8 * 86400e3 && 'no backup for over a week'].filter(Boolean);
+      return w.length ? ['warn', w.join('; '), {label: 'Backups…', run: () => openBackups()}] : ['ok', `Saved · ${db.songs.length} songs · ${backupStatus()}`]; }},
     {k: 'remote', t: 'Remote control', run: async () => { if (!host || !host.remoteInfo) return ['info', 'Only in the desktop app.'];
       const i = await host.remoteInfo(); if (!i.enabled && !i.obs && !i.api) return ['ok', 'Phone remote, OBS overlay and control links are off'];
       const w = [i.encrypted === false && (i.limitedToLocal ? 'Windows can\'t encrypt the PIN and keys, so strict security serves this computer only (phones can\'t connect)' : 'Windows can\'t encrypt the PIN and keys: they are saved as plain text'),

@@ -9,14 +9,19 @@ async function unzipEntries(file){
     const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
     const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen)); p += 46 + nlen + xlen + clen;
     const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    if (start + csize > buf.length) throw new Error('the zip file is damaged (cut short?)');
     out.push({name, method, data: buf.subarray(start, start + csize)});
   }
   return out;
 }
-async function inflateEntry(en){
-  if (en.method === 0) return en.data;
+// Unpacked size limit: a damaged or deliberately oversized file stops here instead of filling the memory.
+async function inflateEntry(en, max = 2 * 1024 ** 3){
+  if (en.method === 0) { if (en.data.length > max) throw new Error(`${en.name} is too large`); return en.data; }
   if (en.method !== 8) throw new Error('unsupported zip compression');
-  return new Uint8Array(await new Response(new Blob([en.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  const parts = []; let n = 0; const rd = new Blob([en.data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  for (;;) { const {done, value} = await rd.read(); if (done) break; n += value.length;
+    if (n > max) { rd.cancel().catch(() => {}); throw new Error(`${en.name} unpacks to more than ${Math.round(max / 1048576)} MB`); } parts.push(value); }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
 }
 function decodeXml(bytes){
   let b = bytes; if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) b = b.subarray(3);

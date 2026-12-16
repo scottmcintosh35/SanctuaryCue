@@ -141,22 +141,26 @@ async function audioSettingsHTML(){
 }
 async function importFilesNow(files){
   let songs = 0, media = 0, audio = 0, decks = 0; const bibles = [], failed = [];
+  const big = (f, max) => f.size > max && (failed.push(`${f.name}: too large to import (${Math.round(f.size / 1048576)} MB; the limit for this kind of file is ${Math.round(max / 1048576)} MB)`), true);
   const bibleFrom = async (bytes, name) => { try { bibles.push((await importBibleBytes(bytes, name)).abbr); } catch (e) { failed.push(`${name.replace(/^.*[\\/]/, '')}: ${e.message}`); } };
   for (const f of files) {
     const n = f.name.toLowerCase();
     if (n.endsWith('.sancue')) { try { await openScheduleFile(f); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (/\.(ewsx|ewp|ewpx)$/.test(n)) { try { await importEasyWorship(f); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (PPT_EXT.test(n)) { try { await importPowerPoint(f); decks++; } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
+    if (/\.(xml|json|txt|usr|cho|crd|pro|chopro|chordpro)$/.test(n) && big(f, n.endsWith('.json') ? IMPORT_MAX.json : n.endsWith('.xml') ? IMPORT_MAX.xml : IMPORT_MAX.text)) continue;
     if (n.endsWith('.xml')) { toast(`Importing ${f.name}…`); await bibleFrom(new Uint8Array(await f.arrayBuffer()), f.name); continue; }
     if (n.endsWith('.zip')) {
-      try { for (const en of (await unzipEntries(f)).filter(en => /\.xml$/i.test(en.name))) { toast(`Importing ${en.name.replace(/^.*\//, '')}…`); await bibleFrom(await inflateEntry(en), en.name); } }
+      try { for (const en of (await unzipEntries(f)).filter(en => /\.xml$/i.test(en.name))) { toast(`Importing ${en.name.replace(/^.*\//, '')}…`); await bibleFrom(await inflateEntry(en, IMPORT_MAX.xml), en.name); } }
       catch (e) { failed.push(`${f.name}: ${e.message}`); }
       continue; }
     if (f.type.startsWith('audio/') || (!f.type.startsWith('video/') && AUDIO_EXT.test(n))) { try { await importAudio(f); audio++; } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
-    if (f.type.startsWith('image/') || f.type.startsWith('video/')) { const id = uid(); await idb.put(id, f); db.media.push({id, name: f.name, type: f.type.startsWith('video') ? 'video' : 'image'}); media++; }
+    if (f.type.startsWith('image/') || f.type.startsWith('video/')) { const id = uid();
+      try { await idb.put(id, f); db.media.push({id, name: f.name, type: f.type.startsWith('video') ? 'video' : 'image'}); media++; } catch (e) { failed.push(`${f.name}: ${e.message}`); } }
     else if (n.endsWith('.json')) { try { const d = cleanJSON(JSON.parse(await f.text())), probs = libraryProblems(d);
         if (probs.length) { failed.push(`${f.name}: not a SanctuaryCue backup that can be used (${probs[0]})`); continue; }
-        if (confirm('Replace your whole library with this backup?\n\nOK = replace everything · Cancel = just add its songs')) db = migrate(d);
+        const nd = (d.songs || []).length, ns = (d.services || []).length;
+        if (confirm(`Replace your whole library (${db.songs.length} songs, ${db.services.length} schedules) with this backup (${nd} songs, ${ns} schedules)?${nd + ns < (db.songs.length + db.services.length) / 2 ? '\n\n⚠ The backup has far less in it than your library now.' : ''}\n\nOK = replace everything (Ctrl+Z undoes it) · Cancel = just add its songs`)) db = migrate(d);
         else for (const s of d.songs || []) if (!song(s.id)) { db.songs.push(s); songs++; }
         db = migrate(db); } catch { toast('Not a valid SanctuaryCue backup'); } }
     else if (/\.(txt|usr|cho|crd|pro|chopro|chordpro)$/.test(n)) { db.songs.push(parseSongFile(await f.text(), f.name)); songs++; }
