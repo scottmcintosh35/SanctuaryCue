@@ -18,22 +18,32 @@ async function runBackup(manual){
   // today's good backup); the person restores first, or backs up on purpose
   if (DB_DAMAGED && !manual) { host.log?.('warn', 'automatic backup skipped: the stored library could not be read at start-up'); return; }
   if (DB_DAMAGED && manual && !confirm('Your library couldn\'t be read when SanctuaryCue started, so it may be nearly empty. Back it up anyway?\n\n(Today\'s earlier backup is kept beside it.)')) return;
-  if (runBackup.busy) return; runBackup.busy = true;
+  // one backup at a time; asking while one runs (closing the app, say) waits for that one instead of skipping it
+  if (runBackup.p) return runBackup.p;
+  runBackup.p = runBackupNow(manual).finally(() => { runBackup.p = null; });
+  return runBackup.p;
+}
+async function runBackupNow(manual){
+  const st = db.settings;
   try { localStorage.setItem(BK_DIRTY, '0');
     const blobs = {}, ids = [...db.media.map(m => m.id), ...db.audio.map(a => a.id)];
     for (const id of ids) { const b = await idb.get(id); if (b) blobs[id] = b.type || 'application/octet-stream'; }
     const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id)}});
-    const r = await host.backupLibrary(st.backupRoot, `library-${localDay()}.json`, text, +st.backupKeep || 14);
+    const name = `library-${localDay()}.json`, r = await host.backupLibrary(st.backupRoot, name, text, +st.backupKeep || 14);
     if (r.error) throw new Error(r.error);
     if (r.kept) toast(`The library is much smaller than this morning's backup: that one was kept as ${r.kept}`);
     const have = new Set(r.media || []), haveB = new Set(r.bibles || []); let n = 0;
     for (const id of Object.keys(blobs)) if (!have.has(id)) { const b = await idb.get(id); if (b) { const w = await host.backupPut(st.backupRoot, 'media', id, new Uint8Array(await b.arrayBuffer())); if (w && w.error) throw new Error(w.error); n++; } }
-    for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) { await host.backupPut(st.backupRoot, 'bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); n++; } }
-    localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n}));
-    if (manual) toast(`Backed up${n ? `, including ${n} new picture/video/audio file${n === 1 ? '' : 's'}` : ''}`);
+    for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) { const w = await host.backupPut(st.backupRoot, 'bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); if (w && w.error) throw new Error(w.error); n++; } }
+    // last: the manifest, which marks this backup complete (and lists anything that couldn't be found to copy)
+    let missing = 0;
+    if (host.backupCommit) { const c = await host.backupCommit(st.backupRoot, name, {media: Object.keys(blobs), bibles: db.bibles.map(x => x.id + '.json')}); if (c && c.error) throw new Error(c.error); missing = (c && c.missing) || 0; }
+    localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n, missing}));
+    if (missing) toast(`Backed up, but ${missing} picture, video, audio or Bible file${missing === 1 ? '' : 's'} could not be found to copy (see Diagnostics)`);
+    else if (manual) toast(`Backed up${n ? `, including ${n} new picture/video/audio file${n === 1 ? '' : 's'}` : ''}`);
   } catch (err) { localStorage.setItem(BK_DIRTY, '1'); localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, error: err.message})); host.log?.('warn', 'backup failed: ' + err.message);
     toast(`Backup failed: ${err.message}${/folder/.test(err.message) ? '' : ' (is the USB stick plugged in?)'}`); }
-  finally { runBackup.busy = false; renderBackupInfo(); }
+  finally { renderBackupInfo(); }
 }
 // closing the app: if anything changed since the last backup, today's backup is brought up to date first
 if (VIEW === 'control' && host && host.onClosing) host.onClosing(async () => {
@@ -94,10 +104,16 @@ async function restoreFrom(r){
   const info = d._backup || {}, when = info.saved ? new Date(info.saved).toLocaleString() : r.name;
   // before anything changes: are the pictures, videos, audio and Bibles it needs in the backup folder, and does it add up?
   const need = Object.keys(info.blobs || {}), needB = (Array.isArray(info.bibles) ? info.bibles : []).map(id => id + '.json');
-  let missing = 0;
-  if (host.backupMissing) for (const [sub, names] of [['media', need], ['bibles', needB]]) if (names.length) { const m = await host.backupMissing(r.root, sub, names); missing += m && m.missing ? m.missing.length : 0; }
+  let missing = 0, damaged = 0; const skip = new Set();   // files not to restore (missing, or not matching the manifest)
+  const v = host.backupVerify && r.root && r.name ? await host.backupVerify(r.root, r.name) : null;
+  if (v && !v.error && v.manifest) {
+    if (v.library === 'damaged') { modal('This backup is damaged', `<p><b>${esc(r.name)}</b> doesn't match the checksum recorded when it was made, so it isn't used. Pick an earlier backup.</p>`); return false; }
+    missing = v.missing.length; damaged = v.damaged.length; for (const k of [...v.missing, ...v.damaged]) skip.add(k);
+  } else if (host.backupMissing) for (const [sub, names] of [['media', need], ['bibles', needB]]) if (names.length) { const m = await host.backupMissing(r.root, sub, names); missing += m && m.missing ? m.missing.length : 0; }
   let integ = {count: 0, list: []}; try { integ = libraryIntegrity(migrate(cleanJSON(JSON.parse(r.text)))); } catch {}
   const notes = [missing && `${missing} picture, video, audio or Bible file${missing === 1 ? ' is' : 's are'} not in the backup folder (they'll be missing)`,
+    damaged && `${damaged} file${damaged === 1 ? ' has' : 's have'} changed since the backup was made (damaged): ${damaged === 1 ? 'it' : 'they'} won't be restored`,
+    v && v.manifest && !v.complete && 'this backup was interrupted before all its files were copied',
     integ.count && `${integ.count} thing${integ.count === 1 ? '' : 's'} in it don't add up, e.g. ${integ.list.slice(0, 2).join('; ')}`].filter(Boolean);
   if (notes.length) host.log?.('warn', `restoring ${r.name}: ${notes.join('; ')}`);
   if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.${notes.length ? '\n\n⚠ ' + notes.join('\n⚠ ') : ''}\n\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
@@ -110,9 +126,9 @@ async function restoreFrom(r){
   delete d._backup; const keepRoot = db.settings.backupRoot, keepOn = db.settings.backupOn;
   db = migrate(d); DB_DAMAGED = ''; db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;
   let got = 0, miss = 0;
-  for (const [id, type] of Object.entries(info.blobs || {})) { if (await idb.get(id)) continue;
+  for (const [id, type] of Object.entries(info.blobs || {})) { if (await idb.get(id)) continue; if (skip.has('media/' + id)) { miss++; continue; }
     const bytes = await host.backupGet(r.root, 'media', id); if (bytes) { await idb.put(id, new Blob([bytes], {type})); got++; } else miss++; }
-  for (const x of db.bibles) { if (await idb.get(x.id, 'bibles')) continue; const bytes = await host.backupGet(r.root, 'bibles', x.id + '.json');
+  for (const x of db.bibles) { if (await idb.get(x.id, 'bibles')) continue; if (skip.has('bibles/' + x.id + '.json')) { miss++; continue; } const bytes = await host.backupGet(r.root, 'bibles', x.id + '.json');
     if (bytes) { await idb.put(x.id, JSON.parse(new TextDecoder().decode(bytes)), 'bibles'); got++; } else miss++; }
   save(); ui.selItemId = null; renderAll(); renderCue(); broadcast();
   modal('Backup restored', `<p>Your library is back as it was on <b>${esc(when)}</b>: ${d.songs.length} songs and ${d.services.length} schedules${got ? `, plus ${got} picture, video, audio and Bible file${got === 1 ? '' : 's'}` : ''}.</p>${miss ? `<p class="muted">${miss} file${miss === 1 ? ' was' : 's were'} not in the backup folder; add ${miss === 1 ? 'it' : 'them'} again if needed.</p>` : ''}`);

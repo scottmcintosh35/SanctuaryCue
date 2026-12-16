@@ -18,6 +18,7 @@ const SCHEMAS = {
   // backups
   'backup-choose': [], 'backup-pick': [], 'backup-library': ['str', 'str', 'str', 'num?'], 'backup-put': ['str', 'str', 'str', 'bytes'],
   'backup-get': ['str', 'str', 'str'], 'backup-missing': ['str', 'str', 'arr'], 'backup-list': ['str'], 'backup-read': ['str', 'str'],
+  'backup-commit': ['str', 'str', 'obj'], 'backup-verify': ['str', 'str'],
   // diagnostics
   'log': ['str', 'str'], 'log-open': [], 'log-save': [], 'diag-info': [],
   // cameras

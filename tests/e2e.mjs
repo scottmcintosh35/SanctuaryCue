@@ -675,6 +675,56 @@ test('backups protect the library: a much smaller library keeps today\'s backup,
   for (const f of fs.readdirSync(BKDIR).filter(f => f.includes('-kept-'))) fs.rmSync(path.join(BKDIR, f));
 });
 
+test('backup transactions: a manifest marks a complete backup, damaged files are found before restoring, backups run one at a time', async () => {
+  const dir = JSON.stringify(BKDIR), day = await page.run(`return localDay();`), lib = `library-${day}.json`, man = path.join(BKDIR, `library-${day}.manifest.json`);
+  // a .part left by an interrupted backup an hour ago is cleaned up by the next one
+  const media = path.join(BKDIR, 'media'), stale = path.join(media, 'leftover.999-x-1.part');
+  fs.writeFileSync(stale, 'half'); const old = new Date(Date.now() - 3600e3); fs.utimesSync(stale, old, old);
+  // three backups asked for at once: one runs, the others wait for it (no interleaved files)
+  // (each backup reads every media file from the library once: three at once must read them once, not three times)
+  const r = await page.run(`const real = idb.get; let reads = 0; idb.get = function (...a) { reads++; return real.apply(this, a); };
+    try { await runBackup(true); const one = reads; reads = 0;
+      const waited = await Promise.all([runBackup(true), runBackup(false), runBackup(true)]).then(() => true);
+      return {one, three: reads, waited, last: JSON.parse(localStorage.getItem('sanctuary-backup-last'))}; } finally { idb.get = real; }`, 30000);
+  ok(r.one > 0 && r.three === r.one && r.waited && r.last.ok, `requests made while a backup runs wait for that one (one backup read ${r.one} files; three at once read ${r.three}; ${JSON.stringify(r.last)})`);
+  ok(!fs.existsSync(stale), 'the leftover unfinished file was removed');
+  const m = JSON.parse(fs.readFileSync(man, 'utf8')), sha = b => require('node:crypto').createHash('sha256').update(b).digest('hex');
+  eq([m.format, m.library.name, m.library.sha256], ['sanctuarycue-backup-manifest', lib, sha(fs.readFileSync(path.join(BKDIR, lib)))], 'the manifest names the library and its hash');
+  const keys = Object.keys(m.files); ok(keys.length > 0 && keys.every(k => m.files[k].sha256 === sha(fs.readFileSync(path.join(BKDIR, ...k.split('/'))))), `every file in it checks out (${keys.length})`);
+  const listed = await page.run(`return (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)});`);
+  eq([listed.check, listed.manifest, listed.complete], ['ok', true, true], 'listed as checked and complete');
+  // a media file damaged in the backup folder (same size): found before restoring, said, and not restored
+  const key = keys.find(k => k.startsWith('media/')), f = path.join(BKDIR, ...key.split('/')), keep = fs.readFileSync(f), id = key.slice(6);
+  const bad = Buffer.from(keep); bad[bad.length - 1] ^= 0xff; fs.writeFileSync(f, bad);
+  try {
+    const q = await page.run(`const c = window.confirm; let q = ''; window.confirm = t => { q = t; return false; };
+      const v = await host.backupVerify(${dir}, ${JSON.stringify(lib)}); await restoreFrom(await host.backupRead(${dir}, ${JSON.stringify(lib)})); window.confirm = c; return {q, v};`);
+    eq(q.v.damaged, [key], 'the damaged file is found');
+    ok(/1 file has changed since the backup was made \(damaged\): it won't be restored/.test(q.q), 'and the operator is told before anything changes: ' + q.q.slice(0, 300));
+    // restoring anyway: the good library comes back, the damaged file is not put into the library
+    const done = await page.run(`const b = await idb.get(${JSON.stringify(id)}); await idb.del(${JSON.stringify(id)}); const c = window.confirm; window.confirm = () => true;
+      const ok = await restoreFrom(await host.backupRead(${dir}, ${JSON.stringify(lib)})); window.confirm = c; document.querySelectorAll('#modal [data-x]').forEach(x => x.click());
+      const after = await idb.get(${JSON.stringify(id)}); if (b) await idb.put(${JSON.stringify(id)}, b); return {ok, restoredDamaged: !!after};`, 30000);
+    eq([done.ok, done.restoredDamaged], [true, false], 'restored, without the damaged file');
+  } finally { fs.writeFileSync(f, keep); }
+  // a library newer than its manifest (the backup stopped before finishing): listed as not complete, and said on restore
+  const mkeep = fs.readFileSync(man); fs.writeFileSync(man, JSON.stringify({...m, library: {...m.library, sha256: 'ab'.repeat(32)}}));
+  try {
+    const q = await page.run(`const c = window.confirm; let q = ''; window.confirm = t => { q = t; return false; };
+      await restoreFrom(await host.backupRead(${dir}, ${JSON.stringify(lib)})); window.confirm = c; return [q, (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)}).complete];`);
+    ok(/interrupted before all its files were copied/.test(q[0]) && q[1] === false, 'an unfinished backup is named as such: ' + q[0].slice(0, 200));
+  } finally { fs.writeFileSync(man, mkeep); }
+  // a full drive: the backup fails with a plain message, today's backup and its checksum are untouched
+  const before = fs.readFileSync(path.join(BKDIR, lib));
+  const full = await inMain(`(() => { const fs = process.mainModule.require('fs'); const k = fs.promises.statfs; fs.promises.statfs = async () => ({bavail: 1, bsize: 4096}); globalThis.__keepStatfs = k; return 1; })()`);
+  try {
+    const out = await page.run(`await runBackup(true); return JSON.parse(localStorage.getItem('sanctuary-backup-last'));`, 30000);
+    ok(full && out.ok === false && /drive is full/.test(out.error), 'a full drive is said plainly: ' + JSON.stringify(out));
+  } finally { await inMain(`(() => { process.mainModule.require('fs').promises.statfs = globalThis.__keepStatfs; return 1; })()`); }
+  ok(before.equals(fs.readFileSync(path.join(BKDIR, lib))) && (await page.run(`return (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)}).check;`)) === 'ok', "today's backup untouched and still checks out");
+  await page.run(`await runBackup(true); return 1;`, 30000);
+});
+
 test('schedule files are checked before opening, and cannot change prototypes', async () => {
   const r = await page.run(`const mk = json => new Blob([zipStore([{name: 'schedule.json', data: new TextEncoder().encode(json)}])]);
     const tryOpen = async json => { try { await openScheduleFile(mk(json)); return 'opened'; } catch (e) { return e.message; } finally { document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); } };
