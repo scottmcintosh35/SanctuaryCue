@@ -389,6 +389,10 @@ test('remote server 1.35.1: POST preferred, keys in headers, host names and othe
   await page.run(`document.querySelector('#modal').classList.remove('open'); return 1;`);   // the OBS overlay stays on, as the test profile has it
 });
 
+// the refusals the IPC test causes on purpose (the last test checks there were no others)
+const TEST_REFUSALS = new Set(['fonts: not an allowed window', 'displays: not an allowed window', 'remote-info: not an allowed window',
+  'screens-config: too large', 'netcam-config: too large', 'netcam-sub: argument 1 is not str', 'remote-newkey: argument 1 is not str',
+  'backup-list: argument 1 is not str', 'remote-set: argument 1 is not obj']);
 test('IPC: only registered SanctuaryCue windows, by role, with size limits', async () => {
   const ch = await inMain(`process.mainModule.require('./desktop/ipc').channels.map(c => c[2])`);
   ok(ch.length > 50 && !ch.includes('any'), 'no channel is open to any sender');
@@ -407,10 +411,17 @@ test('IPC: only registered SanctuaryCue windows, by role, with size limits', asy
   eq(await out.run(`return await host.remoteInfo();`), null, 'but not the console-only remote settings');
   out.close();
   // too large: refused and logged, the app carries on
-  await page.run(`host.screensConfig({big: 'x'.repeat(200000)}); host.netcamConfig(Array.from({length: 40000}, (_, i) => ({id: 'n' + i, url: 'rtsp://x'}))); ${W(400)} return 1;`);
+  await page.run(`host.screensConfig({big: 'x'.repeat(300000)}); host.netcamConfig(Array.from({length: 40000}, (_, i) => ({id: 'n' + i, url: 'rtsp://x'}))); ${W(400)} return 1;`);
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
   ok(/ipc fonts: refused \(not an allowed window\)/.test(logs) && /ipc screens-config: refused \(too large\)/.test(logs) && /ipc netcam-config: refused \(too large\)/.test(logs), 'refusals are logged');
   ok(!/x{1000}/.test(logs), 'the oversized message was not written');
+  // arguments of the wrong kind: refused by the channel's schema before the handler sees them
+  const wrong = await page.run(`host.netcamSub(5, true); return [await host.remoteNewKey(123), await host.backupList({}), await host.remoteSet(['bind', 'all'])];`);
+  eq(wrong, [null, null, null], 'wrongly typed calls get nothing back');
+  await sleep(300);
+  const logs2 = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  for (const r of ['netcam-sub: argument 1 is not str', 'remote-newkey: argument 1 is not str', 'backup-list: argument 1 is not str', 'remote-set: argument 1 is not obj'])
+    ok(logs2.includes(`ipc ${r.replace(": ", ": refused (")}) from main`), "logged: " + r);
 });
 
 test('the OBS Browser Source gets the live words, and refuses a wrong PIN', async () => {
@@ -1189,6 +1200,14 @@ test('closing the app saves a backup of the latest changes, and finishes a recor
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
   ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.()]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
   const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete');
+});
+
+// Last: everything the app itself sent over IPC during the whole run fitted its channel's schema. (The IPC test sends
+// a few deliberately wrong calls; those are from the test, and are told apart by their channels and reasons.)
+test('IPC: no call the app made during this run was refused for its arguments', async () => {
+  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  const refused = [...logs.matchAll(/ipc ([a-z0-9-]+): refused \(([^)]*)\)( from [^\n]*)?/g)].filter(m => !TEST_REFUSALS.has(`${m[1]}: ${m[2]}`)).map(m => m[0]);
+  eq([...new Set(refused)], [], 'calls refused');
 });
 
 /* ---------- run ---------- */

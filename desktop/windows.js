@@ -86,11 +86,7 @@ function createMain() {
     if (frame === 'sanctuary-stream') { ctx.streamWin = w; w.on('closed', () => { if (ctx.streamWin === w) ctx.streamWin = null; rec().recClose('the Stream window was closed', 'stream'); }); }
     if (frame === 'sanctuary-output') { ctx.outputWin = w; w.on('closed', () => { if (ctx.outputWin === w) ctx.outputWin = null; rec().recClose('the Output was closed', 'output'); }); }
     w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
-    const appPage = path.join(ROOT, 'app', 'index.html').replace(/\\/g, '/').toLowerCase();
-    w.webContents.on('will-navigate', (e, url) => {
-      let p = ''; try { p = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '').toLowerCase(); } catch {}
-      if (!url.startsWith('file:') || p !== appPage) e.preventDefault();
-    });
+    w.webContents.on('will-navigate', (e, url) => { if (!ctx.isAppPage(url)) e.preventDefault(); });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     // a screen that crashes on its own reloads and picks up the live slide again
     w.webContents.on('render-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit') log('error', `${name} stopped (${d.reason}): reloading it`); if (d && d.reason !== 'clean-exit' && !w.isDestroyed() && ctx.mainWin && !ctx.mainWin.webContents.isCrashed()) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 400); });

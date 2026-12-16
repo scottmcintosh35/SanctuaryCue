@@ -4,13 +4,15 @@
 //   an array of roles, e.g. ['stream', 'output']
 //   or a function of the event, for a channel with its own rule (still only for registered windows' top frames).
 // There is no "anyone": a sender must be a window the shell registered, its top frame, on SanctuaryCue's own page.
-// Each call's arguments are also checked for size (MAX_BYTES below; 256 KB unless the channel carries files).
+// Each call's arguments are also checked: their size (MAX_BYTES below; 256 KB unless the channel carries files),
+// nesting, count and types (payload.js), and their shape against the channel's schema (ipc-schema.js).
 // A refused call gets `deny` back and is logged (once a minute per channel). An error inside a handler is written to
 // the log; an invoke still rejects, as before, so the page sees it.
 const { ipcMain } = require('electron');
 const ctx = require('./context');
 const { log } = require('./log');
-const { sizeOver } = require('./payload');
+const { sizeOver, checkPayload } = require('./payload');
+const { checkArgs } = require('./ipc-schema');
 
 const MB = 1024 * 1024, NO_LIMIT = 2 ** 31;
 const DEFAULT_MAX = 256 * 1024;
@@ -35,13 +37,13 @@ function refused(channel, why, e) {
   const t = Date.now(); if (t - (refusedAt.get(channel) || 0) < 60000) return;
   refusedAt.set(channel, t);
   let url = ''; try { url = e && e.senderFrame ? String(e.senderFrame.url).split('?')[0].split('/').pop().slice(0, 60) : ''; } catch {}
-  log('warn', `ipc ${channel}: refused (${why})${url ? ' from ' + url : ''}`);
+  log('warn', `ipc ${channel}: refused (${why}) from ${ctx.describeSender(e)}${url ? ', ' + url : ''}`);
 }
 
 function handle(channel, from, fn, deny = null) {
   const ok = checkFor(from), max = maxFor(channel); channels.push([channel, 'handle', describe(from), max]);
   ipcMain.handle(channel, async (e, ...args) => {
-    const no = !ok(e) ? 'not an allowed window' : sizeOver(args, max) ? 'too large' : '';
+    const no = !ok(e) ? 'not an allowed window' : checkPayload(args, max) || checkArgs(channel, args);
     if (no) { refused(channel, no, e); return typeof deny === 'function' ? deny(e) : deny; }
     try { return await fn(e, ...args); }
     catch (err) { log('error', `${channel}: ${err && err.message || err}`); throw err; }
@@ -50,7 +52,7 @@ function handle(channel, from, fn, deny = null) {
 function on(channel, from, fn) {
   const ok = checkFor(from), max = maxFor(channel); channels.push([channel, 'on', describe(from), max]);
   ipcMain.on(channel, (e, ...args) => {
-    const no = !ok(e) ? 'not an allowed window' : sizeOver(args, max) ? 'too large' : '';
+    const no = !ok(e) ? 'not an allowed window' : checkPayload(args, max) || checkArgs(channel, args);
     if (no) { refused(channel, no, e); return; }
     try { fn(e, ...args); } catch (err) { log('error', `${channel}: ${err && err.message || err}`); }
   });
