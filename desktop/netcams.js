@@ -116,10 +116,10 @@ const summary = () => [...netcams.values()].map(n => {
   const gates = [...n.out.values()], tot = k => gates.reduce((s, g) => s + g.stats[k], 0) + ((ended.get(n.id) || {})[k] || 0);
   const lat = gates.filter(g => g.stats.acked);
   return { id: n.id, state: n.state, error: n.error, fps: n.state === 'live' ? n.fps || 0 : 0, restarts: Math.max(0, (n.starts || 1) - 1), reconnectTries: n.tries || 0,
-    shownIn: n.subs.size, pid: n.proc ? n.proc.pid : null, process: n.proc ? 'running' : n.retry ? 'waiting to reconnect' : 'stopped',
+    shownIn: n.subs.size, gates: n.out.size, pid: n.proc ? n.proc.pid : null, process: n.proc ? 'running' : n.retry ? 'waiting to reconnect' : 'stopped',
     received: n.frames || 0, sent: tot('sent'), skipped: tot('skipped'), timeouts: tot('timeouts'), badAcks: tot('badAcks'), probes: tot('probes'),
     suspensions: tot('suspensions'), suspendedNow: gates.filter(g => g.suspended).length, droppedWhileSuspended: tot('droppedWhileSuspended'),
-    waiting: gates.filter(g => g.pending !== null).length, onTheirWay: gates.reduce((s, g) => s + g.outstanding(), 0),
+    waiting: gates.filter(g => g.pending !== null).length, onTheirWay: gates.reduce((s, g) => s + g.inFlight(), 0), staleAcks: tot('staleAcks'), resubscribes: tot('resubscribes'),
     ackMs: lat.length ? Math.round(lat.reduce((s, g) => s + g.stats.latencyMs, 0) / lat.length) : null, ackMaxMs: lat.length ? Math.max(...lat.map(g => g.stats.latencyMaxMs)) : null,
     pendingBytes: n.split && n.proc ? n.split.pending : 0, splitDropped: n.split ? n.split.dropped : 0 };
 });
@@ -150,9 +150,12 @@ function register() {
       wc.on('render-process-gone', () => release(wc, 'its page stopped'));
       wc.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) release(wc, 'reloaded'); });
     }
-    if (on) { n.subs.add(wc); const g = n.out.get(wc); if (g) g.reset();   // asking again: a fresh start for this window
+    // asking again: a new round for this window, but pictures still on their way to it keep counting (frame-gate.js)
+    if (on) { n.subs.add(wc); const g = n.out.get(wc); if (g) g.reset();
       clearTimeout(n.stopT); if (!n.proc && !n.retry) netcamStart(n); else wc.send('netcam-state', { id, state: n.state, error: n.error }); }
-    else { n.subs.delete(wc); const g = n.out.get(wc); if (g) { keepTotals(n, g); n.out.delete(wc); } netcamIdle(n); }
+    // letting go: the gate is kept while pictures are still on their way to the window, so hiding and showing a camera
+    // again can't be used to send more; it goes when the window reloads or closes (release), or with nothing on its way
+    else { n.subs.delete(wc); const g = n.out.get(wc); if (g) { g.pending = null; if (!g.inFlight()) { keepTotals(n, g); n.out.delete(wc); } } netcamIdle(n); }
   });
   ipc.on('netcam-ack', 'app', (e, id, seq) => { const n = netcams.get(id); if (n) acked(n, e.sender, seq); });
   app.on('before-quit', stopAll);

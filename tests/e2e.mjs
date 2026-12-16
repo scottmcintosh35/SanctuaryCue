@@ -1174,6 +1174,24 @@ test('network cameras: a window that stops answering is suspended with a bounded
     await sleep(3000);
     const g = await inMain(S), drawn = await page.run(`const a = netFeeds.get('g1').frames; ${W(1500)} return netFeeds.get('g1').frames - a;`);
     ok(g.suspendedNow === 0 && drawn > 20, `answering again: resumed, ${drawn} pictures drawn in 1.5 s`);
+    // 1.35.3: a stalled page that keeps subscribing again (here: 60 times in 6 s, answering nothing) can't get more
+    // pictures sent to it by doing so: at most 2 + 3 for every round together
+    const h0 = await inMain(S);
+    await page.run(`const t = Date.now(); let n = 0; while (Date.now() - t < 6000) { const u = Date.now(); while (Date.now() - u < 100) {} host.netcamSub('g1', true); n++; } return n;`);
+    const h1 = await inMain(S);
+    ok(h1.resubscribes - h0.resubscribes >= 50, `it subscribed again ${h1.resubscribes - h0.resubscribes} times`);
+    ok(h1.sent - h0.sent <= 5 && h1.onTheirWay <= 5, `and at most 5 pictures went to it: ${h1.sent - h0.sent} sent, ${h1.onTheirWay} on their way`);
+    await sleep(1500);
+    const h2 = await inMain(S), drawn2 = await page.run(`const a = netFeeds.get('g1').frames; ${W(1500)} return netFeeds.get('g1').frames - a;`);
+    ok(drawn2 > 20 && h2.onTheirWay <= 2 && h2.staleAcks >= 1, `then it draws again (${drawn2} in 1.5 s), its late answers counted as stale (${h2.staleAcks}), ${h2.onTheirWay} on their way`);
+    // a second window showing the camera (the Production window) closes: its subscription and gate go with it
+    await page.run(`openProduction(); ${W(3000)} return 1;`);
+    const w1 = await inMain(S);
+    await inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); const w = BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('view=prod')); if (w) w.destroy(); return !!w; })()`);
+    await sleep(1500);
+    const w2 = await inMain(S);
+    ok(w1.shownIn === 2 && w1.gates === 2, `shown in the console and the Production window: ${w1.shownIn} windows, ${w1.gates} gates`);
+    eq([w2.shownIn, w2.gates, w2.state], [1, 1, 'live'], 'after the Production window is closed: only the console, still live');
   } finally {
     await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
     await page.run(`document.querySelector('#gatepic')?.remove(); db.cameras = []; save(); broadcast(); return 1;`);

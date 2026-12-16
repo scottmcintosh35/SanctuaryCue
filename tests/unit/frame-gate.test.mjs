@@ -71,3 +71,38 @@ test('a window that subscribes again starts afresh', () => {
   assert.equal(g.suspended, false); assert.equal(g.outstanding(), 0); assert.deepEqual(g.offer('c'), { seq: 3, frame: 'c' });
   assert.equal(g.ack(1).ok, false, 'answers from before the reset are ignored');
 });
+
+// ---- 1.35.3 ----
+test('subscribing again and again cannot get past the limit: a stalled window holds at most maxOutstanding + maxProbes', () => {
+  const c = clock(), g = new FrameGate({ now: c.now, ackMs: 2000, maxOutstanding: 2, suspendMs: 10000, probeMs: 15000, maxProbes: 3 });
+  let sent = 0;
+  for (let i = 0; i < 3000; i++) {                 // five minutes at 10 pictures a second; it subscribes again every second; no answers
+    c.t += 100; if (g.offer(i)) sent++;
+    if (i % 10 === 0) { g.reset(); const r = g.tick(); if (r.send) sent++; }
+  }
+  assert.equal(sent, 5, 'five pictures in all, never more'); assert.equal(g.inFlight(), 5); assert.ok(g.stats.resubscribes >= 299);
+});
+
+test('numbers stay unique across rounds, and a stale answer frees only its own round\'s slot', () => {
+  const c = clock(), g = new FrameGate({ now: c.now });
+  const seqs = [];
+  for (let round = 0; round < 4; round++) { const s = g.offer('r' + round); seqs.push(s.seq); g.reset(); }
+  assert.deepEqual(seqs, [1, 2, 3, 4], 'every picture its own number');
+  assert.equal(g.inFlight(), 4); assert.equal(g.offer('x').seq, 5); assert.equal(g.inFlight(), 5, 'the cap: 2 + 3');
+  assert.equal(g.offer('y'), null, 'full: waits');
+  // an answer from an earlier round: stale, frees it (and the rounds before it), doesn't resume, time or answer this round
+  const st = g.ack(2);
+  assert.deepEqual([st.ok, st.stale], [false, true]); assert.equal(g.inFlight(), 3, 'pictures 1 and 2 left the count');
+  assert.equal(g.stats.acked, 0); assert.equal(g.stats.latencyMaxMs, 0); assert.equal(g.outstanding(), 1, 'this round still waits for 5');
+  assert.equal(g.ack(2).ok, false, 'answering it twice does nothing');
+  // an answer for this round clears whatever is left of earlier rounds
+  c.t += 50; const r = g.ack(5); assert.equal(r.ok, true); assert.equal(g.inFlight(), r.send ? 1 : 0); assert.equal(g.stats.latencyMaxMs, 50);
+});
+
+test('a reloaded window answering nothing from before still gets pictures straight away (within the cap)', () => {
+  const c = clock(), g = new FrameGate({ now: c.now });
+  g.offer('a'); c.t += 2500; g.offer('b');         // 2 unanswered
+  g.reset();                                          // the page subscribed again
+  const s = g.offer('c'); assert.equal(s.seq, 3, 'sent at once'); c.t += 20; assert.equal(g.ack(3).ok, true);
+  assert.equal(g.inFlight(), 0, 'its answer shows the old pictures are gone');
+});
