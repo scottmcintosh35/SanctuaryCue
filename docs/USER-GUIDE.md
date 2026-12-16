@@ -95,7 +95,7 @@ The **Sermon notes** box on the right holds the preacher's notes for the current
 
 ## Offline KJV, automatic backups and hymn numbers
 - **The King James Version is built in** and works with no internet. (Other public-domain versions are looked up online; imported Bible XML files work offline.)
-- **Automatic backups** (⚙ Settings → 🛟 Backups…): every day, and again when you close SanctuaryCue after making changes, the library is copied to a folder you choose, such as a USB stick or OneDrive; pictures, videos, audio and imported Bibles are copied once each and the last 14 days are kept. **Restore from a backup…** lists the backups by day and puts everything back, on this computer or a new one; your library as it was is saved first, so you can change your mind.
+- **Automatic backups** (⚙ Settings → 🛟 Backups…): every day, and again when you close SanctuaryCue after making changes, the library is copied to a folder you choose, such as a USB stick or OneDrive; pictures, videos, audio and imported Bibles are copied once each and the last 14 days are kept. **Restore from a backup…** lists the backups by day and puts everything back, on this computer or a new one; your library as it was is saved first, so you can change your mind. Each backup is checked as it's written and gets a checksum; a backup that has changed since (a failing USB stick) is marked **damaged** and isn't restored.
 - **Blank slide at the end of songs** (⚙ Settings, or per song in the editor): after the last verse the words clear before the next item.
 - **Hymn numbers**: give a song its number in the editor (Song details). Type the number anywhere in the main window and press Enter to bring the hymn up (Shift+Enter adds it to the schedule). The Songs tab has a # column and finds numbers in search.
 
@@ -130,13 +130,14 @@ Show a camera live behind the words on the Output, the Alternate output or the S
 - **▦ Layouts:** picture in picture, side by side, camera over the slides (the slide's words drawn in it), the slide beside the camera, or one camera twice (wide and close-up). Drag and resize boxes; set corners, border, shadow, crop and framing. Layouts go on screens like cameras.
 - **Scenes** in the Production window: a camera (framed) or a layout, a transition and a lower third under one name such as *Welcome*, *Worship* or *Sermon*. Click for Preview, double-click to take; Alt+1–9.
 - **🔒 Privacy** shows a privacy screen on the livestream only (and mutes its sound if you like); the room's screens carry on. Right-click to set the text and background.
+- **🔐 Lock** (next to Privacy) keeps privacy on: phones, Stream Deck / Companion, scenes and the Production window can't turn it off, only the main window, and the stream's sound is always muted. After a restart within 6 hours privacy comes back locked. Recordings of the Stream window record the privacy screen; recordings of the Output (the room) carry on.
 - **🔊 Stream sound** (Production window): the soundboard and camera mics, with level, mute, lip-sync delay, *With [camera]*, and meters. It's mixed in the Stream window and can be sent to another program through an audio output.
 - Layouts can show a **picture or looping video from Media** in a box. If the Program camera (or a camera in a layout) stops, the Production window can switch to a **standby picture**.
 - A **scene** can also set the screens the Program goes to, and the brand, the ticker and stream privacy.
 - **● Record** can record the Stream window, the Output (the room's picture), or both as two files. It saves the Stream window with the sound to *Videos\SanctuaryCue Recordings*, written as it goes; with FFmpeg installed it is also turned into an MP4.
 - **📡 Network cameras** (⚙ Cameras… → ＋ Network camera): RTSP or SRT cameras and encoders, through FFmpeg. The password goes in its own box and is kept encrypted.
 - **🩺 Diagnostics** shows the computer's load, each window's frames a second, the cameras, sound and recording, and saves a report.
-- Stream Deck / Companion: `privacy`, `recStart`, `recStop`, `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
+- Stream Deck / Companion (privacy, recording and the camera commands need their tick in 📱 Phone Remote → *Control links may also change*): `privacy`, `recStart`, `recStop`, `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
 - See the [Mevo Start setup guide](MEVO_START_SETUP.md) and the [live video roadmap](LIVE_VIDEO_ROADMAP.md).
 
 ## Lower thirds
@@ -189,7 +190,7 @@ Media → **▶ YouTube**. Click **＋ Add a YouTube link** (or press Ctrl+V on 
 - **Stage message**: shown to the band and speaker only.
 - **Cut / Fade**: switch instantly between hard cuts and fades.
 - **Brand**: shows your logo (Media → **L**), or the church name, in the corner.
-- **Stream Overlay** → **OBS Browser Source** (recommended): tick *Send the words to OBS as a Browser Source*, then in OBS add **Sources → ＋ → Browser** with the address shown (**Copy**), Width 1920, Height 1080. The lyrics are see-through over your camera feed, with no chroma key. The address contains the PIN. OBS on another computer can use the network address.
+- **Stream Overlay** → **OBS Browser Source** (recommended): tick *Send the words to OBS as a Browser Source*, then in OBS add **Sources → ＋ → Browser** with the address shown (**Copy**), Width 1920, Height 1080. The lyrics are see-through over your camera feed, with no chroma key. The address carries its own key (**New key** makes a new one). OBS on another computer can use the network address.
 - **Stream Overlay → Open the green-screen window**: for vMix and others, capture the window and add a *Chroma Key* filter.
 - **OBS scene switching**: in OBS 28+, *Tools → WebSocket Server Settings → Enable*, and copy the password from *Show Connect Info*. In SanctuaryCue, **Stream Overlay → Set up OBS scene switching…**: tick *Connect to OBS*, paste the password, and choose scenes for *when a video goes live*, *when anything else goes live* and *when the screens are cleared*.
 
@@ -197,10 +198,10 @@ Media → **▶ YouTube**. Click **＋ Add a YouTube link** (or press Ctrl+V on 
 Point at a slide in the middle panel and click **⚡** to make it do things when it goes live: play / stop / fade out audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or go to the next item after N seconds. Actions belong to that slide in that schedule, and come along when you copy the schedule or save it to a file.
 
 ## Phone remote
-Click **📱 Phone Remote** and tick *Allow phones…*. On a phone on the same Wi-Fi, open the address shown and enter the PIN. From the phone you can use Prev/Next, clear/black/logo/brand, alerts and the timer, and jump to any slide in the schedule. The first time, Windows asks about the firewall: allow **Private networks** only.
+Click **📱 Phone Remote** and tick *Allow phones…*. On a phone on the same Wi-Fi, open the address shown and enter the PIN. From the phone you can use Prev/Next, clear/black/logo/brand, alerts and the timer, and jump to any slide in the schedule. The first time, Windows asks about the firewall: allow **Private networks** only. **Network** chooses where SanctuaryCue listens: every network, this computer only, or one network (pick the church's production network if the PC is also on guest Wi-Fi). Never forward its port to the internet.
 
 
-**Stream Deck / Companion:** in **📱 Phone Remote**, tick *Allow control links*. SanctuaryCue lists a web address for each command (next, prev, nextItem, item?n=3, clear, clearText, black, logo, output, msg?text=…&secs=…, hideMsg, timer, audioPlay?name=…, audioFade, audioStop, state). In Bitfocus Companion, add a *Generic HTTP* connection and give each Stream Deck button a **GET** action with one of them.
+**Stream Deck / Companion:** in **📱 Phone Remote**, tick *Allow control links*. SanctuaryCue lists a web address for each command (next, prev, nextItem, item?n=3, clear, clearText, black, logo, output, msg?text=…&secs=…, hideMsg, timer, audioPlay?name=…, audioFade, audioStop, state). In Bitfocus Companion, add a *Generic HTTP* connection and give each Stream Deck button a **GET** action with one of them. The addresses carry their own key, separate from the phone's PIN. Camera, privacy and recording commands need permission (*Control links may also change*). After updating from a version before 1.35, the old PIN addresses keep working until you untick *Old addresses with the PIN still work*.
 ## Scriptures
 Start typing a book and it fills in: `gen` → Genesis, `1 jn` → 1 John, `ps 23` → Psalms 23 (Tab or Enter accepts). Add a chapter and verses and the passage loads as you type, one verse per row. Click a verse to preview it, shift-click for a range, double-click to go live.
 **Bibles on this computer:** click **＋ Import** under *On this computer* (or use the top Import button, or drop files on the window) and pick Bible XML files, or a .zip of them. Zefania, OpenSong and numbered-book XML formats are supported. Imported Bibles work offline and stay on this PC (they are not part of Export, so keep the original files). ✕ removes one.

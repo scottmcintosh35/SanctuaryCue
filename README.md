@@ -122,8 +122,9 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Sermon notes** on the foldback, which the speaker can page through.
 
 ### Phone remote
-- From a phone on the church Wi-Fi (with a PIN), use next/previous, clear, black, logo, alerts, the ticker, the timer, sermon notes, and jump to any slide.
-- **Stream Deck / Bitfocus Companion:** control links (simple web addresses with the PIN) for next, previous, items, clear, black, logo, Output ON/OFF, alerts, the timer and audio. Use Companion's free *Generic HTTP* module.
+- From a phone on the church Wi-Fi (with a 6-digit PIN), use next/previous, clear, black, logo, alerts, the ticker, the timer, sermon notes, and jump to any slide.
+- **Stream Deck / Bitfocus Companion:** control links (simple web addresses with their own key) for next, previous, items, clear, black, logo, Output ON/OFF, alerts, the timer and audio, plus cameras, stream privacy and recording when you allow them. Use Companion's free *Generic HTTP* module.
+- The remote server can listen on every network, this computer only, or one network; see [SECURITY.md](SECURITY.md).
 
 ### Keeping your work safe
 - **Automatic backups** every day and when you close the app, to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles. **Restore** picks a day from a list and keeps a copy of your library first.

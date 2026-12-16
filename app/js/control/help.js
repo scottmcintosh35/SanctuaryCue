@@ -258,12 +258,13 @@ const HELP = [
    <li>Sound from cameras isn't used yet: use the soundboard feed for the livestream.</li></ul>
   <h4>🔒 Privacy, 🔊 sound and ● recording (livestream)</h4><ul>
    <li><b>🔒 Privacy</b> (Live cameras box or Production window) shows a privacy screen on the livestream only (the Stream window, recordings and the OBS page) while the room's screens carry on; it can mute the stream's sound too. Right-click it to set the text and background. It's red while on. If you use OBS's own camera, privacy can't hide that: switch OBS's scene too.</li>
+   <li><b>🔐 Lock</b> (next to Privacy, or in its settings) keeps privacy on: phones, Stream Deck / Companion, scenes and the Production window can't turn it off, only the main window, and the stream's sound is always muted. If SanctuaryCue restarts within 6 hours, privacy comes back locked. Recordings of the Output (the room's screens) carry on during privacy; recordings of the Stream window record the privacy screen.</li>
    <li><b>🔊 Stream sound</b> (Production window): add the soundboard (through a USB audio interface) and camera microphones. For each one: level, mute, a <b>delay</b> to line the sound up with the picture, and <b>With [camera]</b> so it's only heard while that camera is on the stream. The meters show what reaches the stream. <i>Send the mix to</i> can play it into another program (e.g. a virtual audio cable into OBS). The sound is mixed in the Stream window, so keep it open.</li>
    <li>A layout's boxes and background can also show a <b>picture or looping video from Media</b> (a logo, a "live" badge, a church sign).</li>
    <li><b>If the Program camera stops</b> (Production window, bottom): switch to a backup camera, show the slides, <b>show a standby picture</b> from Media, hold, or fade to black. It watches every camera in a layout too.</li>
    <li>A <b>scene</b> can also set, when it is taken to Program, which screens the Program goes to, and turn the brand (corner logo), the ticker and stream privacy on or off. For example, a "Pre-service" scene with privacy and the ticker on, and a "Sermon" scene with them off.</li>
    <li><b>● Record</b> records the Stream window with the sound mix into <i>Videos › SanctuaryCue Recordings</i> (📁 opens it). It is written as it goes, so a crash or power cut keeps all but the last second. With FFmpeg on the computer, each recording is also turned into an MP4 for editing programs. Next to the button, choose what to record: the Stream window (with the sound mix), the Output (the room's picture, without sound), or both as two files. Then choose the size: 1920 × 1080 (the default), 1280 × 720, or the Stream window's own size.</li>
-   <li>Stream Deck: <i>privacy</i>, <i>privacy?on=1</i>, <i>recStart</i>, <i>recStop</i>.</li></ul>
+   <li>Stream Deck: <i>privacy</i>, <i>privacy?on=1</i>, <i>recStart</i>, <i>recStop</i> (allow them first in 📱 Phone remote: control links need permission for privacy and recording).</li></ul>
   <h4>📡 Network cameras and 🩺 diagnostics</h4><ul>
    <li><b>⚙ Cameras… → ＋ Network camera (RTSP / SRT)</b> adds a camera on the network: an IP or PTZ camera, or an encoder. Type its address (from the camera's manual or web page, e.g. <i>rtsp://192.168.1.50:554/stream1</i> or <i>srt://192.168.1.60:9000</i>), and its user name and password (or SRT passphrase) in their own boxes. The password is kept encrypted on this computer and never appears in the log.</li>
    <li>It needs <b>FFmpeg</b> on this computer (the same one the audio converter uses). If a camera's picture stutters over Wi-Fi, use a cable; for RTSP try <i>TCP</i>.</li>
@@ -290,7 +291,7 @@ const HELP = [
    <li>Put the browser source above your camera. The words appear over the picture with nothing to key out.</li></ol>
   <ul><li>The words use the <b>Stream overlay theme</b> in ⚙ Settings (the free <i>Lower Third</i> theme by default). Clear, black and Output OFF clear the overlay too.</li>
    <li>OBS on another computer works too: use the address with this computer's network number, and allow SanctuaryCue through the Windows firewall on <b>Private networks</b>.</li>
-   <li>The address contains your PIN. A new PIN (📱 Phone Remote) means pasting the new address into OBS.</li>
+   <li>The address carries its own key (not the phone remote's PIN). <b>New key</b> in Stream Overlay makes a new address; paste it into OBS.</li>
    <li>Only the words travel to OBS: no sermon notes, pictures or videos.</li></ul>
   <h4>Green-screen window</h4><ul><li>For vMix and other programs: <b>Stream Overlay → Open the green-screen window</b>, capture the window and key out the green.</li></ul>
   <h4>Switching OBS scenes</h4><ul>
@@ -309,11 +310,15 @@ const HELP = [
  ['remote', 'Phone remote', `<h3>Phone remote</h3><ul>
    <li>Click <b>📱 Phone Remote</b> and turn it on. On a phone or tablet on the same Wi-Fi, open the address shown and enter the PIN.</li>
    <li>The remote shows the live and next slide and has Prev/Next, the clear buttons, alerts, the timer and every schedule item.</li>
-   <li>The first time, Windows may ask about the firewall: allow <b>Private networks</b>.</li></ul>
+   <li>The first time, Windows may ask about the firewall: allow <b>Private networks</b>.</li>
+   <li>The PIN only opens the phone remote, and the phone remote can only do what its buttons do (it can't change cameras, privacy or recording). After 8 wrong PINs, that phone waits a minute.</li>
+   <li><b>Network</b> (in the same window): <i>Every network</i>, <i>This computer only</i> (Companion and OBS on this PC, no phones), or just one network. If this computer is also on a guest or public network, choose the church's production network. Never forward SanctuaryCue's port to the internet.</li></ul>
   <h4>Stream Deck and Bitfocus Companion</h4><ul>
    <li>In <b>📱 Phone Remote</b>, tick <b>Allow control links</b>. SanctuaryCue lists a web address for each command: next and previous slide, next and previous item, a given item (<i>item?n=3</i>), clear, words, black, logo, Output ON/OFF, alerts, the timer and the audio.</li>
    <li>In Companion (free), add a <b>Generic HTTP</b> connection, then give a Stream Deck button a <b>GET</b> action with one of those addresses. Click an address in SanctuaryCue to copy it.</li>
-   <li><i>state</i> returns what's on screen now, for button labels. The addresses contain the PIN; the phone remote itself can stay off.</li></ul>`],
+   <li><i>state</i> returns what's on screen now, for button labels. The addresses carry their own key (not the PIN), so the phone remote itself can stay off. <b>New key</b> changes every address.</li>
+   <li><b>Control links may also change</b>: tick <i>Cameras and production</i>, <i>Stream privacy</i> and <i>Recording</i> for the buttons that need them. Without the tick, Companion gets a "not allowed" answer. A locked stream privacy can't be turned off from a button.</li>
+   <li>Updated from a version before 1.35? Buttons and OBS sources with the old PIN addresses keep working (<i>Old addresses with the PIN still work</i>). Once they use the new addresses, untick it.</li></ul>`],
  ['backup', 'Backup and moving computers', `<h3>Backup and moving computers</h3><ul>
    <li><b>Automatic backups:</b> ⚙ Settings → <b>🛟 Backups…</b> → <b>Choose folder…</b> and pick a USB stick or a OneDrive / Google Drive folder. Every day, and when you close SanctuaryCue after making changes, it copies your songs, schedules, presentations, themes and settings there (the last 14 days are kept), plus every picture, video, audio file and imported Bible (copied once each). If the folder is missing (USB stick unplugged) it tries again later and says so.</li>
    <li><b>Restore from a backup…</b> (same window) lists the backups by day: click <b>Restore</b> next to one to put everything back, media included. Your library as it was is saved first (<i>Before a restore</i> in the list), so a restore can itself be undone. On a new computer, install SanctuaryCue, plug in the USB stick, choose that folder, and restore (or use <b>Another backup file…</b>).</li>
