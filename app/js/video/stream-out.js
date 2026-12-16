@@ -22,11 +22,13 @@ function privacySet(on, src = 'operator'){
   }
   live.privacy = want;
   host && host.log && host.log('info', 'stream privacy ' + (live.privacy ? 'on' : 'off') + (src !== 'operator' ? ` (${PRIV_SRC[src] || src})` : ''));
+  if (want && recOutputNow()) toast('🔒 Privacy is on for the livestream. ⚠ The recording of the room\'s screens (Output) carries on and is not covered.');
   broadcast(); renderCamBox(); renderStreamState(); return true;
 }
 // Privacy Lock: set only from the main window. Locking turns privacy on; unlocking leaves it on.
 function privacyLockSet(on){
-  live.privacyLock = !!on; if (live.privacyLock) live.privacy = true;
+  const was = live.privacy; live.privacyLock = !!on; if (live.privacyLock) live.privacy = true;
+  if (!was && live.privacy && recOutputNow()) toast('🔐 Privacy is locked on for the livestream. ⚠ The recording of the room\'s screens (Output) carries on and is not covered.');
   host && host.log && host.log('info', 'stream privacy ' + (live.privacyLock ? 'locked on' : 'unlocked'));
   broadcast(); renderCamBox(); renderStreamState();
 }
@@ -108,7 +110,7 @@ function renderStreamState(){
   $('#csPriv').onclick = () => privacySet(); $('#csPriv').oncontextmenu = e => { e.preventDefault(); openPrivacy(); };
   if ($('#csLock')) $('#csLock').onclick = () => privacyLockSet(!live.privacyLock);
   $('#csRec').onclick = () => recSet();
-  if (live.privacy && recOutputNow()) b.insertAdjacentHTML('beforeend', '<span class="muted" title="Privacy covers the livestream; the room\'s screens are still being recorded">· Output (room) still recording</span>');
+  if (live.privacy && recOutputNow()) b.insertAdjacentHTML('beforeend', '<span class="privrec" id="csPrivRec" title="Privacy covers the livestream and the Stream recording only. The recording of the Output (the room\'s screens) carries on and is not covered.">⚠ Room recording continues: privacy does not cover it</span>');
 }
 if (VIEW === 'control') setInterval(() => { const t = $('#csRecT'); if (t) t.textContent = recNow.on ? recClock(recNow.since) + (recNow.stalled ? ' ⚠ nothing arriving' : '') : ''; }, 1000);
 const recClock = since => { const s = Math.max(0, Math.round((Date.now() - since) / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };

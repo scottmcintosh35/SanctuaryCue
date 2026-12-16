@@ -159,7 +159,10 @@ function runProduction(){
     $p('#pdPriv').textContent = L.prod.privacyLock ? '🔐 PRIVACY LOCKED' : L.prod.privacy ? '🔒 PRIVACY ON' : '🔓 Privacy';
     $p('#pdPriv').title = L.prod.privacyLock ? 'Stream privacy is locked on: unlock it in the main window' : 'Show the privacy screen on the livestream only (P stays Previous). Right-click to set it up.'; $p('#pdPriv').classList.toggle('privon', L.prod.privacy);
     document.body.classList.toggle('private', L.prod.privacy);
-    const R = L.prod.rec || {}; $p('#pdRec').textContent = R.on ? '■ Stop recording' : '● Record'; $p('#pdRec').classList.toggle('recon', !!R.on); recSince = R.on ? R.since : 0;
+    const R = L.prod.rec || {}, roomRec = !!(R.on && (R.files || []).some(f => / Output\.\w+$/.test(f)));
+    $p('#pdRecT').title = L.prod.privacy && roomRec ? 'Privacy covers the livestream only: the recording of the room\'s screens (Output) carries on' : '';
+    $p('#pdRecT').classList.toggle('privrec', !!(L.prod.privacy && roomRec)); $p('#pdRecT').dataset.room = L.prod.privacy && roomRec ? '⚠ room still recording' : '';
+    $p('#pdRec').textContent = R.on ? '■ Stop recording' : '● Record'; $p('#pdRec').classList.toggle('recon', !!R.on); recSince = R.on ? R.since : 0;
     strips();
     $p('#pdTargets').innerHTML = CAM_SCREENS.map(([k, n]) => `<button class="sm ${cfg.targets.includes(k) ? 'on' : ''}" data-tg="${k}">${n}</button>`).join('');
     $p('#pdTargets').querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg;
@@ -201,7 +204,7 @@ function runProduction(){
   $p('#pdRec').onclick = () => cmd({cmd: 'rec'}); $p('#pdRecF').onclick = () => cmd({cmd: 'recFolder'}); $p('#pdDiag').onclick = () => cmd({cmd: 'diag'});
   let recSince = 0;
   setInterval(() => { const s = recSince ? Math.max(0, Math.round((Date.now() - recSince) / 1000)) : 0;
-    $p('#pdRecT').textContent = recSince ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : ''; }, 500);
+    $p('#pdRecT').textContent = recSince ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}${$p('#pdRecT').dataset.room ? ' ' + $p('#pdRecT').dataset.room : ''}` : ''; }, 500);
   $p('#pdLay').onclick = () => cmd({cmd: 'layouts', id: L && camOf(L.prod.st.preview)?.spec ? L.prod.st.preview : undefined});
   $p('#pdScNew').onclick = () => cmd({cmd: 'sceneEdit'});
   const T = $p('#pdT');
