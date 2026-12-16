@@ -1,21 +1,17 @@
 // Windows and displays: the operator console on the main monitor; Output, Alternate output and Foldback each go
 // full-screen on the display chosen in Displays (Auto = the next free external display); the Stream and Production
 // windows; raising the console for its dialogs; identifying displays.
-const { app, BrowserWindow, screen, shell, Menu } = require('electron');
+const { app, BrowserWindow, screen, shell, Menu, powerMonitor } = require('electron');
 const path = require('path');
 const ctx = require('./context');
 const ipc = require('./ipc');
 const { log } = require('./log');
+const plan = require('./display-plan');
 
 const ROOT = path.join(__dirname, '..');
 const ICON = path.join(ROOT, 'app', 'icon.png');
 const webPreferences = { contextIsolation: true, sandbox: true, preload: path.join(ROOT, 'preload.js') };
 const SCREEN_FRAMES = ['sanctuary-output', 'sanctuary-alt', 'sanctuary-stage', 'sanctuary-stage2', 'sanctuary-stream', 'sanctuary-prod'];
-
-function externalDisplays() {
-  const primary = screen.getPrimaryDisplay();
-  return screen.getAllDisplays().filter(d => d.id !== primary.id);
-}
 
 // Which display each screen goes to, as chosen in the Displays dialog.
 // display: 'auto' | 'window' | a display id.  Sent by the console page.
@@ -23,17 +19,37 @@ let screensCfg = { output: { display: 'auto' }, alt: { enabled: false, display: 
 const ROLE = { 'sanctuary-output': 'output', 'sanctuary-alt': 'alt', 'sanctuary-stage': 'foldback', 'sanctuary-stage2': 'foldback2' };
 // The role each screen window has for IPC (context.js): what it may ask the shell for.
 const FRAME_ROLE = { ...ROLE, 'sanctuary-stream': 'stream', 'sanctuary-prod': 'prod' };
-function targetFor(role) {
-  const all = screen.getAllDisplays();
-  const c = screensCfg[role] || { display: 'auto' };
-  const d = String(c.display || 'auto');
-  if (d === 'window') return null;
-  if (d !== 'auto') return all.find(x => String(x.id) === d) || null;
-  const used = (r) => r === 'output' || (screensCfg[r] && screensCfg[r].enabled);
-  const taken = new Set(Object.keys(screensCfg).filter(used).map(r => String(screensCfg[r].display || 'auto')).filter(v => v !== 'auto' && v !== 'window'));
-  const free = externalDisplays().filter(x => !taken.has(String(x.id)));
-  const autoRoles = ['output', 'alt', 'foldback', 'foldback2'].filter(r => used(r) && String(screensCfg[r].display || 'auto') === 'auto');
-  return free[autoRoles.indexOf(role)] || null;
+const targetFor = role => plan.targetFor(role, screensCfg, screen.getAllDisplays(), screen.getPrimaryDisplay().id);
+
+// Open screen windows by role, so they can be put back where they belong when displays change.
+const screenWins = new Map();
+// A display was connected, unplugged or changed resolution, or the computer woke up: each screen goes to the display
+// it belongs on now, full screen; one whose display is gone becomes a window instead of covering the console.
+// Returns what moved, for the log and the operator.
+function placeScreens(why) {
+  const displays = screen.getAllDisplays(), primary = screen.getPrimaryDisplay().id, moved = [];
+  for (const [role, w] of screenWins) {
+    if (!w || w.isDestroyed()) { screenWins.delete(role); continue; }
+    const p = plan.planScreen(role, { bounds: w.getBounds(), fullScreen: w.isFullScreen() }, screensCfg, displays, primary);
+    try {
+      if (p.action === 'fullscreen') { if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(p.display.bounds); w.setFullScreen(true); moved.push(`${NAMES[role]} back on its display`); }
+      else if (p.action === 'window') { w.setFullScreen(false); w.setBounds(plan.windowBounds(displays, primary)); moved.push(`${NAMES[role]} shown as a window (${p.reason})`); }
+    } catch (e) { log('warn', `displays: ${NAMES[role]} could not be moved: ${e.message}`); }
+  }
+  log('info', `displays ${why}: ${displays.length} connected${moved.length ? '; ' + moved.join('; ') : ''}`);
+  if (moved.length) ctx.toMain('displays-changed', moved.join(' · '));
+  return moved;
+}
+const NAMES = { output: 'Output', alt: 'Alternate output', foldback: 'Foldback', foldback2: 'Foldback 2' };
+let placeTimer = null;
+// displays settle over a second or two after a change (Windows renumbers and moves windows itself first)
+const placeSoon = (why, ms = 1500) => { clearTimeout(placeTimer); placeTimer = setTimeout(() => placeScreens(why), ms); };
+function watchDisplays() {
+  screen.on('display-added', () => placeSoon('changed (one connected)'));
+  screen.on('display-removed', () => placeSoon('changed (one unplugged)', 800));
+  screen.on('display-metrics-changed', (_e, _d, changed) => { if (changed.includes('bounds') || changed.includes('scaleFactor')) placeSoon('changed (resolution or position)'); });
+  powerMonitor.on('resume', () => { log('info', 'the computer woke up'); placeSoon('checked after waking up', 3000); });
+  powerMonitor.on('suspend', () => log('info', 'the computer is going to sleep'));
 }
 
 function windowOptionsFor(frameName) {
@@ -80,6 +96,16 @@ function createMain() {
     const frame = det && det.frameName;
     const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay', 'sanctuary-prod': 'Production' })[frame] || 'window';
     const role = FRAME_ROLE[frame]; if (role) ctx.registerWindow(w, role);
+    if (ROLE[frame]) { const r = ROLE[frame]; screenWins.set(r, w); w.on('closed', () => { if (screenWins.get(r) === w) screenWins.delete(r); }); }
+    // a screen that stops responding (its page stuck) is reloaded after 15 s; it picks up the live slide again
+    let stuck = null;
+    w.on('unresponsive', () => { log('warn', `${name} is not responding`); clearTimeout(stuck);
+      stuck = setTimeout(() => { if (w.isDestroyed()) return;
+        // only when it has a process of its own: a screen sharing the console's process is never crashed (that would stop the console too)
+        const own = !ctx.mainWin || w.webContents.getOSProcessId() !== ctx.mainWin.webContents.getOSProcessId();
+        if (own) { log('error', `${name} did not respond for 15 s: reloading it`); w.webContents.forcefullyCrashRenderer(); }
+        else log('error', `${name} did not respond for 15 s (it shares the console's process, so it is left as it is)`); }, 15000); });
+    w.on('responsive', () => { if (stuck) { clearTimeout(stuck); stuck = null; log('info', `${name} is responding again`); } });
     const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}`);
     w.on('closed', () => log('info', `${name} closed`));
     const rec = () => require('./recording');
@@ -151,4 +177,4 @@ function register() {
   // The console has made its last backup: it may close now.
   ipc.on('close-ready', 'main', () => { ctx.closeOk = true; if (ctx.mainWin) ctx.mainWin.close(); });
 }
-module.exports = { createMain, register, ICON, ROOT };
+module.exports = { createMain, register, watchDisplays, placeScreens, ICON, ROOT };

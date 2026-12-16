@@ -45,6 +45,7 @@ if (!app.requestSingleInstanceLock()) {
     setTimeout(() => log('info', gpuStatus()), 8000);   // the graphics process is only ready after a few seconds
     screen.on('display-added', (_e, d) => log('info', `display connected: ${d.size.width}x${d.size.height}`));
     screen.on('display-removed', (_e, d) => log('warn', `display disconnected: ${d.size.width}x${d.size.height}`));
+    windows.watchDisplays();   // screens go back to their displays after a change or waking up
     app.on('child-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit') log('error', `${d.type} process stopped (${d.reason}, code ${d.exitCode})`); });
     app.on('before-quit', () => log('info', 'closing'));
     settings.loadCfg(remote.cfgDefaults);

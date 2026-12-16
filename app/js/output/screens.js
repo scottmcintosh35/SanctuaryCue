@@ -285,7 +285,7 @@ function buildControl(){
   bc && (bc.onmessage = e => onReceiverMsg(e.data));
   window.addEventListener('message', e => { if (okOrigin(e.origin) && e.data && e.data.type) onReceiverMsg(e.data); });
   if (host) { host.remoteInfo().then(i => { OBS_ON = !!(i && i.obs); pushObs(); }); if (obsCfg().on) setTimeout(obsConnect, 1500);
-    host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
+    host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onDisplaysChanged?.(m => toast('🖥 Displays changed: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
     if (host.stockList && !db.settings.stockDone) setTimeout(() => importStock(false), 800);
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
   if (restorePrivacy()) { broadcast(); renderCamBox(); renderStreamState(); }

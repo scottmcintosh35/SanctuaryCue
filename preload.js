@@ -75,5 +75,6 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   updateCheck: () => ipcRenderer.invoke('update-check'),
   updateState: () => ipcRenderer.invoke('update-state'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
+  onDisplaysChanged: cb => ipcRenderer.on('displays-changed', (_e, m) => cb(m)),
   onUpdate: cb => ipcRenderer.on('update-state', (_e, s) => cb(s))
 });
