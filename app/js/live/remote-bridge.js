@@ -5,7 +5,7 @@ function pushRemote(){
   const p = livePayload();
   host.pushState({service: svc().name, slide: p.slide && {text: p.slide.text, label: p.slide.label}, next: p.next && {text: p.next.text, label: p.next.label},
     liveItem: live.itemId, liveIndex: live.index, message: live.message,
-    flags: {clearText: live.clearText, clearBg: live.clearBg, logo: live.logo, bug: live.bug, black: live.black, outputOff: live.outputOff, notesOn: live.notesOn, tickerOn: !!live.ticker},
+    flags: {clearText: live.clearText, clearBg: live.clearBg, logo: live.logo, bug: live.bug, black: live.black, outputOff: live.outputOff, notesOn: live.notesOn, tickerOn: !!live.ticker, privacy: !!live.privacy, privacyLock: !!live.privacyLock},
     notes: notesDoc() ? {on: live.notesOn, page: live.notesPage + 1, pages: live.notesPages || 0} : null,
     timer: {label: live.timer.label, running: live.timer.running, endAt: live.timer.endAt, remaining: live.timer.remaining},
     templates: db.settings.msgTemplates,
@@ -47,7 +47,7 @@ function remoteCmd(c){
     case 'camBlack': prodCmd({cmd: 'black', on: c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true}); break;
     case 'camFreeze': prodCmd({cmd: 'freeze', on: c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true}); break;
     case 'camPrevious': prodCmd({cmd: 'previous'}); break;
-    case 'privacy': privacySet(c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true); break;
+    case 'privacy': privacySet(c.on == null ? undefined : c.on === '1' || c.on === 'true' || c.on === true, 'remote'); break;
     case 'recStart': recSet(true); break;
     case 'recStop': recSet(false); break;
     case 'camScene': prodCmd({cmd: 'scene', scene: c.n ?? c.scene, go: c.go}); break;

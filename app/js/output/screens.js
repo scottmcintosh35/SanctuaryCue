@@ -288,6 +288,7 @@ function buildControl(){
     host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
     if (host.stockList && !db.settings.stockDone) setTimeout(() => importStock(false), 800);
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
+  if (restorePrivacy()) { broadcast(); renderCamBox(); renderStreamState(); }
   setTimeout(offerRecovery, 900);
   if (DB_DAMAGED) setTimeout(() => { host && host.log && host.log('error', 'the stored library could not be read: ' + DB_DAMAGED);
     modal('Your library could not be read', `<p>SanctuaryCue couldn't read the songs and schedules it had stored, so it started with the sample library. Nothing was thrown away: the unreadable copy is kept in SanctuaryCue's storage.</p>

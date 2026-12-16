@@ -111,10 +111,20 @@ function rememberLive(){
   clearTimeout(rememberLive._t); rememberLive._t = setTimeout(() => { try {
     localStorage.setItem(RECOVER_KEY, JSON.stringify({clean: false, t: Date.now(), svcId: svc().id, itemId: live.itemId, index: live.index,
       bg: live.bg, deckPrev: live.deckPrev, clearText: live.clearText, clearBg: live.clearBg, black: live.black, logo: live.logo, outputOff: live.outputOff,
-      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen()}));
+      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock}));
     if (host && host.flushStorage) host.flushStorage(); } catch {} }, 300);
 }
 window.addEventListener('beforeunload', () => { try { const r = JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); if (r) { r.clean = true; localStorage.setItem(RECOVER_KEY, JSON.stringify(r)); if (host && host.flushStorage) host.flushStorage(); } } catch {} });
+// Stream privacy never drops by surprise: after a crash it comes back on, and a locked privacy comes back locked after
+// any restart or reload within 6 hours (a clean close and reopen included).
+function restorePrivacy(){
+  const r = RECOVER_PREV; if (!r || Date.now() - r.t > 6 * 3600e3) return false;
+  if (r.privacyLock) { live.privacy = true; live.privacyLock = true; }
+  else if (r.privacy && !r.clean) live.privacy = true;
+  else return false;
+  host && host.log && host.log('info', `stream privacy restored${live.privacyLock ? ' and locked' : ''} after a restart`);
+  return true;
+}
 function offerRecovery(){
   const r = RECOVER_PREV, release = () => { window.recoverHeld = false; rememberLive(); };
   if (!r || r.clean || Date.now() - r.t > 6 * 3600e3 || !r.itemId) return release();

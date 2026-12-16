@@ -885,6 +885,47 @@ test('scenes set the screens, brand, ticker and privacy; recording the Stream wi
   await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.recWhat = undefined; db.scenes = []; db.cameras = []; live.prod = null; db.settings.prod = undefined; live.cams = {}; live.ticker = null; save(); broadcast(); return 1;`);
 });
 
+test('Privacy Lock: remotes, control links, scenes and the Production window cannot turn it off; it survives a camera dropout and a reload', async () => {
+  await page.run(`const d = (await camDevices())[0]; db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
+    db.scenes = [{id: 'sOpen', name: 'Open', src: 'c1', tr: 'cut', lt: null, targets: ['stream'], privacy: 'off'}]; privCfg().mute = false; privCfg().text = 'Locked screen';
+    live.prod = null; db.settings.prod = undefined; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'cut', cam: 'c1'}); live.privacy = false; live.privacyLock = false; save(); broadcast();
+    openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(3000)} privacyLockSet(true); ${W(500)} return 1;`);
+  const st = () => page.run(`${W(400)} return [!!live.privacy, !!live.privacyLock];`);
+  eq(await st(), [true, true], 'locking turns privacy on');
+  await page.run(`remoteCmd({cmd: 'privacy', on: false}); remoteCmd({cmd: 'privacy'}); return 1;`);
+  eq(await st(), [true, true], 'the phone remote / control links cannot turn it off');
+  const K = (await page.run(`return await host.remoteInfo();`)).apiKey;
+  eq((await raw('GET', `/api/privacy?on=0&key=${K}`)).status, 423, 'a control link is told privacy is locked');
+  eq((await raw('GET', `/api/privacy?key=${K}`)).status, 423, 'a toggle is refused too');
+  eq((await raw('GET', `/api/privacy?on=1&key=${K}`)).status, 200, 'turning it on is fine');
+  await page.run(`sceneRecall('Open', true); return 1;`);
+  eq(await st(), [true, true], 'a scene with privacy off cannot turn it off');
+  eq(await page.run(`return live.cams.stream && live.cams.stream.camId;`), 'c1', 'the rest of the scene still happens');
+  await page.run(`onReceiverMsg({type: 'prod', cmd: 'privacy'}); onReceiverMsg({type: 'prod', cmd: 'privacy', on: false}); return 1;`);
+  eq(await st(), [true, true], 'the Production window cannot turn it off');
+  eq(await page.run(`return [mixPayload() ? mixPayload().muted : 'no mix', privacyPayload().mute];`).then(r => r[1]), true, 'locked privacy mutes the stream even with "mute" unticked');
+  const stream = await connect(u => u.includes('view=stream'));
+  const shows = () => stream.run(`return [document.querySelector('body > .host > .stage > .layer.txt')?.innerText.trim(), !!document.querySelector('body > .host > .stage > .layer.bg .campic')];`);
+  eq(await shows(), ['Locked screen', false], 'the Stream window shows the privacy screen, no camera');
+  // the camera drops out and comes back: still private
+  await stream.run(`document.querySelectorAll('video').forEach(v => v.srcObject && v.srcObject.getTracks().forEach(t => t.stop())); return 1;`);
+  await sleep(3000); eq(await shows(), ['Locked screen', false], 'still private while the camera reconnects');
+  // the console reloads (as after a crash): privacy comes back locked, and the Stream window never shows the camera
+  stream.close();
+  await reloadMain();
+  await sleep(1500);
+  eq(await page.run(`return [!!live.privacy, !!live.privacyLock, document.querySelector('#csPriv')?.textContent];`), [true, true, '🔐 Privacy LOCKED'], 'privacy comes back locked after a reload');
+  const stream2 = await connect(u => u.includes('view=stream'));
+  eq(await stream2.run(`${W(800)} return [document.querySelector('body > .host > .stage > .layer.txt')?.innerText.trim(), !!document.querySelector('body > .host > .stage > .layer.bg .campic')];`), ['Locked screen', false], 'the Stream window is still private after the reload');
+  stream2.close();
+  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  ok(/stream privacy is locked: a scene could not turn it off/.test(logs) && /stream privacy restored and locked/.test(logs), 'the log tells the story');
+  // only the main window unlocks it
+  eq(await page.run(`const c = window.confirm; window.confirm = () => true; privacySet(false); window.confirm = c; ${W(300)} return [!!live.privacy, !!live.privacyLock];`), [false, false], 'the operator can unlock and turn it off');
+  await inMain(`(() => { const w = process.mainModule.require('./desktop/context').streamWin; if (w && !w.isDestroyed()) w.close(); return 1; })()`); await sleep(500);
+  await page.run(`privCfg().mute = true; db.scenes = []; db.cameras = []; live.prod = null; db.settings.prod = undefined; live.cams = {}; save(); broadcast(); return 1;`);
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

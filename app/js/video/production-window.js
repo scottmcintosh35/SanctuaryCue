@@ -156,7 +156,8 @@ function runProduction(){
   sndOpen(localStorage.getItem('pdSnd') !== '0');
   function ui(){
     const P = L.prod.st, cfg = L.prod.cfg;
-    $p('#pdPriv').textContent = L.prod.privacy ? '🔒 PRIVACY ON' : '🔓 Privacy'; $p('#pdPriv').classList.toggle('privon', L.prod.privacy);
+    $p('#pdPriv').textContent = L.prod.privacyLock ? '🔐 PRIVACY LOCKED' : L.prod.privacy ? '🔒 PRIVACY ON' : '🔓 Privacy';
+    $p('#pdPriv').title = L.prod.privacyLock ? 'Stream privacy is locked on: unlock it in the main window' : 'Show the privacy screen on the livestream only (P stays Previous). Right-click to set it up.'; $p('#pdPriv').classList.toggle('privon', L.prod.privacy);
     document.body.classList.toggle('private', L.prod.privacy);
     const R = L.prod.rec || {}; $p('#pdRec').textContent = R.on ? '■ Stop recording' : '● Record'; $p('#pdRec').classList.toggle('recon', !!R.on); recSince = R.on ? R.since : 0;
     strips();

@@ -24,7 +24,7 @@ function sceneRecall(x, go){
   // overlays: the corner logo, the ticker and stream privacy, when the scene says so
   if (s.bug && !!live.bug !== (s.bug === 'on')) { live.bug = s.bug === 'on'; broadcast(); }
   if (s.ticker === 'on' && !live.ticker) tickerShow(); else if (s.ticker === 'off' && live.ticker) tickerHide();
-  if (s.privacy && !!live.privacy !== (s.privacy === 'on')) privacySet(s.privacy === 'on');
+  if (s.privacy && !!live.privacy !== (s.privacy === 'on')) privacySet(s.privacy === 'on', 'scene');
 }
 function openScene(id){
   const P = prodState(), old = db.scenes.find(s => s.id === id);
