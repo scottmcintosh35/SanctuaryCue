@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.35.2: final technical hardening (not released yet)
+## 1.35.2: final technical hardening (16 December 2026)
 
 ### Fixed
 - **Crash recovery after closing a screen.** Closing the Stream window or an Output marked SanctuaryCue as closed
