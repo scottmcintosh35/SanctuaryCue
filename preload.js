@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   backupPut: (root, sub, name, bytes) => ipcRenderer.invoke('backup-put', root, sub, name, bytes),
   backupPick: () => ipcRenderer.invoke('backup-pick'),
   backupGet: (root, sub, name) => ipcRenderer.invoke('backup-get', root, sub, name),
+  backupMissing: (root, sub, names) => ipcRenderer.invoke('backup-missing', root, sub, names),
   backupList: root => ipcRenderer.invoke('backup-list', root),
   backupRead: (root, name) => ipcRenderer.invoke('backup-read', root, name),
   onClosing: cb => ipcRenderer.on('closing', () => cb()),

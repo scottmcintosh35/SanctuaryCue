@@ -290,6 +290,8 @@ function buildControl(){
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
   if (restorePrivacy()) { broadcast(); renderCamBox(); renderStreamState(); }
   setTimeout(offerRecovery, 900);
+  // a quiet check of the library at start-up: ids used twice, things pointing at what isn't there (in the log and Diagnostics)
+  setTimeout(() => { try { const r = libraryIntegrity(db); if (r.count && host && host.log) host.log('warn', `library check: ${r.count} thing${r.count === 1 ? '' : 's'} don't add up (${Object.entries(r.kinds).map(([k, n]) => `${n} ${k}`).join(', ')}): ${r.list.slice(0, 3).join('; ')}`); } catch {} }, 3000);
   if (DB_DAMAGED) setTimeout(() => { host && host.log && host.log('error', 'the stored library could not be read: ' + DB_DAMAGED);
     modal('Your library could not be read', `<p>SanctuaryCue couldn't read the songs and schedules it had stored, so it started with the sample library. Nothing was thrown away: the unreadable copy is kept in SanctuaryCue's storage.</p>
       <p><b>To get your library back:</b> 🛟 Backups → <b>Restore from a backup…</b></p><p class="muted">Reason: ${esc(DB_DAMAGED)}</p>`); }, 1200);

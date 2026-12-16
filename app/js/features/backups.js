@@ -14,6 +14,10 @@ async function runBackup(manual){
   const st = db.settings;
   if (!host || !host.backupLibrary) return manual && toast('Backups work in the SanctuaryCue desktop app');
   if (!st.backupRoot) { if (manual) openBackups(); return; }
+  // a library that started empty because the stored one couldn't be read is not backed up by itself (it would replace
+  // today's good backup); the person restores first, or backs up on purpose
+  if (DB_DAMAGED && !manual) { host.log?.('warn', 'automatic backup skipped: the stored library could not be read at start-up'); return; }
+  if (DB_DAMAGED && manual && !confirm('Your library couldn\'t be read when SanctuaryCue started, so it may be nearly empty. Back it up anyway?\n\n(Today\'s earlier backup is kept beside it.)')) return;
   if (runBackup.busy) return; runBackup.busy = true;
   try { localStorage.setItem(BK_DIRTY, '0');
     const blobs = {}, ids = [...db.media.map(m => m.id), ...db.audio.map(a => a.id)];
@@ -21,6 +25,7 @@ async function runBackup(manual){
     const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id)}});
     const r = await host.backupLibrary(st.backupRoot, `library-${localDay()}.json`, text, +st.backupKeep || 14);
     if (r.error) throw new Error(r.error);
+    if (r.kept) toast(`The library is much smaller than this morning's backup: that one was kept as ${r.kept}`);
     const have = new Set(r.media || []), haveB = new Set(r.bibles || []); let n = 0;
     for (const id of Object.keys(blobs)) if (!have.has(id)) { const b = await idb.get(id); if (b) { const w = await host.backupPut(st.backupRoot, 'media', id, new Uint8Array(await b.arrayBuffer())); if (w && w.error) throw new Error(w.error); n++; } }
     for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) { await host.backupPut(st.backupRoot, 'bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); n++; } }
@@ -74,7 +79,7 @@ async function restoreBackup(){
   if (!list || !list.length) return restoreFrom(await host.backupPick());
   const dayName = n => { const d = n.match(/(\d{4}-\d\d-\d\d)/); return d ? fmtDay(d[1], true) : n; };
   const m = modal('Restore from a backup', `<p class="muted" style="margin-top:0">Pick the backup to go back to. Your library as it is now is saved first, as <i>before-restore</i>, so you can change your mind.</p>
-    <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name))}</b>
+    <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name) + (/-kept-/.test(b.name) ? ' (kept: a smaller library replaced it)' : ''))}</b>
       <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span>${b.check === 'damaged' ? ' <b style="color:var(--warn,#e8a33d)">⚠ damaged</b>' : ''}</span><button class="sm" data-rs="${esc(b.name)}" ${b.check === 'damaged' ? 'disabled title="This backup changed after it was saved"' : ''}>Restore</button></div>`).join('')}</div>
     <div class="row" style="margin-top:10px"><div class="grow"></div><button id="rsOther">Another backup file…</button></div>`, null);
   m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); await restoreFrom(r); });
@@ -87,12 +92,23 @@ async function restoreFrom(r){
   const probs = libraryProblems(d);
   if (probs.length) { modal('This backup can\'t be used', `<p>${esc(r.name || 'The file')} isn't a SanctuaryCue backup that can be restored:</p><ul>${probs.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="muted">Your library hasn't been changed.</p>`); return false; }
   const info = d._backup || {}, when = info.saved ? new Date(info.saved).toLocaleString() : r.name;
-  if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
-  // a safety copy of the library as it is now, next to the backup being restored
+  // before anything changes: are the pictures, videos, audio and Bibles it needs in the backup folder, and does it add up?
+  const need = Object.keys(info.blobs || {}), needB = (Array.isArray(info.bibles) ? info.bibles : []).map(id => id + '.json');
+  let missing = 0;
+  if (host.backupMissing) for (const [sub, names] of [['media', need], ['bibles', needB]]) if (names.length) { const m = await host.backupMissing(r.root, sub, names); missing += m && m.missing ? m.missing.length : 0; }
+  let integ = {count: 0, list: []}; try { integ = libraryIntegrity(migrate(cleanJSON(JSON.parse(r.text)))); } catch {}
+  const notes = [missing && `${missing} picture, video, audio or Bible file${missing === 1 ? ' is' : 's are'} not in the backup folder (they'll be missing)`,
+    integ.count && `${integ.count} thing${integ.count === 1 ? '' : 's'} in it don't add up, e.g. ${integ.list.slice(0, 2).join('; ')}`].filter(Boolean);
+  if (notes.length) host.log?.('warn', `restoring ${r.name}: ${notes.join('; ')}`);
+  if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.${notes.length ? '\n\n⚠ ' + notes.join('\n⚠ ') : ''}\n\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
+  // a safety copy of the library as it is now, next to the backup being restored; if it can't be made, ask
+  let safe = '';
   try { const n = new Date(), stamp = `${localDay(n)}-${String(n.getHours()).padStart(2, '0')}${String(n.getMinutes()).padStart(2, '0')}`;
-    await host.backupLibrary(r.root, `before-restore-${stamp}.json`, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: []}}), +db.settings.backupKeep || 14); } catch {}
+    const w = await host.backupLibrary(r.root, `before-restore-${stamp}.json`, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: []}}), +db.settings.backupKeep || 14);
+    if (w && w.error) safe = w.error; } catch (err) { safe = String(err && err.message || err); }
+  if (safe && !confirm(`Your library as it is now could not be saved first (${safe}).\n\nRestore anyway? Your current library will be replaced with no copy (Ctrl+Z still undoes it until you close SanctuaryCue).`)) return false;
   delete d._backup; const keepRoot = db.settings.backupRoot, keepOn = db.settings.backupOn;
-  db = migrate(d); db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;
+  db = migrate(d); DB_DAMAGED = ''; db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;
   let got = 0, miss = 0;
   for (const [id, type] of Object.entries(info.blobs || {})) { if (await idb.get(id)) continue;
     const bytes = await host.backupGet(r.root, 'media', id); if (bytes) { await idb.put(id, new Blob([bytes], {type})); got++; } else miss++; }

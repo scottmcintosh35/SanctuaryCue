@@ -171,7 +171,10 @@ test('library migrations: libraries from earlier versions load, keep everything,
         svc: d.services.map(s => [s.id, s.name, s.items.length]), svc0: d0.services.map(s => [s.id, s.name, s.items.length]),
         cur: d.services.some(s => s.id === d.currentServiceId), church: d.settings.churchName, church0: d0.settings.churchName,
         screens: Object.keys(d.settings.screens).sort(), aspect: d.settings.screens.output.aspect, aspect0: (d0.settings.screens || {}).output?.aspect,
-        themes0: (d0.themes || []).every(t => d.themes.some(x => x.id === t.id)), use: d.songUse, future: d.futureThing, cams: (d.cameras || []).length, cams0: (d0.cameras || []).length};`);
+        themes0: (d0.themes || []).every(t => d.themes.some(x => x.id === t.id)), use: d.songUse, future: d.futureThing, cams: (d.cameras || []).length, cams0: (d0.cameras || []).length,
+        integ: libraryIntegrity(d), lower0: (d0.themes || []).some(t => t.id === 'lower'), scenes: (d.scenes || []).map(s => [s.id, s.src, s.privacy || '']), scenes0: (d0.scenes || []).map(s => [s.id, s.src, s.privacy || '']),
+        net: (d.cameras || []).filter(c => c.net).map(c => c.url), priv: d.settings.privacy && d.settings.privacy.text, scrTheme: d.settings.scriptureThemeId,
+        types: [...new Set(d.services.flatMap(s => s.items.map(i => i.type)))].sort()};`);
     eq(r.problems, [], f + ': problems after migrating'); eq(r.arrays, [], f + ': lists that should exist'); eq(r.dbv, 1, f + ': format version');
     ok(r.same, f + ': migrating twice changes it');
     eq(r.songs.map(s => s.slice(0, 3)), r.songs0, f + ': songs kept'); ok(r.songs.every(s => s[3]), f + ': songs have arrangements');
@@ -180,6 +183,13 @@ test('library migrations: libraries from earlier versions load, keep everything,
     if (r.aspect0) eq(r.aspect, r.aspect0, f + ': screen settings kept'); ok(r.themes0, f + ': own themes kept'); eq(r.cams, r.cams0, f + ': cameras kept');
     if (f === 'v1.0.json') eq(r.use, { s1: ['2025-03-02', '2025-03-09'], s2: ['2025-03-02'] }, 'song use worked out from the CCLI log');
     if (f === 'v1.34.json') eq(r.future, { kept: true }, 'fields from a newer version are kept');
+    // Known, left as it is: a library without the Lower Third theme gets streamThemeId 'lower' from migrate but not the
+    // theme (migrate adds only built-in themes with a background), so the stream overlay falls back to the default theme.
+    // Adding it would change those churches' livestream look; the library check reports it instead.
+    eq(r.integ.list.filter(x => !(!r.lower0 && /setting streamThemeId/.test(x))), [], f + ': everything it points at is there');
+    eq(r.scenes, r.scenes0, f + ': scenes kept');
+    if (f === 'v1.27.json') { eq(r.scrTheme, 'scripture', 'v1.27: the scripture theme setting kept'); eq(r.types, ['countdown', 'header', 'playlist', 'scripture', 'song', 'text', 'youtube'], 'v1.27: every kind of item kept'); }
+    if (f === 'v1.32.json') { eq(r.net, ['rtsp://192.168.1.50:554/stream1'], 'v1.32: the network camera kept'); eq(r.priv, 'Back soon', 'v1.32: privacy settings kept'); }
   }
 });
 
@@ -617,6 +627,39 @@ test('backups are checked: written correctly, a damaged one refused, a file that
   const bad = await page.run(`const before = JSON.stringify(db), r = await restoreFrom({text: JSON.stringify({songs: [{title: 'no id'}], services: 'x'}), name: 'odd.json', root: ${dir}, check: 'none'}),
     msg = (document.querySelector('#modal.open') || {}).textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return {r, msg, same: JSON.stringify(db) === before};`);
   ok(bad.r === false && bad.same && /songs\[0\]\.id is missing/.test(bad.msg) && /services is not a list/.test(bad.msg), 'a file that is not a library is refused with the reasons: ' + bad.msg.slice(0, 200));
+});
+
+test('backups protect the library: a much smaller library keeps today\'s backup, restores warn about missing files, no backup while the library is damaged', async () => {
+  const dir = JSON.stringify(BKDIR), day = await page.run(`return localDay();`), lib = `library-${day}.json`;
+  // today's backup holds the real library (a dozen songs more for the test); a nearly empty one replacing it keeps the earlier file
+  await page.run(`for (let i = 0; i < 12; i++) db.songs.push({id: 'bkx' + i, title: 'Backup test ' + i, text: 'x', arrangements: [], lines: '', copyright: ''}); await runBackup(true);
+    db.songs = db.songs.filter(s => !/^bkx/.test(s.id)); save(); return 1;`);
+  const before = fs.readFileSync(path.join(BKDIR, lib), 'utf8');
+  const r = await page.run(`return await host.backupLibrary(${dir}, ${JSON.stringify(lib)}, JSON.stringify({songs: [], services: [{id: 'x', items: []}]}), 14);`);
+  ok(r.kept && /^library-\d{4}-\d\d-\d\d-kept-\d{6}\.json$/.test(r.kept), 'the earlier backup was kept: ' + JSON.stringify(r).slice(0, 200));
+  eq(fs.readFileSync(path.join(BKDIR, r.kept), 'utf8'), before, 'with what it had');
+  const list = await page.run(`return (await host.backupList(${dir})).map(b => [b.name, b.check]);`);
+  ok(list.some(([n, c]) => n === r.kept && c === 'ok'), 'listed for restoring, checksum and all: ' + JSON.stringify(list));
+  // a restore of a backup whose media files are gone says so before anything changes
+  const media = path.join(BKDIR, 'media'), one = fs.readdirSync(media)[0], hold = path.join(PROFILE, 'held-' + one);
+  fs.renameSync(path.join(media, one), hold);
+  try {
+    const asked = await page.run(`const c = window.confirm; let q = ''; window.confirm = t => { q = t; return false; }; const before = JSON.stringify(db);
+      const ok = await restoreFrom(await host.backupRead(${dir}, ${JSON.stringify(r.kept)})); window.confirm = c; return {q, ok, same: JSON.stringify(db) === before};`);
+    ok(/1 picture, video, audio or Bible file is not in the backup folder/.test(asked.q) && asked.ok === false && asked.same, 'the missing file is named before restoring, and saying no changes nothing: ' + asked.q.slice(0, 300));
+  } finally { fs.renameSync(hold, path.join(media, one)); }
+  // a backup whose schedules point at songs that aren't in it: said too
+  const odd = await page.run(`const c = window.confirm; let q = ''; window.confirm = t => { q = t; return false; };
+    await restoreFrom({text: JSON.stringify({songs: [{id: 'a', title: 'A'}, {id: 'a', title: 'A again'}], services: [{id: 's', name: 'Odd', items: [{id: 'i', type: 'song', songId: 'gone'}, {id: 'j', type: 'hologram'}]}]}), name: 'odd.json', root: ${dir}, check: 'none'});
+    window.confirm = c; return q;`);
+  ok(/things? in it don't add up/.test(odd) && /share the id/.test(odd + ''), 'duplicates and broken references are named: ' + odd.slice(0, 300));
+  // while the stored library couldn't be read, automatic backups don't run
+  const skip = await page.run(`DB_DAMAGED = 'test'; const t0 = (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)}).t; await runBackup(false); ${W(300)}
+    const t1 = (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(lib)}).t; DB_DAMAGED = ''; return t0 === t1;`);
+  ok(skip, 'no automatic backup while the library is damaged');
+  // put today's backup back as it was
+  await page.run(`await runBackup(true); return 1;`);
+  for (const f of fs.readdirSync(BKDIR).filter(f => f.includes('-kept-'))) fs.rmSync(path.join(BKDIR, f));
 });
 
 test('schedule files are checked before opening, and cannot change prototypes', async () => {

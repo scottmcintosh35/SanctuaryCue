@@ -40,3 +40,20 @@ test('cleanJSON drops keys that could change prototypes, and refuses absurd nest
   let deep = '1'; for (let i = 0; i < 60; i++) deep = '[' + deep + ']';
   assert.throws(() => cleanJSON(JSON.parse(deep)), /nested too deeply/);
 });
+
+test('library cross-checks: ids used twice, references to what is not there, unknown item kinds', () => {
+  const c2 = vm.createContext({});
+  vm.runInContext(fs.readFileSync(new URL('../../app/js/core/validate.js', import.meta.url), 'utf8') + '\n;globalThis.I = libraryIntegrity; globalThis.S = scheduleFileProblems;', c2);
+  const d = { songs: [{ id: 's1', title: 'One', themeId: 'nope' }, { id: 's1', title: 'One again' }], themes: [{ id: 't1' }], media: [{ id: 'm1' }], audio: [], presentations: [],
+    cameras: [{ id: 'c1' }], layouts: [], scenes: [{ id: 'sc', name: 'Gone', src: 'c9' }],
+    services: [{ id: 'v', name: 'Sunday', items: [{ id: 'a', type: 'song', songId: 's2' }, { id: 'b', type: 'media', mediaId: 'm2' }, { id: 'c', type: 'hologram' },
+      { id: 'd', type: 'playlist', mediaIds: ['m1', 'm3'] }, { id: 'e', type: 'text', themeId: 't1', bgMediaId: 'm1' }] }],
+    settings: { defaultThemeId: 'missing', logoMediaId: 'm9', screens: { alt: { themeId: 't1' } } } };
+  const r = c2.I(d);
+  assert.deepEqual({ ...r.kinds }, { duplicate: 1, theme: 2, song: 1, media: 3, type: 1, scene: 1 });
+  assert.equal(r.count, 9); assert.ok(r.list.some(x => /2 songs share the id “s1”/.test(x)) && r.list.some(x => /hologram/.test(x)));
+  const many = { songs: [], services: [{ id: 'v', items: Array.from({ length: 50 }, (_, i) => ({ id: 'i' + i, type: 'song', songId: 'x' })) }] };
+  assert.equal(c2.I(many).count, 50); assert.equal(c2.I(many).list.length, 12, 'the list is capped, the count is not');
+  const sf = { format: 'sanctuarycue-schedule', version: 1, schedule: { items: [{ id: 'i', type: 'hologram' }] } };
+  assert.match([...c2.S(sf)].join(), /kind of item this version doesn't know \(hologram\)/, 'schedule files with unknown kinds of item are refused');
+});

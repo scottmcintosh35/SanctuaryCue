@@ -51,6 +51,8 @@ async function diagSnapshot(){
     camRows.push([`${c.net ? '📡' : '📷'} ${c.name}`, s]);
   }
   sec('Cameras', camRows.length ? camRows : [['', 'No cameras.']]);
+  { const r = libraryIntegrity(db); sec('Library', [[`${db.songs.length} songs · ${db.services.length} schedules · ${db.media.length} media`, r.count ? `⚠ ${r.count} thing${r.count === 1 ? '' : 's'} don't add up: ${r.list.slice(0, 4).join('; ')}${r.count > 4 ? '…' : ''}` : '✓ every schedule item, theme and background it points at is there'],
+    ...(DB_DAMAGED ? [['', '⚠ the stored library could not be read at start-up: restore a backup (🛟 Backups)']] : [])]); }
   const mt = diag.meters && now - diag.meters.at < 2000 ? diag.meters : null, mx = mixCfg();
   sec('Stream sound', !mx.sources.length ? [['', 'No sound sources.']] : !mt ? [['', 'The Stream window is closed: the sound is mixed there.']]
     : [...mx.sources.map(s => [s.name, `${mt.st && mt.st[s.id] && !['live', 'ok'].includes(mt.st[s.id]) ? mt.st[s.id] + ' · ' : ''}${mt.lv[s.id] <= -60 ? 'silent' : mt.lv[s.id] + ' dB'}`]), ['Stream (master)', mt.lv.master <= -60 ? 'silent' : mt.lv.master + ' dB']]);
