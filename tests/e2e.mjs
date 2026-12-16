@@ -466,7 +466,8 @@ test('credential storage 1.35.3: encryption that fails, a settings file that can
     ok(/remote settings could not be saved/.test(w) && /old one would work again/.test(w), 'Phone remote warns: ' + w.slice(0, 200));
     const d = await page.run(`const S = await diagSnapshot(); return JSON.stringify(S.find(s => s.title === 'Remote and security'));`);
     ok(/could not be saved/.test(d) && !d.includes(pin), 'Diagnostics says so, without the PIN');
-  } finally { await inMain(`(() => { ${FS}.renameSync = globalThis.__keepRen; return 1; })()`); }
+  } finally { await inMain(`(() => { ${FS}.renameSync = globalThis.__keepRen; const s = process.mainModule.require('./desktop/settings'); s.cfg().pin = ${JSON.stringify(PIN)}; return 1; })()`); }
+  // (the test PIN is put back above: later tests use it; the save just below writes it)
   const ok2 = await page.run(`return (await host.remoteSet({})).storage;`);
   ok(ok2.saved && /remote.json saved again/.test(logs()), 'saved again once it can be');
   ok(!logs().includes(pin), 'the PIN is not in the log');
