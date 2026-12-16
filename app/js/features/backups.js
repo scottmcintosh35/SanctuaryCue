@@ -130,7 +130,8 @@ function rememberLive(){
       notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock}));
     if (host && host.flushStorage) host.flushStorage(); } catch {} }, 300);
 }
-window.addEventListener('beforeunload', () => { try { const r = JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); if (r) { r.clean = true; localStorage.setItem(RECOVER_KEY, JSON.stringify(r)); if (host && host.flushStorage) host.flushStorage(); } } catch {} });
+// only the console's own close is a clean close: a screen or the Stream window closing must not mark it so (1.35.2)
+if (VIEW === 'control') window.addEventListener('beforeunload', () => { try { const r = JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); if (r) { r.clean = true; localStorage.setItem(RECOVER_KEY, JSON.stringify(r)); if (host && host.flushStorage) host.flushStorage(); } } catch {} });
 // Stream privacy never drops by surprise: after a crash it comes back on, and a locked privacy comes back locked after
 // any restart or reload within 6 hours (a clean close and reopen included).
 function restorePrivacy(){

@@ -1094,6 +1094,18 @@ test('scenes set the screens, brand, ticker and privacy; recording the Stream wi
   await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.recWhat = undefined; db.scenes = []; db.cameras = []; live.prod = null; db.settings.prod = undefined; live.cams = {}; live.ticker = null; save(); broadcast(); return 1;`);
 });
 
+test('closing a screen or the Stream window does not count as a clean close of SanctuaryCue (privacy and recovery after a crash)', async () => {
+  const rec = () => page.run(`${W(500)} return JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null');`);
+  await page.run(`live.privacy = true; live.privacyLock = false; broadcast(); openWin('stream', 'sanctuary-stream', 'width=640,height=360'); openWin('output', 'sanctuary-output', 'width=640,height=360'); ${W(2500)} return 1;`);
+  let r = await rec(); eq([r && r.clean, r && r.privacy], [false, true], 'while running: not clean, privacy on');
+  await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); winByName['sanctuary-output'] && winByName['sanctuary-output'].close(); ${W(1200)} return 1;`);
+  r = await page.run(`return JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null');`);
+  eq(r && r.clean, false, 'after the screens close it is still not a clean close, so a crash now would bring privacy back');
+  eq(await page.run(`const keep = RECOVER_PREV; RECOVER_PREV = JSON.parse(localStorage.getItem(RECOVER_KEY)); const p = live.privacy; live.privacy = false; const back = restorePrivacy(); const now = live.privacy; RECOVER_PREV = keep; live.privacy = p; return [back, now];`),
+    [true, true], 'and restoring after a crash turns privacy back on');
+  await page.run(`live.privacy = false; broadcast(); return 1;`);
+});
+
 test('Privacy Lock: remotes, control links, scenes and the Production window cannot turn it off; it survives a camera dropout and a reload', async () => {
   await page.run(`const d = (await camDevices())[0]; db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
     db.scenes = [{id: 'sOpen', name: 'Open', src: 'c1', tr: 'cut', lt: null, targets: ['stream'], privacy: 'off'}]; privCfg().mute = false; privCfg().text = 'Locked screen';
