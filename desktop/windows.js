@@ -21,6 +21,8 @@ function externalDisplays() {
 // display: 'auto' | 'window' | a display id.  Sent by the console page.
 let screensCfg = { output: { display: 'auto' }, alt: { enabled: false, display: 'auto' }, foldback: { enabled: true, display: 'auto' } };
 const ROLE = { 'sanctuary-output': 'output', 'sanctuary-alt': 'alt', 'sanctuary-stage': 'foldback', 'sanctuary-stage2': 'foldback2' };
+// The role each screen window has for IPC (context.js): what it may ask the shell for.
+const FRAME_ROLE = { ...ROLE, 'sanctuary-stream': 'stream', 'sanctuary-prod': 'prod' };
 function targetFor(role) {
   const all = screen.getAllDisplays();
   const c = screensCfg[role] || { display: 'auto' };
@@ -54,6 +56,7 @@ function createMain() {
     backgroundColor: '#121417', title: 'SanctuaryCue', autoHideMenuBar: true,
     icon: ICON, webPreferences
   });
+  ctx.registerWindow(mainWin, 'main');
   mainWin.maximize();
   mainWin.loadFile(path.join(ROOT, 'app', 'index.html'));
   // If the console page crashes, close the screens and reload it: the page offers to go back to the slide it was on.
@@ -76,6 +79,7 @@ function createMain() {
   mainWin.webContents.on('did-create-window', (w, det) => {
     const frame = det && det.frameName;
     const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay', 'sanctuary-prod': 'Production' })[frame] || 'window';
+    const role = FRAME_ROLE[frame]; if (role) ctx.registerWindow(w, role);
     const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}`);
     w.on('closed', () => log('info', `${name} closed`));
     const rec = () => require('./recording');
@@ -133,7 +137,7 @@ function register() {
     if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.moveTop(); w.focus(); }
   });
   ipc.on('screens-config', 'main', (_e, c) => { if (c && typeof c === 'object') screensCfg = c; });
-  ipc.handle('displays', 'any', () => {
+  ipc.handle('displays', 'app', () => {
     const primary = screen.getPrimaryDisplay();
     return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), n: i + 1, primary: d.id === primary.id,
       label: d.label || '', width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) }));

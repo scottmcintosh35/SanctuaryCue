@@ -61,6 +61,7 @@ function register() {
   ipc.handle('stock-read', 'main', (_e, file) => stockFiles().includes(String(file)) ? new Uint8Array(fs.readFileSync(path.join(STOCK_DIR, String(file)))) : null);
   // EasyWorship
   ipc.handle('ew-read', 'main', async (_e, bytes, name, filePath) => {
+    if (!(bytes instanceof Uint8Array) || (filePath != null && typeof filePath !== 'string') || filePath && filePath.length > 1024) return { error: 'not allowed' };
     try { return await ew.readEwZip(bytes, name, filePath ? path.join(path.dirname(filePath), 'Resources') : null); }
     catch (err) { return { error: err.message }; }
   }, { error: 'not allowed' });

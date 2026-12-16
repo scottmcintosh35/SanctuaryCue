@@ -10,12 +10,13 @@ const procs = require('./procs');
 /* Installed font families, straight from Windows (includes fonts installed just for this user). */
 let fontList = null;
 function register() {
-ipc.handle('fonts', 'any', () => fontList || (fontList = new Promise(res => {
+ipc.handle('fonts', 'app', () => fontList || (fontList = new Promise(res => {
   const ps = "Add-Type -AssemblyName System.Drawing; [Console]::OutputEncoding=[Text.Encoding]::UTF8; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }";
   procs.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 20000, maxBuffer: 4e6 },
     (err, out) => { const l = err ? [] : out.split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (!l.length) fontList = null; res(l); });
 })));
 ipc.handle('audio-convert', 'main', async (_e, bytes, name) => {
+  if (!(bytes instanceof Uint8Array)) return { error: 'not allowed' };
   const ff = findFfmpeg(); if (!ff) return { error: 'noffmpeg' };
   const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'sanctuarycue-audio-'));
   const inp = path.join(dir, 'in' + (path.extname(String(name || '')).replace(/[^.\w]/g, '') || '.bin')), out = path.join(dir, 'out.m4a');
@@ -28,6 +29,7 @@ ipc.handle('audio-convert', 'main', async (_e, bytes, name) => {
   finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
 }, { error: 'not allowed' });
 ipc.handle('ppt-export', 'main', async (_e, bytes, name) => {
+  if (!(bytes instanceof Uint8Array)) return { error: 'not allowed' };
   const ext = (path.extname(String(name || '')).toLowerCase().match(/^\.(pptx|ppt|pptm|ppsx|pps|odp)$/) || ['.pptx'])[0];
   const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'sanctuarycue-ppt-'));
   const inp = path.join(dir, 'deck' + ext), out = path.join(dir, 'out');

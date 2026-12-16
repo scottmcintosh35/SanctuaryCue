@@ -41,6 +41,7 @@ function register() {
     await fs.promises.mkdir(root, { recursive: true }); bkAllow(root); return root;
   });
   ipc.handle('backup-library', 'main', async (_e, root, name, text, keep) => {
+    if (typeof text !== 'string') return { error: 'not allowed' };
     try {
       root = bkRoot(root); name = bkName(name);
       for (const s of ['media', 'bibles']) await fs.promises.mkdir(path.join(root, s), { recursive: true });
