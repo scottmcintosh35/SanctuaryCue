@@ -15,8 +15,28 @@ Mark each line, or write down why it was skipped. A skipped hardware check goes 
 ## 2. Automated tests (on a Windows PC)
 
 - [ ] `npm run lint`: no problems.
-- [ ] `npm test`: the unit tests, the QR tests and the end-to-end suite all pass.
+- [ ] `npm test`: the unit tests, the QR tests and the end-to-end suite all pass. (`npm run test:security` and `npm run test:release` run subsets on their own.)
 - [ ] Camera soak: `$env:SANCTUARYCUE_SOAK_SECS = 3600; node tests/e2e.mjs "network cameras over time"`. It passes, and the logged frames waiting, dropped and memory stay flat.
+
+What the automated tests cover, so it isn't repeated by hand (and what they can't):
+
+| Scenario | Automated (test) | Still needs a person or hardware |
+|---|---|---|
+| A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
+| Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
+| Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
+| Several cameras at once | | §5 |
+| Interrupted backup, damaged or missing checksum, damaged media, concurrent backups, full drive, old backup formats | unit `backup-store`, e2e "backup transactions…", "backups are checked…" | a USB stick pulled out mid-backup |
+| Corrupted backup restore | e2e "backups are checked…", "backup transactions…" | |
+| Library migration from older versions; a stored library that can't be read | e2e "library migrations…", "a stored library that cannot be read…" | an upgrade over a real installed copy (§4) |
+| Storage full while saving; media storage errors; oversized imports | e2e "library storage…" | |
+| Restart during Privacy Lock; screens closing | e2e "Privacy Lock…", "closing a screen…" | |
+| Unauthorised remote attempts, other sites, wrong keys, lock-outs | e2e "remote server…", unit `auth`, `http-util`, `control-api` | a real phone and Companion (§5) |
+| Remote credentials not encrypted; strict security | e2e "remote credentials when Windows cannot encrypt…" | a Windows account where encryption really is unavailable |
+| Recording interruption (window crash, reload, stall) | e2e "recording recovery…" | a real hour-long recording (§5) |
+| Display placement after unplug, reconnect, resolution change, renumbering | unit `display-plan` | real displays (§5) |
+| IPC: unauthorised windows, malformed arguments | unit `ipc-path`, `payload`; e2e "IPC: …" | |
+| Release files, checksums, SBOM | `npm run test:release`, `verify-release` (§3) | |
 
 ## 3. Build and release files
 
@@ -52,9 +72,32 @@ These can't be checked by the automated tests. None of them may be marked as pas
 - [ ] Recording for at least an hour to the real recording drive. The file plays in VLC with sound in sync. A recording stopped by closing SanctuaryCue is still playable.
 - [ ] Disk space: a recording on a nearly full USB drive stops with a message and keeps what was recorded.
 
+Service scenarios (each one a rehearsal on the real system, written down with what was used):
+
+- [ ] **A four-hour service:** console, Output, Foldback, Stream window and two cameras for four hours. Diagnostics at the end: memory near where it started, no frames dropped in steady periods, cameras answering in under 100 ms.
+- [ ] **Several cameras:** three or more (USB, Webcam Input, network) on Program in turn, in scenes and picture-in-picture.
+- [ ] **A camera that freezes and comes back:** unplug a USB camera and a network camera's cable for a minute each; the backup camera takes over and the camera returns by itself.
+- [ ] **A slow renderer:** run a 4K motion background on the Output while the Stream window records; Diagnostics shows the windows' frames a second.
+- [ ] **FFmpeg missing or failing to start:** rename ffmpeg.exe while a network camera is set up; the camera says so, and works again when it is back.
+- [ ] **A display disconnected:** unplug the projector during a song; the Output becomes a window on the console monitor (not covering the console); plug it in and the Output is back full screen on it within a few seconds.
+- [ ] **Resolution change / sleep:** change the projector's resolution while live; put the PC to sleep and wake it; the screens are back on their displays.
+- [ ] **Audio interruption:** unplug the USB audio interface the stream sound uses, then plug it back; the mixer says so and recovers.
+- [ ] **4K motion background** on the Output for 30 minutes: no growing memory, smooth loop.
+- [ ] **A long recording** (two hours or more) with Privacy on for part of it: the Stream recording shows the privacy screen; an Output recording (if made) does not, and the Live cameras box says so while it runs.
+- [ ] **Low disk:** a backup to a nearly full USB stick fails with "the backup drive is full" and leaves the previous backup intact.
+- [ ] **Recording interrupted:** close the Stream window while recording; the recording is saved and playable.
+- [ ] **Restore a damaged backup:** change a byte in a backup's media file; the restore names it and restores the rest.
+- [ ] **Database upgrade:** install over the previous release with a real church library; nothing is missing.
+- [ ] **Internet outage:** unplug the internet (not the local network) during a service: slides, cameras, phone remote and recording keep working; YouTube items say they can't load.
+- [ ] **Restart during Privacy Lock:** lock privacy, end SanctuaryCue from Task Manager, start it again: privacy and the lock are back on.
+- [ ] **Unauthorised remote attempts:** a wrong PIN eight times from a phone: that phone waits a minute; Diagnostics shows the lock-out.
+- [ ] **Several remotes:** two phones and Companion at once, changing slides in turn.
+- [ ] **Interrupted update:** close SanctuaryCue while an update downloads; the next start downloads it again and installs it.
+- [ ] **Installer upgrade and portable copy** (§4).
+
 ## 6. Publish
 
-- [ ] Release notes written (what changed, what to know when upgrading, hardware tested or not).
+- [ ] Release notes written (what changed, what to know when upgrading, hardware tested or not, and that the build is **not code-signed**: Windows may show "Windows protected your PC" → More info → Run anyway). [CHANGELOG.md](../CHANGELOG.md) updated with the release date.
 - [ ] `gh release edit vX.Y.Z --notes-file notes.md --draft=false --latest`.
 - [ ] Check `https://github.com/scottmcintosh35/SanctuaryCue/releases/latest/download/latest.yml` shows the new version, and the website's download buttons fetch it.
 - [ ] An installed copy of the previous version finds the update (Settings → *Check now*), downloads it, and installs it with *⬆ Update to X.Y.Z* → *Restart and install*.

@@ -63,6 +63,21 @@ Things to know before switching it on:
 - **Other providers.** A certificate from a CA on a cloud HSM (instead of Azure) would use `win.signtoolOptions` or a custom `sign` script, which is not prepared here. A USB token can't be used from GitHub Actions at all.
 - **Test first.** Try it in a fork of the repository (set the variables there, push a version tag) and install the result on a clean Windows PC before using it for a real release.
 
+## Review of the prepared configuration (1.35.2)
+
+Checked against the release workflow and `scripts/verify-release.mjs`; nothing was changed, and signing stays off.
+
+| Requirement | State |
+|---|---|
+| Signs only when configured | yes: only with `WIN_SIGNING` = `azure`; otherwise the *Build (unsigned)* step runs |
+| No credentials in the repository | yes: the three Azure values are repository **secrets**, the rest are variables; nothing is committed |
+| Fails if signing can't be done | yes: a missing value stops the build before electron-builder runs; a signing error fails electron-builder |
+| Signatures verified | yes: `verify-release.mjs --signed` requires a *Valid* Authenticode signature on the installer and the portable copy, or no draft is made |
+| Unsigned builds identified | the workflow step is named *Build (unsigned)*; release notes say the build is not code-signed and what Windows shows (RELEASE_CHECKLIST.md §6) |
+| Update integrity | unchanged either way: HTTPS from this repository, `latest.yml` SHA-512 checked by electron-updater, `SHA256SUMS.txt`, SBOM, build provenance (`gh attestation verify`) |
+
+No release so far has been signed, and none should be described as signed.
+
 ## What stays the same either way
 
 Signing doesn't change what SanctuaryCue can do on a computer, and doesn't replace the protections in [SECURITY.md](../SECURITY.md): sandboxed pages, checked IPC, the authenticated remote server, HTTPS-only updates from this repository with SHA-512 checks, and dependency and code scanning.

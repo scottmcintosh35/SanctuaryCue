@@ -12,7 +12,40 @@ How the phone remote, the OBS Browser Source and the Stream Deck / Companion con
 
 - Made by the operating system's secure random generator; compared in constant time; 8 wrong tries lock an address out for a minute.
 - **Stored encrypted** (1.35.1): in `remote.json` the PIN and keys are encrypted with Windows' data protection (DPAPI through Electron's `safeStorage`), readable only by the same Windows account on the same computer. If the file is copied to another account or computer, they can't be read: SanctuaryCue makes new ones and logs it. Going back to a version before 1.35.1 also makes new ones (that version can't read the encrypted values), so OBS and Companion would need the new addresses.
-- Never written to the log: request addresses are logged with `pin=***` and `key=***`.
+- Never written to the log: request addresses are logged with `pin=***` and `key=***`. The end-to-end suite checks
+  the whole run's log for the PIN, both keys and the camera passwords it used (1.35.2).
+- Not in Diagnostics or its saved report: Diagnostics' *Remote and security* section comes from a status that has no
+  PIN, key or address carrying one (1.35.2). The PIN and keys reach only the console window, which shows them.
+
+### When Windows can't encrypt them (1.35.2)
+
+`safeStorage` can be unavailable: a temporary or guest profile, SanctuaryCue started as another user (Run as…) or
+from a service or scheduled task, or a profile restored from an image. The PIN and keys are then saved as plain text
+in `remote.json` (as before 1.35.1), so phones, OBS, Stream Deck and Companion keep working. SanctuaryCue now says so:
+
+- 📱 Phone remote: a warning at the top, with **How to fix this…**;
+- ☀ Sunday check: the Remote control step warns;
+- 🩺 Diagnostics → *Remote and security*: "PIN and keys: not encrypted".
+
+**Strict security** (📱 Phone remote → *Network*, off unless ticked; `strictSecure` in `remote.json`): while Windows
+can't encrypt, the server listens on this computer only (`127.0.0.1`) and shows no phone addresses. OBS and Companion
+on the same computer keep working; phones and other computers can't connect. When encryption is available again the
+setting has no effect.
+
+Fixing it: sign in to Windows with your own account, don't start SanctuaryCue as another user or from a service, sign
+out and in after a profile was copied. SanctuaryCue encrypts the PIN and keys by itself the next time it saves them
+once Windows can. Making a **New PIN** and **New key** afterwards is wise, since the plain-text ones may have been
+copied.
+
+### Rotation and revocation
+
+| What | How | Effect |
+|---|---|---|
+| Phone PIN | Phone remote → **New PIN** | phones must enter the new PIN |
+| Control-link key | Phone remote → **New key** | every button with the old key stops at once |
+| OBS key | Stream overlay → **New key** | open OBS sources are disconnected and need the new address |
+| Old PIN addresses (before 1.35) | **Move to the new addresses…**, then turn them off | the PIN stops working on OBS and control links |
+| Everything | turn the phone remote, OBS overlay and control links off | the server stops |
 
 ### Installs from before 1.35
 
@@ -64,4 +97,4 @@ What reduces it:
 | A trusted certificate | Needs a domain name pointing at the computer and renewing every few months: not practical for a computer on a church network. |
 | A certificate from the church's own certificate authority | Works where IT manages the phones and computers; a small church usually doesn't. |
 
-So HTTPS isn't offered in 1.35.1. If it is added later it should be optional, off by default, and documented with the OBS and Companion settings it needs.
+So HTTPS isn't offered (re-checked for 1.35.2). If it is added later it should be optional, off by default, never bypass certificate checks in SanctuaryCue itself, and be documented with the OBS and Companion settings it needs.

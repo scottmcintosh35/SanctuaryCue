@@ -1,0 +1,58 @@
+# Diagnostics
+
+🩺 Diagnostics (in the main window and the Production window) shows how the computer, screens, cameras, sound,
+recording, library and remote are doing, measured while they run and refreshed every second. **💾 Save report…**
+writes the same lines to a text file to send to whoever helps you; **Open the log** shows the diagnostic log.
+
+Nothing in Diagnostics or its report contains a password, the phone PIN, a key, or an address with one in it.
+
+## What it shows
+
+| Section | Lines | Measured by |
+|---|---|---|
+| This computer | SanctuaryCue version and Windows; graphics; processor (all of SanctuaryCue's processes); memory; each busy process; **main process memory**; **FFmpeg processes and their memory**; **running for**; **displays** (resolution, refresh rate, which is the main one); **windows** open and how many have SanctuaryCue's permissions; **free disk** for the app's data | the main process (`app.getAppMetrics()`, `process.memoryUsage()`, `tasklist` for FFmpeg at most every 5 s, `screen`) |
+| Screens and windows | frames a second, memory, minimised | each picture window, every 2 s |
+| Cameras | resolution and frames shown; frames dropped; for network cameras: connection, reconnects, **windows' answer time** (smoothed and slowest), pictures skipped for a busy window, **late answers**, **windows paused for not answering**, reconnect attempts | windows and the main process (`desktop/netcams.js`, `desktop/frame-gate.js`) |
+| Library | songs, schedules, media; things that don't add up; **backup** (last one, failed, missing files); **stored size**; storage errors | the console |
+| Stream sound | each source's level, the master | the Stream window |
+| Recording | now, folder and free space (in hours), the last recording, FFmpeg | the main process |
+| Remote and security | what is on and where it listens; **PIN and keys encrypted or not**; **wrong PINs or keys** in the last 15 minutes and lock-outs; older settings still on | `desktop/remote-server.js` `status()` |
+
+## Warning levels
+
+A line past its level is marked ⚠. **Warning levels…** changes them (kept with the library's settings);
+**Back to the usual levels** resets them.
+
+| Level | Usual | Range |
+|---|---|---|
+| Screens: fewer frames a second than | 50 | 10–240 |
+| Processor: SanctuaryCue using more of the computer than | 70 % | 10–100 |
+| Memory: SanctuaryCue using more than | 4000 MB | 500–64000 |
+| Network cameras: windows answering slower than | 250 ms | 20–5000 |
+| Recording: less free space than | 2 hours | 0–48 |
+| Backups: none for more than | 8 days | 1–60 |
+
+Fixed warnings: free disk for the app's data under 1 GB; a library over 7 MB (the page storage holds about 10 MB);
+changes not being saved; PIN and keys not encrypted.
+
+## The Sunday check
+
+☀ Sunday check runs the same kind of checks before a service, one step at a time: displays, screens, a test slide,
+a test sound, the schedule, **library and backup** (1.35.2), remote control, and the time.
+
+## The log
+
+`sanctuarycue.log` in the app's logs folder (Diagnostics → **Open the log**), moved to `sanctuarycue.old.log` past
+2 MB. At most 120 lines a minute, and the same line at most once every 10 seconds. Request addresses have `pin=` and
+`key=` hidden.
+
+## For a long service (what to watch)
+
+Keep Diagnostics open during a rehearsal of at least an hour, then compare the start and the end:
+
+- **Main process memory** and **SanctuaryCue memory** near where they started (a slow climb over hours is a leak to
+  report, with the saved report);
+- **Screens** at the display's refresh rate;
+- **Network cameras**: answer time well under the level, no windows paused, reconnects only when something really
+  dropped;
+- **Recording**: free space enough for the rest of the service.

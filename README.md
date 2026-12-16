@@ -75,6 +75,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 
 ### Screens
 - **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor), each on any display or in a window. *Identify displays* shows a number on every monitor.
+- **Display recovery:** unplug a projector and its screen becomes a window instead of covering your console; plug it back in, change its resolution or wake the computer, and the screens go back to their displays by themselves.
 - The alternate output can use its own theme and aspect ratio, and hide backgrounds, alerts, the logo or the timer.
 - **Alternate output with its own content:** the lobby or overflow screen can copy the Output or run its own item (an announcements loop, a countdown) by itself while the Output shows something else.
 - **Foldback 2:** a second confidence monitor with its own display, layout and options.
@@ -124,13 +125,15 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 ### Phone remote
 - From a phone on the church Wi-Fi (with a 6-digit PIN), use next/previous, clear, black, logo, alerts, the ticker, the timer, sermon notes, and jump to any slide.
 - **Stream Deck / Bitfocus Companion:** control links (simple web addresses with their own key) for next, previous, items, clear, black, logo, Output ON/OFF, alerts, the timer and audio, plus cameras, stream privacy and recording when you allow them. Use Companion's free *Generic HTTP* module.
-- The remote server can listen on every network, this computer only, or one network; see [SECURITY.md](SECURITY.md).
+- The remote server can listen on every network, this computer only, or one network; see [SECURITY.md](SECURITY.md) and [Remote security](docs/REMOTE_SECURITY.md).
+- The PIN and keys are encrypted by Windows. If Windows can't (a guest or temporary profile), SanctuaryCue says so, and **Strict security** keeps phones out until it can.
 
 ### Keeping your work safe
-- **Automatic backups** every day and when you close the app, to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles. **Restore** picks a day from a list and keeps a copy of your library first.
+- **Automatic backups** every day and when you close the app, to a USB stick or a OneDrive / Google Drive folder, including pictures, videos, audio and imported Bibles. Every file is checked as it is written and listed with its checksum; **Restore** picks a day from a list, checks everything first, and keeps a copy of your library. See [Backups and recovery](docs/BACKUP_RECOVERY.md).
 - **🎨 Studio:** design church graphics with text, shapes, pictures, QR codes and a brand kit. Saved as pictures in Media. **Make a matching set** turns one design into Welcome, Offering, Closing and other slides, plus a lyrics background and theme.
 - **Big libraries:** stays quick with thousands of songs. The song list shows 200 at a time and loads more as you scroll, and search finds any song by number, title, author or lyrics.
-- **☀ Sunday check:** one button opens the screens, shows a test slide (then puts back what was showing), plays a test sound and checks the schedule, step by step.
+- **☀ Sunday check:** one button opens the screens, shows a test slide (then puts back what was showing), plays a test sound, checks the schedule, the library and backup, and the remote, step by step.
+- **🩺 Diagnostics:** the computer, screens, cameras, sound, recording, library and remote, measured live, with warning levels you can set. See [Diagnostics](docs/DIAGNOSTICS.md) and [Troubleshooting](docs/TROUBLESHOOTING.md).
 - **Volunteer mode:** a simpler screen with only the controls for running the service, and an optional PIN to leave it.
 - **Lower thirds:** a name and title, or a Bible reference, in a band at the bottom of the screen over whatever is showing; saved for next week, styled, and on the livestream too.
 - **Media playlists:** pictures and videos that play by themselves, chosen one by one or everything with a tag, for pre-service loops and lobby screens.
@@ -142,7 +145,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 ### Help
 - Built-in **Help** (press `?`) with searchable topics, keyboard shortcuts, and a short tour for new volunteers.
 
-A longer walk-through of every feature is in the **[User guide](docs/USER-GUIDE.md)**.
+A longer walk-through of every feature is in the **[User guide](docs/USER-GUIDE.md)**. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

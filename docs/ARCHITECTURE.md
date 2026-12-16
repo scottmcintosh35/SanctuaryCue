@@ -11,30 +11,35 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | Module | What it does | Electron? |
 |---|---|---|
 | `context.js` | Shared state: the main, Stream and Output windows, closing flags. The register of SanctuaryCue's own windows and their roles (`main`, `output`, `alt`, `foldback`, `foldback2`, `stream`, `prod`), and the sender checks built on it | – |
-| `ipc.js` | `handle(channel, from, fn, deny)` / `on(channel, from, fn)`. `from` is `'main'` (only the operator console), `'app'` (any registered SanctuaryCue window), a list of roles, or a function of the event (also limited to registered windows). Arguments over the channel's size limit (`MAX_BYTES`: 256 KB unless the channel carries files or recordings) are refused. Refused calls get `deny` and are logged once a minute per channel; errors are logged. | yes |
-| `payload.js` | The size of a call's arguments, counted without copying them | no |
+| `app-page.js` | Is a URL SanctuaryCue's own `app/index.html`? Node's `fileURLToPath` and Windows or POSIX path rules (1.35.2) | no |
+| `ipc-schema.js` | The argument types of every IPC channel (1.35.2) | no |
+| `ipc.js` | `handle(channel, from, fn, deny)` / `on(channel, from, fn)`. `from` is `'main'` (only the operator console), `'app'` (any registered SanctuaryCue window), a list of roles, or a function of the event (also limited to registered windows). Arguments over the channel's size limit (`MAX_BYTES`: 256 KB unless the channel carries files or recordings), or not matching the channel's schema (`ipc-schema.js`), are refused. Refused calls get `deny` and are logged once a minute per channel; errors are logged. | yes |
+| `payload.js` | Checks a call's arguments without copying them: UTF-8 bytes, at most 200,000 values and 32 levels, no cycles, only plain data (objects, arrays, Maps, Sets, dates, binary) | no |
 | `http-util.js` | The remote server's shared pieces: responses, Host and Origin checks, the credential header, reading request bodies | no |
 | `log.js` | The diagnostic log: rate-limited, rotated at 2 MB, never song words or secrets | yes |
 | `settings.js` | `remote.json`: remote server, OBS overlay, control links, FFmpeg location. The PIN and keys are stored encrypted with Windows' data protection; the file is written to a temporary file and renamed | yes |
-| `windows.js` | Main window, screens on their displays, Stream and Production windows, raising dialogs, identifying displays, the close handshake (last backup before closing) | yes |
+| `windows.js` | Main window, screens on their displays, Stream and Production windows, raising dialogs, identifying displays, the close handshake (last backup before closing); screens put back after display changes and waking up, a stuck screen reloaded | yes |
+| `display-plan.js` | Which display each screen belongs on, and what to do with an open screen when displays change (1.35.2) | no |
 | `remote-server.js` | The HTTP server (below) | yes |
 | `auth.js` | Credentials, `remote.json` migration, wrong-credential tracking | no |
 | `control-api.js` | Remote command schema and checks | no |
 | `obs-server.js` | The OBS Browser Source page and its event stream | – |
 | `netcams.js` | Network cameras through FFmpeg (below) | yes |
+| `frame-gate.js` | Per-window picture flow for network cameras: numbered pictures, matched answers, suspension (1.35.2) | no |
 | `mjpeg.js` | Splitting FFmpeg's MJPEG output into pictures | no |
 | `procs.js` | Every child program: one ending each, all stopped on quit | no |
 | `ffmpeg.js` | Finding the church's FFmpeg | yes |
 | `secrets.js` | Camera passwords (Windows data protection), redaction for logs | yes |
 | `recording.js` | Recording the Stream window and/or the Output (below) | yes |
 | `files.js` | Opening schedules, Save dialogs, run sheet, built-in Bible, stock backgrounds, EasyWorship | yes |
-| `backups.js` | Automatic backups into folders the user picked; verified writes and checksums | yes |
+| `backups.js` | Automatic backups into folders the user picked: the IPC side | yes |
+| `backup-store.js` | The backup folder: verified writes, checksums, manifests, one operation at a time (1.35.2; see BACKUP_RECOVERY.md) | no |
 | `updates.js` | electron-updater (installed copy only; the portable copy just reports) | yes |
-| `diagnostics.js` | The Diagnostics window and the log commands | yes |
+| `diagnostics.js` | The Diagnostics window's measurements (see DIAGNOSTICS.md) and the log commands | yes |
 | `media-tools.js` | Installed fonts, audio conversion, PowerPoint import | yes |
 | `web-windows.js` | SongSelect and YouTube in their own sessions, no bridge, permissions denied | yes |
 
-**Who may call the bridge (1.35.1).** A call is accepted only from a window SanctuaryCue registered when it opened it (with its role), only from that window's main frame (never an embedded frame), and only while it shows SanctuaryCue's own `app/index.html`. Any `file://` page is not enough. The registration ends when the window is destroyed.
+**Who may call the bridge (1.35.1, 1.35.2).** A call is accepted only from a window SanctuaryCue registered when it opened it (with its role), only from that window's main frame (never an embedded or detached frame), and only while it shows SanctuaryCue's own `app/index.html`, recognised by `app-page.js` (drive letters and case on Windows, `%`-encoding, UNC paths; encoded separators and NUL refused). Any `file://` page is not enough. The registration holds the window's `webContents` itself, not only its id, and ends when the window is destroyed. Its arguments must then pass `payload.js` and the channel's schema; refusals are logged with which window sent them. The end-to-end suite ends by checking that no call the app made during the whole run was refused.
 
 Modules marked "no" have no Electron dependency and are covered by `node --test` unit tests in `tests/unit/`.
 
@@ -62,7 +67,7 @@ A key in a header is preferred: a wrong one is refused even if the address also 
 
 A window showing a network camera subscribes (`netcam-sub`). The first subscriber starts FFmpeg (the church's own copy) reading the camera and writing MJPEG to a pipe; whole pictures go to the subscribed windows (only the newest of each piece; unfinished data capped at 8 MB). Five seconds after the last window stops showing it, FFmpeg is stopped. Each window has exactly one `destroyed` listener.
 
-**Backpressure:** each window gets at most one picture at a time. The shell sends a picture and waits for the window's `netcam-ack`; pictures that arrive meanwhile replace each other (only the newest waits), so a slow or busy window never builds up a queue of old pictures. A window that doesn't answer within 2 s is sent the newest picture anyway. A window that is closed, crashes or reloads is released at once (its subscriptions end and nothing waits for it). Diagnostics shows per camera: pictures received, sent, skipped, waiting, the bytes waiting and pieces dropped while splitting; the window shows the pictures it skipped and any it couldn't read. `tests/e2e.mjs` "network cameras over time" checks this over a long run (`SANCTUARYCUE_SOAK_SECS`).
+**Backpressure (1.35.2: `frame-gate.js`):** pictures to each window are numbered, and the window answers each number (`netcam-ack id seq`). An answer frees only its own picture; answers for pictures never sent, already answered, or from before the window subscribed again are counted (`badAcks`) and free nothing. At most two pictures are unanswered; pictures that arrive meanwhile replace each other (only the newest waits), so a slow or busy window never builds up a queue of old pictures. A picture unanswered for 2 s counts as late and makes room for the newest; when both are unanswered for 10 s the window is **suspended** for that camera: nothing more is sent except a probe every 15 s (at most three), and the first answer resumes it. Before 1.35.2 any answer freed the window and each timeout sent another picture, so a frozen window's pictures were unbounded. A window that is closed, crashes or reloads is released at once (its subscriptions end and nothing waits for it). Diagnostics shows per camera: pictures received, sent, skipped, waiting, the bytes waiting and pieces dropped while splitting, the windows' answer time (smoothed and slowest), late and invalid answers, suspensions, probes, the FFmpeg process state and reconnect attempts (totals kept after a window lets go); the window shows the pictures it skipped and any it couldn't read. `tests/e2e.mjs` "network cameras over time" checks this over a long run (`SANCTUARYCUE_SOAK_SECS`).
 
 FFmpeg's ending is handled once, however it ends: could not start (a plain message), refused credentials, no stream at that address, connection dropped (reconnecting), unreadable format. A camera that stops sending while connected is restarted after 8 s; one that never sends is retried after 20 s. Reconnection backs off to 10 s. Everything stops on quit.
 
@@ -78,13 +83,15 @@ The main window starts a recording (`rec-start`); the Stream window and/or the O
 
 ## Stream privacy
 
-Privacy replaces the livestream (the Stream window, therefore its recordings, and the OBS page) with a privacy screen and can mute the stream's sound; the room's screens, and an Output recording, carry on. **Privacy Lock** keeps it on: only the main window can unlock it; remotes, control links (HTTP 423), scenes and the Production window cannot turn it off. Locked privacy always mutes the stream's sound. The lock survives a console reload or crash (within 6 hours).
+Privacy replaces the livestream (the Stream window, therefore its recordings, and the OBS page) with a privacy screen and can mute the stream's sound; the room's screens, and an Output recording, carry on. While an Output recording runs with privacy on, the Live cameras box shows "⚠ Room recording continues: privacy does not cover it", the Production window's recording clock says so, and turning privacy on says it in a message (1.35.2). Crash recovery restores privacy only if the console itself did not close cleanly; closing a screen or the Stream window doesn't count as a clean close (fixed in 1.35.2). **Privacy Lock** keeps it on: only the main window can unlock it; remotes, control links (HTTP 423), scenes and the Production window cannot turn it off. Locked privacy always mutes the stream's sound. The lock survives a console reload or crash (within 6 hours).
 
 ## Library data
 
 The library lives in the page's `localStorage` (`sanctuary-db`), media in IndexedDB. `migrate()` (`app/js/core/data.js`) brings any older library up to the current format (`dbv`); `tests/fixtures/libraries/` holds libraries in earlier versions' shapes, and the end-to-end tests check each one loads, keeps everything and migrates the same twice. A stored library that can't be read is kept under `sanctuary-db-damaged-<time>` before the app starts with a fresh one, and the operator is told how to restore.
 
-Backups, schedule files (`.sancue`) and dropped library files are checked by `app/js/core/validate.js` before use (shape, sizes, no prototype keys, kinds of schedule item this version knows). Backups are written to `.part`, read back and compared, then renamed; each library backup has a `.sha256` beside it, and a backup that doesn't match is shown as damaged and not restored.
+Backups, schedule files (`.sancue`) and dropped library files are checked by `app/js/core/validate.js` before use (shape, sizes, no prototype keys, kinds of schedule item this version knows). Imports read whole are limited (`IMPORT_MAX`: text 5 MB, JSON and XML 100 MB), as is what a zip entry may unpack to; a zip whose directory claims more than the file holds is refused. Backups: see [BACKUP_RECOVERY.md](BACKUP_RECOVERY.md) (verified writes, checksums, manifests, one operation at a time, verification before restore).
+
+**Storage errors (1.35.2).** Every library write goes through `storeLibrary()`: if the page storage is full, the previous library stays stored, the operator is told once, Diagnostics and the Sunday check say so, and it is retried every 30 s and on every change. IndexedDB transactions settle on abort as well as on error (a full disk used to leave an import or backup waiting for ever), and a closed connection is reopened.
 
 `libraryIntegrity()` (same file) finds what doesn't add up without blocking anything: ids used twice, schedule items, songs, presentations, scenes and settings that point at songs, presentations, media, audio, themes, cameras or layouts that aren't there, and unknown kinds of item. It is logged at start-up, shown in Diagnostics (*Library*) and listed before a restore.
 
@@ -98,5 +105,7 @@ Damaged data can't silently replace good backups:
 The Release workflow (pushing a `v*` tag) lints, tests, builds, writes a CycloneDX SBOM (`scripts/sbom.mjs`: the shipped npm packages and the Electron runtime) and `SHA256SUMS.txt`, checks them with `scripts/verify-release.mjs` (latest.yml's version, path, SHA-512 and size; every checksum; the SBOM), attests build provenance (`gh attestation verify`), and creates a **draft**. Actions are pinned to commit hashes. Code-signing steps are present but do nothing unless the repository is configured for them ([CODE_SIGNING.md](CODE_SIGNING.md)). [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) is the list to go through before publishing, including the hardware tests.
 
 ## Tests
+
+`npm run test:security` runs the security unit tests (`auth`, `http-util`, `payload`, `ipc-path`, `control-api`) and the remote, IPC, Privacy Lock and OBS end-to-end tests; `npm run test:release` the release-file checks.
 
 `npm test` runs, in order: the unit tests (`npm run test:unit`: `scripts/test-unit.mjs` passes each `tests/unit/*.test.mjs` to `node --test` by path, because a directory argument isn't read the same way by every Node version), the QR code check, and the end-to-end suite (`tests/e2e.mjs`), which starts the real app with a throwaway profile, its own ports, a simulated camera and microphone, and drives the pages over DevTools and the main process over the inspector.
