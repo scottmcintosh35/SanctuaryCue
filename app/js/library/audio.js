@@ -154,7 +154,8 @@ async function importFilesNow(files){
       continue; }
     if (f.type.startsWith('audio/') || (!f.type.startsWith('video/') && AUDIO_EXT.test(n))) { try { await importAudio(f); audio++; } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (f.type.startsWith('image/') || f.type.startsWith('video/')) { const id = uid(); await idb.put(id, f); db.media.push({id, name: f.name, type: f.type.startsWith('video') ? 'video' : 'image'}); media++; }
-    else if (n.endsWith('.json')) { try { const d = JSON.parse(await f.text());
+    else if (n.endsWith('.json')) { try { const d = cleanJSON(JSON.parse(await f.text())), probs = libraryProblems(d);
+        if (probs.length) { failed.push(`${f.name}: not a SanctuaryCue backup that can be used (${probs[0]})`); continue; }
         if (confirm('Replace your whole library with this backup?\n\nOK = replace everything · Cancel = just add its songs')) db = migrate(d);
         else for (const s of d.songs || []) if (!song(s.id)) { db.songs.push(s); songs++; }
         db = migrate(db); } catch { toast('Not a valid SanctuaryCue backup'); } }

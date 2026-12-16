@@ -75,15 +75,17 @@ async function restoreBackup(){
   const dayName = n => { const d = n.match(/(\d{4}-\d\d-\d\d)/); return d ? fmtDay(d[1], true) : n; };
   const m = modal('Restore from a backup', `<p class="muted" style="margin-top:0">Pick the backup to go back to. Your library as it is now is saved first, as <i>before-restore</i>, so you can change your mind.</p>
     <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name))}</b>
-      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span></span><button class="sm" data-rs="${esc(b.name)}">Restore</button></div>`).join('')}</div>
+      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span>${b.check === 'damaged' ? ' <b style="color:var(--warn,#e8a33d)">⚠ damaged</b>' : ''}</span><button class="sm" data-rs="${esc(b.name)}" ${b.check === 'damaged' ? 'disabled title="This backup changed after it was saved"' : ''}>Restore</button></div>`).join('')}</div>
     <div class="row" style="margin-top:10px"><div class="grow"></div><button id="rsOther">Another backup file…</button></div>`, null);
   m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); await restoreFrom(r); });
   $('#rsOther', m).onclick = async () => { await restoreFrom(await host.backupPick()); };
 }
 async function restoreFrom(r){
   if (!r || !r.text) { if (r && r.error) toast(r.error); return false; }
-  let d; try { d = JSON.parse(r.text); } catch { toast('That file is not a SanctuaryCue backup'); return false; }
-  if (!d || !Array.isArray(d.songs) || !Array.isArray(d.services)) { toast('That file is not a SanctuaryCue backup'); return false; }
+  if (r.check === 'damaged') { modal('This backup is damaged', `<p><b>${esc(r.name || 'This backup')}</b> has changed since SanctuaryCue saved it (its checksum doesn't match), so it isn't used. Pick an earlier backup.</p>`); return false; }
+  let d; try { d = cleanJSON(JSON.parse(r.text)); } catch { toast('That file is not a SanctuaryCue backup'); return false; }
+  const probs = libraryProblems(d);
+  if (probs.length) { modal('This backup can\'t be used', `<p>${esc(r.name || 'The file')} isn't a SanctuaryCue backup that can be restored:</p><ul>${probs.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="muted">Your library hasn't been changed.</p>`); return false; }
   const info = d._backup || {}, when = info.saved ? new Date(info.saved).toLocaleString() : r.name;
   if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
   // a safety copy of the library as it is now, next to the backup being restored

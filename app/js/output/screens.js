@@ -289,6 +289,9 @@ function buildControl(){
     if (host.stockList && !db.settings.stockDone) setTimeout(() => importStock(false), 800);
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
   setTimeout(offerRecovery, 900);
+  if (DB_DAMAGED) setTimeout(() => { host && host.log && host.log('error', 'the stored library could not be read: ' + DB_DAMAGED);
+    modal('Your library could not be read', `<p>SanctuaryCue couldn't read the songs and schedules it had stored, so it started with the sample library. Nothing was thrown away: the unreadable copy is kept in SanctuaryCue's storage.</p>
+      <p><b>To get your library back:</b> 🛟 Backups → <b>Restore from a backup…</b></p><p class="muted">Reason: ${esc(DB_DAMAGED)}</p>`); }, 1200);
   setTimeout(() => { if (backupDue()) runBackup(false); }, 30000);
   setTimeout(() => preflightBadge(), 2500);
   if (host && host.updateCheck) { host.onUpdate(renderUpd); host.updateState().then(renderUpd);

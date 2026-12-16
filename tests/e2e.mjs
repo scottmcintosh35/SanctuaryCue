@@ -72,6 +72,12 @@ function stopApp() {
 }
 process.on('exit', () => { stopApp(); try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 
+// reload the console the way View → Reload does (the page itself may not navigate)
+async function reloadMain() {
+  await inMain(`(() => { process.mainModule.require('./desktop/context').mainWin.webContents.reload(); return 1; })()`);
+  await sleep(4000); page.close(); page = await connect(isMain);
+  await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
+}
 const isMain = u => u.startsWith('file:') && u.includes('index.html') && !u.includes('view=');
 let page = await connect(isMain);
 await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
@@ -148,10 +154,49 @@ test('undo and redo a schedule change', async () => {
 });
 
 test('the library is saved and comes back after a reload', async () => {
-  await page.run(`db.settings.churchName = 'Test Chapel ' + 42; save(); host.flushStorage(); ${W(600)} location.reload(); return 1;`).catch(() => {});
-  await sleep(4000); page.close(); page = await connect(isMain);
-  await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
-  eq(await page.run(`return db.settings.churchName;`), 'Test Chapel 42', 'church name after reload');
+  const t0 = await page.run(`db.settings.churchName = 'Test Chapel ' + 42; save(); host.flushStorage(); ${W(600)} return performance.timeOrigin;`);
+  await reloadMain();
+  eq(await page.run(`return [db.settings.churchName, performance.timeOrigin > ${t0}];`), ['Test Chapel 42', true], 'church name after a real reload');
+});
+
+test('library migrations: libraries from earlier versions load, keep everything, and migrate the same twice', async () => {
+  const dir = path.join(ROOT, 'tests', 'fixtures', 'libraries');
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    const r = await page.run(`const d0 = JSON.parse(${JSON.stringify(src)}), d = migrate(structuredClone(d0)), again = migrate(JSON.parse(JSON.stringify(d)));
+      const keys = ['media', 'designs', 'cameras', 'layouts', 'scenes', 'audio', 'youtube', 'bibles', 'ccliLog', 'svcTemplates', 'presentations'];
+      return {problems: libraryProblems(d), arrays: keys.filter(k => !Array.isArray(d[k])), dbv: d.dbv, same: JSON.stringify(again) === JSON.stringify(d),
+        songs: d.songs.map(s => [s.id, s.title, s.text, Array.isArray(s.arrangements)]), songs0: d0.songs.map(s => [s.id, s.title, s.text]),
+        svc: d.services.map(s => [s.id, s.name, s.items.length]), svc0: d0.services.map(s => [s.id, s.name, s.items.length]),
+        cur: d.services.some(s => s.id === d.currentServiceId), church: d.settings.churchName, church0: d0.settings.churchName,
+        screens: Object.keys(d.settings.screens).sort(), aspect: d.settings.screens.output.aspect, aspect0: (d0.settings.screens || {}).output?.aspect,
+        themes0: (d0.themes || []).every(t => d.themes.some(x => x.id === t.id)), use: d.songUse, future: d.futureThing, cams: (d.cameras || []).length, cams0: (d0.cameras || []).length};`);
+    eq(r.problems, [], f + ': problems after migrating'); eq(r.arrays, [], f + ': lists that should exist'); eq(r.dbv, 1, f + ': format version');
+    ok(r.same, f + ': migrating twice changes it');
+    eq(r.songs.map(s => s.slice(0, 3)), r.songs0, f + ': songs kept'); ok(r.songs.every(s => s[3]), f + ': songs have arrangements');
+    eq(r.svc, r.svc0, f + ': schedules kept'); ok(r.cur, f + ': the current schedule exists');
+    eq(r.church, r.church0, f + ': settings kept'); eq(r.screens, ['alt', 'foldback', 'foldback2', 'output'], f + ': every screen has settings');
+    if (r.aspect0) eq(r.aspect, r.aspect0, f + ': screen settings kept'); ok(r.themes0, f + ': own themes kept'); eq(r.cams, r.cams0, f + ': cameras kept');
+    if (f === 'v1.0.json') eq(r.use, { s1: ['2025-03-02', '2025-03-09'], s2: ['2025-03-02'] }, 'song use worked out from the CCLI log');
+    if (f === 'v1.34.json') eq(r.future, { kept: true }, 'fields from a newer version are kept');
+  }
+});
+
+test('a stored library that cannot be read is kept aside, not lost', async () => {
+  await page.run(`saveFlush(); localStorage.setItem('sanctuary-db-good', localStorage.getItem('sanctuary-db')); localStorage.setItem('sanctuary-db', '{"songs": [1, 2'); window.save = () => {}; host.flushStorage(); ${W(600)} return 1;`);
+  try {
+    await reloadMain();
+    const r = await page.run(`let m = ''; for (let i = 0; i < 40 && !/could not be read/.test(m); i++) { ${W(200)} m = [...document.querySelectorAll('#modal, .modal')].map(x => x.textContent).join(' '); }
+      const k = Object.keys(localStorage).filter(k => k.startsWith('sanctuary-db-damaged-'));
+      return {damaged: DB_DAMAGED, kept: k.map(x => localStorage.getItem(x)), modal: m};`);
+    ok(r.damaged && r.kept.includes('{"songs": [1, 2'), 'the unreadable library is kept: ' + JSON.stringify(r).slice(0, 300));
+    ok(/could not be read/.test(r.modal) && /Restore from a backup/.test(r.modal), 'and the operator is told: ' + r.modal.slice(0, 200));
+  } finally {   // put the real library back
+    await page.run(`for (const k of Object.keys(localStorage)) if (k.startsWith('sanctuary-db-damaged-')) localStorage.removeItem(k);
+      localStorage.setItem('sanctuary-db', localStorage.getItem('sanctuary-db-good')); localStorage.removeItem('sanctuary-db-good'); window.save = () => {}; host.flushStorage(); ${W(600)} return 1;`);
+    await reloadMain();
+  }
+  eq(await page.run(`document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return [DB_DAMAGED, db.settings.churchName];`), ['', 'Test Chapel 42'], 'the real library is back');
 });
 
 test('run sheet, settings and help open without errors', async () => {
@@ -484,6 +529,44 @@ test('backups: back up, then restore from the list (keeping a copy of the librar
   ok(r.list2.some(n => /^before-restore-/.test(n)), 'safety copy before restoring: ' + r.list2);
   const copy = JSON.parse(fs.readFileSync(path.join(BKDIR, r.list2.find(n => /^before-restore-/.test(n))), 'utf8'));
   ok(copy.songs.some(s => s.title === 'Changed after the backup'), 'the safety copy has the library as it was before restoring');
+});
+
+test('backups are checked: written correctly, a damaged one refused, a file that is not a library refused', async () => {
+  const lib = fs.readdirSync(BKDIR).find(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), file = path.join(BKDIR, lib);
+  const sum = fs.readFileSync(file + '.sha256', 'utf8').split(/\s+/)[0];
+  eq(sum, require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex'), 'the checksum beside the backup matches it');
+  ok(!fs.readdirSync(BKDIR).some(n => n.endsWith('.part')) && !fs.readdirSync(path.join(BKDIR, 'media')).some(n => n.endsWith('.part')), 'no half-written files left');
+  const dir = JSON.stringify(BKDIR), keep = fs.readFileSync(file);
+  try {
+    fs.writeFileSync(file, Buffer.concat([keep.subarray(0, keep.length - 20), Buffer.from('"tampered": 1}      ')]));
+    const r = await page.run(`const list = await host.backupList(${dir}), one = list.find(b => b.name === ${JSON.stringify(lib)});
+      const before = db.songs.length, r = await restoreFrom(await host.backupRead(${dir}, ${JSON.stringify(lib)})), msg = (document.querySelector('#modal.open') || {}).textContent || '';
+      document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return {check: one.check, others: list.filter(b => b !== one).map(b => b.check), restored: r, msg, same: db.songs.length === before};`);
+    eq([r.check, r.restored, r.same], ['damaged', false, true], 'a damaged backup is marked and not restored'); ok(/damaged/.test(r.msg), 'and the operator is told: ' + r.msg.slice(0, 100));
+    ok(r.others.every(c => c === 'ok' || c === 'none'), 'the other backups check out: ' + r.others);
+  } finally { fs.writeFileSync(file, keep); }
+  const bad = await page.run(`const before = JSON.stringify(db), r = await restoreFrom({text: JSON.stringify({songs: [{title: 'no id'}], services: 'x'}), name: 'odd.json', root: ${dir}, check: 'none'}),
+    msg = (document.querySelector('#modal.open') || {}).textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return {r, msg, same: JSON.stringify(db) === before};`);
+  ok(bad.r === false && bad.same && /songs\[0\]\.id is missing/.test(bad.msg) && /services is not a list/.test(bad.msg), 'a file that is not a library is refused with the reasons: ' + bad.msg.slice(0, 200));
+});
+
+test('schedule files are checked before opening, and cannot change prototypes', async () => {
+  const r = await page.run(`const mk = json => new Blob([zipStore([{name: 'schedule.json', data: new TextEncoder().encode(json)}])]);
+    const tryOpen = async json => { try { await openScheduleFile(mk(json)); return 'opened'; } catch (e) { return e.message; } finally { document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); } };
+    const n0 = db.services.length, conf = window.confirm; window.confirm = () => true;   // 'replace the schedule with the same name'
+    const bad = [await tryOpen('{"format":"sanctuarycue-schedule","version":1,"schedule":{"name":"Bad","items":"nope"}}'),
+      await tryOpen('{"format":"sanctuarycue-schedule","version":9,"schedule":{"items":[]}}'), await tryOpen('{"format":"other"}'), await tryOpen('not json')];
+    const n1 = db.services.length, cur = db.currentServiceId;
+    const proto = title => '{"format":"sanctuarycue-schedule","version":1,"schedule":{"name":"Proto test","items":[{"id":"x","type":"song","songId":"pp1"}]},' +
+      '"songs":[{"id":"pp1","title":"' + title + '","text":"x","__proto__":{"polluted":true}}],"themes":[{"id":"ppt","name":"T","__proto__":{"polluted":true}}]}';
+    const o1 = await tryOpen(proto('Proto')), o2 = await tryOpen(proto('Proto 2'));
+    const s = db.songs.find(x => x.id === 'pp1'), t = db.themes.find(x => x.id === 'ppt');
+    const res = {bad, added: n1 - n0, o1, o2, title: s && s.title, protoOk: !!s && Object.getPrototypeOf(s) === Object.prototype && Object.getPrototypeOf(t) === Object.prototype && s.polluted === undefined && ({}).polluted === undefined};
+    window.confirm = conf; db.songs = db.songs.filter(x => x.id !== 'pp1'); db.themes = db.themes.filter(x => x.id !== 'ppt'); db.services = db.services.filter(x => !/^Proto test/.test(x.name)); db.currentServiceId = cur; save(); renderAll();
+    return res;`);
+  ok(/items is not a list/.test(r.bad[0]) && /newer version/.test(r.bad[1]) && /not a SanctuaryCue schedule/.test(r.bad[2]) && /not a SanctuaryCue schedule/.test(r.bad[3]), 'bad schedule files refused: ' + JSON.stringify(r.bad));
+  eq(r.added, 0, 'nothing added by the refused files');
+  eq([r.o1, r.o2, r.title, r.protoOk], ['opened', 'opened', 'Proto 2', true], 'a file with __proto__ keys opens without changing any prototype');
 });
 
 test('Studio: design a graphic, save it to Media, make a matching set and edit it again', async () => {

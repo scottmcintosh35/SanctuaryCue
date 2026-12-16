@@ -101,10 +101,16 @@ function migrate(d){
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
   d.songs.forEach(s => { s.arrangements ||= []; s.lines ??= ''; s.copyright ??= ''; });
   if (!d.services.find(s => s.id === d.currentServiceId)) d.currentServiceId = d.services[0].id;
+  d.dbv = Math.max(DB_VERSION, +d.dbv || 0);
   return d;
 }
-let db;
-try { db = migrate(JSON.parse(localStorage.getItem('sanctuary-db')) || freshDB()); } catch { db = freshDB(); }
+let db, DB_DAMAGED = '';
+// A stored library that can't be read is kept, as it was, under its own name before the app starts with a fresh one,
+// so nothing is lost by the next save (Settings tells the person, and the diagnostic log has the reason).
+{ const raw = localStorage.getItem('sanctuary-db');
+  try { db = migrate(JSON.parse(raw) || freshDB()); }
+  catch (err) { db = migrate(freshDB()); if (raw) { DB_DAMAGED = String(err && err.message || err);
+    try { localStorage.setItem('sanctuary-db-damaged-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-'), raw); } catch {} } } }
 setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
 /* Undo / redo: a copy of the library is kept before each change (changes within a second count as one) */
 const UNDO = {past: [], future: [], cur: null, t: 0, max: 40};

@@ -1,0 +1,8 @@
+{"songs":[{"id":"s1","title":"Amazing Grace","text":"[Verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me","ccli":"22025","author":"John Newton"},
+  {"id":"s2","title":"Our Own Song","text":"[Chorus]\nWritten by our worship team"}],
+ "services":[{"id":"svc1","name":"Sunday 2 March","items":[{"id":"i1","type":"song","songId":"s1"},{"id":"i2","type":"text","title":"Welcome","text":"Welcome!"},{"id":"i3","type":"song","songId":"s2"}]}],
+ "currentServiceId":"svc1",
+ "themes":[{"id":"mytheme","name":"Our blue","bg":"#123456","color":"#ffffff","font":"Arial","size":60}],
+ "media":[],
+ "ccliLog":[{"songId":"s1","date":"2025-03-02"},{"songId":"s1","date":"2025-03-09"},{"songId":"s2","date":"2025-03-02"}],
+ "settings":{"churchName":"Grace Church","defaultThemeId":"mytheme","screens":{"output":{"display":"auto","aspect":"4:3"}}}}

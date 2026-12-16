@@ -1,0 +1,9 @@
+{"songs":[{"id":"s1","title":"How Great","text":"[Verse 1]\nO Lord my God","lines":"","arrangements":[{"id":"a1","name":"Short","order":["Verse 1"]}]},{"id":"s2","title":"Doxology","text":"Praise God"}],
+ "services":[{"id":"svcA","name":"Morning","items":[{"id":"h1","type":"header","title":"Worship"},{"id":"i1","type":"song","songId":"s1","arrangementId":"a1"},{"id":"i2","type":"presentation","presId":"p1"}],"notes":"Bring the banner"},
+   {"id":"svcB","name":"Evening","items":[]}],
+ "currentServiceId":"gone",
+ "themes":[{"id":"classic","name":"Classic","bg":"#000","color":"#fff"}],
+ "media":[{"id":"m1","name":"Cross.jpg","type":"image"}],"audio":[{"id":"au1","name":"Walk in"}],"designs":[{"id":"d1","name":"Sermon title"}],
+ "presentations":[{"id":"p1","title":"Announcements","text":"[A]\nPotluck Sunday"}],"youtube":[],"bibles":[],
+ "ccliLog":[],"songUse":{"s1":["2025-06-01"]},
+ "settings":{"churchName":"Hope Chapel","themesV2":true,"backupOn":true,"backupRoot":"D:\\SanctuaryCue Backup","screens":{"output":{"display":"auto","aspect":"16:9"},"alt":{"enabled":true,"display":"2"},"foldback":{"enabled":true,"layout":"current-next"}}}}
