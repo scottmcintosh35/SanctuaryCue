@@ -1,0 +1,39 @@
+# Dependencies: a pull request that adds or upgrades a package with a known vulnerability (moderate or worse), or
+# with a licence that isn't allowed, fails its check. Every week, and on every change to the package files, npm audit
+# checks what is installed now.
+name: Dependencies
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ['package.json', 'package-lock.json', '.github/workflows/dependencies.yml']
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate
+          deny-licenses: GPL-2.0-only, GPL-3.0-only, AGPL-3.0-only, AGPL-3.0-or-later
+  audit:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: What ships with the app (production dependencies)
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Build tools (reported, not failing the run)
+        run: npm audit --audit-level=high || echo "::warning::npm audit found issues in build tools; see the log"

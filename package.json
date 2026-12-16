@@ -11,6 +11,9 @@
     "lint": "eslint .",
     "test": "node --test tests/unit/ && node tests/qr.mjs app/js/studio/qr.js && node tests/e2e.mjs"
   },
+  "overrides": {
+    "semver@^7.0.0": "^7.8.6"
+  },
   "build": {
     "appId": "org.sanctuarycue.presenter",
     "productName": "SanctuaryCue",

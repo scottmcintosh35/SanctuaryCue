@@ -1,0 +1,25 @@
+# Dependabot: weekly pull requests for npm packages and GitHub Actions. Security updates come as soon as an advisory
+# is published (switched on in the repository's Security settings). Each pull request runs the Build check.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      electron-builder:
+        patterns: ['electron-builder', 'electron-updater', 'app-builder-lib']
+    # Electron itself changes the app's whole runtime: one pull request per major version, tested by hand before release
+    ignore:
+      - dependency-name: electron
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
