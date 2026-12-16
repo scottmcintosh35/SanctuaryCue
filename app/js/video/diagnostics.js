@@ -47,7 +47,7 @@ async function diagSnapshot(){
     const key = camKey(camDev(c)), seen = wins.map(p => p.cams && p.cams[key]).filter(Boolean);
     const nc = m && m.netcams.find(n => n.id === c.id);
     let s = seen.length ? `${seen[0].w} × ${seen[0].h} · ${seen.map(x => x.fps.toFixed(0)).join(' / ')} fps shown${seen.some(x => x.dropped) ? ` · ${seen.reduce((a, x) => a + x.dropped, 0)} frames dropped in 2 s ⚠` : ''}` : 'not on any screen';
-    if (c.net) s += nc ? ` · connection: ${nc.state === 'live' ? `receiving ${nc.fps} fps` : nc.state}${nc.error ? ' (' + nc.error + ')' : ''}${nc.restarts ? ` · reconnected ${nc.restarts}×` : ''}` : ' · not connected';
+    if (c.net) s += nc ? ` · connection: ${nc.state === 'live' ? `receiving ${nc.fps} fps` : nc.state}${nc.error ? ' (' + nc.error + ')' : ''}${nc.restarts ? ` · reconnected ${nc.restarts}×` : ''}${nc.skipped ? ` · ${nc.skipped} pictures skipped for a busy window` : ''}${nc.pendingBytes > 1e6 ? ` · ${(nc.pendingBytes / 1e6).toFixed(1)} MB waiting ⚠` : ''}${nc.splitDropped ? ` · unreadable data dropped ${nc.splitDropped}×` : ''}` : ' · not connected';
     camRows.push([`${c.net ? '📡' : '📷'} ${c.name}`, s]);
   }
   sec('Cameras', camRows.length ? camRows : [['', 'No cameras.']]);

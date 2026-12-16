@@ -1,7 +1,10 @@
 /* Network cameras (RTSP, SRT, RTMP, HTTP): FFmpeg (the church's own copy) reads the stream and turns it into JPEG
    pictures of the chosen size, which go to the windows showing the camera through the app's own messaging (no network
    port is opened). One FFmpeg per camera, started when a window shows it, stopped a few seconds after none does,
-   restarted when the connection drops. Passwords: see secrets.js. */
+   restarted when the connection drops. Passwords: see secrets.js.
+   Backpressure, end to end: FFmpeg's output is split into pictures keeping only the newest (mjpeg.js); each window
+   gets one picture at a time and says when it has drawn it (netcam-ack); until then only the newest picture waits
+   for it, so a busy or frozen window never builds a queue of old pictures in either process. */
 const { app } = require('electron');
 const ctx = require('./context');
 const ipc = require('./ipc');
@@ -13,9 +16,11 @@ const { FrameSplitter } = require('./mjpeg');
 
 // stallMs: a camera that was sending and stops for this long is restarted (it may stay connected and send nothing).
 // connectMs: one that has not sent a picture this long after starting is tried again. maxBuf: see mjpeg.js.
-const LIMITS = { stallMs: 8000, connectMs: 20000, maxBuf: 8 * 1024 * 1024 };
+// ackMs: a window that hasn't said it drew its picture within this time gets the next one anyway (so a lost reply
+// can't stop a camera for good).
+const LIMITS = { stallMs: 8000, connectMs: 20000, maxBuf: 8 * 1024 * 1024, ackMs: 2000 };
 
-const netcams = new Map();   // id -> {cfg, proc, subs: Set<webContents>, state, error, buf, retry, tries, stopT, frames}
+const netcams = new Map();   // id -> {cfg, proc, subs: Set<webContents>, out: Map<webContents, {busy, at, pending}>, state, error, retry, tries, stopT, frames, sent, skipped}
 let netcamCfg = {};
 const watched = new WeakSet();   // windows that already have their 'destroyed' listener          // id -> {url, user, w, h, fps, transport} from the main window (no passwords)
 
@@ -70,8 +75,28 @@ function netcamStart(n){
     n.lastFrame = Date.now(); n.frames = (n.frames || 0) + count;
     if (n.state !== 'live') { n.state = 'live'; n.error = ''; n.tries = 0; netcamTell(n); log('info', `network camera ${c.name || n.id}: receiving`); }
     const bytes = new Uint8Array(frame);   // only the newest picture goes out
-    for (const wc of n.subs) if (!wc.isDestroyed()) wc.send('netcam-frame', n.id, bytes);
+    for (const wc of n.subs) if (!wc.isDestroyed()) offer(n, wc, bytes);
   });
+  n.split = split;
+}
+// One picture at a time per window: send it now if the window is free, otherwise let it wait in place of any older one.
+function offer(n, wc, bytes) {
+  let st = n.out.get(wc); if (!st) n.out.set(wc, st = { busy: false, at: 0, pending: null });
+  if (st.busy && Date.now() - st.at < LIMITS.ackMs) { if (st.pending) n.skipped = (n.skipped || 0) + 1; st.pending = bytes; return; }
+  deliver(n, wc, st, bytes);
+}
+function deliver(n, wc, st, bytes) {
+  st.busy = true; st.at = Date.now(); st.pending = null; n.sent = (n.sent || 0) + 1;
+  wc.send('netcam-frame', n.id, bytes);
+}
+function acked(n, wc) {
+  const st = n.out.get(wc); if (!st) return;
+  st.busy = false;
+  if (st.pending && !wc.isDestroyed() && n.subs.has(wc)) deliver(n, wc, st, st.pending);
+}
+// A window that goes away, reloads or crashes lets go of its cameras (a reloaded page asks again for what it shows).
+function release(wc, why) {
+  for (const x of netcams.values()) { x.out.delete(wc); if (x.subs.delete(wc)) { netcamIdle(x); if (why) log('info', `network camera ${(netcamCfg[x.id] || {}).name || x.id}: released by a window (${why})`); } }
 }
 // A camera that stays connected but stops sending, or never starts: stop FFmpeg; its ending restarts it.
 function netcamWatch(n) {
@@ -88,7 +113,9 @@ function netcamIdle(n){ clearTimeout(n.stopT); if (!n.subs.size) n.stopT = setTi
 function stopAll() { for (const n of netcams.values()) { n.subs.clear(); netcamStop(n); } }
 // For diagnostics
 const running = () => [...netcams.values()].filter(n => n.proc).length;
-const summary = () => [...netcams.values()].map(n => ({ id: n.id, state: n.state, error: n.error, fps: n.state === 'live' ? n.fps || 0 : 0, restarts: Math.max(0, (n.starts || 1) - 1), shownIn: n.subs.size }));
+const summary = () => [...netcams.values()].map(n => ({ id: n.id, state: n.state, error: n.error, fps: n.state === 'live' ? n.fps || 0 : 0, restarts: Math.max(0, (n.starts || 1) - 1), shownIn: n.subs.size, pid: n.proc ? n.proc.pid : null,
+  received: n.frames || 0, sent: n.sent || 0, skipped: n.skipped || 0, waiting: [...n.out.values()].filter(s => s.pending).length,
+  pendingBytes: n.split && n.proc ? n.split.pending : 0, splitDropped: n.split ? n.split.dropped : 0 }));
 
 function register() {
   ipc.on('netcam-config', 'main', (_e, list) => {
@@ -105,17 +132,22 @@ function register() {
     const n = netcams.get(id); if (n && (n.proc || n.retry)) { netcamStop(n); if (n.subs.size) netcamStart(n); }
     return true;
   }, false);
-  ipc.handle('netcam-has-pass', 'main', (_e, id) => hasSecret(id), false);
+  ipc.handle('netcam-has-pass', 'main', (_e, id) => typeof id === 'string' && hasSecret(id), false);
   ipc.on('netcam-sub', 'app', (e, id, on) => {
-    if (typeof id !== 'string') return;
-    let n = netcams.get(id); if (!n) { n = { id, subs: new Set(), state: 'off', error: '' }; netcams.set(id, n); }
+    if (typeof id !== 'string' || id.length > 64) return;
+    let n = netcams.get(id); if (!n) { n = { id, subs: new Set(), out: new Map(), state: 'off', error: '' }; netcams.set(id, n); }
     const wc = e.sender;
     // one 'destroyed' listener per window, however often it shows and hides cameras
-    if (on && !watched.has(wc)) { watched.add(wc); wc.once('destroyed', () => { for (const x of netcams.values()) if (x.subs.delete(wc)) netcamIdle(x); }); }
+    if (on && !watched.has(wc)) { watched.add(wc);
+      wc.once('destroyed', () => release(wc));
+      wc.on('render-process-gone', () => release(wc, 'its page stopped'));
+      wc.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) release(wc, 'reloaded'); });
+    }
     if (on) { n.subs.add(wc);
       clearTimeout(n.stopT); if (!n.proc && !n.retry) netcamStart(n); else wc.send('netcam-state', { id, state: n.state, error: n.error }); }
-    else { n.subs.delete(wc); netcamIdle(n); }
+    else { n.subs.delete(wc); n.out.delete(wc); netcamIdle(n); }
   });
+  ipc.on('netcam-ack', 'app', (e, id) => { const n = typeof id === 'string' && netcams.get(id); if (n) acked(n, e.sender); });
   app.on('before-quit', stopAll);
   setInterval(() => { for (const n of netcams.values()) { n.fps = (n.frames || 0) - (n.f0 || 0); n.f0 = n.frames || 0; netcamWatch(n); } }, 1000).unref();
 }

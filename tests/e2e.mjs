@@ -65,7 +65,7 @@ async function inMain(expr) {
   const t = (await (await fetch(`http://127.0.0.1:${IPORT}/json/list`)).json())[0];
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   const r = await new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id === 1) res(m.result?.result?.value); };
-    ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } })); });
+    ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
   ws.close(); return r;
 }
 function stopApp() {
@@ -374,7 +374,31 @@ test('remote server 1.35.1: POST preferred, keys in headers, host names and othe
   ok(/old PIN addresses turned off, new PIN/.test(fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n')), 'logged');
   // put the test profile back as it was (other tests use the PIN and the old addresses)
   await inMain(`(() => { const s = process.mainModule.require('./desktop/settings'); Object.assign(s.cfg(), {pin: ${JSON.stringify(PIN)}, legacyPin: true}); s.saveCfg(); return 1; })()`);
-  await page.run(`document.querySelector('#modal').classList.remove('open'); return await host.remoteEnable(false, 'obs');`);
+  await page.run(`document.querySelector('#modal').classList.remove('open'); return 1;`);   // the OBS overlay stays on, as the test profile has it
+});
+
+test('IPC: only registered SanctuaryCue windows, by role, with size limits', async () => {
+  const ch = await inMain(`process.mainModule.require('./desktop/ipc').channels.map(c => c[2])`);
+  ok(ch.length > 50 && !ch.includes('any'), 'no channel is open to any sender');
+  // a window the shell didn't register, with the bridge and a SanctuaryCue page, gets nothing
+  const r = await inMain(`(async () => { const { BrowserWindow } = process.mainModule.require('electron'); const path = process.mainModule.require('path');
+    const w = new BrowserWindow({ show: false, webPreferences: { preload: path.join(process.cwd(), 'preload.js'), sandbox: true, contextIsolation: true } });
+    await w.loadFile(path.join(process.cwd(), 'app', 'remote.html'));
+    const out = await w.webContents.executeJavaScript('Promise.all([window.sanctuaryHost.fonts(), window.sanctuaryHost.displays(), window.sanctuaryHost.remoteInfo()])');
+    w.destroy(); return out; })()`);
+  eq(r, [null, null, null], 'an unregistered window is refused, even for fonts and displays');
+  // the console and a screen are registered with their roles
+  ok(Array.isArray(await page.run(`return await host.displays();`)), 'the console gets displays');
+  await page.run(`openWin('output', 'sanctuary-output', 'width=640,height=360'); ${W(2500)} return 1;`);
+  const out = await connect(u => u.includes('view=output'));
+  ok(Array.isArray(await out.run(`return await host.displays();`)), 'the Output gets displays (role app)');
+  eq(await out.run(`return await host.remoteInfo();`), null, 'but not the console-only remote settings');
+  out.close();
+  // too large: refused and logged, the app carries on
+  await page.run(`host.screensConfig({big: 'x'.repeat(200000)}); host.netcamConfig(Array.from({length: 40000}, (_, i) => ({id: 'n' + i, url: 'rtsp://x'}))); ${W(400)} return 1;`);
+  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  ok(/ipc fonts: refused \(not an allowed window\)/.test(logs) && /ipc screens-config: refused \(too large\)/.test(logs) && /ipc netcam-config: refused \(too large\)/.test(logs), 'refusals are logged');
+  ok(!/x{1000}/.test(logs), 'the oversized message was not written');
 });
 
 test('the OBS Browser Source gets the live words, and refuses a wrong PIN', async () => {
@@ -864,6 +888,54 @@ test('network cameras recover: FFmpeg that cannot start, a picture that freezes,
   } finally {
     await inMain(`(() => { const c = ${M('settings')}.cfg(); ${old ? `c.ffmpeg = ${JSON.stringify(old)}` : 'delete c.ffmpeg'}; ${M('netcams')}.LIMITS.stallMs = 8000; return 1; })()`);
     await page.run(`document.querySelector('#netpic2')?.remove(); db.cameras = []; save(); broadcast(); return 1;`);
+    cam.closeAllConnections(); cam.close();
+  }
+});
+
+// SANCTUARYCUE_SOAK_SECS=3600 runs this for an hour (a soak test before a release); the suite runs it for 30 s.
+test('network cameras over time: steady memory, one picture at a time for a busy window, released on reload, FFmpeg stopped', async () => {
+  let ff = null; try { ff = execFileSync('where.exe', ['ffmpeg'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)[0].trim(); } catch {}
+  if (!ff) { console.log('    (skipped: FFmpeg is not installed on this computer)'); return; }
+  const secs = Math.max(20, +process.env.SANCTUARYCUE_SOAK_SECS || 30);
+  const jpg = path.join(PROFILE, 'soak.jpg');
+  execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720', '-frames:v', '1', '-q:v', '3', jpg], { windowsHide: true });
+  const frame = fs.readFileSync(jpg); let written = 0;
+  // a camera sending 30 pictures a second for as long as it is connected
+  const cam = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+    const t = setInterval(() => { res.write(frame); written++; }, 33); res.on('close', () => clearInterval(t)); });
+  await new Promise(r => cam.listen(0, '127.0.0.1', r));
+  const M = m => `process.mainModule.require('./desktop/${m}')`, S = `${M('netcams')}.summary().find(n => n.id === 's1')`;
+  const mem = () => inMain(`process.memoryUsage().heapUsed`);
+  try {
+    await page.run(`db.cameras = [{id: 's1', net: true, name: 'Soak', deviceId: 'net:s1', url: 'http://127.0.0.1:${cam.address().port}/cam', user: '', transport: 'tcp', w: 1280, h: 720, fps: 30, presets: []}];
+      save(); broadcast(); const p = camPicture(camDev(db.cameras[0]), {}); p.id = 'soakpic'; document.body.appendChild(p);
+      for (let i = 0; i < 100 && (netStates.get('s1') || {}).state !== 'live'; i++) ${W(200)} return (netStates.get('s1') || {}).state;`);
+    await sleep(3000);
+    const m0 = await mem(), r0 = await page.run(`return netFeeds.get('s1').frames;`), samples = [];
+    const end = Date.now() + secs * 1000;
+    while (Date.now() < end) { await sleep(Math.min(5000, end - Date.now())); samples.push({ s: await inMain(S), heap: await mem() }); }
+    const r1 = await page.run(`return netFeeds.get('s1').frames;`), last = samples.at(-1).s;
+    ok(r1 - r0 > secs * 30 * 0.6, `pictures drawn: ${r1 - r0} in ${secs} s (the camera sent ${written} in all)`);
+    ok(samples.every(x => x.s.waiting <= 1 && x.s.pendingBytes < 2 * frame.length), 'never more than one picture waiting, nothing piling up in the splitter: ' + JSON.stringify(samples.map(x => [x.s.waiting, x.s.pendingBytes])));
+    ok(Math.max(...samples.map(x => x.heap)) - m0 < 40e6, `main process memory steady: ${((Math.max(...samples.map(x => x.heap)) - m0) / 1e6).toFixed(1)} MB more than at the start`);
+    eq([last.state, last.restarts, last.splitDropped], ['live', 0, 0], 'live all along, no reconnects, nothing unreadable');
+    // a window that stops drawing for 3 seconds: the main process holds one picture for it, not 90
+    const sk0 = last.skipped;
+    await page.run(`const t = Date.now(); while (Date.now() - t < 3000) {} return 1;`);
+    const busy = await inMain(S);
+    ok(busy.skipped - sk0 > 40 && busy.waiting <= 1, `pictures for the busy window were replaced, not queued (${busy.skipped - sk0} skipped, ${busy.waiting} waiting)`);
+    const after = await page.run(`const a = netFeeds.get('s1').frames; ${W(1500)} return [netFeeds.get('s1').frames - a, netFeeds.get('s1').skipped || 0];`);
+    ok(after[0] > 20 && after[1] < 5, `drawing again at once, with no backlog to work through: ${after[0]} pictures in 1.5 s, ${after[1]} skipped in the page`);
+    // the console reloads: it lets go of the camera, FFmpeg stops 5 s later
+    const pid = (await inMain(S)).pid; ok(pid, 'FFmpeg running');
+    await page.run(`document.querySelector('#soakpic')?.remove(); db.cameras = []; save(); return 1;`);
+    await reloadMain();
+    await sleep(7000);
+    const gone = await inMain(`(() => { const s = ${S}; let alive = true; try { process.kill(${pid}, 0); } catch { alive = false; } return [s ? s.shownIn : 0, s ? s.pid : null, alive, ${M('procs')}.count()]; })()`);
+    eq(gone, [0, null, false, 0], 'released on reload, FFmpeg stopped and gone');
+    ok(/released by a window \(reloaded\)/.test(fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n')), 'logged');
+  } finally {
+    await page.run(`document.querySelector('#soakpic')?.remove(); db.cameras = []; save(); broadcast(); return 1;`);
     cam.closeAllConnections(); cam.close();
   }
 });
