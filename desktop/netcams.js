@@ -1,0 +1,102 @@
+/* Network cameras (RTSP, SRT, RTMP, HTTP): FFmpeg (the church's own copy) reads the stream and turns it into JPEG
+   pictures of the chosen size, which go to the windows showing the camera through the app's own messaging (no network
+   port is opened). One FFmpeg per camera, started when a window shows it, stopped a few seconds after none does,
+   restarted when the connection drops. Passwords: see secrets.js. */
+const { app } = require('electron');
+const ctx = require('./context');
+const ipc = require('./ipc');
+const { log } = require('./log');
+const { findFfmpeg } = require('./ffmpeg');
+const { getSecret, hasSecret, setSecret, redact } = require('./secrets');
+
+const netcams = new Map();   // id -> {cfg, proc, subs: Set<webContents>, state, error, buf, retry, tries, stopT, frames}
+let netcamCfg = {};          // id -> {url, user, w, h, fps, transport} from the main window (no passwords)
+
+function netcamUrl(id){
+  const c = netcamCfg[id]; if (!c) return null;
+  const u = new URL(c.url), pass = getSecret(id);
+  if (u.protocol === 'srt:') { if (pass) u.searchParams.set('passphrase', pass); if (!u.searchParams.has('mode')) u.searchParams.set('mode', 'caller'); }
+  else if (c.user || pass) { u.username = encodeURIComponent(c.user || ''); u.password = encodeURIComponent(pass); }
+  return u.toString();
+}
+function netcamTell(n){ const msg = { id: n.id, state: n.state, error: n.error };
+  for (const wc of [...n.subs, ctx.mainWin && ctx.mainWin.webContents].filter(Boolean)) if (!wc.isDestroyed()) wc.send('netcam-state', msg); }
+function netcamStart(n){
+  clearTimeout(n.retry); n.retry = null;
+  const ff = findFfmpeg(), c = netcamCfg[n.id];
+  if (!ff) { n.state = 'error'; n.error = 'needs FFmpeg (see the Cameras window)'; return netcamTell(n); }
+  if (!c) { n.state = 'error'; n.error = 'unknown camera'; return netcamTell(n); }
+  let url; try { url = netcamUrl(n.id); } catch { n.state = 'error'; n.error = 'the address is not valid'; return netcamTell(n); }
+  const w = Math.max(160, Math.min(3840, +c.w || 1280)), h = Math.max(90, Math.min(2160, +c.h || 720)), fps = Math.max(5, Math.min(60, +c.fps || 30));
+  const rtsp = /^rtsps?:/i.test(url);
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...(rtsp ? ['-rtsp_transport', c.transport === 'udp' ? 'udp' : 'tcp', '-timeout', '5000000'] : ['-rw_timeout', '5000000']),
+    '-fflags', 'nobuffer', '-flags', 'low_delay', '-threads', '2', '-i', url, '-an', '-filter_threads', '1', '-threads', '1',
+    // two decoding threads and one picture-encoding thread: by default FFmpeg starts one encoder thread per core, which
+    // took about 200 MB a camera on a 24-core PC; one thread takes about 45 MB and keeps up with 1080p at 30 fps
+    '-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,fps=${fps}`, '-q:v', '5', '-f', 'mjpeg', 'pipe:1'];
+  n.state = 'connecting'; n.error = ''; n.buf = Buffer.alloc(0); n.starts = (n.starts || 0) + 1; netcamTell(n);
+  log('info', `network camera ${c.name || n.id}: connecting to ${redact(c.url, n.id)}`);
+  const p = n.proc = require('child_process').spawn(ff, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let errText = '';
+  p.stderr.on('data', d => { errText = (errText + d).slice(-600); });
+  p.stdout.on('data', d => {
+    n.buf = n.buf.length ? Buffer.concat([n.buf, d]) : d;
+    for (;;) {   // whole JPEG pictures: from the start marker FFD8 to the end marker FFD9 (FFmpeg's pictures carry nothing else)
+      const s = n.buf.indexOf(Buffer.from([0xff, 0xd8])); if (s < 0) { n.buf = Buffer.alloc(0); break; }
+      const e = n.buf.indexOf(Buffer.from([0xff, 0xd9]), s + 2); if (e < 0) { if (s) n.buf = n.buf.subarray(s); break; }
+      const frame = n.buf.subarray(s, e + 2); n.buf = n.buf.subarray(e + 2);
+      if (n.state !== 'live') { n.state = 'live'; n.error = ''; n.tries = 0; netcamTell(n); log('info', `network camera ${c.name || n.id}: receiving`); }
+      n.frames = (n.frames || 0) + 1;
+      for (const wc of n.subs) if (!wc.isDestroyed()) wc.send('netcam-frame', n.id, new Uint8Array(frame));
+    }
+  });
+  p.on('error', err => { errText = err.message; });
+  p.on('exit', code => {
+    if (n.proc !== p) return; n.proc = null;
+    if (!n.subs.size) { n.state = 'off'; return; }
+    const why = redact(errText.trim().split(/\r?\n/).pop() || `stopped (${code})`, n.id), was = n.state;
+    n.state = 'error';
+    n.error = /401|Unauthorized/i.test(why) ? 'the user name or password was refused'
+      : /404|Not Found/i.test(why) ? 'the camera has no stream at that address (check the path after the port)'
+      : was === 'live' ? 'the connection dropped: reconnecting'
+      : /refused|timed out|Network is unreachable|No route|I\/O error|Connection setup/i.test(why) ? (/^srt:/i.test(c.url) ? 'no picture: the camera isn\'t sending, or the address or passphrase is wrong' : 'cannot reach the camera at that address')
+      : /Invalid data|could not find codec|Unsupported/i.test(why) ? 'the camera sends a format FFmpeg can\'t read' : why.slice(0, 160);
+    netcamTell(n); log('warn', `network camera ${c.name || n.id}: ${n.error} (${why.slice(0, 200)})`);
+    n.tries = (n.tries || 0) + 1; n.retry = setTimeout(() => n.subs.size && netcamStart(n), Math.min(10000, 1500 * n.tries));
+  });
+}
+function netcamStop(n){ clearTimeout(n.retry); n.retry = null; if (n.proc) { const p = n.proc; n.proc = null; try { p.kill(); } catch {} } n.state = 'off'; }
+function netcamIdle(n){ clearTimeout(n.stopT); if (!n.subs.size) n.stopT = setTimeout(() => { if (!n.subs.size) { netcamStop(n); log('info', `network camera ${(netcamCfg[n.id] || {}).name || n.id}: stopped (not shown)`); } }, 5000); }
+function stopAll() { for (const n of netcams.values()) { n.subs.clear(); netcamStop(n); } }
+// For diagnostics
+const running = () => [...netcams.values()].filter(n => n.proc).length;
+const summary = () => [...netcams.values()].map(n => ({ id: n.id, state: n.state, error: n.error, fps: n.state === 'live' ? n.fps || 0 : 0, restarts: Math.max(0, (n.starts || 1) - 1), shownIn: n.subs.size }));
+
+function register() {
+  ipc.on('netcam-config', 'main', (_e, list) => {
+    if (!Array.isArray(list)) return;
+    const next = {}, prev = netcamCfg;
+    for (const c of list.slice(0, 32)) if (c && typeof c.id === 'string' && /^(rtsps?|srt|rtmps?|https?|udp|rtp):\/\//i.test(String(c.url || '')))
+      next[c.id] = { url: String(c.url).slice(0, 500), user: String(c.user || '').slice(0, 100), name: String(c.name || '').slice(0, 60), w: +c.w || 1280, h: +c.h || 720, fps: +c.fps || 30, transport: c.transport === 'udp' ? 'udp' : 'tcp' };
+    netcamCfg = next;
+    for (const [id, n] of netcams) if (JSON.stringify(prev[id]) !== JSON.stringify(next[id]) && n.subs.size) { netcamStop(n); netcamStart(n); }
+  });
+  ipc.handle('netcam-pass', 'main', (_e, id, pass) => {
+    if (typeof id !== 'string') return false;
+    if (!setSecret(id, pass)) return false;
+    const n = netcams.get(id); if (n && (n.proc || n.retry)) { netcamStop(n); if (n.subs.size) netcamStart(n); }
+    return true;
+  }, false);
+  ipc.handle('netcam-has-pass', 'main', (_e, id) => hasSecret(id), false);
+  ipc.on('netcam-sub', 'app', (e, id, on) => {
+    if (typeof id !== 'string') return;
+    let n = netcams.get(id); if (!n) { n = { id, subs: new Set(), state: 'off', error: '' }; netcams.set(id, n); }
+    const wc = e.sender;
+    if (on) { if (!n.subs.has(wc)) { n.subs.add(wc); wc.once('destroyed', () => { n.subs.delete(wc); netcamIdle(n); }); }
+      clearTimeout(n.stopT); if (!n.proc && !n.retry) netcamStart(n); else wc.send('netcam-state', { id, state: n.state, error: n.error }); }
+    else { n.subs.delete(wc); netcamIdle(n); }
+  });
+  app.on('before-quit', stopAll);
+  setInterval(() => { for (const n of netcams.values()) { n.fps = (n.frames || 0) - (n.f0 || 0); n.f0 = n.frames || 0; } }, 1000).unref();
+}
+module.exports = { register, running, summary, stopAll };

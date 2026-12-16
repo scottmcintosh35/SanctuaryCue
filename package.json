@@ -16,6 +16,7 @@
     "productName": "SanctuaryCue",
     "files": [
       "main.js",
+      "desktop/**/*",
       "preload.js",
       "easyworship.js",
       "app/**/*"
