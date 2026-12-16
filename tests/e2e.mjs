@@ -996,6 +996,46 @@ test('network cameras over time: steady memory, one picture at a time for a busy
   }
 });
 
+test('network cameras: a window that stops answering is suspended with a bounded queue, resumes, and made-up answers free nothing', async () => {
+  let ff = null; try { ff = execFileSync('where.exe', ['ffmpeg'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)[0].trim(); } catch {}
+  if (!ff) { console.log('    (skipped: FFmpeg is not installed on this computer)'); return; }
+  const jpg = path.join(PROFILE, 'gate.jpg');
+  execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360', '-frames:v', '1', '-q:v', '5', jpg], { windowsHide: true });
+  const frame = fs.readFileSync(jpg);
+  const cam = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+    const t = setInterval(() => res.write(frame), 33); res.on('close', () => clearInterval(t)); });
+  await new Promise(r => cam.listen(0, '127.0.0.1', r));
+  const L = `process.mainModule.require('./desktop/netcams').LIMITS`, keep = await inMain(`({...${L}})`);
+  const S = `process.mainModule.require('./desktop/netcams').summary().find(n => n.id === 'g1')`;
+  try {
+    await inMain(`(() => { Object.assign(${L}, {suspendMs: 3000, probeMs: 2000, maxProbes: 3}); return 1; })()`);
+    await page.run(`db.cameras = [{id: 'g1', net: true, name: 'Gate', deviceId: 'net:g1', url: 'http://127.0.0.1:${cam.address().port}/cam', user: '', transport: 'tcp', w: 640, h: 360, fps: 30, presets: []}];
+      save(); broadcast(); const p = camPicture(camDev(db.cameras[0]), {}); p.id = 'gatepic'; document.body.appendChild(p);
+      for (let i = 0; i < 100 && (netStates.get('g1') || {}).state !== 'live'; i++) ${W(200)} return (netStates.get('g1') || {}).state;`);
+    await sleep(2500);
+    const a = await inMain(S);
+    ok(a.sent > 30 && a.ackMs !== null && a.suspendedNow === 0, `pictures flowing, answered in about ${a.ackMs} ms`);
+    // answers for pictures that were never sent, or twice: counted, and they free nothing
+    await page.run(`host.netcamAck('g1', 99999999); host.netcamAck('g1', 1); host.netcamAck('g1', 1); host.netcamAck('g1'); ${W(300)} return 1;`);
+    const b = await inMain(S); ok(b.badAcks - a.badAcks >= 3 && b.onTheirWay <= 2, `made-up answers ignored (${b.badAcks - a.badAcks} counted), ${b.onTheirWay} on their way`);
+    // the page freezes for 12 s: the main process sends at most 2 + 3 probes, then holds nothing more for it
+    const s0 = (await inMain(S)).sent;
+    page.run(`const t = Date.now(); while (Date.now() - t < 12000) {} return 1;`).catch(() => {});
+    await sleep(11000);
+    const f = await inMain(S);
+    ok(f.suspendedNow === 1 && f.suspensions >= 1, 'the frozen window is suspended: ' + JSON.stringify({ suspendedNow: f.suspendedNow, suspensions: f.suspensions }));
+    ok(f.sent - s0 <= 2 + 3, `at most 2 + 3 probe pictures went to it while frozen: ${f.sent - s0}`);
+    ok(/a window stopped answering for 3 s; pictures paused for it/.test(fs.readdirSync(path.join(PROFILE, 'logs')).map(x => fs.readFileSync(path.join(PROFILE, 'logs', x), 'utf8')).join('\n')), 'logged');
+    await sleep(3000);
+    const g = await inMain(S), drawn = await page.run(`const a = netFeeds.get('g1').frames; ${W(1500)} return netFeeds.get('g1').frames - a;`);
+    ok(g.suspendedNow === 0 && drawn > 20, `answering again: resumed, ${drawn} pictures drawn in 1.5 s`);
+  } finally {
+    await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
+    await page.run(`document.querySelector('#gatepic')?.remove(); db.cameras = []; save(); broadcast(); return 1;`);
+    cam.closeAllConnections(); cam.close();
+  }
+});
+
 test('recording recovery: the Stream window crashing, reloading or getting stuck while recording', async () => {
   const L = `process.mainModule.require('./desktop/recording').LIMITS`, keep = await inMain(`({...${L}})`);
   const SW = `process.mainModule.require('./desktop/context').streamWin`;

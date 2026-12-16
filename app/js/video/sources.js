@@ -98,14 +98,14 @@ function netFeed(d){
 if (host && host.onNetcamFrame) {
   // Each picture is acknowledged once drawn (or skipped), so the main process sends the next one only then: no queue
   // of old pictures can build up here (see netcams.js).
-  const ack = id => host.netcamAck && host.netcamAck(id);
-  host.onNetcamFrame(async (id, bytes) => {
-    const n = netFeeds.get(id); if (!n) return ack(id);
-    if (n.busy) { n.skipped = (n.skipped || 0) + 1; return ack(id); }   // still drawing (a lost reply): skip rather than fall behind
+  const ack = (id, seq) => host.netcamAck && host.netcamAck(id, seq);
+  host.onNetcamFrame(async (id, bytes, seq) => {
+    const n = netFeeds.get(id); if (!n) return ack(id, seq);
+    if (n.busy) { n.skipped = (n.skipped || 0) + 1; return ack(id, seq); }   // still drawing (a lost reply): skip rather than fall behind
     n.busy = true;
     try { const b = await createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}));
       try { await n.write(b); } finally { b.close(); } const first = !n.last; n.last = Date.now(); n.frames++; if (first || (netStates.get(id) || {}).state !== 'live') { netStates.set(id, {id, state: 'live', error: ''}); if (first) camWake(); } } catch { n.errors = (n.errors || 0) + 1; }
-    n.busy = false; ack(id);
+    n.busy = false; ack(id, seq);
   });
   host.onNetcamState(s => { netStates.set(s.id, s); camWake(); });
 }
