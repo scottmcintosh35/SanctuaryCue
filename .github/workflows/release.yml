@@ -38,8 +38,14 @@ jobs:
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1; }
       - name: Check the scripts
         run: npm run lint
-      - name: Test
-        run: npm test
+      - name: Unit tests
+        run: npm run test:unit
+      - name: QR code tests
+        run: npm run test:qr
+      - name: Release check tests
+        run: npm run test:release
+      - name: End-to-end tests
+        run: npm run test:e2e
 
       - name: Build (unsigned)
         if: env.WIN_SIGNING != 'azure'

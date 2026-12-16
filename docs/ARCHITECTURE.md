@@ -99,4 +99,4 @@ The Release workflow (pushing a `v*` tag) lints, tests, builds, writes a Cyclone
 
 ## Tests
 
-`npm test` runs, in order: the unit tests (`node --test tests/unit/`), the QR code check, and the end-to-end suite (`tests/e2e.mjs`), which starts the real app with a throwaway profile, its own ports, a simulated camera and microphone, and drives the pages over DevTools and the main process over the inspector.
+`npm test` runs, in order: the unit tests (`npm run test:unit`: `scripts/test-unit.mjs` passes each `tests/unit/*.test.mjs` to `node --test` by path, because a directory argument isn't read the same way by every Node version), the QR code check, and the end-to-end suite (`tests/e2e.mjs`), which starts the real app with a throwaway profile, its own ports, a simulated camera and microphone, and drives the pages over DevTools and the main process over the inspector.

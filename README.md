@@ -175,7 +175,9 @@ You need [Node.js](https://nodejs.org/) 20 or newer.
 npm install
 npm start          # run SanctuaryCue
 npm run lint       # check the code with ESLint
-npm test           # start the app and test it (close SanctuaryCue first)
+npm test           # unit, QR and end-to-end tests (the last starts the app: close SanctuaryCue first)
+npm run test:unit  # unit tests only (no app);  also test:qr, test:e2e, test:security, test:release
+npm run test:e2e -- "remote|privacy"   # only the end-to-end tests whose names contain one of these
 npm run dist       # build the installer and portable exe into dist/
 ```
 

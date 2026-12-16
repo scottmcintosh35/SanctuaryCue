@@ -1,7 +1,8 @@
 // End-to-end tests: start the real SanctuaryCue (Electron) with a throwaway profile and drive it
 // through the Chrome DevTools protocol, the way an operator would use it on a Sunday.
 //   npm test                 run everything
-//   npm test -- schedule     run only the tests whose name contains "schedule"
+//   npm run test:e2e -- schedule          run only the tests whose name contains "schedule"
+//   npm run test:e2e -- "remote|privacy"  several, separated by |
 // Needs nothing beyond the app's own dependencies (Node 22+ for the built-in WebSocket).
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -18,7 +19,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = require('electron');            // path to electron.exe (downloads it on first use)
 const PORT = 9400 + Math.floor(Math.random() * 400), IPORT = PORT + 500;   // DevTools for the pages, and the inspector for the main process
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'sanctuarycue-test-'));
-const only = process.argv.slice(2).join(' ').toLowerCase();
+// several names: separated by | ("remote server|privacy lock")
+const only = process.argv.slice(2).join(' ').toLowerCase().split('|').map(s => s.trim()).filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // The phone remote's web server (OBS overlay and control links) on its own port and PIN, so a real
 // SanctuaryCue on this computer is never touched.
@@ -1180,7 +1182,7 @@ test('closing the app saves a backup of the latest changes, and finishes a recor
 /* ---------- run ---------- */
 let pass = 0, fail = 0;
 for (const t of tests) {
-  if (only && !t.name.toLowerCase().includes(only)) continue;
+  if (only.length && !only.some(o => t.name.toLowerCase().includes(o))) continue;
   const t0 = Date.now();
   try { await t.fn(); pass++; console.log(`  ✓ ${t.name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }
   catch (e) { fail++; console.log(`  ✕ ${t.name}\n      ${String(e.message || e).replace(/\n/g, '\n      ')}`); }

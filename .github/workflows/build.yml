@@ -5,7 +5,7 @@ name: Build check
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'main.js', 'desktop/**', 'preload.js', 'easyworship.js', 'package.json', 'package-lock.json', 'tests/**', '.github/workflows/**']
+    paths: ['app/**', 'main.js', 'desktop/**', 'preload.js', 'easyworship.js', 'package.json', 'package-lock.json', 'tests/**', 'scripts/**', '.github/workflows/**']
   pull_request:
   workflow_dispatch:
 
@@ -24,8 +24,14 @@ jobs:
       - run: npm ci
       - name: Check the scripts (ESLint parses every file and finds names that are not defined)
         run: npm run lint
-      - name: Test (starts the real app and drives it)
-        run: npm test
+      - name: Unit tests
+        run: npm run test:unit
+      - name: QR code tests
+        run: npm run test:qr
+      - name: Release check tests
+        run: npm run test:release
+      - name: End-to-end tests (starts the real app and drives it)
+        run: npm run test:e2e
       - name: Build
         run: npx electron-builder --win --dir --publish never
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
