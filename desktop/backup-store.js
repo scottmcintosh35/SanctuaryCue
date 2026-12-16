@@ -67,7 +67,7 @@ async function cleanParts(root, ageMs = 10 * 60e3) {
   for (const dir of [root, path.join(root, 'media'), path.join(root, 'bibles')]) {
     let names = []; try { names = await fs.promises.readdir(dir); } catch { continue; }
     for (const f of names) if (f.endsWith('.part')) {
-      try { const st = await fs.promises.stat(path.join(dir, f)); if (Date.now() - st.mtimeMs >= ageMs) { await fs.promises.unlink(path.join(dir, f)); n++; } } catch {}
+      try { const st = await fs.promises.stat(path.join(dir, f)); if (ageMs <= 0 || Date.now() - st.mtimeMs >= ageMs) { await fs.promises.unlink(path.join(dir, f)); n++; } } catch {}
     }
   }
   return n;
