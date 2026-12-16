@@ -9,7 +9,7 @@
     "start": "electron .",
     "dist": "electron-builder --win nsis portable --publish never",
     "lint": "eslint .",
-    "test": "node tests/qr.mjs app/js/studio/qr.js && node tests/e2e.mjs"
+    "test": "node --test tests/unit/ && node tests/qr.mjs app/js/studio/qr.js && node tests/e2e.mjs"
   },
   "build": {
     "appId": "org.sanctuarycue.presenter",

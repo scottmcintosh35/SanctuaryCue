@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   remoteEnable: (on, which) => ipcRenderer.invoke('remote-enable', !!on, which || 'enabled'),
   obsLive: s => ipcRenderer.send('obs-live', s),
   remoteNewPin: () => ipcRenderer.invoke('remote-newpin'),
+  remoteNewKey: which => ipcRenderer.invoke('remote-newkey', which),
+  remoteSet: o => ipcRenderer.invoke('remote-set', o),
   screensConfig: cfg => ipcRenderer.send('screens-config', cfg),
   displays: () => ipcRenderer.invoke('displays'),
   identifyDisplays: () => ipcRenderer.invoke('identify-displays'),

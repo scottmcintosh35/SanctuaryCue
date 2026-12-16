@@ -6,6 +6,7 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -230,6 +231,60 @@ test('Stream Deck / Companion control links need the PIN and drive the slides', 
   await api('msg?text=Car%20lights%20on&secs=20'); await sleep(300); eq(await page.run(`return live.message;`), 'Car lights on', 'alert');
   await api('hideMsg'); await api('black'); await sleep(300); eq(await page.run(`return [live.message, live.black];`), ['', true], 'after hideMsg and black');
   await api('black'); const st = await api('state'); ok(st.body && st.body.slide && st.body.slide.text, 'state has the live slide');
+});
+
+// a raw request (fetch won't send some headers, such as Origin)
+const raw = (method, p, headers = {}, body) => new Promise((res, rej) => {
+  const r = http.request({ host: '127.0.0.1', port: WEB, method, path: p, headers }, x => { let d = ''; x.on('data', c => d += c); x.on('end', () => res({ status: x.statusCode, headers: x.headers, body: d })); });
+  r.on('error', rej); if (body != null) r.write(body); r.end();
+});
+test('remote server: separate keys, checked methods, commands and bodies, no cross-site use', async () => {
+  const info = await page.run(`return await host.remoteInfo();`), K = info.apiKey, J = { 'Content-Type': 'application/json' };
+  ok(/^[\w-]{24}$/.test(K) && /^[\w-]{24}$/.test(info.obsKey) && K !== info.obsKey, 'keys');
+  ok(info.legacyPin && info.perms.privacy && info.perms.record, 'an upgrade keeps the old PIN addresses and permissions');
+  eq((await raw('GET', `/api/next?key=${K}`)).status, 200, 'control link with its key');
+  eq((await raw('GET', `/api/prev?key=${info.obsKey}`)).status, 401, 'the OBS key on a control link');
+  eq((await raw('GET', `/obs?key=${K}`)).status, 401, 'the control-link key on the OBS page');
+  eq((await raw('GET', `/obs?key=${info.obsKey}`)).status, 200, 'the OBS page with its key');
+  const h = (await raw('GET', `/api/state?key=${K}`)).headers;
+  eq([h['access-control-allow-origin'], h['x-content-type-options'], h['cache-control']], [undefined, 'nosniff', 'no-store'], 'headers');
+  eq((await raw('OPTIONS', `/api/next?key=${K}`)).status, 405, 'OPTIONS (no CORS)');
+  eq((await raw('DELETE', `/api/next?key=${K}`)).status, 405, 'DELETE');
+  eq((await raw('POST', `/api/state?key=${K}`)).status, 405, 'POST to state');
+  eq((await raw('GET', `/api/item?n=abc&key=${K}`)).status, 400, 'a bad parameter');
+  eq((await raw('GET', `/api/%E0%A4%A?key=${K}`)).status, 400, 'a badly encoded address');
+  eq((await raw('POST', `/api/msg?key=${K}`, J, JSON.stringify({ text: 'Sent as JSON', secs: 5 }))).status, 200, 'POST with JSON');
+  await sleep(300); eq(await page.run(`return live.message;`), 'Sent as JSON', 'alert from JSON'); await api('hideMsg');
+  eq((await raw('POST', `/api/next?key=${K}`, { ...J, Origin: 'https://evil.example' }, '{}')).status, 403, 'POST from another web site');
+  eq((await raw('POST', `/api/msg?key=${K}`, { 'Content-Type': 'text/plain' }, 'hi')).status, 415, 'not JSON');
+  eq((await raw('POST', `/api/msg?key=${K}`, J, '[1,2]')).status, 400, 'JSON that is not an object');
+  eq((await raw('POST', `/api/msg?key=${K}`, J, JSON.stringify({ text: 'x'.repeat(6000) }))).status, 413, 'too large');
+  // permissions for privacy, recording and cameras
+  await page.run(`return await host.remoteSet({perms: {privacy: false, record: false, production: false}});`);
+  for (const c of ['privacy', 'recStart', 'camCut?cam=1']) eq((await raw('GET', `/api/${c}&key=${K}`.replace(/^(\/api\/\w+)&/, '$1?'))).status, 403, c + ' without permission');
+  eq(await page.run(`return !!live.privacy;`), false, 'privacy unchanged');
+  await page.run(`return await host.remoteSet({perms: {privacy: true, record: true, production: true}});`);
+  // old PIN addresses can be turned off
+  await page.run(`return await host.remoteSet({legacyPin: false});`);
+  eq((await raw('GET', `/api/next?pin=${PIN}`)).status, 401, 'PIN on a control link once old addresses are off');
+  eq((await raw('GET', `/obs?pin=${PIN}`)).status, 401, 'PIN on the OBS page once old addresses are off');
+  await page.run(`return await host.remoteSet({legacyPin: true});`);
+  // the phone remote: its own PIN, and only the commands its page offers
+  await page.run(`return await host.remoteEnable(true);`);
+  const P = { ...J, 'x-pin': PIN };
+  eq((await raw('POST', '/cmd', P, JSON.stringify({ cmd: 'privacy' }))).status, 403, 'phone asking for privacy');
+  eq((await raw('POST', '/cmd', P, JSON.stringify({ cmd: 'goto', itemId: '../../x' }))).status, 400, 'phone with a bad item');
+  eq((await raw('POST', '/cmd', P, JSON.stringify({ cmd: 'nothing' }))).status, 404, 'phone with an unknown command');
+  eq((await raw('POST', '/cmd', { ...J, 'x-key': K }, JSON.stringify({ cmd: 'next' }))).status, 401, 'the control-link key on the phone remote');
+  eq((await raw('GET', '/cmd', P)).status, 405, 'GET /cmd');
+  eq((await raw('POST', '/cmd', { ...P, Origin: `http://127.0.0.1:${WEB}` }, JSON.stringify({ cmd: 'next' }))).status, 204, 'the phone page itself');
+  eq((await raw('GET', '/state', P)).status, 200, 'phone state');
+  await page.run(`return await host.remoteEnable(false);`);
+  // this computer only
+  const loc = await page.run(`const i = await host.remoteSet({bind: 'local'}); await new Promise(r => setTimeout(r, 400)); return i;`);
+  eq([loc.bind, loc.urls.length], ['local', 0], 'this computer only: no network addresses offered');
+  eq((await raw('GET', `/api/state?key=${K}`)).status, 200, 'still answers on this computer');
+  await page.run(`await host.remoteSet({bind: 'all'}); await new Promise(r => setTimeout(r, 400)); return 1;`);
 });
 
 test('the OBS Browser Source gets the live words, and refuses a wrong PIN', async () => {

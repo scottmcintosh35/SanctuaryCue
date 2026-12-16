@@ -16,8 +16,8 @@ function receiverMedia(){
 function rsend(msg){ try { bc && bc.postMessage(msg); } catch {} try { window.opener && window.opener.postMessage(msg, '*'); } catch {} }
 function listen(fn){
   if (VIEW === 'obs') {   // OBS Browser Source: the live slides arrive from SanctuaryCue's own small web server
-    const pin = new URLSearchParams(location.search).get('pin') || '';
-    const es = new EventSource('/obs/events?pin=' + encodeURIComponent(pin));
+    const q = new URLSearchParams(location.search), key = q.get('key');   // the OBS key (1.35); older addresses carry the PIN
+    const es = new EventSource('/obs/events?' + (key ? 'key=' + encodeURIComponent(key) : 'pin=' + encodeURIComponent(q.get('pin') || '')));
     es.onmessage = e => { try { fn({type: 'live', live: JSON.parse(e.data)}); } catch {} };
     return;
   }
