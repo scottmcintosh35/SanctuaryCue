@@ -8,9 +8,16 @@ const ipc = require('./ipc');
 const { log } = require('./log');
 const { findFfmpeg } = require('./ffmpeg');
 const { getSecret, hasSecret, setSecret, redact } = require('./secrets');
+const procs = require('./procs');
+const { FrameSplitter } = require('./mjpeg');
+
+// stallMs: a camera that was sending and stops for this long is restarted (it may stay connected and send nothing).
+// connectMs: one that has not sent a picture this long after starting is tried again. maxBuf: see mjpeg.js.
+const LIMITS = { stallMs: 8000, connectMs: 20000, maxBuf: 8 * 1024 * 1024 };
 
 const netcams = new Map();   // id -> {cfg, proc, subs: Set<webContents>, state, error, buf, retry, tries, stopT, frames}
-let netcamCfg = {};          // id -> {url, user, w, h, fps, transport} from the main window (no passwords)
+let netcamCfg = {};
+const watched = new WeakSet();   // windows that already have their 'destroyed' listener          // id -> {url, user, w, h, fps, transport} from the main window (no passwords)
 
 function netcamUrl(id){
   const c = netcamCfg[id]; if (!c) return null;
@@ -34,29 +41,19 @@ function netcamStart(n){
     // two decoding threads and one picture-encoding thread: by default FFmpeg starts one encoder thread per core, which
     // took about 200 MB a camera on a 24-core PC; one thread takes about 45 MB and keeps up with 1080p at 30 fps
     '-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,fps=${fps}`, '-q:v', '5', '-f', 'mjpeg', 'pipe:1'];
-  n.state = 'connecting'; n.error = ''; n.buf = Buffer.alloc(0); n.starts = (n.starts || 0) + 1; netcamTell(n);
+  n.state = 'connecting'; n.error = ''; n.stall = ''; n.starts = (n.starts || 0) + 1; n.startedAt = Date.now(); netcamTell(n);
   log('info', `network camera ${c.name || n.id}: connecting to ${redact(c.url, n.id)}`);
-  const p = n.proc = require('child_process').spawn(ff, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const split = new FrameSplitter(LIMITS.maxBuf);
   let errText = '';
-  p.stderr.on('data', d => { errText = (errText + d).slice(-600); });
-  p.stdout.on('data', d => {
-    n.buf = n.buf.length ? Buffer.concat([n.buf, d]) : d;
-    for (;;) {   // whole JPEG pictures: from the start marker FFD8 to the end marker FFD9 (FFmpeg's pictures carry nothing else)
-      const s = n.buf.indexOf(Buffer.from([0xff, 0xd8])); if (s < 0) { n.buf = Buffer.alloc(0); break; }
-      const e = n.buf.indexOf(Buffer.from([0xff, 0xd9]), s + 2); if (e < 0) { if (s) n.buf = n.buf.subarray(s); break; }
-      const frame = n.buf.subarray(s, e + 2); n.buf = n.buf.subarray(e + 2);
-      if (n.state !== 'live') { n.state = 'live'; n.error = ''; n.tries = 0; netcamTell(n); log('info', `network camera ${c.name || n.id}: receiving`); }
-      n.frames = (n.frames || 0) + 1;
-      for (const wc of n.subs) if (!wc.isDestroyed()) wc.send('netcam-frame', n.id, new Uint8Array(frame));
-    }
-  });
-  p.on('error', err => { errText = err.message; });
-  p.on('exit', code => {
+  // one ending for every way FFmpeg can stop: could not start, the connection failed or dropped, or it was stopped
+  const p = n.proc = procs.spawn(ff, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }, (err, code) => {
     if (n.proc !== p) return; n.proc = null;
     if (!n.subs.size) { n.state = 'off'; return; }
-    const why = redact(errText.trim().split(/\r?\n/).pop() || `stopped (${code})`, n.id), was = n.state;
+    const why = err ? `${err.code || ''} ${err.message}`.trim() : redact(errText.trim().split(/\r?\n/).pop() || `stopped (${code})`, n.id), was = n.state;
     n.state = 'error';
-    n.error = /401|Unauthorized/i.test(why) ? 'the user name or password was refused'
+    n.error = err && code == null ? 'FFmpeg could not start: check FFmpeg in the Cameras window'
+      : n.stall ? n.stall
+      : /401|Unauthorized/i.test(why) ? 'the user name or password was refused'
       : /404|Not Found/i.test(why) ? 'the camera has no stream at that address (check the path after the port)'
       : was === 'live' ? 'the connection dropped: reconnecting'
       : /refused|timed out|Network is unreachable|No route|I\/O error|Connection setup/i.test(why) ? (/^srt:/i.test(c.url) ? 'no picture: the camera isn\'t sending, or the address or passphrase is wrong' : 'cannot reach the camera at that address')
@@ -64,6 +61,27 @@ function netcamStart(n){
     netcamTell(n); log('warn', `network camera ${c.name || n.id}: ${n.error} (${why.slice(0, 200)})`);
     n.tries = (n.tries || 0) + 1; n.retry = setTimeout(() => n.subs.size && netcamStart(n), Math.min(10000, 1500 * n.tries));
   });
+  if (!p) return;
+  p.stderr.on('data', d => { errText = (errText + d).slice(-600); });
+  p.stdout.on('data', d => {
+    const { frame, count } = split.push(d);
+    if (split.dropped && !n.dropLogged) { n.dropLogged = true; log('warn', `network camera ${c.name || n.id}: picture data without picture ends; dropped`); }
+    if (!frame) return;
+    n.lastFrame = Date.now(); n.frames = (n.frames || 0) + count;
+    if (n.state !== 'live') { n.state = 'live'; n.error = ''; n.tries = 0; netcamTell(n); log('info', `network camera ${c.name || n.id}: receiving`); }
+    const bytes = new Uint8Array(frame);   // only the newest picture goes out
+    for (const wc of n.subs) if (!wc.isDestroyed()) wc.send('netcam-frame', n.id, bytes);
+  });
+}
+// A camera that stays connected but stops sending, or never starts: stop FFmpeg; its ending restarts it.
+function netcamWatch(n) {
+  if (!n.proc || n.stall) return;
+  const t = Date.now(), name = (netcamCfg[n.id] || {}).name || n.id;
+  if (n.state === 'live' && t - (n.lastFrame || t) > LIMITS.stallMs) n.stall = 'the picture stopped: reconnecting';
+  else if (n.state === 'connecting' && t - (n.startedAt || t) > LIMITS.connectMs) n.stall = 'no picture yet: trying again';
+  else return;
+  log('warn', `network camera ${name}: ${n.stall}`);
+  try { n.proc.kill(); } catch {}
 }
 function netcamStop(n){ clearTimeout(n.retry); n.retry = null; if (n.proc) { const p = n.proc; n.proc = null; try { p.kill(); } catch {} } n.state = 'off'; }
 function netcamIdle(n){ clearTimeout(n.stopT); if (!n.subs.size) n.stopT = setTimeout(() => { if (!n.subs.size) { netcamStop(n); log('info', `network camera ${(netcamCfg[n.id] || {}).name || n.id}: stopped (not shown)`); } }, 5000); }
@@ -92,11 +110,13 @@ function register() {
     if (typeof id !== 'string') return;
     let n = netcams.get(id); if (!n) { n = { id, subs: new Set(), state: 'off', error: '' }; netcams.set(id, n); }
     const wc = e.sender;
-    if (on) { if (!n.subs.has(wc)) { n.subs.add(wc); wc.once('destroyed', () => { n.subs.delete(wc); netcamIdle(n); }); }
+    // one 'destroyed' listener per window, however often it shows and hides cameras
+    if (on && !watched.has(wc)) { watched.add(wc); wc.once('destroyed', () => { for (const x of netcams.values()) if (x.subs.delete(wc)) netcamIdle(x); }); }
+    if (on) { n.subs.add(wc);
       clearTimeout(n.stopT); if (!n.proc && !n.retry) netcamStart(n); else wc.send('netcam-state', { id, state: n.state, error: n.error }); }
     else { n.subs.delete(wc); netcamIdle(n); }
   });
   app.on('before-quit', stopAll);
-  setInterval(() => { for (const n of netcams.values()) { n.fps = (n.frames || 0) - (n.f0 || 0); n.f0 = n.frames || 0; } }, 1000).unref();
+  setInterval(() => { for (const n of netcams.values()) { n.fps = (n.frames || 0) - (n.f0 || 0); n.f0 = n.frames || 0; netcamWatch(n); } }, 1000).unref();
 }
-module.exports = { register, running, summary, stopAll };
+module.exports = { register, running, summary, stopAll, LIMITS };

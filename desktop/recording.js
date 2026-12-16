@@ -9,6 +9,18 @@ const ctx = require('./context');
 const ipc = require('./ipc');
 const { log } = require('./log');
 const { findFfmpeg } = require('./ffmpeg');
+const procs = require('./procs');
+
+// Free space: a recording needs minFreeMB to start, and stops by itself (cleanly) if the drive gets below stopFreeMB
+// while recording (checked every checkMs). quitWaitMs: how long closing SanctuaryCue waits for recordings to finish.
+const LIMITS = { minFreeMB: 2048, stopFreeMB: 500, checkMs: 10000, quitWaitMs: 8000 };
+const MB = 1048576;
+async function freeBytes(dir) { try { const st = await fs.promises.statfs(dir); return st.bavail * st.bsize; } catch { return null; } }
+const gb = b => (b / 1073741824).toFixed(b < 10 * 1073741824 ? 1 : 0);
+const plainWriteError = err => err && err.code === 'ENOSPC' ? 'the disk is full' : err && (err.code === 'EPERM' || err.code === 'EACCES') ? 'SanctuaryCue may not write to the recordings folder'
+  : `could not write (${err && (err.code || err.message)})`;
+let monitor = null, quitting = false;
+const converting = new Map();   // MP4 file being written -> its FFmpeg
 
 const recs = new Map();   // 'stream' | 'output' -> {file, out, bytes, since}
 let lastRec = null;
@@ -18,28 +30,56 @@ const recFolder = () => process.env.SANCTUARYCUE_REC_DIR || path.join(app.getPat
 const recState = () => recs.size ? { on: true, file: path.basename([...recs.values()][0].file), files: [...recs.values()].map(r => path.basename(r.file)),
   bytes: [...recs.values()].reduce((a, r) => a + r.bytes, 0), since: Math.min(...[...recs.values()].map(r => r.since)) } : { on: false, last: lastRec };
 const recTell = () => ctx.toMain('rec-state', recState());
+// Close one recording's file. Resolves once the file is finished (also after a write error).
 function recClose(why, kind = 'stream'){
-  const r = recs.get(kind); if (!r) return; recs.delete(kind);
-  r.out.end(() => { lastRec = { file: path.basename(r.file), bytes: r.bytes, secs: Math.round((Date.now() - r.since) / 1000), why: why || '' };
-    log('info', `recording saved: ${path.basename(r.file)} (${Math.round(r.bytes / 1048576)} MB, ${lastRec.secs} s)${why ? ' · ' + why : ''}`); recTell();
-    recToMp4(r.file); });
+  const r = recs.get(kind); if (!r) return Promise.resolve(); recs.delete(kind);
+  if (!recs.size) { clearInterval(monitor); monitor = null; }
+  return new Promise(res => {
+    let done = false;
+    const fin = () => { if (done) return; done = true;
+      lastRec = { file: path.basename(r.file), bytes: r.bytes, secs: Math.round((Date.now() - r.since) / 1000), why: why || '' };
+      log('info', `recording saved: ${path.basename(r.file)} (${Math.round(r.bytes / MB)} MB, ${lastRec.secs} s)${why ? ' · ' + why : ''}`); recTell();
+      if (quitting) log('info', `recording kept as ${path.extname(r.file).slice(1).toUpperCase()} (SanctuaryCue was closing)`); else recToMp4(r.file);
+      res(); };
+    if (r.out.destroyed || r.out.writableFinished) fin(); else { r.out.once('error', fin); r.out.end(fin); }
+  });
+}
+// Ask the recording windows to finish (they send their last piece, then rec-end); a window that can't is closed here.
+async function recStopAll(why){
+  for (const k of [...recs.keys()]) { const w = recWins()[k];
+    try { const ok = await w.webContents.executeJavaScript(`recEnd(${JSON.stringify(why || '')})`, true); if (!ok) recClose(why, k); } catch { recClose(why, k); } }
+}
+function startMonitor(){
+  if (monitor) return;
+  monitor = setInterval(async () => {
+    if (!recs.size) return;
+    const free = await freeBytes(recFolder());
+    if (free != null && free < LIMITS.stopFreeMB * MB) { log('warn', `recording stopped: only ${gb(free)} GB free`); recStopAll('the disk is nearly full'); }
+  }, LIMITS.checkMs);
+  monitor.unref();
 }
 // With FFmpeg on this computer, the finished MKV is copied into an MP4 (no re-encoding: seconds, not minutes), which
 // every editing program opens with its length known. The MKV is removed only once the MP4 is complete.
 function recToMp4(file){
   const ff = findFfmpeg(); if (!ff || !/\.mkv$/i.test(file)) return;
   const mp4 = file.replace(/\.mkv$/i, '.mp4');
-  require('child_process').execFile(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-c', 'copy', '-movflags', '+faststart', mp4], { windowsHide: true, timeout: 30 * 60000 }, err => {
+  const child = procs.execFile(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-c', 'copy', '-movflags', '+faststart', mp4], { windowsHide: true, timeout: 30 * 60000 }, err => {
+    converting.delete(mp4);
+    if (quitting) return;
     let ok = !err; try { ok = ok && fs.statSync(mp4).size > 1000; } catch { ok = false; }
     if (ok) { try { fs.unlinkSync(file); } catch {} if (lastRec && lastRec.file === path.basename(file)) lastRec = { ...lastRec, file: path.basename(mp4), mp4: true }; log('info', `recording copied to ${path.basename(mp4)}`); recTell(); }
     else { try { fs.unlinkSync(mp4); } catch {} log('warn', `recording kept as MKV (MP4 copy failed: ${err ? err.message.split('\n')[0] : 'empty'})`); }
   });
+  if (child) converting.set(mp4, child);
 }
 function register() {
   ipc.handle('rec-start', 'main', async (_e, what) => {
     if (recs.size) return { ok: true, ...recState() };
     const kinds = what === 'both' ? ['stream', 'output'] : what === 'output' ? ['output'] : ['stream'];
     const name = { stream: 'the Stream window', output: 'the Output' }, notes = [];
+    try { fs.mkdirSync(recFolder(), { recursive: true }); } catch (err) { return { ok: false, error: 'Recording could not start: ' + plainWriteError(err) }; }
+    const free = await freeBytes(recFolder());
+    if (free != null && free < LIMITS.minFreeMB * MB) return { ok: false, error: `Recording could not start: only ${gb(free)} GB free on the recordings drive (it needs at least ${gb(LIMITS.minFreeMB * MB)} GB)` };
     const d = new Date(), p2 = n => String(n).padStart(2, '0'), stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`;
     for (const k of kinds) {
       const w = recWins()[k];
@@ -50,22 +90,36 @@ function register() {
       fs.mkdirSync(recFolder(), { recursive: true });
       const file = path.join(recFolder(), `SanctuaryCue ${stamp}${k === 'output' ? ' Output' : ''}.${r.ext === 'mkv' ? 'mkv' : 'webm'}`);
       const rr = { file, out: fs.createWriteStream(file), bytes: 0, since: Date.now() }; recs.set(k, rr);
-      rr.out.on('error', err => { log('error', 'recording: ' + err.message); recClose('could not write: ' + err.message, k); });
+      rr.out.on('error', err => { const why = plainWriteError(err); log('error', `recording ${k}: ${why} (${err.message})`); recClose(why, k);
+        try { w.webContents.executeJavaScript(`recEnd(${JSON.stringify(why)})`, true).catch(() => {}); } catch {} });
       log('info', `recording started: ${path.basename(file)} (${r.mime})`);
     }
-    recTell();
+    recTell(); if (recs.size) startMonitor();
     if (!recs.size) return { ok: false, error: 'Recording could not start: ' + notes.join('; ') };
     return { ok: true, ...recState(), note: notes.join('; ') };
   });
   ipc.on('rec-chunk', recKind, (e, bytes) => { const r = recs.get(recKind(e)); if (!r || !(bytes instanceof Uint8Array)) return; r.out.write(Buffer.from(bytes)); r.bytes += bytes.length; });
   ipc.on('rec-end', recKind, (e, why) => recClose(typeof why === 'string' ? why.slice(0, 200) : '', recKind(e)));
-  ipc.handle('rec-stop', 'main', async () => {
-    if (!recs.size) return recState();
-    for (const k of [...recs.keys()]) { const w = recWins()[k];
-      try { await w.webContents.executeJavaScript('recEnd()', true); } catch { recClose('', k); } }
-    return recState();
-  }, () => recState());
+  ipc.handle('rec-stop', 'main', async () => { if (recs.size) await recStopAll(''); return recState(); }, () => recState());
+  // Closing SanctuaryCue while recording: the windows finish their files first (at most quitWaitMs), then it closes.
+  app.on('before-quit', e => {
+    if (quitting || !recs.size) { quitting = true; return; }
+    e.preventDefault(); quitting = true; log('info', 'closing: finishing the recording first');
+    const end = Date.now() + LIMITS.quitWaitMs;
+    recStopAll('SanctuaryCue was closed').then(async () => {
+      while (recs.size && Date.now() < end) await new Promise(r => setTimeout(r, 100));
+      await Promise.all([...recs.keys()].map(k => recClose('SanctuaryCue was closed', k)));
+    }).finally(() => app.quit());
+  });
+  // An MP4 copy still running when SanctuaryCue closes is stopped (procs.killAll) and its unfinished MP4 removed;
+  // the MKV it was made from is complete and stays.
+  app.on('will-quit', () => {
+    if (!converting.size) return;
+    for (const c of converting.values()) { try { c.kill(); } catch {} }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);   // let FFmpeg let go of the file
+    for (const mp4 of converting.keys()) { try { fs.unlinkSync(mp4); log('info', `unfinished MP4 copy removed: ${path.basename(mp4)}`); } catch {} }
+  });
   ipc.handle('rec-state', 'main', () => recState());
   ipc.handle('rec-folder', 'main', () => { fs.mkdirSync(recFolder(), { recursive: true }); shell.openPath(recFolder()); });
 }
-module.exports = { register, recClose, recState, recFolder };
+module.exports = { register, recClose, recState, recFolder, LIMITS };

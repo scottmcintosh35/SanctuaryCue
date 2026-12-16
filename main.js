@@ -13,6 +13,7 @@ const windows = require('./desktop/windows');
 const remote = require('./desktop/remote-server');
 const files = require('./desktop/files');
 const webWindows = require('./desktop/web-windows');
+const procs = require('./desktop/procs');
 
 // Windows treats a window that other windows cover completely as hidden, and Chromium then stops drawing it. The screens,
 // the Stream window (captured by OBS and recorded) and the Production window must keep drawing when covered.
@@ -20,6 +21,8 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 process.on('uncaughtExceptionMonitor', err => log('error', 'main: ' + (err && err.stack || err)));
 process.on('unhandledRejection', err => log('error', 'main (promise): ' + (err && err.stack || err)));
 
+// Programs SanctuaryCue started (FFmpeg, PowerShell) never outlive it.
+app.on('will-quit', () => { const n = procs.killAll(); if (n) log('info', `closing: stopped ${n} program${n === 1 ? '' : 's'} still running`); });
 for (const m of [windows, remote, files, webWindows, require('./desktop/ffmpeg'), require('./desktop/media-tools'), require('./desktop/netcams'),
   require('./desktop/recording'), require('./desktop/backups'), require('./desktop/updates'), require('./desktop/diagnostics')]) m.register();
 

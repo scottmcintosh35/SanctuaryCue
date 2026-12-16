@@ -702,6 +702,62 @@ test('network camera (SRT through FFmpeg): an encrypted passphrase, a wrong one 
   }
 });
 
+test('network cameras recover: FFmpeg that cannot start, a picture that freezes, and no listeners piling up', async () => {
+  let ff = null; try { ff = execFileSync('where.exe', ['ffmpeg'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)[0].trim(); } catch {}
+  if (!ff) { console.log('    (skipped: FFmpeg is not installed on this computer)'); return; }
+  // a camera on a small web server that sends pictures for a moment, then nothing, keeping the connection open
+  const jpg = path.join(PROFILE, 'frame.jpg');
+  execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180', '-frames:v', '1', jpg], { windowsHide: true });
+  const frame = fs.readFileSync(jpg); let conns = 0;
+  const cam = http.createServer((req, res) => { conns++; res.writeHead(200, { 'Content-Type': 'image/jpeg' }); for (let i = 0; i < 150; i++) res.write(frame); });
+  await new Promise(r => cam.listen(0, '127.0.0.1', r));
+  const fake = path.join(PROFILE, 'not-ffmpeg.exe'); fs.writeFileSync(fake, 'this is not a program');
+  const M = m => `process.mainModule.require('./desktop/${m}')`;
+  const old = await inMain(`(() => { ${M('netcams')}.LIMITS.stallMs = 2500; return ${M('settings')}.cfg().ffmpeg || null; })()`);
+  const state = `(netStates.get('h1') || {})`;
+  try {
+    await page.run(`db.cameras = [{id: 'h1', net: true, name: 'Frozen', deviceId: 'net:h1', url: 'http://127.0.0.1:${cam.address().port}/cam', user: '', transport: 'tcp', w: 320, h: 180, fps: 30, presets: []}];
+      save(); broadcast(); const p = camPicture(camDev(db.cameras[0]), {}); p.id = 'netpic2'; document.body.appendChild(p); return 1;`);
+    // live, then the pictures stop: noticed, and it reconnects by itself
+    const seen = await page.run(`const seen = []; for (let i = 0; i < 120; i++) { const s = ${state}, k = s.state ? s.state + (s.error ? ': ' + s.error : '') : '';
+      if (k && seen[seen.length - 1] !== k) seen.push(k); if (seen.some(x => /picture stopped/.test(x)) && s.state === 'live') break; ${W(200)} } return seen;`);
+    ok(seen.includes('live') && seen.some(x => /error: the picture stopped: reconnecting/.test(x)) && seen[seen.length - 1] === 'live' && conns >= 2, 'a frozen camera is noticed and reconnected: ' + seen.join(' → ') + ` (${conns} connections)`);
+    // showing and hiding the camera over and over adds no listeners
+    const lc = `${M('context')}.mainWin.webContents.listenerCount('destroyed')`, before = await inMain(lc);
+    await page.run(`for (let i = 0; i < 30; i++) { host.netcamSub('h1', false); host.netcamSub('h1', true); } ${W(400)} return 1;`);
+    eq(await inMain(lc), before, 'destroyed listeners after 30 hide/show');
+    // FFmpeg that cannot start: a plain message, the app carries on, and it works again once FFmpeg is right
+    await inMain(`(() => { ${M('settings')}.cfg().ffmpeg = ${JSON.stringify(fake)}; return 1; })()`);
+    const bad = await page.run(`await host.netcamPass('h1', 'x'); for (let i = 0; i < 40 && ${state}.state !== 'error'; i++) ${W(100)} return ${state};`);
+    ok(bad.state === 'error' && /FFmpeg could not start/.test(bad.error), 'FFmpeg that cannot start: ' + JSON.stringify(bad));
+    await inMain(`(() => { const c = ${M('settings')}.cfg(); ${old ? `c.ffmpeg = ${JSON.stringify(old)}` : 'delete c.ffmpeg'}; return 1; })()`);
+    const good = await page.run(`await host.netcamPass('h1', ''); for (let i = 0; i < 60 && ${state}.state !== 'live'; i++) ${W(200)} return ${state}.state;`);
+    eq(good, 'live', 'working again with the real FFmpeg');
+  } finally {
+    await inMain(`(() => { const c = ${M('settings')}.cfg(); ${old ? `c.ffmpeg = ${JSON.stringify(old)}` : 'delete c.ffmpeg'}; ${M('netcams')}.LIMITS.stallMs = 8000; return 1; })()`);
+    await page.run(`document.querySelector('#netpic2')?.remove(); db.cameras = []; save(); broadcast(); return 1;`);
+    cam.closeAllConnections(); cam.close();
+  }
+});
+
+test('recording: refuses to start without enough free space, and stops cleanly when the disk runs low', async () => {
+  const L = `process.mainModule.require('./desktop/recording').LIMITS`, keep = await inMain(`({...${L}})`);
+  await page.run(`openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
+  try {
+    const count = () => fs.existsSync(RECDIR) ? fs.readdirSync(RECDIR).length : 0, n0 = count();
+    await inMain(`(() => { ${L}.minFreeMB = 1e12; return 1; })()`);
+    const a = await page.run(`return await host.recStart();`);
+    ok(!a.ok && /GB free on the recordings drive/.test(a.error), 'not enough space to start: ' + JSON.stringify(a));
+    eq(count(), n0, 'no file made');
+    await inMain(`(() => { Object.assign(${L}, {minFreeMB: 0, stopFreeMB: 1e12, checkMs: 1500}); return 1; })()`);
+    const b = await page.run(`const a = await host.recStart(); ${W(4500)} return {a, s: await host.recState()};`);
+    ok(b.a.ok && !b.s.on && b.s.last && /nearly full/.test(b.s.last.why) && b.s.last.bytes > 0, 'the disk running low stops the recording, and the file is kept: ' + JSON.stringify(b.s));
+  } finally {
+    await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
+    await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); return 1;`);
+  }
+});
+
 test('a picture in a layout, the standby picture when a camera in a layout stops, and recordings of a still scene at a fixed size', async () => {
   const id = await page.run(`if (!db.media.some(x => x.type === 'image')) await importStock(); const d = (await camDevices())[0], img = db.media.find(x => x.type === 'image');
     db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
@@ -773,8 +829,10 @@ test('no errors in the console', async () => {
 });
 
 // last: closing the app brings today's backup up to date with changes made since
-test('closing the app saves a backup of the latest changes', async () => {
-  await page.run(`db.songs[0].title = 'Saved when closing'; save(); return 1;`);
+test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
+  await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
+  const rec = await page.run(`const a = await host.recStart(); ${W(2500)} return a;`);
+  ok(rec.ok, 'recording before closing: ' + JSON.stringify(rec));
   const f = fs.readdirSync(BKDIR).find(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), before = fs.statSync(path.join(BKDIR, f)).mtimeMs;
   const said = await inMain(`(() => { const w = process.mainModule.require('electron').BrowserWindow.getAllWindows().find(x => /Worship Presentation/.test(x.getTitle())); if (!w) return 'none'; w.close(); return 'ok'; })()`);
   eq(said, 'ok', 'console window found');
@@ -783,6 +841,9 @@ test('closing the app saves a backup of the latest changes', async () => {
   ok(txt.includes('Saved when closing'), 'the backup made when closing has the latest change');
   let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
   ok(gone, 'the app closed after the backup');
+  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.()]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
+  const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete');
 });
 
 /* ---------- run ---------- */

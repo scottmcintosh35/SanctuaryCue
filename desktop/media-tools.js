@@ -5,13 +5,14 @@ const path = require('path');
 const fs = require('fs');
 const ipc = require('./ipc');
 const { findFfmpeg } = require('./ffmpeg');
+const procs = require('./procs');
 
 /* Installed font families, straight from Windows (includes fonts installed just for this user). */
 let fontList = null;
 function register() {
 ipc.handle('fonts', 'any', () => fontList || (fontList = new Promise(res => {
   const ps = "Add-Type -AssemblyName System.Drawing; [Console]::OutputEncoding=[Text.Encoding]::UTF8; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }";
-  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 20000, maxBuffer: 4e6 },
+  procs.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 20000, maxBuffer: 4e6 },
     (err, out) => { const l = err ? [] : out.split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (!l.length) fontList = null; res(l); });
 })));
 ipc.handle('audio-convert', 'main', async (_e, bytes, name) => {
@@ -20,7 +21,7 @@ ipc.handle('audio-convert', 'main', async (_e, bytes, name) => {
   const inp = path.join(dir, 'in' + (path.extname(String(name || '')).replace(/[^.\w]/g, '') || '.bin')), out = path.join(dir, 'out.m4a');
   try {
     fs.writeFileSync(inp, Buffer.from(bytes));
-    await new Promise((res, rej) => require('child_process').execFile(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', inp, '-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '256k', out],
+    await new Promise((res, rej) => procs.execFile(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', inp, '-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '256k', out],
       { windowsHide: true, timeout: 10 * 60 * 1000, maxBuffer: 1e6 }, (err, _o, se) => err ? rej(new Error((se || err.message).toString().trim().split('\n').pop())) : res()));
     return { bytes: new Uint8Array(fs.readFileSync(out)) };
   } catch (err) { return { error: err.message || 'conversion failed' }; }
@@ -33,7 +34,7 @@ ipc.handle('ppt-export', 'main', async (_e, bytes, name) => {
   try {
     fs.mkdirSync(out); fs.writeFileSync(inp, Buffer.from(bytes));
     const enc = Buffer.from(PPT_PS, 'utf16le').toString('base64');
-    const stdout = await new Promise((res, rej) => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc],
+    const stdout = await new Promise((res, rej) => procs.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc],
       { windowsHide: true, timeout: 5 * 60 * 1000, maxBuffer: 2e7, env: { ...process.env, SC_PPT_IN: inp, SC_PPT_OUT: out } },
       (err, so, se) => { so = String(so || ''); if (/NOPOWERPOINT/.test(so) || so.includes('JSON')) return res(so); err ? rej(new Error(String(se || err.message).trim().split('\n').pop())) : res(so); }));
     if (/NOPOWERPOINT/.test(stdout)) return { error: 'nopowerpoint' };
