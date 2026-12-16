@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.35.3: targeted reliability corrections (not released yet)
+## 1.35.3: targeted reliability corrections (16 December 2026)
 
 ### Fixed
 - **Backups trusted a file for its size.** A picture, video or audio file already in the backup folder was not copied
