@@ -64,7 +64,8 @@ async function openRemote(){
 // The warning at the top of Phone remote: old PIN addresses on, or a 4-digit PIN.
 function remoteWarnHTML(info){
   const w = [];
-  if (info.encrypted === false) w.push(`<b>Windows can't encrypt the PIN and keys on this account</b>, so they are saved as plain text in SanctuaryCue's settings file. ${info.limitedToLocal ? '<b>Strict security is on: only this computer is served, phones can\'t connect.</b> ' : ''}<a href="#" class="rmEnc">How to fix this…</a>`);
+  if (info.encrypted === false) w.push(`<b>${info.storage && info.storage.available && info.storage.encryptError ? 'Windows says it can encrypt, but encrypting the PIN and keys failed' : 'Windows can\'t encrypt the PIN and keys on this account'}</b>, so they are saved as plain text in SanctuaryCue's settings file. ${info.limitedToLocal ? '<b>Strict security is on: only this computer is served, phones can\'t connect.</b> ' : ''}<a href="#" class="rmEnc">How to fix this…</a>`);
+  if (info.storage && !info.storage.saved) w.push(`<b>The remote settings could not be saved</b> (${esc(info.storage.saveError)}). A new PIN or key works now, but after SanctuaryCue restarts the old one would work again. Check that SanctuaryCue's settings folder can be written to (disk space, permissions), then change something here to save again.`);
   if (info.legacyPin) w.push(`<b>Old PIN addresses are on.</b> Anyone with the phone PIN can also use the control links and the OBS feed. <a href="#" class="rmMig">Move to the new addresses…</a>`);
   if (info.shortPin) w.push(`<b>The PIN has only ${info.pin.length} digits</b> (from before 1.35). ${info.legacyPin ? 'The assistant makes a 6-digit one at the end.' : '<button class="sm" id="rmPin6">Make a 6-digit PIN</button>'}`);
   return w.length ? `<div class="rmwarn" style="border:1px solid #e8a33d;background:#3a2a10;color:#ffd8a0;border-radius:6px;padding:8px 10px;margin:0 0 10px">${w.map(x => `<div>⚠ ${x}</div>`).join('')}</div>` : '';

@@ -430,6 +430,58 @@ test('remote credentials when Windows cannot encrypt: warned in Phone remote, Su
   if (lan) eq(await reach(lan.address), true, 'reachable from the network again');
 });
 
+test('credential storage 1.35.3: encryption that fails, a settings file that cannot be written, a camera password that cannot be saved', async () => {
+  const SS = `process.mainModule.require('electron').safeStorage`, FS = `process.mainModule.require('fs')`, file = path.join(PROFILE, 'remote.json');
+  const lan = Object.values(os.networkInterfaces()).flat().find(a => a && a.family === 'IPv4' && !a.internal);
+  const reach = host => new Promise(res => { const s = net.connect(WEB, host); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); setTimeout(() => { s.destroy(); res(false); }, 1500); });
+  const logs = () => fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  await page.run(`await host.remoteSet({strictSecure: true}); return 1;`); await sleep(600);
+  const s0 = await page.run(`return await host.remoteInfo();`);
+  eq([s0.encrypted, s0.limitedToLocal, s0.storage.saved], [true, false, true], 'strict security on, encrypted: phones allowed');
+  // Windows says it can encrypt, but encrypting fails: counted as not encrypted, so strict security limits the remote at once
+  await inMain(`(() => { const s = ${SS}; globalThis.__keepEncS = s.encryptString; s.encryptString = () => { throw new Error('Error while encrypting the text provided'); }; return 1; })()`);
+  try {
+    const i = await page.run(`return await host.remoteNewKey('api');`); SECRETS_USED.push(i.apiKey); await sleep(800);
+    eq([i.encrypted, i.storage.available, !!i.storage.encryptError, i.storage.saved, i.limitedToLocal], [false, true, true, true, true], 'encryption failed: reported as not encrypted (not just "available"), strict security applies');
+    eq((await raw('GET', `/obs?key=${i.obsKey}`)).status, 200, 'OBS on this computer still works');
+    if (lan) eq(await reach(lan.address), false, `the network is refused at once (${lan.address})`); else console.log('    (no network card: the network check was skipped)');
+    const w = await page.run(`openRemote(); ${W(500)} const t = document.querySelector('#modal .rmwarn')?.textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return t;`);
+    ok(/encrypting the PIN and keys failed/.test(w), 'Phone remote says encryption failed: ' + w.slice(0, 160));
+    ok(/could not be encrypted, so they are saved unencrypted/.test(logs()), 'logged');
+  } finally { await inMain(`(() => { ${SS}.encryptString = globalThis.__keepEncS; return 1; })()`); }
+  const back = await page.run(`return await host.remoteSet({});`); await sleep(800);
+  ok(back.encrypted && !back.limitedToLocal && /"sec":"/.test(fs.readFileSync(file, 'utf8')) && !fs.readFileSync(file, 'utf8').includes(back.apiKey), 'encrypted again on the next save; phones allowed again');
+  if (lan) eq(await reach(lan.address), true, 'reachable from the network again');
+  // the settings file can't be written: a new PIN works now, and the operator is told it would revert after a restart
+  const keep = fs.readFileSync(file);
+  await inMain(`(() => { const fs = ${FS}; globalThis.__keepRen = fs.renameSync; fs.renameSync = (a, b) => { if (String(b).endsWith('remote.json')) { const e = new Error('EPERM: operation not permitted'); e.code = 'EPERM'; throw e; } return globalThis.__keepRen(a, b); }; return 1; })()`);
+  let pin;
+  try {
+    pin = await page.run(`return await host.remoteNewPin();`); SECRETS_USED.push(pin);
+    const i = await page.run(`return await host.remoteInfo();`);
+    eq([i.pin, i.storage.saved, i.storage.saveError], [pin, false, 'no permission (or the file is in use)'], 'the new PIN is in use, and the failed save is reported');
+    ok(keep.equals(fs.readFileSync(file)) && !fs.existsSync(file + '.tmp'), 'the file on disk is as it was, no temporary file left');
+    eq((await raw('GET', `/api/state`, { 'x-pin': pin })).status !== 500, true, 'the server keeps working');
+    const w = await page.run(`openRemote(); ${W(500)} const t = document.querySelector('#modal .rmwarn')?.textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return t;`);
+    ok(/remote settings could not be saved/.test(w) && /old one would work again/.test(w), 'Phone remote warns: ' + w.slice(0, 200));
+    const d = await page.run(`const S = await diagSnapshot(); return JSON.stringify(S.find(s => s.title === 'Remote and security'));`);
+    ok(/could not be saved/.test(d) && !d.includes(pin), 'Diagnostics says so, without the PIN');
+  } finally { await inMain(`(() => { ${FS}.renameSync = globalThis.__keepRen; return 1; })()`); }
+  const ok2 = await page.run(`return (await host.remoteSet({})).storage;`);
+  ok(ok2.saved && /remote.json saved again/.test(logs()), 'saved again once it can be');
+  ok(!logs().includes(pin), 'the PIN is not in the log');
+  // a camera password that can't be encrypted is refused without an error, and the stored one is unchanged
+  const sec = path.join(PROFILE, 'netcam-secrets.json'), had = fs.existsSync(sec) ? fs.readFileSync(sec) : null;
+  await inMain(`(() => { const s = ${SS}; globalThis.__keepEncS = s.encryptString; s.encryptString = () => { throw new Error('Error while encrypting the text provided'); }; return 1; })()`);
+  try {
+    const PW = 'cam-secret-' + Math.random().toString(36).slice(2, 8); SECRETS_USED.push(PW);
+    const r = await page.run(`try { return await host.netcamPass('cx', ${JSON.stringify(PW)}); } catch (e) { return 'threw: ' + e.message; }`);
+    eq(r, false, 'refused (false), not an error');
+    ok(had === null ? !fs.existsSync(sec) || !fs.readFileSync(sec, 'utf8').includes('cx') : had.equals(fs.readFileSync(sec)), 'the stored passwords are unchanged');
+  } finally { await inMain(`(() => { ${SS}.encryptString = globalThis.__keepEncS; return 1; })()`); }
+  await page.run(`await host.remoteSet({strictSecure: false}); return 1;`); await sleep(600);
+});
+
 test('IPC: only registered SanctuaryCue windows, by role, with size limits', async () => {
   const ch = await inMain(`process.mainModule.require('./desktop/ipc').channels.map(c => c[2])`);
   ok(ch.length > 50 && !ch.includes('any'), 'no channel is open to any sender');

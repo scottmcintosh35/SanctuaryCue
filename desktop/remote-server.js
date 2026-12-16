@@ -64,6 +64,9 @@ function route(req, res) {
   const scope = p === '/obs' || p === '/obs/events' ? 'obs' : p === '/api' || p.startsWith('/api/') ? 'api' : 'phone';
   const on = scope === 'obs' ? C().obs : scope === 'api' ? C().api : C().enabled;
   if (!on) return send(res, 404, 'Switched off in SanctuaryCue');
+  // Strict security: whatever the server is listening on, nothing from another computer is answered (1.35.3; the
+  // server is also moved to this computer only, but a request already on its way, or a rebind still pending, is refused)
+  if (strictLocal() && !/^(127\.|::1$|::ffff:127\.)/.test(ip)) return send(res, 403, 'Strict security: this computer only');
   if (!hostOk(req.headers.host)) return send(res, 403, 'Use this computer\'s address');
   if (req.method === 'OPTIONS') return methodNotAllowed(res, 'GET, POST');   // no cross-site requests (no CORS)
   if (scope === 'phone' && p === '/') {
@@ -126,6 +129,13 @@ function route(req, res) {
   send(res, 404, 'Not found');
 }
 
+// Save remote.json; if what is stored changed between encrypted and not, and Strict security is on, move the server
+// at once (to this computer only, or back to the network). Returns whether the file was written.
+function save() {
+  const before = strictLocal(), ok = settings.saveCfg();
+  if (strictLocal() !== before && server) { log('warn', `remote: the PIN and keys are ${settings.credentialsEncrypted() ? 'encrypted again' : 'no longer encrypted'}; strict security ${strictLocal() ? 'limits the remote to this computer' : 'lets phones connect again'}`); restart(); }
+  return ok;
+}
 function syncServer() { if (C().enabled || C().obs || C().api) startRemote(); else stopRemote(); }
 function startRemote() {
   if (server) return;
@@ -151,7 +161,7 @@ function restart() { stopRemote(); syncServer(); }
 
 const remoteInfo = () => ({ enabled: C().enabled, obs: C().obs, api: C().api, pin: C().pin, obsKey: C().obsKey, apiKey: C().apiKey,
   legacyPin: !!C().legacyPin, legacyUse: { ...legacyUse }, legacySince, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet,
-  encrypted: settings.credentialsEncrypted(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local', perms: { ...C().perms }, bind: C().bind, port: C().port, urls: lanUrls(),
+  encrypted: settings.credentialsEncrypted(), storage: settings.storage(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local', perms: { ...C().perms }, bind: C().bind, port: C().port, urls: lanUrls(),
   local: `http://127.0.0.1:${C().port}`, running: !!server, error: serverErr, obsClients: obs.count(),
   nets: Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address) });
 function register() {
@@ -159,7 +169,7 @@ function register() {
   ipc.handle('remote-info', 'main', () => remoteInfo());
   ipc.handle('remote-enable', 'main', (_e, on, which = 'enabled') => {
     if (!['enabled', 'obs', 'api'].includes(which)) return null;
-    C()[which] = !!on; settings.saveCfg(); syncServer();
+    C()[which] = !!on; save(); syncServer();
     if (which === 'obs' && !on) obs.endAll(true);
     log('info', `${which === 'enabled' ? 'phone remote' : which === 'obs' ? 'OBS overlay' : 'control links'} ${on ? 'on' : 'off'}`);
     return remoteInfo();
@@ -173,23 +183,23 @@ function register() {
     if (typeof o.legacyPin === 'boolean') C().legacyPin = o.legacyPin;
     if (typeof o.apiGet === 'boolean') C().apiGet = o.apiGet;
     if (typeof o.strictSecure === 'boolean' && o.strictSecure !== !!C().strictSecure) { C().strictSecure = o.strictSecure; rebind = true; log('info', `remote: strict security ${o.strictSecure ? 'on' : 'off'}`); }
-    settings.saveCfg(); log('info', `remote settings: network ${C().bind}, control links may change ${auth.PERMS.filter(k => C().perms[k]).join(', ') || 'slides only'}${C().apiGet ? ', GET allowed' : ''}${C().legacyPin ? ', old PIN addresses on' : ''}`);
+    save(); log('info', `remote settings: network ${C().bind}, control links may change ${auth.PERMS.filter(k => C().perms[k]).join(', ') || 'slides only'}${C().apiGet ? ', GET allowed' : ''}${C().legacyPin ? ', old PIN addresses on' : ''}`);
     if (rebind) restart();
     return remoteInfo();
   });
   ipc.on('obs-live', 'main', (_e, s) => { if (typeof s === 'string') obs.setLive(s); });
-  ipc.handle('remote-newpin', 'main', () => { C().pin = auth.newPin(); settings.saveCfg(); log('info', 'remote: new PIN'); return C().pin; });
+  ipc.handle('remote-newpin', 'main', () => { C().pin = auth.newPin(); save(); log('info', 'remote: new PIN'); return C().pin; });
   // The migration assistant's last step: old PIN addresses off and a new 6-digit PIN, in one go.
-  ipc.handle('remote-retire-pin', 'main', () => { C().legacyPin = false; C().pin = auth.newPin(); legacyUse.obs = legacyUse.api = null; settings.saveCfg(); log('info', 'remote: old PIN addresses turned off, new PIN'); return remoteInfo(); });
+  ipc.handle('remote-retire-pin', 'main', () => { C().legacyPin = false; C().pin = auth.newPin(); legacyUse.obs = legacyUse.api = null; save(); log('info', 'remote: old PIN addresses turned off, new PIN'); return remoteInfo(); });
   ipc.handle('remote-newkey', 'main', (_e, which) => {
     if (which !== 'obs' && which !== 'api') return null;
-    C()[which + 'Key'] = auth.newKey(); settings.saveCfg(); log('info', `remote: new ${which === 'obs' ? 'OBS' : 'control-link'} key`);
+    C()[which + 'Key'] = auth.newKey(); save(); log('info', `remote: new ${which === 'obs' ? 'OBS' : 'control-link'} key`);
     if (which === 'obs') obs.endAll();
     return remoteInfo();
   });
 }
 // For Diagnostics: the remote's state with no PIN, keys or addresses carrying them.
 const status = () => ({ enabled: !!C().enabled, obs: !!C().obs, api: !!C().api, running: !!server, error: serverErr, bind: C().bind, port: C().port,
-  encrypted: settings.credentialsEncrypted(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local',
+  encrypted: settings.credentialsEncrypted(), storage: settings.storage(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local',
   legacyPin: !!C().legacyPin, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet, obsClients: obs.count(), addressesWithFailedTries: [...failures.map.values()].filter(f => Date.now() - f.last < failures.forgetMs).length, lockedOut: [...failures.map.values()].filter(f => f.until > Date.now()).length });
 module.exports = { register, syncServer, stopRemote, status, cfgDefaults: auth.migrateCfg, LIMITS };

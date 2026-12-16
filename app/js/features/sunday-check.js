@@ -41,6 +41,7 @@ async function openSundayCheck(){
     {k: 'remote', t: 'Remote control', run: async () => { if (!host || !host.remoteInfo) return ['info', 'Only in the desktop app.'];
       const i = await host.remoteInfo(); if (!i.enabled && !i.obs && !i.api) return ['ok', 'Phone remote, OBS overlay and control links are off'];
       const w = [i.encrypted === false && (i.limitedToLocal ? 'Windows can\'t encrypt the PIN and keys, so strict security serves this computer only (phones can\'t connect)' : 'Windows can\'t encrypt the PIN and keys: they are saved as plain text'),
+        i.storage && !i.storage.saved && `the remote settings could not be saved (${i.storage.saveError}): a new PIN or key would go back to the old one after a restart`,
         i.legacyPin && 'old PIN addresses are on (the phone PIN also works for OBS and control links)', i.shortPin && `the PIN has only ${i.pin.length} digits`, i.error && i.error].filter(Boolean);
       return w.length ? ['warn', w.join('; '), {label: 'Phone remote…', run: () => openRemote()}] : ['ok', `On: ${[i.enabled && 'phone remote', i.obs && 'OBS overlay', i.api && 'control links'].filter(Boolean).join(', ')}, each with its own key`]; }},
     {k: 'time', t: 'Time', run: async () => { const base = planBase(s), pi = planInfo(s);
