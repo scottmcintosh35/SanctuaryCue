@@ -1,6 +1,8 @@
-# Pushing a version tag (for example v1.17.0) builds the installer and the portable copy and puts them,
-# with SHA256 checksums and the files automatic updates need, in a DRAFT release.
-# Nothing reaches users until the draft is checked and published by hand.
+# Pushing a version tag (for example v1.17.0) builds the installer and the portable copy and puts them, with SHA256
+# checksums, a software bill of materials (SBOM) and the files automatic updates need, in a DRAFT release.
+# Nothing reaches users until the draft is checked and published by hand (docs/RELEASE_CHECKLIST.md).
+#
+# Actions are pinned to full commit hashes (the version is in the comment); Dependabot proposes updates weekly.
 name: Release
 
 on:
@@ -8,14 +10,23 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: write        # create the draft release
+  id-token: write        # sign the build provenance (Sigstore, through GitHub)
+  attestations: write    # store it, so anyone can check a download with `gh attestation verify`
+  artifact-metadata: write
 
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      # Code signing is not set up. These steps do nothing unless the repository variable WIN_SIGNING is 'azure'
+      # (see docs/CODE_SIGNING.md for what that needs). Builds are unsigned until then.
+      WIN_SIGNING: ${{ vars.WIN_SIGNING }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: npm
@@ -29,13 +40,51 @@ jobs:
         run: npm run lint
       - name: Test
         run: npm test
-      - name: Build
+
+      - name: Build (unsigned)
+        if: env.WIN_SIGNING != 'azure'
         run: npx electron-builder --win nsis portable --publish never
+      - name: Build (signed with Azure Trusted Signing)
+        if: env.WIN_SIGNING == 'azure'
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGN_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+          SIGN_PUBLISHER: ${{ vars.WIN_PUBLISHER_NAME }}
+        shell: bash
+        run: |
+          for v in "$SIGN_ENDPOINT" "$SIGN_ACCOUNT" "$SIGN_PROFILE" "$SIGN_PUBLISHER" "$AZURE_TENANT_ID" "$AZURE_CLIENT_ID" "$AZURE_CLIENT_SECRET"; do
+            [ -n "$v" ] || { echo "WIN_SIGNING is 'azure' but a signing variable or secret is missing (docs/CODE_SIGNING.md)"; exit 1; }
+          done
+          npx electron-builder --win nsis portable --publish never \
+            -c.win.azureSignOptions.endpoint="$SIGN_ENDPOINT" \
+            -c.win.azureSignOptions.codeSigningAccountName="$SIGN_ACCOUNT" \
+            -c.win.azureSignOptions.certificateProfileName="$SIGN_PROFILE" \
+            -c.win.azureSignOptions.publisherName="$SIGN_PUBLISHER"
+
+      - name: SBOM (CycloneDX)
+        shell: bash
+        run: node scripts/sbom.mjs "dist/SanctuaryCue-${GITHUB_REF_NAME#v}-sbom.cdx.json"
       - name: Checksums
         shell: pwsh
         run: |
-          Get-ChildItem dist -Filter *.exe | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
+          Get-ChildItem dist -File | Where-Object { $_.Name -like '*.exe' -or $_.Name -like '*-sbom.cdx.json' } | Sort-Object Name |
+            ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
           Get-Content dist/SHA256SUMS.txt
+      - name: Check the release files (latest.yml, checksums, SBOM, and signatures when signing)
+        shell: bash
+        run: node scripts/verify-release.mjs dist "$GITHUB_REF_NAME" $([ "$WIN_SIGNING" = azure ] && echo --signed)
+      - name: Build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/SanctuaryCue-Setup-*.exe
+            dist/SanctuaryCue-*-portable.exe
+            dist/SanctuaryCue-*-sbom.cdx.json
+
       - name: Draft release
         shell: bash
         env:
@@ -43,4 +92,5 @@ jobs:
         run: |
           v=${GITHUB_REF_NAME#v}
           gh release create "$GITHUB_REF_NAME" --draft --title "SanctuaryCue $v" --notes "Release notes to follow." \
-            "dist/SanctuaryCue-Setup-$v.exe" "dist/SanctuaryCue-Setup-$v.exe.blockmap" "dist/SanctuaryCue-$v-portable.exe" dist/latest.yml dist/SHA256SUMS.txt
+            "dist/SanctuaryCue-Setup-$v.exe" "dist/SanctuaryCue-Setup-$v.exe.blockmap" "dist/SanctuaryCue-$v-portable.exe" \
+            dist/latest.yml dist/SHA256SUMS.txt "dist/SanctuaryCue-$v-sbom.cdx.json"

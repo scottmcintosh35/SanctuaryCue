@@ -14,7 +14,10 @@ SanctuaryCue's installer (`SanctuaryCue-Setup-x.y.z.exe`), portable copy and the
 | Automatic updates | electron-updater downloads only from this repository's GitHub releases over HTTPS and checks the SHA-512 in `latest.yml`. With no publisher configured it does not check a signature. |
 | Organisations with application control (WDAC, AppLocker, some antivirus) | Policies that allow only signed or known publishers block the app until an administrator allows it. |
 
-How users can check a download: each release lists SHA-256 checksums, and winget's manifest pins the installer's hash.
+How users can check a download, without signing:
+
+- **Checksums:** each release has `SHA256SUMS.txt`, and winget's manifest pins the installer's hash.
+- **Build provenance (from 1.35.1):** the Release workflow attests, through GitHub and Sigstore, that the installer, the portable copy and the SBOM were built by this repository's workflow from the tagged commit. Anyone can check a download with the GitHub CLI: `gh attestation verify SanctuaryCue-Setup-1.35.1.exe --repo scottmcintosh35/SanctuaryCue`. This shows where a file came from. It is not an Authenticode signature, so Windows SmartScreen ignores it.
 
 ## What signing would require
 
@@ -32,6 +35,33 @@ How users can check a download: each release lists SHA-256 checksums, and winget
 - `win.publisherName` set to the certificate's subject name. electron-updater then refuses updates signed by anyone else, so the name must stay the same across certificate renewals.
 
 **Process.** Keys and secrets limited to the release workflow; renewal before expiry; a plan for a lost or compromised key (revocation, re-signing).
+
+## What is prepared in the Release workflow
+
+The workflow (`.github/workflows/release.yml`) has signing steps that **do nothing unless they are switched on**. Today they are off, and every build is unsigned. Preparing them doesn't mean signing is planned: it records exactly what switching it on would take.
+
+Switching on Microsoft's cloud signing (Azure Trusted Signing) would need:
+
+| Where (repository Settings → Secrets and variables → Actions) | Name | Value |
+|---|---|---|
+| Variable | `WIN_SIGNING` | `azure` (anything else, or not set: unsigned builds) |
+| Variable | `AZURE_SIGN_ENDPOINT` | the signing account's regional endpoint, e.g. `https://eus.codesigning.azure.net` |
+| Variable | `AZURE_SIGN_ACCOUNT` | the code-signing account name |
+| Variable | `AZURE_SIGN_PROFILE` | the certificate profile name |
+| Variable | `WIN_PUBLISHER_NAME` | the certificate's subject common name, exactly |
+| Secret | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | an Azure app registration allowed to sign with that profile (the *Trusted Signing Certificate Profile Signer* role) and nothing else |
+
+With `WIN_SIGNING` set to `azure`:
+
+- the build passes those values to electron-builder as `win.azureSignOptions`, and stops if any is missing;
+- `scripts/verify-release.mjs --signed` then checks that the installer and the portable copy have a **Valid** Authenticode signature, and the release is not drafted otherwise.
+
+Things to know before switching it on:
+
+- **Updates and the publisher name.** A signed build records `publisherName`, and from then on electron-updater installs only updates signed with that same name. Changing the name later (new organisation name, a different provider) would stop automatic updates for everyone on the signed versions; they would need to download the new installer by hand. Unsigned installs updating to a signed version are not affected.
+- **Switching it off again.** Turning it off after signed releases have gone out has the same effect: signed installs refuse the unsigned update.
+- **Other providers.** A certificate from a CA on a cloud HSM (instead of Azure) would use `win.signtoolOptions` or a custom `sign` script, which is not prepared here. A USB token can't be used from GitHub Actions at all.
+- **Test first.** Try it in a fork of the repository (set the variables there, push a version tag) and install the result on a clean Windows PC before using it for a real release.
 
 ## What stays the same either way
 
