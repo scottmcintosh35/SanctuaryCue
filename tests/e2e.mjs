@@ -986,6 +986,7 @@ test('network cameras over time: steady memory, one picture at a time for a busy
 test('recording recovery: the Stream window crashing, reloading or getting stuck while recording', async () => {
   const L = `process.mainModule.require('./desktop/recording').LIMITS`, keep = await inMain(`({...${L}})`);
   const SW = `process.mainModule.require('./desktop/context').streamWin`;
+  const screensOpen = await page.run(`return anyScreenOpen();`);   // a crash closes them (shared process); put them back after
   const rec = () => page.run(`return await host.recState();`);
   const start = async () => { const a = await page.run(`return await host.recStart('stream');`); ok(a.ok, 'recording starts: ' + JSON.stringify(a)); await sleep(3000); };
   const fileOk = s => { const f = path.join(RECDIR, s.last.file); return fs.existsSync(f) && fs.statSync(f).size > 10000; };
@@ -1024,6 +1025,7 @@ test('recording recovery: the Stream window crashing, reloading or getting stuck
     await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
     await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); return 1;`);
     await inMain(`(() => { const w = ${SW}; if (w && !w.isDestroyed()) w.close(); return 1; })()`);
+    if (screensOpen) await page.run(`if (!anyScreenOpen()) { openScreens(); ${W(2500)} } return 1;`);
   }
 });
 
@@ -1075,6 +1077,7 @@ test('scenes set the screens, brand, ticker and privacy; recording the Stream wi
     db.settings.tickerText = 'Welcome'; live.ticker = null; live.bug = false; live.privacy = false;
     db.scenes = [{id: 'sA', name: 'Pre-service', src: 'c1', tr: 'cut', lt: null, targets: ['main', 'stream'], bug: 'on', ticker: 'on', privacy: 'on'}, {id: 'sB', name: 'Sermon', src: 'c2', tr: 'cut', lt: null, targets: ['stream'], bug: 'off', ticker: 'off', privacy: 'off'}];
     live.prod = null; db.settings.prod = undefined; prodCmd({cmd: 'targets', targets: ['stream']}); save(); broadcast();
+    if (!anyScreenOpen()) openScreens();   // recording 'both' needs the Output open
     openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
   const st = () => page.run(`${W(1200)} return [prodCfg().targets.join(), !!live.bug, !!live.ticker, !!live.privacy, live.cams.main ? live.cams.main.camId : null, live.cams.stream ? live.cams.stream.camId : null];`);
   await page.run(`sceneRecall('Pre-service', true); return 1;`);

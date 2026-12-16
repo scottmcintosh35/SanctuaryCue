@@ -11,7 +11,7 @@ SanctuaryCue is built for small and medium churches that run their services with
 - **SanctuaryCue-Setup-_version_.exe**: the installer, with Start-menu and desktop shortcuts. The installed app updates itself.
 - **SanctuaryCue-_version_-portable.exe**: runs without installing, for example from a USB stick.
 
-Windows 10 or 11. The app isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**. Each release has a **SHA256SUMS.txt** file so you can check that your download is genuine (`Get-FileHash` in PowerShell).
+Windows 10 or 11. The app isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*: click **More info → Run anyway**. Each release has a **SHA256SUMS.txt** file so you can check that your download is genuine (`Get-FileHash` in PowerShell); from 1.35.1, `gh attestation verify <file> --repo scottmcintosh35/SanctuaryCue` also confirms it was built by this repository's release workflow.
 
 ---
 
@@ -179,7 +179,7 @@ npm test           # start the app and test it (close SanctuaryCue first)
 npm run dist       # build the installer and portable exe into dist/
 ```
 
-GitHub Actions builds every change (*Build check*). Pushing a version tag such as `v1.17.0` builds the installer, the portable copy, checksums and the update file into a **draft** release, which is published by hand after testing.
+GitHub Actions builds every change (*Build check*). Pushing a version tag such as `v1.17.0` builds the installer, the portable copy, checksums, an SBOM and the update file, checks them, attests where they were built, and puts them into a **draft** release, which is published by hand after [the release checklist](docs/RELEASE_CHECKLIST.md).
 
 Build from a short folder path (e.g. `C:\src\SanctuaryCue`), because the Windows installer builder fails on very long paths.
 

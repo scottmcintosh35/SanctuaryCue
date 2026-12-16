@@ -10,10 +10,12 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 
 | Module | What it does | Electron? |
 |---|---|---|
-| `context.js` | Shared state: the main, Stream and Output windows, closing flags, `fromMain` / `fromApp` sender checks | – |
-| `ipc.js` | `handle(channel, from, fn, deny)` / `on(channel, from, fn)`. `from` is `'main'` (only the operator console), `'app'` (any SanctuaryCue page), `'any'`, or a function of the event. Refused calls get `deny`; errors are logged. | yes |
+| `context.js` | Shared state: the main, Stream and Output windows, closing flags. The register of SanctuaryCue's own windows and their roles (`main`, `output`, `alt`, `foldback`, `foldback2`, `stream`, `prod`), and the sender checks built on it | – |
+| `ipc.js` | `handle(channel, from, fn, deny)` / `on(channel, from, fn)`. `from` is `'main'` (only the operator console), `'app'` (any registered SanctuaryCue window), a list of roles, or a function of the event (also limited to registered windows). Arguments over the channel's size limit (`MAX_BYTES`: 256 KB unless the channel carries files or recordings) are refused. Refused calls get `deny` and are logged once a minute per channel; errors are logged. | yes |
+| `payload.js` | The size of a call's arguments, counted without copying them | no |
+| `http-util.js` | The remote server's shared pieces: responses, Host and Origin checks, the credential header, reading request bodies | no |
 | `log.js` | The diagnostic log: rate-limited, rotated at 2 MB, never song words or secrets | yes |
-| `settings.js` | `remote.json`: remote server, OBS overlay, control links, FFmpeg location | yes |
+| `settings.js` | `remote.json`: remote server, OBS overlay, control links, FFmpeg location. The PIN and keys are stored encrypted with Windows' data protection; the file is written to a temporary file and renamed | yes |
 | `windows.js` | Main window, screens on their displays, Stream and Production windows, raising dialogs, identifying displays, the close handshake (last backup before closing) | yes |
 | `remote-server.js` | The HTTP server (below) | yes |
 | `auth.js` | Credentials, `remote.json` migration, wrong-credential tracking | no |
@@ -32,6 +34,8 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | `media-tools.js` | Installed fonts, audio conversion, PowerPoint import | yes |
 | `web-windows.js` | SongSelect and YouTube in their own sessions, no bridge, permissions denied | yes |
 
+**Who may call the bridge (1.35.1).** A call is accepted only from a window SanctuaryCue registered when it opened it (with its role), only from that window's main frame (never an embedded frame), and only while it shows SanctuaryCue's own `app/index.html`. Any `file://` page is not enough. The registration ends when the window is destroyed.
+
 Modules marked "no" have no Electron dependency and are covered by `node --test` unit tests in `tests/unit/`.
 
 ## Remote server
@@ -41,18 +45,24 @@ One HTTP server, off until something is switched on, port 18080 by default.
 | Client | Paths | Credential | Can do |
 |---|---|---|---|
 | Phone remote | `GET /` (page, no credential), `GET /state`, `POST /cmd` | PIN (`x-pin` header) | Only the commands its page offers (slides, clear/black/logo, alerts, timer, notes, items) |
-| OBS Browser Source | `GET /obs`, `GET /obs/events` | OBS key (`?key=`) | Read the live slides |
-| Control links | `GET`/`POST /api/<command>`, `GET /api/state` | Control-link key (`?key=` or `x-key`) | Every command; cameras/production, stream privacy and recording only with permission |
+| OBS Browser Source | `GET /obs`, `GET /obs/events` | OBS key (`?key=`; OBS can't send headers) | Read the live slides |
+| Control links | `POST /api/<command>` (and `GET` while *Also accept GET* is on), `GET /api/state` | Control-link key: `Authorization: Bearer`, `x-key`, or `?key=` | Every command; cameras/production, stream privacy and recording only with permission |
+
+A key in a header is preferred: a wrong one is refused even if the address also carries a right one. `GET` commands are on for installs updated from before 1.35.1 and off for new ones (405 with `Allow: POST`).
 
 - PIN: 6 digits from `crypto.randomInt` (installs from before 1.35 keep their 4-digit PIN). Keys: 144 bits from `crypto.randomBytes`. Compared in constant time.
 - Compatibility: an install from before 1.35 keeps accepting `?pin=` on `/obs` and `/api` (setting "Old addresses with the PIN still work") until the operator turns it off; its control links keep all permissions. New installs: no old addresses; control links may change production but not privacy or recording.
+- Migration (1.35.1): the server remembers the last use of an old PIN address per client type (time, address, count; not saved). The Phone remote window and the Sunday check warn while old addresses or a 4-digit PIN are in use; the assistant shows the new OBS address and what to change in Companion, and finishing turns old addresses off and makes a new 6-digit PIN (`remote-retire-pin`). Details and the remaining risks of plain HTTP: [REMOTE_SECURITY.md](REMOTE_SECURITY.md).
 - Network: every network, this computer only (`127.0.0.1`), or one interface's address. If that address isn't on the computer, the server stays off.
-- Every request: try/catch (500, logged without credentials); method checks (405); no CORS headers, `OPTIONS` refused, `POST` with a foreign `Origin` refused (403); commands and parameters checked against `control-api.js` (404 / 400 / 403); JSON bodies only as `application/json`, flat objects, 4 KB; 423 for turning off a locked stream privacy.
+- Every request: try/catch (500, logged without credentials); method checks (405); a `Host` that isn't an IP address, `localhost` or a plain computer name is refused (403: stops DNS rebinding); no CORS headers, `OPTIONS` refused; any request with a credential is refused (403) if the browser says it comes from another site (`Sec-Fetch-Site`), its `Origin` is `null`, or its `Origin` isn't this address; commands and parameters checked against `control-api.js` (404 / 400 / 403); 423 for turning off a locked stream privacy.
+- Request bodies (`readBody`): `application/json` only (an empty body may have no type), a `Content-Length` that is a number and at most 4 KB, the bytes counted as they arrive (413 and the connection closed when over), UTF-8 checked strictly (400), flat JSON objects only (400). A body that is cut off or a connection that drops is logged quietly; an error while handling a complete body gives 500 and is logged.
 - Limits: 50 connections, 10 OBS overlays, 10 s for headers, 15 s per request, 30 s idle; 8 wrong credentials lock an address out for 60 s, tracking at most 500 addresses.
 
 ## Network cameras
 
 A window showing a network camera subscribes (`netcam-sub`). The first subscriber starts FFmpeg (the church's own copy) reading the camera and writing MJPEG to a pipe; whole pictures go to the subscribed windows (only the newest of each piece; unfinished data capped at 8 MB). Five seconds after the last window stops showing it, FFmpeg is stopped. Each window has exactly one `destroyed` listener.
+
+**Backpressure:** each window gets at most one picture at a time. The shell sends a picture and waits for the window's `netcam-ack`; pictures that arrive meanwhile replace each other (only the newest waits), so a slow or busy window never builds up a queue of old pictures. A window that doesn't answer within 2 s is sent the newest picture anyway. A window that is closed, crashes or reloads is released at once (its subscriptions end and nothing waits for it). Diagnostics shows per camera: pictures received, sent, skipped, waiting, the bytes waiting and pieces dropped while splitting; the window shows the pictures it skipped and any it couldn't read. `tests/e2e.mjs` "network cameras over time" checks this over a long run (`SANCTUARYCUE_SOAK_SECS`).
 
 FFmpeg's ending is handled once, however it ends: could not start (a plain message), refused credentials, no stream at that address, connection dropped (reconnecting), unreadable format. A camera that stops sending while connected is restarted after 8 s; one that never sends is retried after 20 s. Reconnection backs off to 10 s. Everything stops on quit.
 
@@ -63,6 +73,8 @@ The main window starts a recording (`rec-start`); the Stream window and/or the O
 - Needs 2 GB free to start; checks every 10 s and stops cleanly below 500 MB.
 - Write errors in plain words (disk full, no permission); the window's recorder is stopped and the file closed.
 - Closing the app while recording: the windows finish first (up to 8 s), then the app closes. No MP4 copy is started while closing; one already running is stopped and its partial MP4 removed (the MKV stays).
+- A recording window that crashes or reloads: its file is closed at once with what was recorded, and the operator is told. No pieces for 20 s while recording: marked as stalled (⚠ next to the recording clock, and in the log).
+- The Stream window is opened from the console page and shares its renderer process, so a crash of one ends both; the console reloads and its screens close. The recording up to then is kept.
 
 ## Stream privacy
 
@@ -72,7 +84,18 @@ Privacy replaces the livestream (the Stream window, therefore its recordings, an
 
 The library lives in the page's `localStorage` (`sanctuary-db`), media in IndexedDB. `migrate()` (`app/js/core/data.js`) brings any older library up to the current format (`dbv`); `tests/fixtures/libraries/` holds libraries in earlier versions' shapes, and the end-to-end tests check each one loads, keeps everything and migrates the same twice. A stored library that can't be read is kept under `sanctuary-db-damaged-<time>` before the app starts with a fresh one, and the operator is told how to restore.
 
-Backups, schedule files (`.sancue`) and dropped library files are checked by `app/js/core/validate.js` before use (shape, sizes, no prototype keys). Backups are written to `.part`, read back and compared, then renamed; each library backup has a `.sha256` beside it, and a backup that doesn't match is shown as damaged and not restored.
+Backups, schedule files (`.sancue`) and dropped library files are checked by `app/js/core/validate.js` before use (shape, sizes, no prototype keys, kinds of schedule item this version knows). Backups are written to `.part`, read back and compared, then renamed; each library backup has a `.sha256` beside it, and a backup that doesn't match is shown as damaged and not restored.
+
+`libraryIntegrity()` (same file) finds what doesn't add up without blocking anything: ids used twice, schedule items, songs, presentations, scenes and settings that point at songs, presentations, media, audio, themes, cameras or layouts that aren't there, and unknown kinds of item. It is logged at start-up, shown in Diagnostics (*Library*) and listed before a restore.
+
+Damaged data can't silently replace good backups:
+- While the stored library couldn't be read, automatic backups don't run (a manual one asks first).
+- If a library with less than half the songs and schedules of the day's backup is written over it, the earlier file is kept beside it as `library-<day>-kept-<time>.json` (with its checksum) and offered for restoring.
+- Before a restore, the backup folder is checked for every media, audio and Bible file the backup needs (`backup-missing`); missing ones are named before anything changes. If the safety copy of the current library can't be written, the restore asks before going on.
+
+## Releases
+
+The Release workflow (pushing a `v*` tag) lints, tests, builds, writes a CycloneDX SBOM (`scripts/sbom.mjs`: the shipped npm packages and the Electron runtime) and `SHA256SUMS.txt`, checks them with `scripts/verify-release.mjs` (latest.yml's version, path, SHA-512 and size; every checksum; the SBOM), attests build provenance (`gh attestation verify`), and creates a **draft**. Actions are pinned to commit hashes. Code-signing steps are present but do nothing unless the repository is configured for them ([CODE_SIGNING.md](CODE_SIGNING.md)). [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) is the list to go through before publishing, including the hardware tests.
 
 ## Tests
 
