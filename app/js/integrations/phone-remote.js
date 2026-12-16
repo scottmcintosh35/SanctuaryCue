@@ -39,6 +39,8 @@ async function openRemote(){
           <option value="local" ${info.bind === 'local' ? 'selected' : ''}>This computer only (Companion and OBS here, no phones)</option>
           ${[...new Set([...info.nets, ...(/^\d/.test(info.bind) ? [info.bind] : [])])].map(a => `<option value="${esc(a)}" ${info.bind === a ? 'selected' : ''}>Only the network with address ${esc(a)}</option>`).join('')}</select></div>
         <p class="muted" style="font-size:12px;margin:4px 0 0">Choose the church's production network if this computer is also on a guest or public network. Never forward this port to the internet.</p>
+        <label class="chk" style="margin-top:6px"><input type="checkbox" id="rmStrict" ${info.strictSecure ? 'checked' : ''}> Strict security: if Windows can't encrypt the PIN and keys, serve this computer only (no phones)</label>
+        <p class="muted" style="font-size:12px;margin:2px 0 0 24px">Encryption is ${info.encrypted ? '<b>working</b> on this computer' : '<b style="color:var(--warn,#e8a33d)">not available</b> on this Windows account'}.</p>
         ${info.error ? `<p style="color:var(--warn,#e8a33d)">⚠ ${esc(info.error)}</p>` : ''}` : ''}`;
     $('#rmOn', m).onchange = async e => draw(await host.remoteEnable(e.target.checked));
     $('#rmApi', m).onchange = async e => draw(await host.remoteEnable(e.target.checked, 'api'));
@@ -51,6 +53,8 @@ async function openRemote(){
     m.querySelectorAll('.rmMig').forEach(a => a.onclick = e => { e.preventDefault(); openRemoteMigrate(); });
     if ($('#rmPin6', m)) $('#rmPin6', m).onclick = async () => { await host.remoteNewPin(); draw(await host.remoteInfo()); toast('New 6-digit PIN: phones need it next time'); };
     if ($('#rmBind', m)) $('#rmBind', m).onchange = async e => draw(await host.remoteSet({bind: e.target.value}));
+    if ($('#rmStrict', m)) $('#rmStrict', m).onchange = async e => draw(await host.remoteSet({strictSecure: e.target.checked}));
+    m.querySelectorAll('.rmEnc').forEach(a => a.onclick = e => { e.preventDefault(); remoteEncHelp(); });
     m.querySelectorAll('[data-copy]').forEach(c => c.onclick = () => { navigator.clipboard.writeText(c.dataset.copy); toast('Copied'); });
     if ($('#rmPin', m)) $('#rmPin', m).onclick = async () => { await host.remoteNewPin(); draw(await host.remoteInfo()); };
     pushRemote();
@@ -60,9 +64,20 @@ async function openRemote(){
 // The warning at the top of Phone remote: old PIN addresses on, or a 4-digit PIN.
 function remoteWarnHTML(info){
   const w = [];
+  if (info.encrypted === false) w.push(`<b>Windows can't encrypt the PIN and keys on this account</b>, so they are saved as plain text in SanctuaryCue's settings file. ${info.limitedToLocal ? '<b>Strict security is on: only this computer is served, phones can\'t connect.</b> ' : ''}<a href="#" class="rmEnc">How to fix this…</a>`);
   if (info.legacyPin) w.push(`<b>Old PIN addresses are on.</b> Anyone with the phone PIN can also use the control links and the OBS feed. <a href="#" class="rmMig">Move to the new addresses…</a>`);
   if (info.shortPin) w.push(`<b>The PIN has only ${info.pin.length} digits</b> (from before 1.35). ${info.legacyPin ? 'The assistant makes a 6-digit one at the end.' : '<button class="sm" id="rmPin6">Make a 6-digit PIN</button>'}`);
   return w.length ? `<div class="rmwarn" style="border:1px solid #e8a33d;background:#3a2a10;color:#ffd8a0;border-radius:6px;padding:8px 10px;margin:0 0 10px">${w.map(x => `<div>⚠ ${x}</div>`).join('')}</div>` : '';
+}
+// What to do when Windows can't encrypt (safeStorage unavailable).
+function remoteEncHelp(){
+  modal('Encrypting the remote PIN and keys', `<p>SanctuaryCue keeps the phone PIN, the OBS key and the control-link key encrypted with Windows' own protection for your account. On this computer Windows says it can't do that right now, so they are saved as plain text in SanctuaryCue's settings file, readable by anyone who can open your user folder.</p>
+    <p><b>Usually fixed by:</b></p><ul>
+    <li>Signing in to Windows with your own password or PIN (not a temporary or guest profile), then restarting SanctuaryCue.</li>
+    <li>Not running SanctuaryCue as a different user (Run as…), or from a service or scheduled task.</li>
+    <li>If the computer was restored from an image or the profile was copied from another computer, signing out and in again.</li></ul>
+    <p>When encryption works again, SanctuaryCue encrypts them by itself the next time it starts: nothing to do. Making a <b>New PIN</b> and <b>New key</b> afterwards is wise, since the plain-text ones may have been copied.</p>
+    <p>Until then, tick <b>Strict security</b> under Network to keep phones out, or set <b>Listen on</b> to <i>This computer only</i>. Companion and OBS on this computer keep working either way.</p>`);
 }
 const remoteAgo = t => { const s = Math.round((Date.now() - t) / 1000); return s < 90 ? `${s} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 function legacyStillUsed(info){

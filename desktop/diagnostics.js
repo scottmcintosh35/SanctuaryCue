@@ -10,6 +10,7 @@ const { log, logFile, systemSummary, gpuStatus } = require('./log');
 const netcams = require('./netcams');
 const recording = require('./recording');
 const { findFfmpeg } = require('./ffmpeg');
+const remote = require('./remote-server');
 
 function register() {
   ipc.handle('diag-info', 'main', async () => {
@@ -21,7 +22,7 @@ function register() {
     return { summary: systemSummary().replace(/ · graphics:.*$/, ''), gpu: gpuStatus().replace(/^graphics: /, ''), cpus: os.cpus().length,
       cpu: procs.reduce((a, p) => a + p.cpu, 0), mem: procs.reduce((a, p) => a + p.mem, 0), freeMem: os.freemem(), totalMem: os.totalmem(),
       procs: [...procs, ...(ffs ? [{ name: `FFmpeg for network cameras (${ffs})`, cpu: 0, mem: 0, note: 'running (its own programs: see Task Manager for their use)' }] : [])].filter(p => p.cpu >= 0.05 || p.mem > 30e6 || p.note),
-      netcams: netcams.summary(), rec: recording.recState(), recFolder, recFree, ffmpeg: !!findFfmpeg() };
+      netcams: netcams.summary(), rec: recording.recState(), recFolder, recFree, ffmpeg: !!findFfmpeg(), remote: remote.status() };
   });
   ipc.on('log', 'main', (_e, level, msg) => { if (['info', 'warn', 'error'].includes(level) && typeof msg === 'string') log(level, msg.slice(0, 2000)); });
   ipc.handle('log-open', 'main', () => { log('info', 'log folder opened'); shell.showItemInFolder(logFile()); });

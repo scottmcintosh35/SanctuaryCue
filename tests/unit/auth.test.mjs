@@ -27,6 +27,9 @@ test('a new install: 6-digit PIN, own keys, no old PIN addresses, privacy and re
   assert.match(c.pin, /^\d{6}$/); assert.match(c.obsKey, /^[\w-]{24}$/); assert.match(c.apiKey, /^[\w-]{24}$/); assert.notEqual(c.obsKey, c.apiKey);
   assert.deepEqual([c.enabled, c.obs, c.api, c.port, c.bind, c.legacyPin, c.ver], [false, false, false, 18080, 'all', false, 3]);
   assert.equal(c.apiGet, false, 'new installs: control links change things with POST only');
+  assert.equal(c.strictSecure, false, 'strict security is off unless chosen');
+  assert.equal(auth.migrateCfg({ ...c, strictSecure: true }).strictSecure, true, 'and kept once chosen');
+  assert.equal(auth.migrateCfg({ ...c, strictSecure: 'yes' }).strictSecure, false, 'only a real true turns it on');
   assert.deepEqual(c.perms, { production: true, privacy: false, record: false });
 });
 

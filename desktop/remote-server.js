@@ -25,9 +25,11 @@ let remoteState = {};
 let server = null, serverErr = '';
 const failures = new auth.FailureTracker();
 
+// Strict security: with the PIN and keys not encrypted (Windows can't, on this account), only this computer is served.
+const strictLocal = () => !!C().strictSecure && !settings.credentialsEncrypted();
 function lanUrls() {
   const bind = C().bind;
-  if (bind === 'local') return [];
+  if (bind === 'local' || strictLocal()) return [];
   return Object.values(os.networkInterfaces()).flat()
     .filter(a => a && a.family === 'IPv4' && !a.internal && (bind === 'all' || a.address === bind)).map(a => `http://${a.address}:${C().port}`);
 }
@@ -35,7 +37,7 @@ function lanUrls() {
 // computer now; if it isn't, the server stays off rather than listening everywhere).
 function listenHost() {
   const b = C().bind;
-  if (b === 'local') return '127.0.0.1';
+  if (b === 'local' || strictLocal()) return '127.0.0.1';
   if (b === 'all' || !b) return '0.0.0.0';
   const here = Object.values(os.networkInterfaces()).flat().some(a => a && a.address === b);
   if (!here) throw Object.assign(new Error(`the network address ${b} is not on this computer now (choose another in Phone remote)`), { code: 'ENOADDR' });
@@ -141,6 +143,7 @@ function startRemote() {
     serverErr = e.code === 'EADDRINUSE' ? `port ${C().port} is already in use` : e.message;
     ctx.toMain('remote-error', serverErr);
   });
+  if (strictLocal() && C().bind !== 'local') log('warn', 'remote: Windows cannot encrypt the PIN and keys on this account and strict security is on, so only this computer is served (no phones)');
   s.listen(C().port, host, () => { serverErr = ''; log('info', `remote server on, port ${C().port}, ${host === '0.0.0.0' ? 'all networks' : host === '127.0.0.1' ? 'this computer only' : host}`); });
 }
 function stopRemote() { if (server) { obs.endAll(); server.close(); server.closeAllConnections?.(); log('info', 'remote server off'); } server = null; }
@@ -148,7 +151,7 @@ function restart() { stopRemote(); syncServer(); }
 
 const remoteInfo = () => ({ enabled: C().enabled, obs: C().obs, api: C().api, pin: C().pin, obsKey: C().obsKey, apiKey: C().apiKey,
   legacyPin: !!C().legacyPin, legacyUse: { ...legacyUse }, legacySince, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet,
-  encrypted: settings.credentialsEncrypted(), perms: { ...C().perms }, bind: C().bind, port: C().port, urls: lanUrls(),
+  encrypted: settings.credentialsEncrypted(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local', perms: { ...C().perms }, bind: C().bind, port: C().port, urls: lanUrls(),
   local: `http://127.0.0.1:${C().port}`, running: !!server, error: serverErr, obsClients: obs.count(),
   nets: Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address) });
 function register() {
@@ -169,6 +172,7 @@ function register() {
     if (o.perms && typeof o.perms === 'object') for (const k of auth.PERMS) if (typeof o.perms[k] === 'boolean') C().perms[k] = o.perms[k];
     if (typeof o.legacyPin === 'boolean') C().legacyPin = o.legacyPin;
     if (typeof o.apiGet === 'boolean') C().apiGet = o.apiGet;
+    if (typeof o.strictSecure === 'boolean' && o.strictSecure !== !!C().strictSecure) { C().strictSecure = o.strictSecure; rebind = true; log('info', `remote: strict security ${o.strictSecure ? 'on' : 'off'}`); }
     settings.saveCfg(); log('info', `remote settings: network ${C().bind}, control links may change ${auth.PERMS.filter(k => C().perms[k]).join(', ') || 'slides only'}${C().apiGet ? ', GET allowed' : ''}${C().legacyPin ? ', old PIN addresses on' : ''}`);
     if (rebind) restart();
     return remoteInfo();
@@ -184,4 +188,8 @@ function register() {
     return remoteInfo();
   });
 }
-module.exports = { register, syncServer, stopRemote, cfgDefaults: auth.migrateCfg, LIMITS };
+// For Diagnostics: the remote's state with no PIN, keys or addresses carrying them.
+const status = () => ({ enabled: !!C().enabled, obs: !!C().obs, api: !!C().api, running: !!server, error: serverErr, bind: C().bind, port: C().port,
+  encrypted: settings.credentialsEncrypted(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local',
+  legacyPin: !!C().legacyPin, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet, obsClients: obs.count(), addressesWithFailedTries: [...failures.map.values()].filter(f => Date.now() - f.last < failures.forgetMs).length, lockedOut: [...failures.map.values()].filter(f => f.until > Date.now()).length });
+module.exports = { register, syncServer, stopRemote, status, cfgDefaults: auth.migrateCfg, LIMITS };

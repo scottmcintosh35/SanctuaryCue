@@ -49,6 +49,8 @@ function migrateCfg(saved) {
   // recording switched off (they change what reaches the livestream)
   const p = old && old.perms && typeof old.perms === 'object' ? old.perms : null;
   for (const k of PERMS) c.perms[k] = p && typeof p[k] === 'boolean' ? p[k] : upgrade ? true : k === 'production';
+  // 1.35.2: refuse network access while Windows can't encrypt the PIN and keys (off unless chosen)
+  c.strictSecure = !!(old && old.strictSecure === true);
   if (old && typeof old.ffmpeg === 'string') c.ffmpeg = old.ffmpeg;
   return c;
 }

@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { startMockObs } from './obs-mock.mjs';
 
 const require = createRequire(import.meta.url);
+const SECRETS_USED = [];   // passwords the tests type, checked against the logs at the end
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = require('electron');            // path to electron.exe (downloads it on first use)
 const PORT = 9400 + Math.floor(Math.random() * 400), IPORT = PORT + 500;   // DevTools for the pages, and the inspector for the main process
@@ -393,6 +394,42 @@ test('remote server 1.35.1: POST preferred, keys in headers, host names and othe
 const TEST_REFUSALS = new Set(['fonts: not an allowed window', 'displays: not an allowed window', 'remote-info: not an allowed window',
   'screens-config: too large', 'netcam-config: too large', 'netcam-sub: argument 1 is not str', 'remote-newkey: argument 1 is not str',
   'backup-list: argument 1 is not str', 'remote-set: argument 1 is not obj']);
+test('remote credentials when Windows cannot encrypt: warned in Phone remote, Sunday check and Diagnostics; strict security keeps phones out', async () => {
+  const SS = `process.mainModule.require('electron').safeStorage`;
+  const lan = Object.values(os.networkInterfaces()).flat().find(a => a && a.family === 'IPv4' && !a.internal);
+  const reach = host => new Promise(res => { const s = net.connect(WEB, host); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); setTimeout(() => { s.destroy(); res(false); }, 1500); });
+  const before = await page.run(`return await host.remoteInfo();`);
+  eq([before.encrypted, before.strictSecure, before.limitedToLocal], [true, false, false], 'normally: encrypted, strict security off');
+  await inMain(`(() => { const s = ${SS}; globalThis.__keepEnc = s.isEncryptionAvailable; s.isEncryptionAvailable = () => false; return 1; })()`);
+  try {
+    const i = await page.run(`return await host.remoteInfo();`);
+    eq([i.encrypted, i.limitedToLocal], [false, false], 'encryption unavailable; strict security off, so nothing is limited (as before)');
+    const ui = await page.run(`openRemote(); ${W(500)} const w = document.querySelector('#modal .rmwarn')?.textContent || ''; const st = !!document.querySelector('#rmStrict');
+      document.querySelector('#modal .rmEnc')?.click(); ${W(300)} const help = document.querySelector('#modal.open')?.textContent || ''; document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return {w, st, help};`);
+    ok(/can't encrypt the PIN and keys/.test(ui.w) && ui.st && /Usually fixed by/.test(ui.help), 'Phone remote warns, offers strict security and explains the fix: ' + ui.w.slice(0, 160));
+    const sun = await page.run(`openSundayCheck(); for (let i = 0; i < 60 && /Checking|Waiting/.test(document.querySelector('#sunL')?.innerText || 'Checking'); i++) ${W(250)}
+      const t = document.querySelector('#sunL').innerText; sunTestSlide(false); document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return t;`, 30000);
+    ok(/can't encrypt the PIN and keys/.test(sun), 'the Sunday check says so');
+    const diagText = await page.run(`const S = await diagSnapshot(); return JSON.stringify(S.find(s => s.title === 'Remote and security'));`);
+    ok(/not encrypted/.test(diagText), 'Diagnostics says so: ' + diagText.slice(0, 200));
+    const info = await page.run(`return await host.remoteInfo();`);
+    ok(![info.pin, info.apiKey, info.obsKey].some(k => diagText.includes(k)), 'no PIN or key in Diagnostics');
+    // strict security on: the server moves to this computer only; phones on the network can't reach it
+    const s = await page.run(`return await host.remoteSet({strictSecure: true});`); await sleep(600);
+    eq([s.strictSecure, s.limitedToLocal, s.urls.length], [true, true, 0], 'strict: limited to this computer, no phone addresses shown');
+    eq((await raw('GET', `/obs?key=${info.obsKey}`)).status, 200, 'OBS on this computer still works');
+    if (lan) eq(await reach(lan.address), false, `not reachable from the network (${lan.address})`); else console.log('    (no network card: the network check was skipped)');
+    ok(fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n').includes('only this computer is served'), 'logged');
+  } finally {
+    await inMain(`(() => { ${SS}.isEncryptionAvailable = globalThis.__keepEnc; return 1; })()`);
+    await page.run(`await host.remoteSet({strictSecure: false}); return 1;`); await sleep(600);
+  }
+  // encryption back: the next save encrypts them again (the plain-text ones are gone from the file)
+  const after = await page.run(`return await host.remoteInfo();`), file = fs.readFileSync(path.join(PROFILE, 'remote.json'), 'utf8');
+  ok(after.encrypted && !after.limitedToLocal && !file.includes(after.apiKey) && /"sec":"/.test(file), 'encrypted again once Windows can, and served to the network again');
+  if (lan) eq(await reach(lan.address), true, 'reachable from the network again');
+});
+
 test('IPC: only registered SanctuaryCue windows, by role, with size limits', async () => {
   const ch = await inMain(`process.mainModule.require('./desktop/ipc').channels.map(c => c[2])`);
   ok(ch.length > 50 && !ch.includes('any'), 'no channel is open to any sender');
@@ -934,7 +971,7 @@ test('stream sound, privacy and recording: meters, level, follows a camera, priv
 test('network camera (SRT through FFmpeg): an encrypted passphrase, a wrong one refused, every frame shown, diagnostics', async () => {
   let ff = null; try { ff = execFileSync('where.exe', ['ffmpeg'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)[0].trim(); } catch {}
   if (!ff) { console.log('    (skipped: FFmpeg is not installed on this computer)'); return; }
-  const port = 20000 + Math.floor(Math.random() * 5000), PASS = 'test-pass-' + Math.random().toString(36).slice(2, 10);
+  const port = 20000 + Math.floor(Math.random() * 5000), PASS = 'test-pass-' + Math.random().toString(36).slice(2, 10); SECRETS_USED.push(PASS);
   const src = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '30',
     '-f', 'mpegts', `srt://127.0.0.1:${port}?mode=listener&passphrase=${PASS}`], { stdio: 'ignore', windowsHide: true });
   try {
@@ -1290,6 +1327,16 @@ test('closing the app saves a backup of the latest changes, and finishes a recor
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
   ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.()]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
   const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete');
+});
+
+// After everything else: no PIN, key or camera password appeared in the logs at any point of the run.
+test('credentials: no PIN, key or camera password in the logs of the whole run', async () => {
+  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  const i = await page.run(`return await host.remoteInfo();`);
+  const found = [['PIN', i.pin], ['control-link key', i.apiKey], ['OBS key', i.obsKey], ['camera password', 'wrong-pass-123'], ...SECRETS_USED.map(s => ['camera password', s])]
+    .filter(([, v]) => v && v.length >= 4 && new RegExp(`(^|[^\\d\\w])${v.replace(/[-]/g, '\\-')}([^\\d\\w]|$)`).test(logs)).map(([k]) => k);
+  eq(found, [], 'none in the logs');
+  ok(!/[?&](pin|key)=(?!\*\*\*)[^&\s]/.test(logs), 'addresses in the log have their pin= and key= hidden');
 });
 
 // Last: everything the app itself sent over IPC during the whole run fitted its channel's schema. (The IPC test sends

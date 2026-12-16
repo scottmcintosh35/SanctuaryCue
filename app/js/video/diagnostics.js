@@ -60,6 +60,11 @@ async function diagSnapshot(){
     ['Folder', `${m.recFolder}${m.recFree ? ` · ${mb(m.recFree)} free (about ${Math.floor(m.recFree / (1.1e6 * 3600))} hours)` : ''}`],
     ...(m.rec.last ? [['Last', `${m.rec.last.file} · ${mb(m.rec.last.bytes)} · ${recClock(Date.now() - m.rec.last.secs * 1000)}`]] : []),
     ['FFmpeg', m.ffmpeg ? 'found (network cameras, MP4 copies)' : 'not found: network cameras and MP4 copies need it']]);
+  if (m && m.remote) { const r = m.remote, on = [r.enabled && 'phone remote', r.obs && 'OBS overlay', r.api && 'control links'].filter(Boolean);
+    sec('Remote and security', [['Remote', on.length ? `${on.join(', ')} · ${r.running ? `serving ${r.limitedToLocal || r.bind === 'local' ? 'this computer only' : r.bind === 'all' ? 'every network' : 'the network ' + r.bind}, port ${r.port}` : 'not running'}${r.error ? ' ⚠ ' + r.error : ''}${r.obsClients ? ` · ${r.obsClients} OBS source${r.obsClients === 1 ? '' : 's'} connected` : ''}` : 'off'],
+      ['PIN and keys', r.encrypted ? 'encrypted by Windows for this account' : `⚠ not encrypted (Windows can't on this account)${r.limitedToLocal ? ': strict security keeps phones out' : r.strictSecure ? '' : '. Phone remote → Strict security keeps phones out'}`],
+      ...(r.addressesWithFailedTries ? [['Wrong PIN or key', `from ${r.addressesWithFailedTries} address${r.addressesWithFailedTries === 1 ? '' : 'es'} in the last 15 min${r.lockedOut ? ` · ${r.lockedOut} locked out for a minute ⚠` : ''}`]] : []),
+      ...(r.legacyPin || r.shortPin || r.apiGet ? [['Older settings', [r.legacyPin && 'old PIN addresses on', r.shortPin && 'short PIN', r.apiGet && 'control links accept GET'].filter(Boolean).join(' · ')]] : [])]); }
   return S;
 }
 async function openDiagnostics(){
