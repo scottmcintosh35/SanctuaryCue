@@ -6,6 +6,7 @@
 // compared in constant time. No Electron here, so it can be tested on its own.
 const crypto = require('crypto');
 const net = require('net');
+const { headerKey } = require('./http-util');
 
 const newPin = (digits = 6) => String(crypto.randomInt(10 ** (digits - 1), 10 ** digits));
 const newKey = () => crypto.randomBytes(18).toString('base64url');   // 24 characters, 144 bits
@@ -25,9 +26,13 @@ const isBind = b => b === 'all' || b === 'local' || (typeof b === 'string' && ne
 // Version 2 (1.35) adds the separate keys, permissions and network binding. An install from before 1.35 keeps its
 // PIN, and its old addresses (?pin=) keep working for OBS and control links until the operator turns that off, so
 // Companion buttons and OBS sources already set up don't stop working on the day of the update.
+// Version 3 (1.35.1) adds apiGet: whether control links may change things with GET as well as POST. Installs that
+// already had control links keep GET (their buttons use it); new installs take POST only.
+const CFG_VER = 3;
 function migrateCfg(saved) {
   const old = saved && typeof saved === 'object' ? saved : null;
   const upgrade = !!old && !(old.ver >= 2);
+  const before3 = !!old && !(old.ver >= 3);
   const c = {
     enabled: !!(old && old.enabled), obs: !!(old && old.obs), api: !!(old && old.api),
     port: old && Number.isInteger(old.port) && old.port >= 1024 && old.port <= 65535 ? old.port : 18080,
@@ -36,8 +41,9 @@ function migrateCfg(saved) {
     obsKey: old && isKey(old.obsKey) ? old.obsKey : newKey(),
     apiKey: old && isKey(old.apiKey) ? old.apiKey : newKey(),
     legacyPin: upgrade ? true : !!(old && old.legacyPin),
+    apiGet: before3 ? true : !!(old && old.apiGet),
     perms: {},
-    ver: 2,
+    ver: CFG_VER,
   };
   // control-link permissions: an upgrade keeps everything it could do before; a new install starts with privacy and
   // recording switched off (they change what reaches the livestream)
@@ -48,14 +54,19 @@ function migrateCfg(saved) {
 }
 
 // Which credential each kind of client must show. `q` is the address's query (URLSearchParams), `h` the headers.
-function credentialOk(scope, cfg, q, h) {
-  const pin = h['x-pin'] || q.get('pin') || '', key = h['x-key'] || q.get('key') || '';
-  if (scope === 'phone') return safeEqual(String(pin), cfg.pin);
+// Returns how the request proved itself: 'header' (key in Authorization: Bearer or x-key), 'key' (key in the address),
+// 'pin' (the phone PIN, or an old pre-1.35 PIN address), or '' when it didn't.
+function credentialHow(scope, cfg, q, h) {
+  const pin = h['x-pin'] || q.get('pin') || '', hk = headerKey(h), key = hk || q.get('key') || '';
+  if (scope === 'phone') return safeEqual(String(pin), cfg.pin) ? 'pin' : '';
   const k = scope === 'obs' ? cfg.obsKey : scope === 'api' ? cfg.apiKey : null;
-  if (!k) return false;
-  if (key) return safeEqual(String(key), k);
-  return !!cfg.legacyPin && safeEqual(String(pin), cfg.pin);
+  if (!k) return '';
+  if (key) return safeEqual(String(key), k) ? hk ? 'header' : 'key' : '';
+  return cfg.legacyPin && safeEqual(String(pin), cfg.pin) ? 'pin' : '';
 }
+const credentialOk = (scope, cfg, q, h) => !!credentialHow(scope, cfg, q, h);
+// A PIN from before 1.35 (4 digits) is easier to guess than the 6-digit ones made now.
+const shortPin = pin => typeof pin === 'string' && pin.length < 6;
 
 // Wrong credentials, per address: after `limit` wrong tries the address waits `lockMs`. The list is bounded, so a flood
 // of addresses can't fill memory; the oldest entries go first.
@@ -74,4 +85,4 @@ class FailureTracker {
   ok(ip) { this.map.delete(ip); }
   get size() { return this.map.size; }
 }
-module.exports = { newPin, newKey, safeEqual, migrateCfg, credentialOk, FailureTracker, isBind, PERMS };
+module.exports = { newPin, newKey, safeEqual, migrateCfg, credentialOk, credentialHow, shortPin, FailureTracker, isBind, PERMS, CFG_VER };

@@ -25,7 +25,8 @@ test('safeEqual compares exactly', () => {
 test('a new install: 6-digit PIN, own keys, no old PIN addresses, privacy and recording off for control links', () => {
   const c = auth.migrateCfg(null);
   assert.match(c.pin, /^\d{6}$/); assert.match(c.obsKey, /^[\w-]{24}$/); assert.match(c.apiKey, /^[\w-]{24}$/); assert.notEqual(c.obsKey, c.apiKey);
-  assert.deepEqual([c.enabled, c.obs, c.api, c.port, c.bind, c.legacyPin, c.ver], [false, false, false, 18080, 'all', false, 2]);
+  assert.deepEqual([c.enabled, c.obs, c.api, c.port, c.bind, c.legacyPin, c.ver], [false, false, false, 18080, 'all', false, 3]);
+  assert.equal(c.apiGet, false, 'new installs: control links change things with POST only');
   assert.deepEqual(c.perms, { production: true, privacy: false, record: false });
 });
 
@@ -72,4 +73,23 @@ test('wrong tries lock an address for a while, and the list stays bounded', () =
   for (let i = 0; i < 5000; i++) f.fail('10.0.' + (i >> 8) + '.' + (i & 255));
   assert.equal(f.size, 50);
   f.fail('b'); f.fail('b'); t += 16 * 60000; assert.equal(f.fail('b'), 1, 'old failures are forgotten');
+});
+
+test('1.35.1: keys in an Authorization header, GET kept for installs that had it, 4-digit PINs noticed', () => {
+  const c = auth.migrateCfg({ ver: 2, api: true, pin: '4321', obsKey: 'o'.repeat(24), apiKey: 'a'.repeat(24) });
+  assert.equal(c.ver, 3); assert.equal(c.apiGet, true, 'a 1.35.0 install keeps GET for its buttons');
+  assert.equal(auth.migrateCfg({ ...c }).apiGet, true, 'and keeps it on the next start');
+  assert.equal(auth.migrateCfg({ ...c, apiGet: false }).apiGet, false, 'until the operator turns it off');
+  assert.equal(auth.migrateCfg({ enabled: true, pin: '1234' }).apiGet, true, 'pre-1.35 installs keep GET too');
+  assert.ok(auth.shortPin('4321')); assert.ok(!auth.shortPin('432100'));
+  const how = (scope, query, h = {}) => auth.credentialHow(scope, c, q(query), h);
+  assert.equal(how('api', '', { authorization: 'Bearer ' + 'a'.repeat(24) }), 'header');
+  assert.equal(how('api', '', { authorization: 'bearer ' + 'a'.repeat(24) }), 'header');
+  assert.equal(how('api', '', { 'x-key': 'a'.repeat(24) }), 'header');
+  assert.equal(how('api', 'key=' + 'a'.repeat(24)), 'key');
+  assert.equal(how('api', '', { authorization: 'Bearer ' + 'o'.repeat(24) }), '', 'the OBS key is not a control-link key');
+  assert.equal(how('api', 'key=' + 'a'.repeat(24), { authorization: 'Bearer wrong-key-wrong-key' }), '', 'a wrong header is not rescued by the address');
+  assert.equal(how('api', '', { authorization: 'Basic ' + 'a'.repeat(24) }), '', 'only Bearer');
+  assert.equal(how('api', 'pin=4321'), '', 'old PIN addresses are off unless legacyPin');
+  assert.equal(auth.credentialHow('api', { ...c, legacyPin: true }, q('pin=4321'), {}), 'pin');
 });

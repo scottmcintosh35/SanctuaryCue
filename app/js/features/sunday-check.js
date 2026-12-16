@@ -32,6 +32,10 @@ async function openSundayCheck(){
     {k: 'sound', t: 'Test sound', hint: `Plays two chimes through ${st.audioSink ? 'the sound output chosen for audio' : 'the computer\'s sound output'}`, ask: `Did you hear the two chimes${st.audioSink ? ' through the sound system' : ''}?`, act: {label: '♪ Play the test sound', run: playTestTone}},
     {k: 'check', t: 'Check the schedule', run: async () => { const r = await preflight(true); preflightBadge();
       return [r.bad ? 'bad' : r.warn ? 'warn' : 'ok', r.bad ? `${r.bad} problem${r.bad === 1 ? '' : 's'} to fix in “${s.name}”` : r.warn ? `Ready, with ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : `“${s.name}” is ready: ${r.checked} item${r.checked === 1 ? '' : 's'} checked`, {label: 'See the details', run: openPreflight}]; }},
+    {k: 'remote', t: 'Remote control', run: async () => { if (!host || !host.remoteInfo) return ['info', 'Only in the desktop app.'];
+      const i = await host.remoteInfo(); if (!i.enabled && !i.obs && !i.api) return ['ok', 'Phone remote, OBS overlay and control links are off'];
+      const w = [i.legacyPin && 'old PIN addresses are on (the phone PIN also works for OBS and control links)', i.shortPin && `the PIN has only ${i.pin.length} digits`, i.error && i.error].filter(Boolean);
+      return w.length ? ['warn', w.join('; '), {label: 'Phone remote…', run: () => openRemote()}] : ['ok', `On: ${[i.enabled && 'phone remote', i.obs && 'OBS overlay', i.api && 'control links'].filter(Boolean).join(', ')}, each with its own key`]; }},
     {k: 'time', t: 'Time', run: async () => { const base = planBase(s), pi = planInfo(s);
       if (s.start && base) { const mins = Math.round((base - Date.now()) / 60000);
         return ['ok', mins > 0 ? `The service starts at ${clock12(s.start)}, in ${mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min'}${pi.total ? `; planned length ${fmtLen(pi.total)}` : ''}` : `The service started at ${clock12(s.start)}`]; }

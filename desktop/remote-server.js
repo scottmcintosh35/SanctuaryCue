@@ -2,9 +2,9 @@
 // separately and each with its own credential (see auth.js):
 //   phone remote  GET /  (the page, no credential), GET /state, POST /cmd           – PIN
 //   OBS overlay   GET /obs, GET /obs/events                                         – OBS key
-//   control links GET or POST /api/<command>, GET /api/state                        – control-link key
-// Every request is checked for method, credential, command and parameters (control-api.js) before anything reaches
-// the app. Bounded: connections, request size, time to send a request, wrong-credential tracking.
+//   control links POST /api/<command> (GET too, if allowed), GET /api/state        – control-link key
+// Every request is checked for host name, origin, method, credential, command and parameters (control-api.js) before
+// anything reaches the app. Bounded: connections, request size, time to send a request, wrong-credential tracking.
 const http = require('http');
 const os = require('os');
 const fs = require('fs');
@@ -16,6 +16,7 @@ const settings = require('./settings');
 const auth = require('./auth');
 const api = require('./control-api');
 const obs = require('./obs-server');
+const { HEADERS, send, hostOk, originOk, readBody } = require('./http-util');
 
 const ROOT = path.join(__dirname, '..');
 const C = () => settings.cfg();
@@ -41,30 +42,16 @@ function listenHost() {
   return b;
 }
 
-const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
-const send = (res, code, body, type = 'text/plain; charset=utf-8', extra = {}) => {
-  if (res.headersSent) { try { res.end(); } catch {} return; }
-  res.writeHead(code, { ...HEADERS, 'Content-Type': type, ...extra }); res.end(body);
-};
 const json = (res, code, o, extra) => send(res, code, JSON.stringify(o), 'application/json', extra);
 const methodNotAllowed = (res, allow) => send(res, 405, 'Method not allowed', undefined, { Allow: allow });
 
-// A browser page on another site must not drive SanctuaryCue: a request that says it comes from a web page (Origin)
-// is accepted only from this server's own pages. Companion, Stream Deck and OBS send no Origin.
-function sameOrigin(req) {
-  const o = req.headers.origin; if (!o) return true;
-  try { return new URL(o).host === req.headers.host; } catch { return false; }
-}
-function readBody(req, res, max, done) {
-  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-  if (type !== 'application/json') { send(res, 415, 'Send JSON'); req.resume(); return; }
-  if (+req.headers['content-length'] > max) { send(res, 413, 'Too large', undefined, { Connection: 'close' }); req.destroy(); return; }
-  let body = '', over = false;
-  req.setEncoding('utf8');
-  req.on('data', c => { if (over) return; body += c; if (body.length > max) { over = true; send(res, 413, 'Too large', undefined, { Connection: 'close' }); req.destroy(); } });
-  req.on('end', () => { if (!over) done(body); });
-  req.on('error', () => {});
-}
+const safeUrl = req => String(req.url).replace(/([?&](pin|key)=)[^&]*/g, '$1***').slice(0, 120);
+// Errors after the request was read (in a body callback): logged without credentials; a client that went away is
+// only a note.
+const bodyError = req => err => err && err.quiet ? log('info', `remote: ${req.method} ${safeUrl(req)}: ${err.message}`)
+  : log('error', `remote: ${req.method} ${safeUrl(req)}: ${err && err.message}`);
+// Old pre-1.35 PIN addresses still in use, for the migration assistant: when and from where each was last used.
+const legacyUse = { obs: null, api: null }, legacySince = Date.now();
 // Pass a checked command to the operator console.
 function toApp(cmd, via) { ctx.toMain('remote-cmd', { ...cmd, via }); }
 
@@ -75,17 +62,24 @@ function route(req, res) {
   const scope = p === '/obs' || p === '/obs/events' ? 'obs' : p === '/api' || p.startsWith('/api/') ? 'api' : 'phone';
   const on = scope === 'obs' ? C().obs : scope === 'api' ? C().api : C().enabled;
   if (!on) return send(res, 404, 'Switched off in SanctuaryCue');
+  if (!hostOk(req.headers.host)) return send(res, 403, 'Use this computer\'s address');
   if (req.method === 'OPTIONS') return methodNotAllowed(res, 'GET, POST');   // no cross-site requests (no CORS)
   if (scope === 'phone' && p === '/') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return methodNotAllowed(res, 'GET');
     return send(res, 200, req.method === 'HEAD' ? '' : fs.readFileSync(path.join(ROOT, 'app', 'remote.html')), 'text/html; charset=utf-8', { 'X-Frame-Options': 'DENY' });
   }
   if (failures.locked(ip)) return send(res, 429, 'Too many attempts, wait a minute', undefined, { 'Retry-After': '60' });
-  if (!auth.credentialOk(scope, C(), u.searchParams, req.headers)) {
+  if (!originOk(req)) return send(res, 403, 'Not from another web site');
+  const how = auth.credentialHow(scope, C(), u.searchParams, req.headers);
+  if (!how) {
     const n = failures.fail(ip); if (n === 3 || n === 8) log('warn', `remote: ${n} wrong ${scope === 'phone' ? 'PINs' : 'keys'} from ${ip}`);
     return send(res, 401, scope === 'phone' ? 'Wrong PIN' : 'Wrong key');
   }
   failures.ok(ip);
+  if (how === 'pin' && scope !== 'phone') {
+    const first = !legacyUse[scope]; legacyUse[scope] = { t: Date.now(), ip, n: (legacyUse[scope] ? legacyUse[scope].n : 0) + 1 };
+    if (first) log('info', `remote: ${scope === 'obs' ? 'the OBS overlay' : 'a control link'} at ${ip} still uses an old PIN address`);
+  }
 
   if (scope === 'obs') {
     if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
@@ -106,10 +100,11 @@ function route(req, res) {
       toApp(r.cmd, 'api'); return json(res, 200, { ok: true, cmd: name });
     };
     const q = Object.fromEntries(u.searchParams); delete q.pin; delete q.key;
-    if (req.method === 'GET') return run(q);
-    if (!sameOrigin(req)) return json(res, 403, { ok: false, error: 'not from another web site' });
-    if (!+req.headers['content-length'] && !req.headers['transfer-encoding']) return run(q);
-    return readBody(req, res, LIMITS.bodyBytes, body => { const o = api.parseJsonObject(body, LIMITS.bodyBytes); if (!o) return json(res, 400, { ok: false, error: 'the body must be a JSON object' }); run({ ...q, ...o }); });
+    if (req.method === 'GET') {
+      if (!C().apiGet) return json(res, 405, { ok: false, error: 'use POST (or allow GET in SanctuaryCue: Phone remote → control links)' }, { Allow: 'POST' });
+      return run(q);
+    }
+    return readBody(req, res, LIMITS.bodyBytes, body => { if (!body.trim()) return run(q); const o = api.parseJsonObject(body, LIMITS.bodyBytes); if (!o) return json(res, 400, { ok: false, error: 'the body must be a JSON object' }); run({ ...q, ...o }); }, bodyError(req));
   }
   // the phone remote
   if (p === '/state') {
@@ -118,14 +113,13 @@ function route(req, res) {
   }
   if (p === '/cmd') {
     if (req.method !== 'POST') return methodNotAllowed(res, 'POST');
-    if (!sameOrigin(req)) return send(res, 403, 'Not from another web site');
     return readBody(req, res, LIMITS.bodyBytes, body => {
       const o = api.parseJsonObject(body, LIMITS.bodyBytes);
       if (!o) return send(res, 400, 'The body must be a JSON object');
       const r = api.checkCommand('phone', o.cmd, o, {});
       if (!r.ok) return send(res, r.status, r.error);
       toApp(r.cmd, 'phone'); res.writeHead(204, HEADERS); res.end();
-    });
+    }, bodyError(req));
   }
   send(res, 404, 'Not found');
 }
@@ -136,7 +130,7 @@ function startRemote() {
   let host; try { host = listenHost(); } catch (e) { serverErr = e.message; log('warn', 'remote: ' + e.message); ctx.toMain('remote-error', e.message); return; }
   const s = server = http.createServer((req, res) => {
     try { route(req, res); }
-    catch (err) { log('error', `remote: ${req.method} ${String(req.url).replace(/([?&](pin|key)=)[^&]*/g, '$1***').slice(0, 120)}: ${err && err.message}`); try { send(res, 500, 'Something went wrong'); } catch {} }
+    catch (err) { log('error', `remote: ${req.method} ${safeUrl(req)}: ${err && err.message}`); try { send(res, 500, 'Something went wrong'); } catch {} }
   });
   s.maxConnections = LIMITS.connections;
   s.headersTimeout = LIMITS.headersMs; s.requestTimeout = LIMITS.requestMs; s.keepAliveTimeout = LIMITS.keepAliveMs;
@@ -153,7 +147,8 @@ function stopRemote() { if (server) { obs.endAll(); server.close(); server.close
 function restart() { stopRemote(); syncServer(); }
 
 const remoteInfo = () => ({ enabled: C().enabled, obs: C().obs, api: C().api, pin: C().pin, obsKey: C().obsKey, apiKey: C().apiKey,
-  legacyPin: !!C().legacyPin, perms: { ...C().perms }, bind: C().bind, port: C().port, urls: lanUrls(),
+  legacyPin: !!C().legacyPin, legacyUse: { ...legacyUse }, legacySince, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet,
+  encrypted: settings.credentialsEncrypted(), perms: { ...C().perms }, bind: C().bind, port: C().port, urls: lanUrls(),
   local: `http://127.0.0.1:${C().port}`, running: !!server, error: serverErr, obsClients: obs.count(),
   nets: Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address) });
 function register() {
@@ -173,12 +168,15 @@ function register() {
     if (o.bind !== undefined && auth.isBind(o.bind) && o.bind !== C().bind) { C().bind = o.bind; rebind = true; }
     if (o.perms && typeof o.perms === 'object') for (const k of auth.PERMS) if (typeof o.perms[k] === 'boolean') C().perms[k] = o.perms[k];
     if (typeof o.legacyPin === 'boolean') C().legacyPin = o.legacyPin;
-    settings.saveCfg(); log('info', `remote settings: network ${C().bind}, control links may change ${auth.PERMS.filter(k => C().perms[k]).join(', ') || 'slides only'}${C().legacyPin ? ', old PIN addresses on' : ''}`);
+    if (typeof o.apiGet === 'boolean') C().apiGet = o.apiGet;
+    settings.saveCfg(); log('info', `remote settings: network ${C().bind}, control links may change ${auth.PERMS.filter(k => C().perms[k]).join(', ') || 'slides only'}${C().apiGet ? ', GET allowed' : ''}${C().legacyPin ? ', old PIN addresses on' : ''}`);
     if (rebind) restart();
     return remoteInfo();
   });
   ipc.on('obs-live', 'main', (_e, s) => { if (typeof s === 'string') obs.setLive(s); });
   ipc.handle('remote-newpin', 'main', () => { C().pin = auth.newPin(); settings.saveCfg(); log('info', 'remote: new PIN'); return C().pin; });
+  // The migration assistant's last step: old PIN addresses off and a new 6-digit PIN, in one go.
+  ipc.handle('remote-retire-pin', 'main', () => { C().legacyPin = false; C().pin = auth.newPin(); legacyUse.obs = legacyUse.api = null; settings.saveCfg(); log('info', 'remote: old PIN addresses turned off, new PIN'); return remoteInfo(); });
   ipc.handle('remote-newkey', 'main', (_e, which) => {
     if (which !== 'obs' && which !== 'api') return null;
     C()[which + 'Key'] = auth.newKey(); settings.saveCfg(); log('info', `remote: new ${which === 'obs' ? 'OBS' : 'control-link'} key`);

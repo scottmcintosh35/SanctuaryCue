@@ -7,6 +7,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -330,6 +331,50 @@ test('remote server: separate keys, checked methods, commands and bodies, no cro
   eq([loc.bind, loc.urls.length], ['local', 0], 'this computer only: no network addresses offered');
   eq((await raw('GET', `/api/state?key=${K}`)).status, 200, 'still answers on this computer');
   await page.run(`await host.remoteSet({bind: 'all'}); await new Promise(r => setTimeout(r, 400)); return 1;`);
+});
+
+test('remote server 1.35.1: POST preferred, keys in headers, host names and other sites refused, old addresses retired with the assistant', async () => {
+  const info = await page.run(`return await host.remoteInfo();`), K = info.apiKey, J = { 'Content-Type': 'application/json' };
+  ok(info.apiGet && info.legacyPin, 'an upgrade keeps GET and old PIN addresses');
+  ok(info.shortPin, 'the 4-digit PIN is noticed');
+  // the credentials are stored encrypted, not as text
+  const file = fs.readFileSync(path.join(PROFILE, 'remote.json'), 'utf8');
+  ok(info.encrypted && !file.includes(K) && !file.includes(info.obsKey) && !file.includes(`"${PIN}"`) && /"sec":"/.test(file), 'PIN and keys are not in remote.json as text');
+  // the warning and the Sunday check
+  eq(await page.run(`openRemote(); ${W(500)} const w = document.querySelector('#modal .rmwarn'); return [!!w, /Old PIN addresses are on/.test(w?.textContent), /only 4 digits/.test(w?.textContent)];`), [true, true, true], 'Phone remote warns');
+  // POST with the key in a header; GET can be switched off
+  eq((await raw('POST', `/api/next`, { authorization: `Bearer ${K}` })).status, 200, 'POST with Authorization: Bearer, no body');
+  eq((await raw('POST', `/api/next`, { 'x-key': K, ...J }, '{}')).status, 200, 'POST with x-key and an empty JSON object');
+  await page.run(`return await host.remoteSet({apiGet: false});`);
+  const g = await raw('GET', `/api/next?key=${K}`); eq([g.status, g.headers.allow], [405, 'POST'], 'GET refused once switched off');
+  eq((await raw('GET', `/api/state?key=${K}`)).status, 200, 'state is still GET');
+  eq((await raw('POST', `/api/next?key=${K}`)).status, 200, 'POST to a key address');
+  await page.run(`return await host.remoteSet({apiGet: true});`);
+  // other web sites: by Origin, by Sec-Fetch-Site (an <img> on a web page), and by host name (DNS rebinding)
+  eq((await raw('GET', `/api/next?key=${K}`, { 'Sec-Fetch-Site': 'cross-site' })).status, 403, 'GET from a link or picture on another site');
+  eq((await raw('GET', `/api/state?key=${K}`, { Origin: 'https://evil.example' })).status, 403, 'reading state from another site');
+  eq((await raw('GET', `/api/state?key=${K}`, { Host: `evil.example:${WEB}` })).status, 403, 'a web site name as the host');
+  eq((await raw('GET', `/api/state?key=${K}`, { Host: `church-pc:${WEB}` })).status, 200, 'a computer name as the host');
+  // body checks: bytes not characters, broken UTF-8, cut off half way
+  eq((await raw('POST', `/api/msg?key=${K}`, J, JSON.stringify({ text: 'é'.repeat(2100) }))).status, 413, 'counted in bytes');
+  eq((await raw('POST', `/api/msg?key=${K}`, J, Buffer.from([0x7b, 0x22, 0xff, 0x22, 0x7d]))).status, 400, 'not UTF-8');
+  await new Promise(r => { const c = net.connect(WEB, '127.0.0.1', () => { c.write(`POST /api/msg?key=${K} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 400\r\n\r\n{"text":"cut`); setTimeout(() => { c.destroy(); r(); }, 300); }); c.on('error', r); });
+  await sleep(300); ok(await page.run(`return live.message !== 'cut';`), 'a cut-off body runs nothing');
+  eq((await raw('GET', `/api/state?key=${K}`)).status, 200, 'and the server carries on');
+  // the migration assistant: OBS still on the old address is shown; finishing turns old addresses off with a new PIN
+  await page.run(`return await host.remoteEnable(true, 'obs');`);
+  eq((await raw('GET', `/obs?pin=${PIN}`)).status, 200, 'old OBS address still works before the assistant');
+  const mg = await page.run(`openRemoteMigrate(); ${W(600)} return document.querySelector('#modal .mb').textContent + ' ' + document.querySelector('#mgObs').value;`);
+  ok(/OBS at .* still used the old address/.test(mg) && mg.includes(info.obsKey), 'the assistant shows OBS still on the old address and the new one');
+  const done = await page.run(`const c = window.confirm; let asked = ''; window.confirm = t => (asked = t, true); document.querySelector('#mgDone').click(); ${W(700)} window.confirm = c; const i = await host.remoteInfo(); return [asked, i.legacyPin, i.shortPin, i.pin.length];`);
+  ok(/OBS at .* used the old address/.test(done[0]), 'finishing warns that OBS still uses the old address');
+  eq(done.slice(1), [false, false, 6], 'old addresses off, new 6-digit PIN');
+  eq((await raw('GET', `/obs?pin=${PIN}`)).status, 401, 'the old OBS address stops');
+  eq((await raw('GET', `/obs?key=${info.obsKey}`)).status, 200, 'the new one works');
+  ok(/old PIN addresses turned off, new PIN/.test(fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n')), 'logged');
+  // put the test profile back as it was (other tests use the PIN and the old addresses)
+  await inMain(`(() => { const s = process.mainModule.require('./desktop/settings'); Object.assign(s.cfg(), {pin: ${JSON.stringify(PIN)}, legacyPin: true}); s.saveCfg(); return 1; })()`);
+  await page.run(`document.querySelector('#modal').classList.remove('open'); return await host.remoteEnable(false, 'obs');`);
 });
 
 test('the OBS Browser Source gets the live words, and refuses a wrong PIN', async () => {
