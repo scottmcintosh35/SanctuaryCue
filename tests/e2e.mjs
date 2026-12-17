@@ -182,7 +182,9 @@ test('library migrations: libraries from earlier versions load, keep everything,
         themes0: (d0.themes || []).every(t => d.themes.some(x => x.id === t.id)), use: d.songUse, future: d.futureThing, cams: (d.cameras || []).length, cams0: (d0.cameras || []).length,
         integ: libraryIntegrity(d), lower0: (d0.themes || []).some(t => t.id === 'lower'), scenes: (d.scenes || []).map(s => [s.id, s.src, s.privacy || '']), scenes0: (d0.scenes || []).map(s => [s.id, s.src, s.privacy || '']),
         net: (d.cameras || []).filter(c => c.net).map(c => c.url), priv: d.settings.privacy && d.settings.privacy.text, scrTheme: d.settings.scriptureThemeId,
-        types: [...new Set(d.services.flatMap(s => s.items.map(i => i.type)))].sort()};`);
+        types: [...new Set(d.services.flatMap(s => s.items.map(i => i.type)))].sort(),
+        outs: d.outputs.map(o => [o.id, o.name, !!o.builtin]), outs0: (d0.outputs || []).map(o => [o.id, o.name, !!o.builtin]), sc: d.settings.screens, sc0: d0.settings.screens || {},
+        own: d.outputs.filter(o => !o.builtin).map(o => JSON.stringify(o)), own0: (d0.outputs || []).filter(o => !o.builtin).map(o => JSON.stringify(o))};`);
     eq(r.problems, [], f + ': problems after migrating'); eq(r.arrays, [], f + ': lists that should exist'); eq(r.dbv, 1, f + ': format version');
     ok(r.same, f + ': migrating twice changes it');
     eq(r.songs.map(s => s.slice(0, 3)), r.songs0, f + ': songs kept'); ok(r.songs.every(s => s[3]), f + ': songs have arrangements');
@@ -198,6 +200,11 @@ test('library migrations: libraries from earlier versions load, keep everything,
     eq(r.scenes, r.scenes0, f + ': scenes kept');
     if (f === 'v1.27.json') { eq(r.scrTheme, 'scripture', 'v1.27: the scripture theme setting kept'); eq(r.types, ['countdown', 'header', 'playlist', 'scripture', 'song', 'text', 'youtube'], 'v1.27: every kind of item kept'); }
     if (f === 'v1.32.json') { eq(r.net, ['rtsp://192.168.1.50:554/stream1'], 'v1.32: the network camera kept'); eq(r.priv, 'Back soon', 'v1.32: privacy settings kept'); }
+    // 1.37: every library gets the four screens as built-in outputs; the screens' own settings are not touched
+    eq(r.outs.slice(0, 4).map(o => [o[0], o[2]]), [['main', true], ['alt', true], ['fb1', true], ['fb2', true]], f + ': the four built-in outputs');
+    for (const [k, v] of Object.entries(r.sc0)) for (const [kk, vv] of Object.entries(v || {})) eq(r.sc[k][kk], vv, `${f}: screens.${k}.${kk} kept`);
+    if (!r.outs0.length) eq(r.outs.length, 4, f + ': no outputs made up');
+    else { eq(r.outs, r.outs0, f + ': outputs and their names kept'); eq(r.own, r.own0, f + ': the church\'s own outputs kept exactly'); }
   }
 });
 
@@ -647,7 +654,7 @@ test('outputs 1.37: several outputs of the church\'s own at once, each in its ow
   // switched off in the library: its window closes
   await page.run(`db.outputs.find(o => o.id === ${JSON.stringify(ids.nur)}).enabled = false; save(); syncScreens(); ${W(1200)} return 1;`);
   eq((await outWinsInfo()).length, 2, 'the switched-off output closed');
-  await page.run(`closeScreens(); ${W(1500)} return 1;`);
+  await page.run(`const was = screenOpen('output'); closeScreens(); ${W(1500)} if (was) { openScreen('output'); ${W(1500)} } return 1;`);
   eq((await outWinsInfo()).length, 0, 'Close screens closes the church\'s own outputs too');
   ok(/Overflow Room opened at .* \(its own process\)/.test(logText()), 'the log says each opened in its own process');
 });
@@ -674,7 +681,141 @@ test('outputs 1.37: a frozen output is reloaded on its own, the console keeps wo
   eq(after.split('\n')[0], priv.split('\n')[0], 'after the reload it shows the privacy screen again, not the service');
   ok(Date.now() - t0 < 40000, 'all within 40 s');
   s.close();
-  await page.run(`privacySet(false); closeScreens(); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(1000)} return 1;`);
+  await page.run(`privacySet(false); for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(1000)} return 1;`);
+});
+
+test('displays 1.37: named displays survive renumbering; identical monitors are confirmed, never guessed; unplugged and back; groups', async () => {
+  const SC = `process.mainModule.require('electron').screen`;
+  // simulated displays: the real main display, and two identical projectors to its right (Electron display objects)
+  const fake = (id, x) => `{id: ${id}, label: 'TEST PJ', bounds: {x: p.bounds.x + ${x}, y: p.bounds.y, width: 1280, height: 720}, workArea: {x: p.bounds.x + ${x}, y: p.bounds.y, width: 1280, height: 720}, size: {width: 1280, height: 720}, scaleFactor: 1, rotation: 0, internal: false}`;
+  const setDisplays = list => inMain(`(() => { const s = ${SC}; globalThis.__realAll ||= s.getAllDisplays; const p = s.getPrimaryDisplay(); s.getAllDisplays = () => [p, ${list.join(', ')}]; return 1; })()`);
+  const state = () => page.run(`return await host.displayState();`);
+  const disp = (st, name) => st.displays.find(d => d.name === name);
+  const out = (st, id) => st.outputs.find(o => o.id === id);
+  try {
+    const W0 = 'p.bounds.width';
+    await setDisplays([fake(901, W0), fake(902, `${W0} + 1280`)]);
+    const ids = await page.run(`const a = outFromPreset('pastor', db.outputs, structuredClone(FB_PRESETS.preacher.boxes)); a.onMissing = 'hide'; db.outputs.push(a);
+      const b = outFromPreset('overflow', db.outputs); db.outputs.push(b); save(); syncScreens(); ${W(300)} return {pastor: a.id, over: b.id};`);
+    let st = await state();
+    const left = st.displays.find(d => d.label === 'TEST PJ' && d.id === '901'), right = st.displays.find(d => d.label === 'TEST PJ' && d.id === '902');
+    ok(left && right && left.name !== right.name, 'two identical displays get names of their own: ' + st.displays.map(d => d.name).join(', '));
+    eq(out(st, ids.pastor).state, 'window', 'a new pastor monitor is not put on a display until one is chosen');
+    await page.run(`await host.displayRename(${JSON.stringify(left.key)}, 'Pastor screen'); await host.displayRename(${JSON.stringify(right.key)}, 'Overflow TV');
+      await host.displayAssign(${JSON.stringify(ids.pastor)}, 'id:${left.key}'); await host.displayAssign(${JSON.stringify(ids.over)}, 'id:${right.key}'); return 1;`);
+    st = await state();
+    eq([out(st, ids.pastor).on, out(st, ids.over).on], [['Pastor screen'], ['Overflow TV']], 'each output on its named display');
+    // Windows renumbers them and lists them the other way round: each output stays with its own display
+    await setDisplays([fake(912, `${W0} + 1280`), fake(911, W0)]);
+    st = await state();
+    eq([disp(st, 'Pastor screen').id, disp(st, 'Overflow TV').id], ['911', '912'], 'names follow the displays after renumbering');
+    eq([out(st, ids.pastor).on, out(st, ids.over).on], [['Pastor screen'], ['Overflow TV']], 'and the outputs follow their displays');
+    // the pastor's screen unplugged: its output is not moved anywhere, and is hidden (it asked to be)
+    await setDisplays([fake(912, `${W0} + 1280`)]);
+    st = await state();
+    eq(out(st, ids.pastor).state, 'missing', 'unplugged: missing'); eq(out(st, ids.over).on, ['Overflow TV'], 'the other output stays');
+    ok(st.warnings.some(w => /Pastor Monitor: its display is not connected \(hidden until it comes back\)/.test(w)), 'the Display Manager says so: ' + st.warnings.join(' | '));
+    await page.run(`await openOutputWin(${JSON.stringify(ids.pastor)}); ${W(2500)} return 1;`);
+    const pw = (await outWinsInfo()).find(w => w.url.includes(ids.pastor));
+    ok(pw && !pw.visible, 'opened while its display is missing: rendering, but hidden from every display');
+    await page.run(`closeOutputWin(${JSON.stringify(ids.pastor)}); ${W(800)} return 1;`);
+    // both come back somewhere else (rearranged in Windows): identical, so SanctuaryCue asks instead of guessing
+    await setDisplays([fake(921, `${W0} + 2560`), fake(922, `${W0} + 3840`)]);
+    st = await state();
+    eq([out(st, ids.pastor).state, out(st, ids.over).state], ['ambiguous', 'ambiguous'], 'neither output is placed while it is not certain which display is which');
+    ok(st.warnings.some(w => /Pastor screen: SanctuaryCue cannot tell which of 2 identical displays it is/.test(w)), 'and it asks: ' + st.warnings.join(' | '));
+    // the operator identifies display 922 as the pastor's screen: then the other one can only be the overflow TV
+    await page.run(`await host.displayConfirm(${JSON.stringify(disp(st, 'Pastor screen').key)}, '922'); return 1;`);
+    st = await state();
+    eq([out(st, ids.pastor).on, out(st, ids.over).on], [['Pastor screen'], ['Overflow TV']], 'confirmed: both placed');
+    eq([disp(st, 'Pastor screen').id, disp(st, 'Overflow TV').id], ['922', '921'], 'on the displays the operator said');
+    // a group: the overflow shown on both projectors
+    const g = await page.run(`return await host.displayGroup({name: 'Both projectors', members: [${JSON.stringify(left.key)}, ${JSON.stringify(right.key)}]});`);
+    ok(g.ok, 'group made');
+    await page.run(`await host.displayAssign(${JSON.stringify(ids.over)}, 'group:' + ${JSON.stringify(g.id)}); return 1;`);
+    st = await state();
+    eq(out(st, ids.over).on.sort(), ['Overflow TV', 'Pastor screen'], 'one output on both displays of its group');
+    eq(st.groups.map(x => x.name), ['Both projectors'], 'the group is listed');
+    // checked input: unknown displays, groups and outputs are refused
+    const bad = await page.run(`return [await host.displayAssign(${JSON.stringify(ids.over)}, 'id:nope'), await host.displayAssign('zz9', 'auto'), await host.displayAssign(${JSON.stringify(ids.over)}, 'javascript:alert(1)')].map(r => r.ok);`);
+    eq(bad, [false, false, false], 'unknown displays, outputs and odd targets are refused');
+    // only a display that is not connected can be forgotten
+    eq(await page.run(`return (await host.displayForget(${JSON.stringify(left.key)})).ok;`), false, 'a connected display is not forgotten');
+    // this computer's displays are in displays.json, not in the library
+    const file = JSON.parse(fs.readFileSync(path.join(PROFILE, 'displays.json'), 'utf8'));
+    ok(file.format === 'sanctuarycue-displays' && file.identities.some(i => i.name === 'Pastor screen') && file.assignments[ids.pastor], 'saved in displays.json');
+    ok(!(await page.run(`return JSON.stringify(db);`)).includes('Pastor screen'), 'and never in the library (backups, exports)');
+    await page.run(`await host.displayGroupDelete(${JSON.stringify(g.id)}); return 1;`);
+  } finally {
+    await inMain(`(() => { const s = ${SC}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; return 1; })()`);
+    await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
+  }
+});
+
+test('Display Manager window: add from the presets, rename, change, duplicate and delete outputs; kept after a reload; the Displays dialog still works', async () => {
+  const r = await page.run(`await openDisplayManager(); ${W(600)}
+    const pick = v => { const s = document.querySelector('#dmAdd'); s.value = v; s.onchange({target: s}); };
+    pick('choir'); ${W(500)} pick('lobby'); ${W(500)} pick('livestream'); ${W(500)}
+    const names = [...document.querySelectorAll('.dmo b')].map(b => b.textContent);
+    // rename the selected (Livestream) and change its kind setting through the editor
+    const nm = document.querySelector('#dmEd [data-o="name"]'); nm.value = 'Online service'; nm.onchange(); ${W(400)}
+    // choose the choir monitor, switch its notes off (already off) and its stage messages off
+    document.querySelector('.dmo[data-sel="' + db.outputs.find(o => o.preset === 'choir').id + '"]').click(); ${W(300)}
+    const sm = document.querySelector('#dmEd [data-o="fb.stageMsg"]'); sm.checked = false; sm.onchange(); ${W(400)}
+    document.querySelector('#dmDup').click(); ${W(500)}
+    const after = [...document.querySelectorAll('.dmo b')].map(b => b.textContent);
+    const copy = db.outputs.find(o => o.name === 'Choir Monitor copy');
+    document.querySelector('.dmo[data-sel="' + copy.id + '"]').click(); ${W(300)}
+    const keep = confirm; confirm = () => true; document.querySelector('#dmDel').click(); confirm = keep; ${W(500)}
+    const final = [...document.querySelectorAll('.dmo b')].map(b => b.textContent);
+    const choir = db.outputs.find(o => o.preset === 'choir');
+    return {names, after, final, stageMsg: choir.fb.stageMsg, notes: choir.fb.notes, warn: document.querySelector('#dm').innerText.includes('Livestream')};`);
+  eq(r.names, ['Output', 'Alternate output', 'Foldback', 'Foldback 2', 'Choir Monitor', 'Lobby Announcements', 'Livestream'], 'three outputs added from the presets');
+  ok(r.after.includes('Online service') && r.after.includes('Choir Monitor copy'), 'renamed and duplicated: ' + r.after.join(', '));
+  ok(!r.final.includes('Choir Monitor copy'), 'and the copy deleted');
+  eq([r.stageMsg, r.notes], [false, false], 'the choir monitor without stage messages or notes');
+  // built-in outputs can't be deleted (no Delete button), and they keep their settings in the 1.36 place
+  const b = await page.run(`document.querySelector('.dmo[data-sel="alt"]').click(); ${W(300)} const del = !!document.querySelector('#dmDel');
+    const ch = document.querySelector('#dmEd [data-o="layers.logo"]'); ch.checked = false; ch.onchange(); ${W(300)}
+    return {del, logo: db.settings.screens.alt.showLogo};`);
+  eq([b.del, b.logo], [false, false], 'the Alternate output: no Delete; its logo setting changed where 1.36 keeps it');
+  await page.run(`db.settings.screens.alt.showLogo = true; save(); document.querySelector('#modal [data-x]').click(); return 1;`);
+  await reloadMain();
+  const kept = await page.run(`return db.outputs.map(o => o.name);`);
+  eq(kept, ['Output', 'Alternate output', 'Foldback', 'Foldback 2', 'Choir Monitor', 'Lobby Announcements', 'Online service'], 'kept after a reload');
+  // the Displays dialog still opens, lists the screens, and links to the Display Manager
+  const d = await page.run(`await openDisplays(); ${W(300)} const t = document.querySelector('#modal').innerText; const has = !!document.querySelector('#dpDm');
+    document.querySelector('#modal [data-x]').click(); return {t, has};`);
+  ok(d.has && /Foldback 2/.test(d.t) && /Choir Monitor, Lobby Announcements, Online service/.test(d.t), 'the Displays dialog: ' + d.t.slice(0, 120));
+  await page.run(`db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); return 1;`);
+});
+
+test('outputs 1.37: control links (Stream Deck / Companion), the phone remote\'s commands and the Sunday check, with outputs of the church\'s own', async () => {
+  const id = await page.run(`const o = outFromPreset('overflow', db.outputs); db.outputs.push(o); save(); syncScreens(); await host.displayAssign(o.id, 'window');
+    await openOutputWin(o.id); ${W(2500)} return o.id;`);
+  const s = await connect(u => u.includes('id=' + id));
+  const n = await page.run(`return svc().items.filter(i => i.type !== 'header').findIndex(i => i.type === 'song') + 1;`);
+  const txt = () => s.run(`return document.querySelector('.layer.txt').innerText.toLowerCase();`);
+  const want = i => page.run(`return live.slides[${i}].text.split('\\n')[0].toLowerCase();`);
+  eq((await api(`item?n=${n}`)).status, 200, 'item?n= as before'); await sleep(600);
+  ok((await txt()).includes(await want(0)), 'the overflow output follows item?n=');
+  eq((await api('next')).status, 200, 'next as before'); await sleep(600);
+  ok((await txt()).includes(await want(1)), 'and next');
+  await api('output'); await sleep(600);
+  eq(await s.run(`return !!document.querySelector('.stage.black, .layer.blk.on') || getComputedStyle(document.querySelector('.layer.txt')).opacity === '0' || document.querySelector('.layer.txt').innerText.trim() === '';`), true, 'Output OFF blanks it, as it blanks the Output');
+  await api('output'); await sleep(400);
+  eq((await api('msg?text=' + encodeURIComponent('Nursery: parents of 12, please'))).status, 200, 'msg as before'); await sleep(600);
+  ok((await s.run(`return document.querySelector('.layer.msg').innerText;`)).includes('parents of 12'), 'an alert from a control link reaches the overflow output');
+  await api('hideMsg'); eq((await api('altMirror')).status, 200, 'the Alternate output\'s commands still answer');
+  eq((await api('outputs')).status, 404, 'no new command was invented: unknown ones are still refused');
+  // the Sunday check: an output whose display is missing is reported, by its name
+  const chk = await page.run(`
+    await host.displayAssign(${JSON.stringify(id)}, '987654321');   // a display number that is not connected (as a library from another computer has)
+    const res = await preflight(true); await host.displayAssign(${JSON.stringify(id)}, 'window');
+    return JSON.stringify(res);`);
+  ok(/The display chosen for Overflow Room isn't connected, so Overflow Room will open as a window/.test(chk), 'the Sunday check names the output: ' + chk.slice(0, 200));
+  s.close();
+  await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
 });
 
 test('service timing: planned lengths, time left and ahead / behind', async () => {
@@ -1119,6 +1260,29 @@ test('camera pictures 1.36: a picture taken off the screen lets go of its video 
   ok(r.most <= r.before + 2, 'cuts do not pile up pictures: ' + JSON.stringify(r));
   eq([r.after <= r.before + 1, r.released, r.keptPlays, r.neverReleased, r.feedClosed], [true, r.of, true, true, true],
     'pictures taken off the screen (and one never shown) let go of their feed; the one on screen keeps playing; the camera is closed after');
+});
+
+test('outputs 1.37: an output with a camera layer shows the camera; closing it ends its process and its camera, and the Output keeps its picture', async () => {
+  // Chromium's simulated camera, as in the live-camera test: no physical camera is used
+  const id = await page.run(`const devs = await camDevices(); const c = {id: uid(), name: 'Overflow test cam', deviceId: devs[0].deviceId, devLabel: devs[0].label, w: 1280, h: 720, fps: 30, presets: []};
+    db.cameras.push(c); save(); camShowBox(); renderCamBox();
+    const s = document.querySelector('[data-csel="main"]'); s.value = c.id; s.dispatchEvent(new Event('change'));
+    goLive(svc().items.find(i => i.type === 'song').id, 0); if (!screenOpen('output')) openScreen('output'); ${W(2500)}
+    const o = outFromPreset('overflow', db.outputs); o.camera = 'main'; db.outputs.push(o); save(); syncScreens(); await host.displayAssign(o.id, 'window');
+    await openOutputWin(o.id); ${W(3500)} return o.id;`);
+  const s = await connect(u => u.includes('id=' + id));
+  const v = await s.run(`for (let i = 0; i < 30 && !(document.querySelector('.layer.bg .campic video')?.videoWidth); i++) await new Promise(r => setTimeout(r, 200));
+    const v = document.querySelector('.layer.bg .campic video'); return {playing: !!v && !v.paused && v.videoWidth > 0, bg: document.querySelector('.layer.bg').innerHTML.slice(0, 300)};`);
+  ok(v.playing, 'the overflow output shows the Output\'s camera behind the words: ' + JSON.stringify(v) + ' ' + JSON.stringify(s.errors));
+  const pid = (await outWinsInfo()).find(w => w.url.includes(id)).pid; s.close();
+  await page.run(`closeOutputWin(${JSON.stringify(id)}); ${W(2000)} return 1;`);
+  const pids = await inMain(`(() => process.mainModule.require('electron').app.getAppMetrics().map(m => m.pid))()`);
+  ok(!pids.includes(pid), 'its process (and the camera it had open) is gone');
+  const out = await output();
+  const t = await out.run(`const v = document.querySelector('.layer.bg .campic video'); const a = v && v.currentTime; await new Promise(r => setTimeout(r, 1500)); return {a, b: v && v.currentTime, w: v && v.videoWidth};`);
+  out.close();
+  ok(t.w > 0 && t.b > t.a, 'the Output\'s camera picture keeps moving: ' + JSON.stringify(t));
+  await page.run(`const s = document.querySelector('[data-csel="main"]'); s.value = ''; s.dispatchEvent(new Event('change')); db.cameras = db.cameras.filter(c => c.name !== 'Overflow test cam'); renderCamBox(); for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
 });
 
 test('live production: Preview and Program, take with a mix, the T-bar, black, previous, and the backup camera when one stops', async () => {

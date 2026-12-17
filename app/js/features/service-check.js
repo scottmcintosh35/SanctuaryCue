@@ -43,7 +43,21 @@ async function preflight(full){
   { const pi = planInfo(s); if (pi.total) add('ok', `Planned length ${fmtLen(pi.total)}${s.start ? `: ${clock12(s.start)} to ${planClock(s, pi.total)}` : ''}.`); }
   // screens
   const sc = db.settings.screens || {}, roles = ['output', ...['alt', 'foldback', 'foldback2'].filter(r => sc[r] && sc[r].enabled)];
-  if (host && host.displays) { let ds = []; try { ds = await host.displays(); } catch {}
+  // 1.37: where every output goes comes from the Display Manager (named displays, so a renumbered display is not
+  // reported as missing), and it covers the church's own outputs too
+  let dst = null; if (host && host.displayState) { try { dst = await host.displayState(); } catch {} }
+  if (dst && host.displays) { let ds = []; try { ds = await host.displays(); } catch {}
+    const want = dst.outputs.filter(o => o.state !== 'none'), ext = ds.filter(d => !d.primary).length; let scrBad = false;
+    for (const o of want) {
+      const hides = (dmOut(o.id) || {}).onMissing === 'hide';
+      if (o.state === 'missing') { scrBad = true; add('bad', `The display chosen for ${o.name} isn't connected, so ${o.name} will ${hides ? 'stay hidden until it comes back' : 'open as a window'}. Check the cable, or choose again in 🖥 Displays → Display Manager.`); }
+      else if (o.state === 'ambiguous') { scrBad = true; add('bad', `${o.name} won't be shown on a display: SanctuaryCue can't tell which of two identical displays is its display. Open 🖥 Displays → Display Manager, click Identify and confirm it.`); }
+    }
+    const nowin = want.filter(o => o.state === 'window' && o.reason === 'no free display');
+    if (nowin.length) add('warn', !ext ? 'Only one display is connected: the screens will open as windows on this monitor. Is the projector plugged in and switched on?' : `${ext} extra display${ext === 1 ? ' is' : 's are'} connected but ${want.length} screens are switched on, so ${nowin.length} will open as a window.`);
+    else if (ds.length && !scrBad) add('ok', `Screens: ${want.map(o => o.name).join(', ')}; ${ds.length} display${ds.length === 1 ? '' : 's'} connected.`);
+    for (const w of dst.warnings.filter(w => /are both chosen for|may be (more than|close to)/.test(w))) add('warn', w);
+  } else if (host && host.displays) { let ds = []; try { ds = await host.displays(); } catch {}
     const ext = ds.filter(d => !d.primary), ids = new Set(ds.map(d => d.id)); let auto = 0, scrBad = false;
     for (const r of roles) { const d = String((sc[r] || {}).display || 'auto');
       if (d === 'auto') auto++;

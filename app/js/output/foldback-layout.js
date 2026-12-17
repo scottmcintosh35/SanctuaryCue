@@ -7,13 +7,15 @@ const FB_PRESETS = {
   band: {n: 'Band: big words and chords', boxes: [{k: 'info', x: 1, y: 1, w: 30, h: 10}, {k: 'message', x: 32, y: 1, w: 44, h: 10}, {k: 'clock', x: 77, y: 1, w: 22, h: 10}, {k: 'current', x: 1, y: 12, w: 98, h: 62, fs: 120}, {k: 'next', x: 1, y: 75, w: 98, h: 24}]},
   audience: {n: 'Audience view + next', boxes: [{k: 'mirror', x: 1, y: 1, w: 62, h: 62}, {k: 'clock', x: 64, y: 1, w: 35, h: 13}, {k: 'timer', x: 64, y: 15, w: 35, h: 15}, {k: 'message', x: 64, y: 31, w: 35, h: 14}, {k: 'info', x: 64, y: 46, w: 35, h: 17}, {k: 'next', x: 1, y: 64, w: 98, h: 35}]}
 };
-function openFoldbackDesigner(r){
-  const sc = db.settings.screens, f = sc[r]; if (!f) return;
+// r: 'foldback' or 'foldback2'; own (1.37): one of the church's own confidence outputs (its fb settings are designed)
+function openFoldbackDesigner(r, own){
+  const sc = db.settings.screens, f = own ? own.fb : sc[r]; if (!f) return;
+  const scrName = own ? own.name : SCREEN_NAMES[r], scrOpen = own ? outputOpenNow(own.id) : screenOpen(r);
   if (!(f.boxes || []).length) f.boxes = structuredClone(FB_PRESETS.std.boxes);
   let sel = 0, saveT = null;
   const commit = () => { f.layout = 'custom'; clearTimeout(saveT); saveT = setTimeout(() => { save(); syncScreens(); }, 300); broadcast(); };
-  const m = modal(`${SCREEN_NAMES[r]}: your own layout`, `
-    <p class="muted" style="margin-top:0">Drag the boxes to move them and the corner to resize them. The ${esc(SCREEN_NAMES[r])} changes as you go${screenOpen(r) ? '' : ' (open it with ▶ Screens to watch)'}.</p>
+  const m = modal(`${scrName}: your own layout`, `
+    <p class="muted" style="margin-top:0">Drag the boxes to move them and the corner to resize them. The ${esc(scrName)} changes as you go${scrOpen ? '' : ' (open it with ▶ Screens to watch)'}.</p>
     <div style="display:grid;grid-template-columns:1fr 210px;gap:14px;align-items:start"><div class="fbd" id="fbd"></div><div>
       <div class="side-h" style="margin-top:0">Show on this screen</div><div id="fbParts"></div>
       <div class="side-h">Selected box</div><div id="fbSel" class="muted" style="font-size:12px"></div>
