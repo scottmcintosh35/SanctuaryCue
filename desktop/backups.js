@@ -4,7 +4,9 @@
 // A backup is made in steps by the console (app/js/features/backups.js), as one transaction (1.35.3):
 //   backup-library  stages the library (library-<day>.json.txn-<id>) and answers with the transaction's id and the
 //                   media and Bible files already there and sound (a rolling check hashes some of them each time)
-//   backup-put      each file still needed; one that was there but damaged is written again (repaired)
+//   backup-put      each file still needed, for that transaction (1.36: a put for a transaction that isn't running is
+//                   refused); one there but damaged is written again (repaired), one there as recorded but older than
+//                   the library's is written again (replaced: a picture or audio file changed in the library)
 //   backup-commit   for that transaction only: the manifest, then the staged library moved into place
 // A commit for a transaction that a newer backup of the same library replaced, or that was abandoned (SanctuaryCue
 // restarted, or more than 30 minutes), is refused, and its staged files removed; the last finished backup stays.
@@ -69,19 +71,30 @@ function register() {
       if (cleaned) log('info', `backup: removed ${cleaned} unfinished file${cleaned === 1 ? '' : 's'} left by an interrupted backup`);
       const id = crypto.randomBytes(6).toString('hex'), key = root + '|' + name;
       const prev = newest.get(key); if (prev && txns.has(prev)) { txns.delete(prev); await store.removeStaged(root, name, prev); log('info', `backup ${name}: an unfinished backup was replaced by a newer one`); }
+      for (const s of ['media', 'bibles']) await store.realDir(root, s);
       const w = await store.writeStaged(root, name, id, text);
-      txns.set(id, { root, name, hash: w.hash, t: Date.now(), keep: +keep || 14 }); newest.set(key, id);
+      txns.set(id, { root, name, hash: w.hash, t: Date.now(), keep: +keep || 14, repaired: 0, replaced: 0, written: 0 }); newest.set(key, id);
       const s = await sums(root), check = await store.verifySome(root, s);
       if (check.damaged.length) log('warn', `backup: ${check.damaged.length} file${check.damaged.length === 1 ? '' : 's'} in the backup folder no longer match${check.damaged.length === 1 ? 'es' : ''} their checksum: copying again from the library`);
       lastCheck.set(root, { at: Date.now(), checked: check.checked, damagedFound: check.damaged.length, repaired: 0 });
-      return { txn: id, media: await store.goodNames(root, 'media', s), bibles: await store.goodNames(root, 'bibles', s), damagedFound: check.damaged.length, checked: check.checked };
+      // with each file's recorded size (1.36), so the console also sends again a file whose size in the library differs
+      const good = async sub => { const names = await store.goodNames(root, sub, s); return [names, Object.fromEntries(names.map(n => [n, s.files[`${sub}/${n}`].size]))]; };
+      const [media, mediaSizes] = await good('media'), [bibles, bibleSizes] = await good('bibles');
+      return { txn: id, media, bibles, sizes: { media: mediaSizes, bibles: bibleSizes }, damagedFound: check.damaged.length, checked: check.checked };
     } catch (err) { return fail('of the library', err); }
   }), { error: 'not allowed' });
-  ipc.handle('backup-put', 'main', (_e, root, sub, name, bytes) => store.serial(async () => {
+  // A file for a backup in progress: for its transaction (from backup-library); a caller from before 1.36 that sends
+  // none is accepted only while a backup of that folder is running. Anything else is refused and writes nothing.
+  ipc.handle('backup-put', 'main', (_e, root, sub, name, bytes, id) => store.serial(async () => {
     if (!(bytes instanceof Uint8Array)) return { error: 'not allowed' };
-    try { root = bkRoot(root); const r = await store.putFile(root, bkSub(sub), bkName(name), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), await sums(root));
-      if (r.repaired) { const c = lastCheck.get(root); if (c) c.repaired++; log('info', `backup: ${sub}/${name} was damaged in the backup folder and has been copied again`); }
-      return { ok: true, written: r.written, repaired: r.repaired }; }
+    try { root = bkRoot(root); liveIds();
+      const t = id != null ? txns.get(id) : [...txns.values()].find(x => x.root === root);
+      if (!t || t.root !== root) { const e = new Error('this backup was interrupted or replaced by a newer one; nothing was written'); e.code = 'ETXN'; throw e; }
+      const r = await store.putFile(root, bkSub(sub), bkName(name), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), await sums(root));
+      if (r.written) t.written++;
+      if (r.repaired) { t.repaired++; const c = lastCheck.get(root); if (c) c.repaired++; log('info', `backup: ${sub}/${name} was damaged in the backup folder and has been copied again`); }
+      if (r.replaced) t.replaced++;
+      return { ok: true, written: r.written, repaired: r.repaired, replaced: r.replaced }; }
     catch (err) { return fail(`of ${sub}/${name}`, err); }
   }), { error: 'not allowed' });
   // The last step of a backup: for its own transaction only, the manifest, then the library moved into place.
@@ -106,8 +119,8 @@ function register() {
       for (const f of libs.slice(0, Math.max(0, libs.length - Math.max(3, t.keep)))) await store.removeGeneration(root, f);
       if (r.missing.length) log('warn', `backup ${name}: ${r.missing.length} file${r.missing.length === 1 ? '' : 's'} could not be found to back up`);
       if (r.damaged.length) log('warn', `backup ${name}: ${r.damaged.length} file${r.damaged.length === 1 ? ' is' : 's are'} damaged in the backup folder and could not be copied again (not in the library any more)`);
-      const c = lastCheck.get(root) || {};
-      return { ok: true, missing: r.missing.length, damaged: r.damaged.length, repaired: c.repaired || 0, kept, health: r.missing.length ? 'incomplete' : r.damaged.length ? 'damaged' : 'healthy' };
+      if (t.replaced) log('info', `backup ${name}: ${t.replaced} file${t.replaced === 1 ? '' : 's'} changed in the library since the last backup and ${t.replaced === 1 ? 'was' : 'were'} copied again`);
+      return { ok: true, missing: r.missing.length, damaged: r.damaged.length, repaired: t.repaired, replaced: t.replaced, kept, health: r.missing.length ? 'incomplete' : r.damaged.length ? 'damaged' : 'healthy' };
     } catch (err) { return fail('manifest', err); }
   }), { error: 'not allowed' });
   // Backups → Check the whole backup…: every file hashed; damaged ones are marked, so the next backup copies them again.
@@ -126,12 +139,15 @@ function register() {
   ipc.handle('backup-list', 'main', (_e, root) => store.serial(async () => {
     try { root = bkRoot(root); const out = [];
       for (const f of await fs.promises.readdir(root)) if (LIB_RE.test(f)) {
-        const file = path.join(root, f), buf = await fs.promises.readFile(file), st = await fs.promises.stat(file), check = await checkFile(file, buf);
+        const file = path.join(root, f), st = await store.fileStat(file); if (!st) continue;   // a link or a folder: not a backup
+        const buf = await fs.promises.readFile(file), check = await checkFile(file, buf);
         const mr = await store.readManifestFull(root, f, sha256(buf)), m = mr && mr.m, complete = !!m && m.library.sha256 === sha256(buf), s = await sums(root);
         const missing = m ? (m.missing || []).length : 0, damaged = m ? (m.damaged || []).length + Object.keys(m.files).filter(k => s.damaged[k]).length : 0;
+        const replaced = m ? Object.keys(m.files).filter(k => s.files[k] && !s.damaged[k] && s.files[k].sha256 !== m.files[k].sha256).length : 0;
         // without hashing every file: what the manifest and the folder's own checks say (Check the whole backup… hashes all)
         const health = check === 'damaged' || damaged ? 'damaged' : !m ? 'unverified' : !complete ? 'interrupted' : missing ? 'incomplete' : 'complete';
-        out.push({ name: f, size: st.size, t: st.mtimeMs, check, manifest: m ? true : mr ? 'invalid' : false, complete, missing, damaged, health });
+        // `quick`: from the manifest and the folder's records, not every file hashed (backup-verify and backup-scan hash)
+        out.push({ name: f, size: st.size, t: st.mtimeMs, check, manifest: m ? true : mr ? 'invalid' : false, complete, missing, damaged, replaced, health, quick: true });
       }
       return out.sort((a, b) => b.t - a.t);
     } catch (err) { return { error: store.plainError(err).message }; }
@@ -143,19 +159,21 @@ function register() {
   }));
   // Before a restore: the library and every file the manifest lists, checked against their hashes.
   ipc.handle('backup-verify', 'main', (_e, root, name) => store.serial(async () => {
-    try { const r = await store.verifyBackup(bkRoot(root), bkName(name));
+    try { root = bkRoot(root); const r = await store.verifyBackup(root, bkName(name), { sums: await sums(root) });
       if (r.library === 'damaged' || r.damaged.length || r.missing.length) log('warn', `backup ${name} checked before restoring: library ${r.library}, ${r.missing.length} missing, ${r.damaged.length} damaged`);
       return r; } catch (err) { return { error: store.plainError(err).message }; }
   }));
   // Older backups (no manifest): which of these files are missing (or empty) in the backup folder.
   ipc.handle('backup-missing', 'main', async (_e, root, sub, names) => {
     if (!Array.isArray(names) || names.length > 100000) return { error: 'not allowed' };
-    try { const dir = path.join(bkRoot(root), bkSub(sub)), out = [];
-      for (const n of names) { let ok = false; try { ok = (await fs.promises.stat(path.join(dir, bkName(String(n))))).size > 0; } catch {} if (!ok) out.push(String(n)); }
+    try { root = bkRoot(root); await store.realDir(root, bkSub(sub)); const dir = path.join(root, sub), out = [];
+      for (const n of names) { let ok = false; try { const st = await store.fileStat(path.join(dir, bkName(String(n)))); ok = !!st && st.size > 0; } catch {} if (!ok) out.push(String(n)); }
       return { missing: out }; } catch (err) { return { error: err.message }; }
   });
   ipc.handle('backup-get', 'main', async (_e, root, sub, name) => {
-    try { return new Uint8Array(await fs.promises.readFile(path.join(bkRoot(root), bkSub(sub), bkName(name)))); } catch { return null; }
+    try { root = bkRoot(root); await store.realDir(root, bkSub(sub)); const f = path.join(root, sub, bkName(name));
+      if (!await store.fileStat(f)) return null;   // not there, or a link: never read through one
+      return new Uint8Array(await fs.promises.readFile(f)); } catch { return null; }
   });
 }
 // For Diagnostics: the last rolling check of each backup folder this session.

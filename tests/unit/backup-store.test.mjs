@@ -121,7 +121,9 @@ test('old formats: a folder from before 1.35 (no checksums, no manifest) still l
   assert.deepEqual(await store.goodNames(r, 'media', await store.readSums(r)), []);
   const s = await store.readSums(r);
   assert.deepEqual([(await store.putFile(r, 'media', 'm', Buffer.from('old'), s)).written, s.files['media/m'].size], [false, 3], 'the same contents: recorded, not copied');
-  assert.deepEqual((await store.putFile(r, 'media', 'm', Buffer.from('new'), s)), { ...s.files['media/m'], written: true, repaired: true }, 'different contents: repaired');
+  // 1.36: the file there was exactly as recorded, so different contents from the library are a newer version
+  // ("replaced"), not damage ("repaired"; covered by the 1.36 tests below); it is written and recorded either way
+  assert.deepEqual((await store.putFile(r, 'media', 'm', Buffer.from('new'), s)), { ...s.files['media/m'], written: true, repaired: false, replaced: true }, 'different contents: written again');
   fs.writeFileSync(path.join(r, 'checksums.json'), '{not json');
   assert.deepEqual((await store.readSums(r)).files, {}, 'an unreadable checksums.json is started again');
 });
@@ -255,4 +257,62 @@ test('the full check: damaged, missing and unrecorded files, and every library',
   assert.deepEqual([out.files, out.damaged, out.missing, out.unrecorded], [2, ['media/a'], ['media/b'], ['media/extra']]);
   assert.deepEqual(out.libraries.map(l => [l.name, l.library, l.health]), [[name, 'ok', 'damaged']]);
   assert.ok(s.damaged['media/a']);
+});
+
+test('1.36: a file changed in the library under the same name is "replaced", not "repaired"; older manifests call it updated, not damaged', async () => {
+  const r = tmp(), s = await store.readSums(r), v1 = Buffer.from('picture version one'), v2 = Buffer.from('picture version two, edited');
+  assert.equal((await store.putFile(r, 'media', 'p1', v1, s)).written, true);
+  await store.writeLibrary(r, 'library-2026-12-01.json', lib(3));
+  await store.publishManifest(r, 'library-2026-12-01.json', { media: ['p1'] }, s);
+  // the picture is edited in the library and the next backup sends it again
+  const w = await store.putFile(r, 'media', 'p1', v2, s);
+  assert.deepEqual([w.written, w.replaced, w.repaired], [true, true, false]);
+  // the older backup's manifest lists version one: with the folder's records it is "replaced", not damage
+  const old = await store.verifyBackup(r, 'library-2026-12-01.json', { sums: s });
+  assert.deepEqual([old.health, old.damaged, old.replaced], ['healthy', [], ['media/p1']]);
+  // without the records (a caller from 1.35.x) it is still reported as not matching
+  assert.deepEqual((await store.verifyBackup(r, 'library-2026-12-01.json')).damaged, ['media/p1']);
+  // real damage stays damage, even with the records
+  fs.writeFileSync(path.join(r, 'media', 'p1'), Buffer.alloc(v2.length, 7));
+  const bad = await store.verifyBackup(r, 'library-2026-12-01.json', { sums: s });
+  assert.deepEqual([bad.health, bad.damaged, bad.replaced], ['damaged', ['media/p1'], []]);
+  // and is repaired (not "replaced") by the next put
+  assert.deepEqual([(await store.putFile(r, 'media', 'p1', v2, s)).repaired, s.files['media/p1'].sha256], [true, store.sha256(v2)]);
+});
+
+test('1.36: links and junctions in a backup folder are never followed, written through or read', async () => {
+  const r = tmp(), outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-outside-')), s = await store.readSums(r);
+  fs.writeFileSync(path.join(outside, 'secret'), 'not part of the backup');
+  // a junction (no administrator rights needed on Windows) in place of media/
+  fs.rmSync(path.join(r, 'media'), { recursive: true }); fs.symlinkSync(outside, path.join(r, 'media'), 'junction');
+  await assert.rejects(store.putFile(r, 'media', 'p1', Buffer.from('x'), s), e => e.code === 'ELINK' && /link/.test(e.message));
+  await assert.rejects(store.goodNames(r, 'media', s), e => e.code === 'ELINK');
+  await assert.rejects(store.scanAll(r, s), e => e.code === 'ELINK');
+  assert.ok(!fs.existsSync(path.join(outside, 'p1')), 'nothing was written through the junction');
+  // a real media/ folder with a junction named like a file in it: refused, and never replaced or deleted
+  fs.rmSync(path.join(r, 'media')); fs.mkdirSync(path.join(r, 'media'));
+  fs.symlinkSync(outside, path.join(r, 'media', 'p2'), 'junction');
+  await assert.rejects(store.putFile(r, 'media', 'p2', Buffer.from('y'), s), e => e.code === 'ELINK');
+  assert.equal(fs.readFileSync(path.join(outside, 'secret'), 'utf8'), 'not part of the backup');
+  assert.equal(await store.fileStat(path.join(r, 'media', 'p2')), null);
+  const scan = await store.scanAll(r, s);
+  assert.deepEqual(scan.links, ['media/p2']);
+  // a file symbolic link (needs Developer Mode or administrator rights on Windows: skipped where it can't be made)
+  let fileLink = true; try { fs.symlinkSync(path.join(outside, 'secret'), path.join(r, 'media', 'p3'), 'file'); } catch { fileLink = false; }
+  if (fileLink) {
+    s.files['media/p3'] = { sha256: store.sha256(Buffer.from('not part of the backup')), size: 22, mtime: null, verified: 0 };
+    assert.deepEqual(await store.goodNames(r, 'media', s), [], 'a link is never "already there"');
+    assert.equal((await store.verifySome(r, s)).checked, 0, 'nothing outside is hashed');
+    await assert.rejects(store.putFile(r, 'media', 'p3', Buffer.from('z'), s), e => e.code === 'ELINK');
+    assert.equal(fs.readFileSync(path.join(outside, 'secret'), 'utf8'), 'not part of the backup');
+  }
+});
+
+test('1.36: the last full check is kept in checksums.json and read back', async () => {
+  const r = tmp(), s = await store.readSums(r);
+  await store.putFile(r, 'media', 'p1', Buffer.from('one'), s);
+  const scan = await store.scanAll(r, s); await store.saveSums(r, s);
+  assert.equal(scan.files, 1);
+  const back = await store.readSums(r);
+  assert.equal(back.lastFullCheck.ok, true); assert.equal(back.lastFullCheck.files, 1); assert.ok(Date.now() - back.lastFullCheck.at < 60e3);
 });

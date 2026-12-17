@@ -4,6 +4,53 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.36.0: production validation and performance (not released yet)
+
+### Fixed
+- **Camera pictures piled up with every cut (found by the new stress test).** Each cut or mix makes a new camera
+  picture; the old one stayed in memory with its video and the live camera feed it was still playing, and the screens'
+  diagnostics kept every camera video they had ever shown. With three cameras and a cut every few seconds the
+  presentation windows grew by about 16,000 page elements a minute and their memory by 2 to 3 GB an hour, enough to
+  slow or stop a long service. A picture taken off the screen now lets go of its feed within about 4 seconds; after
+  the fix the stress test's element count and memory stay level.
+- **A picture, drawing or audio file changed in SanctuaryCue was never backed up again.** Studio drawings, media and
+  audio replaced in place keep their id, and the backup folder already had a sound file of that name, so the first
+  version stayed in every backup. Changes are now remembered and sent again at the next backup (also when the size in
+  the library differs from the backup's record), and counted as *replaced*, not as damage *repaired*.
+- **Older backups called those files damaged.** A backup made before the change lists the earlier version's hash; it
+  is now reported as *updated since* (in the restore list and before restoring), not damaged, and a restore brings
+  back the newer version. Real damage is still damage.
+- **Backup files could be sent outside a backup.** A file for a finished, replaced or made-up backup transaction was
+  written anyway; it is now refused and nothing is written. A backup's repaired and replaced counts are now its own.
+- **Links in the backup folder were followed.** A junction or symbolic link in `media/` or `bibles/`, or in place of
+  them, was read and written through (a backup could write into the folder it pointed at, and a restore could read a
+  file from outside). Links are now never followed, written, read or deleted; the backup says so, and the full check
+  lists them.
+- **"Restart and install" skipped the usual close.** The installer started first and SanctuaryCue's close was skipped,
+  so no last backup was made and the installer could be replacing the app while a recording was still being saved.
+  SanctuaryCue now closes the usual way (backup, recording finished) and the installer starts as the very last step.
+- **A locked privacy screen could come back unlocked after a crash following hours with nothing changing** (an
+  overnight vigil kept private): what a crash restores is now kept fresh while privacy is on.
+
+### Added
+- `npm run test:stress`: a production stress test that drives SanctuaryCue for as long as asked (four hours for a
+  service) with simulated cameras, remotes, network loss and low disk, measures memory, CPU, timers, event listeners,
+  camera pictures and response times, and reports PASS or CHECK for each measure.
+- Diagnostics: a one-line summary for a long service; how quickly the main process answers (event-loop delay); timers,
+  connections and programs in use; when the backup folder was last fully checked (also in the Backups window).
+- The restore list says it is a quick check (every file is checked again before restoring).
+- `docs/DISPLAY_MANAGER_IMPLEMENTATION.md`: the implementation plan for the Professional Display Manager (data
+  models, migration, compatibility, work items and tests). Nothing of it is implemented in 1.36.
+
+### Tests
+- Unit: 76 → 83 (backup replaced files, links and junctions, the last full check; restart and install).
+- End to end: 61 → 63: a backup test (changed picture, older backups, files outside a backup, links, full-check
+  status) and a camera-picture test (many cuts, nothing left behind); the Privacy Lock test checks a quiet locked
+  stream. The e2e and stress tests pick ports that are free: Windows can reserve whole port ranges (Hyper-V, WSL),
+  and a test port picked there ended the run at once.
+- Stress (`npm run test:stress -- --minutes N`, `--only cams,slides,…` for one action, `--snapshots` for heap
+  snapshots): see `docs/DIAGNOSTICS.md`. Simulated sources only; it is not a test of any particular computer.
+
 ## 1.35.3: targeted reliability corrections (16 December 2026)
 
 ### Fixed

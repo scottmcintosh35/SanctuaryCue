@@ -46,8 +46,17 @@ The last 14 days are kept (Backups → Keep); kept-, before-restore- files are n
 5. **Files.** A picture, video, audio file or Bible is copied again unless it is recorded in `checksums.json`,
    unchanged since in size *and* time, and not marked damaged. A copy that turns out to have the same contents is not
    rewritten (it is hashed and compared, not just measured); one with different contents is rewritten and counted as
-   **repaired**. Files without a record (folders from before 1.35.2) are compared this way once. Free space is checked
-   first.
+   **repaired** if the copy in the folder no longer matched its record (damage), or **replaced** if it still matched
+   (1.36: the library has a newer version). Files without a record (folders from before 1.35.2) are compared this way
+   once. Free space is checked first.
+
+   **Changed in the library (1.36).** A picture, drawing, audio file or Bible stored again under the same id (edited in
+   Studio, replaced from Media, an audio file replaced) is remembered by the console and sent again at the next
+   backup, even though the folder already has a sound file of that name; so is a file whose size in the library differs
+   from its record. Before 1.36 such a change was never backed up: the folder kept the first version.
+
+   **Only into a running backup (1.36).** Each file is sent for its backup's transaction; a file for a transaction
+   that isn't running (finished, replaced, abandoned or made up) is refused and nothing is written.
 6. **The commit**, last, and only for the newest transaction of that library. The staged library is checked again;
    the manifest is built, listing the library's hash and every file with the hash it was *written* with (never a fresh
    hash of a file that no longer matches: that one is listed as damaged), plus any file that could not be found to
@@ -77,6 +86,24 @@ there and sound. Each backup is described separately for its library and its fil
 | damaged | the library, or files it needs, don't match their hashes: ⚠ N damaged files (or ⚠ damaged for the library) |
 | interrupted | the library is newer than its manifest: the backup stopped before finishing (only possible with backups from 1.35.2) |
 | unverified | no manifest (a backup from before 1.35.2), or one that can't be used: only the library's checksum is known |
+
+**Updated since (1.36).** An older backup's manifest lists each file with the hash it had then. When a picture was
+changed in the library later, the folder has the newer version (the folder keeps one copy of each file, not one per
+day). Such a file matches the folder's current record but not the old manifest: it is reported as **updated since**
+(in the restore list, "· N files updated since"), not as damaged, and a restore of that older backup brings back the
+newer version. Real damage (matching neither) is still damaged.
+
+**Quick and full checks.** The restore list is quick: it reads each manifest and the folder's records, and hashes
+nothing, so its "complete" means *nothing known to be wrong*. Before a restore, every file that backup needs is
+hashed. **Check the whole backup…** hashes every file in the folder and every library, and is the only check that
+covers files no backup needs any more; its last result ("last fully checked …") is shown in the Backups window and in
+Diagnostics, and kept in `checksums.json`. A backup's own rolling check (step 4) hashes up to 256 MB each time.
+
+**Links (1.36).** A symbolic link, or a Windows junction, inside the backup folder is never followed, written through,
+read or deleted: `media/` and `bibles/` must be real folders, and their files real files. A backup into a folder whose
+`media/` is a link to somewhere else fails with a message saying so; a link where a file should be is reported by the
+full check and treated as missing before a restore. The backup folder itself can be anywhere (it is the folder you
+chose). OneDrive files kept online only, and other Windows placeholders, are ordinary files and work as before.
 
 **Manifests and `checksums.json` are checked** before they are used: their format and version, every hash and size,
 and every path. Only `media/<name>` and `bibles/<name>` are allowed: no `..`, no separators or absolute paths, no
@@ -115,13 +142,16 @@ Backups → pick a backup → SanctuaryCue checks before anything changes:
 | Some files missing or damaged in a backup | Named before restoring; "⚠ N files missing / damaged" in the restore list | Restore anyway (those files will be missing) or pick another backup |
 | A file in the backup folder damaged (USB stick failing) | "N damaged files were repaired" after a backup, or the full check's report | Nothing, if it was repaired; if the stick keeps damaging files, replace it |
 | SanctuaryCue closed during a backup | Nothing: the finished backup is as it was | Nothing; the next backup removes the unfinished one |
+| A link or junction in the backup folder | "… is a link to somewhere else, which SanctuaryCue doesn't follow" | Remove the link, or choose another backup folder |
+| An older backup lists "N files updated since" | The pictures were changed in the library after that backup | Nothing: restoring it brings back the newer versions |
 
 ## Tests
 
 - Unit: `tests/unit/backup-store.test.mjs`: interrupted writes and checksum updates, missing and wrong checksums,
   concurrent operations, low disk, manifests, partial copies, old formats, generations; since 1.35.3 same-size
   corruption and repair, the rolling check's budget, manifests never vouching for a damaged file, health, manifest and
-  path validation, transaction steps and interruptions, the full check.
+  path validation, transaction steps and interruptions, the full check; since 1.36 replaced files (not called damaged
+  in older manifests), links and junctions never followed, the last full check kept.
 - End to end (`tests/e2e.mjs`): back up and restore; checks and refusals; the shrink guard and missing files; backup
   transactions (manifest, damaged media before restore, three backups at once, an unfinished backup, a full drive);
   1.35.3: bit rot repaired by the next backup, overlapping backups (only the newer commits), an abandoned backup, the

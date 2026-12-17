@@ -7,7 +7,9 @@
 const diag = {perf: {}, meters: null};
 if (VIEW !== 'control' && VIEW !== 'obs') {
   let frames = 0; const tick = () => { frames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
-  const last = new Map();   // video -> {decoded, dropped, t}
+  // video -> {decoded, dropped, t}; weak (1.36): a Map kept every camera picture a screen had ever shown, with its
+  // <video>, after each cut
+  const last = new WeakMap();
   let t0 = performance.now();
   setInterval(() => {
     const now = performance.now(), fps = frames * 1000 / (now - t0); frames = 0; t0 = now;
@@ -50,11 +52,17 @@ function openDiagLimits(){
 async function diagSnapshot(){
   const m = host && host.diagInfo ? await host.diagInfo() : null, now = Date.now(), S = [];
   const sec = (title, rows) => S.push({title, rows});
+  // one line for a long service (1.36): what is running now
+  if (m) { const live = (m.netcams || []).filter(n => n.state === 'live').length, ffs = (m.children || []).filter(c => /ffmpeg/i.test(c.name)).length,
+      shown = Object.values(diag.perf).filter(p => now - p.at < 6000).length, dropped = Object.values(diag.perf).filter(p => now - p.at < 6000).reduce((a, p) => a + Object.values(p.cams || {}).reduce((b, c) => b + (c.dropped || 0), 0), 0);
+    sec('Now', [['Service', `running ${fmtUp(m.uptime || 0)} · ${m.windows} window${m.windows === 1 ? '' : 's'} (${shown} showing pictures) · ${db.cameras.length} camera${db.cameras.length === 1 ? '' : 's'} (${live} network live, ${ffs} FFmpeg running)${dropped ? ` · ${dropped} frames dropped in 2 s ⚠` : ''} · ${m.rec.on ? `recording ${recClock(m.rec.since)}` : 'not recording'} · remote ${m.remote && m.remote.running ? 'on' : 'off'}`]]); }
   sec('This computer', m ? [['SanctuaryCue', m.summary], ['Graphics', m.gpu || '—'],
     ['Processor', `${m.cpus} cores · SanctuaryCue uses ${m.cpu.toFixed(0)} % of one core in all (${(m.cpu / m.cpus).toFixed(1)} % of the computer)${m.cpu / m.cpus > diagLimit('cpuPct') ? ' ⚠' : ''}`],
     ['Memory', `SanctuaryCue ${mb(m.mem)}${m.mem > diagLimit('memMB') * 1048576 ? ' ⚠' : ''} · free ${mb(m.freeMem)} of ${mb(m.totalMem)}`],
     ...m.procs.map(p => ['  ' + p.name, p.note || `${p.cpu.toFixed(1)} % · ${mb(p.mem)}`]),
     ...(m.main ? [['  Main process memory', `${mb(m.main.rss)} (JavaScript ${mb(m.main.heap)})`]] : []),
+    ...(m.main && m.main.loop ? [['  Main process answers', `within ${m.main.loop.p99Ms} ms (longest wait ${m.main.loop.maxMs} ms)${m.main.loop.maxMs > 250 ? ' ⚠ busy: windows, cameras and remotes wait' : ''}`]] : []),
+    ...(m.main && m.main.resources ? [['  Main process in use', `${m.main.resources.timers} timers · ${m.main.resources.sockets} connections · ${m.main.resources.programs} programs · ${m.main.resources.total} in all`]] : []),
     ...(m.children || []).map(c => ['  ' + c.name + ' (pid ' + c.pid + ')', c.mem ? mb(c.mem) : 'running']),
     ...(m.uptime != null ? [['Running for', `${fmtUp(m.uptime)} (since ${new Date(m.started).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})})`]] : []),
     ...(m.displays ? [['Displays', m.displays.map((d, i) => `${i + 1}: ${d.w} × ${d.h}${d.hz ? ' ' + Math.round(d.hz) + ' Hz' : ''}${d.primary ? ' (main)' : ''}`).join(' · ')]] : []),
@@ -76,7 +84,8 @@ async function diagSnapshot(){
     ...(DB_DAMAGED ? [['', '⚠ the stored library could not be read at start-up: restore a backup (🛟 Backups)']] : []),
     ...(SAVE_ERROR ? [['', `⚠ changes are not being saved: ${SAVE_ERROR}`]] : []),
     ['Backup', (() => { let l = null; try { l = JSON.parse(localStorage.getItem('sanctuary-backup-last') || 'null'); } catch {} const s = backupStatus();
-      return !db.settings.backupRoot ? s + ' ⚠' : l && (!l.ok || Date.now() - l.t > diagLimit('backupDays') * 86400e3) ? s + ' ⚠' : s + (l && (l.missing || l.damaged) ? ' ⚠ (Backups → Check the whole backup… for details)' : ''); })()],
+      return (!db.settings.backupRoot ? s + ' ⚠' : l && (!l.ok || Date.now() - l.t > diagLimit('backupDays') * 86400e3) ? s + ' ⚠' : s + (l && (l.missing || l.damaged) ? ' ⚠ (Backups → Check the whole backup… for details)' : ''))
+        + (db.settings.backupRoot ? ` · ${fullCheckStatus()}` : ''); })()],
     ['Stored size', (n => `${(n / 1048576).toFixed(1)} MB${n > LIB_WARN_BYTES ? ' ⚠ getting close to the most SanctuaryCue can store (about 10 MB): remove old schedules or unused songs' : ''}`)((UNDO.cur || '').length)],
     ...(idb.lastError ? [['Media storage', `⚠ ${idb.lastError}`]] : [])]); }
   const mt = diag.meters && now - diag.meters.at < 2000 ? diag.meters : null, mx = mixCfg();

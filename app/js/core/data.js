@@ -23,10 +23,14 @@ const idb = {
       return rej(idbError(e, mode)); }
     const r = fn(t.objectStore(store)), fail = () => { const e = idbError(t.error || (r && r.error), mode); this.lastError = e.message; rej(e); };
     t.oncomplete = () => res(r && r.result); t.onerror = fail; t.onabort = fail; }); },
-  put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store); },
+  // every put is remembered for the next backup (1.36): a picture, drawing, audio file or Bible stored again under the
+  // same id (edited, replaced) is sent again even though the backup folder already has a file of that name
+  put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store).then(r => { bkMarkChanged(store === 'bibles' ? `bibles/${k}.json` : `media/${k}`); return r; }); },
   get(k, store){ return this.tx('readonly', s => s.get(k), store); },
   del(k, store){ return this.tx('readwrite', s => s.delete(k), store); }
 };
+const BK_CHANGED = 'sanctuary-backup-changed';
+function bkMarkChanged(key){ try { const m = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}'); m[key] = (m[key] || 0) + 1; localStorage.setItem(BK_CHANGED, JSON.stringify(m)); } catch {} }
 function idbError(e, mode){
   const name = e && e.name, full = name === 'QuotaExceededError';
   const err = new Error(full ? 'the disk is full: the picture, video or audio file could not be stored' : `media storage could not be ${mode === 'readonly' ? 'read' : mode === 'open' ? 'opened' : 'written'} (${name || 'error'}${e && e.message ? ': ' + e.message : ''})`);
