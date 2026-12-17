@@ -17,6 +17,11 @@ Mark each line, or write down why it was skipped. A skipped hardware check goes 
 - [ ] `npm run lint`: no problems.
 - [ ] `npm test`: the unit tests, the QR tests and the end-to-end suite all pass. (`npm run test:security` and `npm run test:release` run subsets on their own.)
 - [ ] Camera soak: `$env:SANCTUARYCUE_SOAK_SECS = 3600; node tests/e2e.mjs "network cameras over time"`. It passes, and the logged frames waiting, dropped and memory stay flat.
+- [ ] Production stress test (1.36): `npm run test:stress -- --minutes 240` (four hours; `--minutes 30` for a quicker
+  run, `--cameras` and `--clients` to change the load). Every line says PASS. The report is written to
+  `stress-results/` (`stress-report-<time>.md` and the samples as JSON); keep it with the release notes. It drives the
+  real app with **simulated** cameras, remotes, network loss and low disk: it measures memory, CPU, timers, event
+  listeners, camera pictures, remote response times and what is left over after closing, not real hardware.
 
 What the automated tests cover, so it isn't repeated by hand (and what they can't):
 
@@ -26,14 +31,17 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
 | A window subscribing again and again while stalled; a second camera window closed | unit `frame-gate`, e2e "a window that stops answering…" (1.35.3) | |
-| Several cameras at once | | §5 |
+| Several cameras at once | stress test (simulated MJPEG cameras, 1.36) | real cameras (§5) |
+| A four-hour service: songs, Scripture, motion background, cameras, recording, scenes, windows closed and opened, remotes, a camera unplugged, a stalled window, offline, low disk | stress test `npm run test:stress -- --minutes 240` (1.36, simulated) | a real rehearsal on the church's computer (§5) |
+| A picture changed in the library under the same id; older backups that list it; files sent outside a backup; links and junctions in the backup folder | unit `backup-store`, e2e "backups 1.36…" | |
+| Restart to install an update while recording | unit `update-install` (1.36: closes the usual way first) | installing a real update over an installed copy (§4) |
 | Interrupted backup, damaged or missing checksum, damaged media, concurrent backups, full drive, old backup formats | unit `backup-store`, e2e "backup transactions…", "backups are checked…" | a USB stick pulled out mid-backup |
 | Corrupted backup restore | e2e "backups are checked…", "backup transactions…" | |
 | Same-size damage in the backup folder and its repair; overlapping and abandoned backups; manifest paths outside the folder; the full check | unit `backup-store`, e2e "backups 1.35.3…" | a real failing USB stick; Check the whole backup on a large folder (time it) |
 | Remote credentials: encryption failing, settings that can't be saved, camera passwords | e2e "credential storage 1.35.3…", "remote credentials when Windows cannot encrypt…" | a real Windows account where encryption isn't available |
 | Library migration from older versions; a stored library that can't be read | e2e "library migrations…", "a stored library that cannot be read…" | an upgrade over a real installed copy (§4) |
 | Storage full while saving; media storage errors; oversized imports | e2e "library storage…" | |
-| Restart during Privacy Lock; screens closing | e2e "Privacy Lock…", "closing a screen…" | |
+| Restart during Privacy Lock; screens closing; a locked stream with nothing changing for hours | e2e "Privacy Lock…", "closing a screen…" | |
 | Unauthorised remote attempts, other sites, wrong keys, lock-outs | e2e "remote server…", unit `auth`, `http-util`, `control-api` | a real phone and Companion (§5) |
 | Remote credentials not encrypted; strict security | e2e "remote credentials when Windows cannot encrypt…" | a Windows account where encryption really is unavailable |
 | Recording interruption (window crash, reload, stall) | e2e "recording recovery…" | a real hour-long recording (§5) |

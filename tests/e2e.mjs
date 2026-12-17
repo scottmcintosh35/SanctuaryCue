@@ -18,14 +18,19 @@ const require = createRequire(import.meta.url);
 const SECRETS_USED = [];   // passwords the tests type, checked against the logs at the end
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = require('electron');            // path to electron.exe (downloads it on first use)
-const PORT = 9400 + Math.floor(Math.random() * 400), IPORT = PORT + 500;   // DevTools for the pages, and the inspector for the main process
+// Ports that are free now (1.36). Windows reserves some ranges for Hyper-V and WSL (`netsh int ipv4 show
+// excludedportrange protocol=tcp`; on the development PC 9359-9558): a DevTools or inspector port picked there can't
+// be opened, and the run ended at once with "page not found".
+const isFree = p => new Promise(r => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))); });
+async function freePort(lo, hi, also = () => true) { for (let i = 0; i < 300; i++) { const p = lo + Math.floor(Math.random() * (hi - lo)); if (await isFree(p) && await also(p)) return p; } throw new Error(`no free port between ${lo} and ${hi}`); }
+const PORT = await freePort(9400, 9800), IPORT = await freePort(9900, 10300);   // DevTools for the pages, and the inspector for the main process
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'sanctuarycue-test-'));
 // several names: separated by | ("remote server|privacy lock")
 const only = process.argv.slice(2).join(' ').toLowerCase().split('|').map(s => s.trim()).filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // The phone remote's web server (OBS overlay and control links) on its own port and PIN, so a real
 // SanctuaryCue on this computer is never touched.
-const WEB = 18200 + Math.floor(Math.random() * 600), PIN = '2468', OBS_PORT = WEB + 1000;
+const WEB = await freePort(18200, 18800, p => isFree(p + 1000)), PIN = '2468', OBS_PORT = WEB + 1000;
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: false, obs: true, api: true, port: WEB, pin: PIN }));
 // a backup folder inside the test profile, already allowed (as if chosen with the folder dialog)
 const BKDIR = path.join(PROFILE, 'bk', 'SanctuaryCue Backup'); fs.mkdirSync(BKDIR, { recursive: true });
@@ -872,6 +877,50 @@ test('backups 1.35.3: same-size damage repaired, one commit per backup, an aband
   eq(sha(fs.readFileSync(file)), JSON.parse(fs.readFileSync(man, 'utf8')).library.sha256, 'the manifest still matches today\'s library');
 });
 
+test('backups 1.36: a picture changed in the library is backed up again, older backups call it updated (not damaged), files only go into a running backup, links are not read', async () => {
+  const dir = JSON.stringify(BKDIR), day = await page.run(`return localDay();`), lib = `library-${day}.json`;
+  await page.run(`await runBackup(true); return 1;`, 30000);
+  // yesterday's backup, as a copy of today's (its manifest lists the picture as it is now)
+  const old = 'library-2000-01-01.json';
+  for (const [a, b] of [[lib, old], [lib + '.sha256', old + '.sha256'], [lib.replace(/\.json$/, '.manifest.json'), old.replace(/\.json$/, '.manifest.json')]]) fs.copyFileSync(path.join(BKDIR, a), path.join(BKDIR, b));
+  try {
+    // a picture edited in SanctuaryCue (stored again under the same id, as Studio, media replace and audio replace do)
+    const id = await page.run(`const m = db.media.find(x => x.type === 'image'); const c = document.createElement('canvas'); c.width = 64; c.height = 64; c.getContext('2d').fillRect(0, 0, 32, 32);
+      await idb.put(m.id, await new Promise(r => c.toBlob(r, 'image/png'))); return m.id;`);
+    ok(JSON.parse(await page.run(`return localStorage.getItem('sanctuary-backup-changed');`))['media/' + id], 'the change is remembered for the next backup');
+    const want = Buffer.from(await page.run(`return [...new Uint8Array(await (await idb.get(${JSON.stringify(id)})).arrayBuffer())];`));
+    const r = await page.run(`await runBackup(true); return JSON.parse(localStorage.getItem('sanctuary-backup-last'));`, 60000);
+    ok(r.ok && r.replaced >= 1 && !r.repaired, 'sent again, counted as replaced (not as damage repaired): ' + JSON.stringify(r));
+    ok(want.equals(fs.readFileSync(path.join(BKDIR, 'media', id))), 'the backup folder has the edited picture');
+    ok(!JSON.parse(await page.run(`return localStorage.getItem('sanctuary-backup-changed') || '{}';`))['media/' + id], 'and it is no longer waiting');
+    // yesterday's backup lists the picture as it was: updated since, not damaged
+    const li = await page.run(`return (await host.backupList(${dir})).find(b => b.name === ${JSON.stringify(old)});`);
+    eq([li.health, li.damaged, li.replaced >= 1], ['complete', 0, true], 'the list says updated, not damaged');
+    const v = await page.run(`return await host.backupVerify(${dir}, ${JSON.stringify(old)});`);
+    ok(v.health === 'healthy' && !v.damaged.length && v.replaced.includes('media/' + id), 'checked before restoring: healthy, the picture replaced by a newer version: ' + JSON.stringify([v.health, v.damaged, v.replaced]));
+    const q = await page.run(`const c = window.confirm; let q = ''; window.confirm = t => { q = t; return false; }; await restoreFrom(await host.backupRead(${dir}, ${JSON.stringify(old)})); window.confirm = c; return q;`);
+    ok(/changed in your library after this backup: the newer version comes back/.test(q) && !/damaged/.test(q), 'the restore question says so: ' + q.slice(0, 300));
+  } finally { for (const f of fs.readdirSync(BKDIR)) if (f.startsWith('library-2000-01-01')) fs.unlinkSync(path.join(BKDIR, f)); }
+  // a file sent outside a backup, or for a transaction that isn't running: refused, nothing written
+  const put = await page.run(`const b = new Uint8Array([1, 2, 3]);
+    return [await host.backupPut(${dir}, 'media', 'stray-1', b), await host.backupPut(${dir}, 'media', 'stray-2', b, 'deadbeef00')];`);
+  ok(put.every(x => x.error && /interrupted or replaced/.test(x.error)), 'refused: ' + JSON.stringify(put));
+  ok(!fs.existsSync(path.join(BKDIR, 'media', 'stray-1')) && !fs.existsSync(path.join(BKDIR, 'media', 'stray-2')), 'nothing written');
+  // a junction in the backup folder's media/ pointing elsewhere is never read through
+  const outside = fs.mkdtempSync(path.join(PROFILE, 'outside-')); fs.writeFileSync(path.join(outside, 'x'), 'outside');
+  fs.symlinkSync(outside, path.join(BKDIR, 'media', 'linky'), 'junction');
+  try {
+    eq(await page.run(`return await host.backupGet(${dir}, 'media', 'linky');`), null, 'not read');
+    const scan = await page.run(`return await host.backupScan(${dir});`, 60000);
+    ok(scan.links && scan.links.includes('media/linky'), 'the full check reports it: ' + JSON.stringify(scan.links));
+  } finally { fs.unlinkSync(path.join(BKDIR, 'media', 'linky')); }
+  // the last full check is shown in the Backups window and Diagnostics
+  await page.run(`openBackups(); ${W(200)} document.querySelector('#bkScan').click(); ${W(4000)} document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); return 1;`, 60000);
+  const shown = await page.run(`openBackups(); ${W(200)} const t = document.querySelector('#bkFull').textContent; document.querySelectorAll('#modal [data-x]').forEach(b => b.click());
+    const d = JSON.stringify((await diagSnapshot()).find(s => s.title === 'Library')); return [t, d];`);
+  ok(/last fully checked .*all sound/.test(shown[0]) && /last fully checked/.test(shown[1]), 'shown: ' + shown.join(' | ').slice(0, 300));
+});
+
 test('schedule files are checked before opening, and cannot change prototypes', async () => {
   const r = await page.run(`const mk = json => new Blob([zipStore([{name: 'schedule.json', data: new TextEncoder().encode(json)}])]);
     const tryOpen = async json => { try { await openScheduleFile(mk(json)); return 'opened'; } catch (e) { return e.message; } finally { document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); } };
@@ -1408,6 +1457,10 @@ test('Privacy Lock: remotes, control links, scenes and the Production window can
   stream2.close();
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
   ok(/stream privacy is locked: a scene could not turn it off/.test(logs) && /stream privacy restored and locked/.test(logs), 'the log tells the story');
+  // 1.36: hours with nothing changing (an overnight vigil kept private): what a crash would restore is kept fresh
+  const fresh = await page.run(`const k = 'sanctuary-recover', r = JSON.parse(localStorage.getItem(k)); r.t = Date.now() - 7 * 3600e3; localStorage.setItem(k, JSON.stringify(r));
+    keepRecoveryFresh(); ${W(600)} const n = JSON.parse(localStorage.getItem(k)); return [Math.round((Date.now() - n.t) / 1000), n.privacyLock];`);
+  ok(fresh[0] < 5 && fresh[1] === true, 'refreshed while privacy is locked, so it still comes back locked after a crash: ' + JSON.stringify(fresh));
   // only the main window unlocks it
   eq(await page.run(`const c = window.confirm; window.confirm = () => true; privacySet(false); window.confirm = c; ${W(300)} return [!!live.privacy, !!live.privacyLock];`), [false, false], 'the operator can unlock and turn it off');
   await inMain(`(() => { const w = process.mainModule.require('./desktop/context').streamWin; if (w && !w.isDestroyed()) w.close(); return 1; })()`); await sleep(500);

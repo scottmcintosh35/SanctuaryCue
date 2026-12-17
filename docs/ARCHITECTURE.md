@@ -35,7 +35,8 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | `backups.js` | Automatic backups into folders the user picked: the IPC side | yes |
 | `backup-store.js` | The backup folder: verified writes, checksums, manifests, one operation at a time (1.35.2; see BACKUP_RECOVERY.md) | no |
 | `updates.js` | electron-updater (installed copy only; the portable copy just reports) | yes |
-| `diagnostics.js` | The Diagnostics window's measurements (see DIAGNOSTICS.md) and the log commands | yes |
+| `update-install.js` | Restart and install (1.36): SanctuaryCue closes the usual way first (last backup, recordings finished), and the installer starts at `will-quit` | no |
+| `diagnostics.js` | The Diagnostics window's measurements (see DIAGNOSTICS.md; 1.36: event-loop delay and resources in use) and the log commands | yes |
 | `media-tools.js` | Installed fonts, audio conversion, PowerPoint import | yes |
 | `web-windows.js` | SongSelect and YouTube in their own sessions, no bridge, permissions denied | yes |
 
@@ -109,3 +110,5 @@ The Release workflow (pushing a `v*` tag) lints, tests, builds, writes a Cyclone
 `npm run test:security` runs the security unit tests (`auth`, `http-util`, `payload`, `ipc-path`, `control-api`) and the remote, IPC, Privacy Lock and OBS end-to-end tests; `npm run test:release` the release-file checks.
 
 `npm test` runs, in order: the unit tests (`npm run test:unit`: `scripts/test-unit.mjs` passes each `tests/unit/*.test.mjs` to `node --test` by path, because a directory argument isn't read the same way by every Node version), the QR code check, and the end-to-end suite (`tests/e2e.mjs`), which starts the real app with a throwaway profile, its own ports, a simulated camera and microphone, and drives the pages over DevTools and the main process over the inspector.
+
+`npm run test:stress` (1.36, `tests/stress.mjs`, not part of `npm test`) runs a long, busy service the same way, with simulated network cameras, remote clients, network loss and low disk, samples CPU, memory, event-loop delay, timers, each window's JavaScript memory, DOM nodes and event listeners, camera pictures and remote response times, closes everything and counts what is left, and writes a report with PASS or CHECK for each measure (`--minutes`, `--cameras`, `--clients`, `--out`).
