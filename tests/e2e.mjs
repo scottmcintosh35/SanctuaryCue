@@ -607,7 +607,7 @@ test('foldback: your own layout, and a second foldback with its own layout', asy
 // ---- the Display Manager (1.37) ----
 const outWinsInfo = () => inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'), ctx = process.mainModule.require('./desktop/context');
   const mainPid = ctx.mainWin.webContents.getOSProcessId();
-  return BrowserWindow.getAllWindows().filter(w => w.webContents.getURL().includes('view=out')).map(w => ({ url: w.webContents.getURL().split('?')[1], pid: w.webContents.getOSProcessId(), mainPid,
+  return BrowserWindow.getAllWindows().filter(w => /[?&]view=out&/.test(w.webContents.getURL())).map(w => ({ url: w.webContents.getURL().split('?')[1], pid: w.webContents.getOSProcessId(), mainPid,
     title: w.getTitle(), visible: w.isVisible(), content: w.getContentSize() })); })()`);
 const logText = () => fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
 
@@ -1274,6 +1274,9 @@ test('outputs 1.37: an output with a camera layer shows the camera; closing it e
   const v = await s.run(`for (let i = 0; i < 30 && !(document.querySelector('.layer.bg .campic video')?.videoWidth); i++) await new Promise(r => setTimeout(r, 200));
     const v = document.querySelector('.layer.bg .campic video'); return {playing: !!v && !v.paused && v.videoWidth > 0, bg: document.querySelector('.layer.bg').innerHTML.slice(0, 300)};`);
   ok(v.playing, 'the overflow output shows the Output\'s camera behind the words: ' + JSON.stringify(v) + ' ' + JSON.stringify(s.errors));
+  // Chromium's video capture service must not stop when the output closes (it did now and then before the output
+  // was asked to stop its cameras first; every window's cameras stop with it)
+  await inMain(`(() => { globalThis.__capGone = []; process.mainModule.require('electron').app.on('child-process-gone', (_e, d) => globalThis.__capGone.push(d.name || d.type)); return 1; })()`);
   const pid = (await outWinsInfo()).find(w => w.url.includes(id)).pid; s.close();
   await page.run(`closeOutputWin(${JSON.stringify(id)}); ${W(2000)} return 1;`);
   const pids = await inMain(`(() => process.mainModule.require('electron').app.getAppMetrics().map(m => m.pid))()`);
@@ -1282,6 +1285,9 @@ test('outputs 1.37: an output with a camera layer shows the camera; closing it e
   const t = await out.run(`const v = document.querySelector('.layer.bg .campic video'); const a = v && v.currentTime; await new Promise(r => setTimeout(r, 1500)); return {a, b: v && v.currentTime, w: v && v.videoWidth};`);
   out.close();
   ok(t.w > 0 && t.b > t.a, 'the Output\'s camera picture keeps moving: ' + JSON.stringify(t));
+  await sleep(3000);
+  eq(await inMain(`(() => globalThis.__capGone)()`), [], 'no helper process stopped (the video capture service among them)');
+  eq(await page.run(`return (await camDevices()).length;`), 1, 'the camera is still listed');
   await page.run(`const s = document.querySelector('[data-csel="main"]'); s.value = ''; s.dispatchEvent(new Event('change')); db.cameras = db.cameras.filter(c => c.name !== 'Overflow test cam'); renderCamBox(); for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
 });
 
@@ -1882,6 +1888,10 @@ for (const t of tests) {
   const t0 = Date.now();
   try { await t.fn(); pass++; console.log(`  ✓ ${t.name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }
   catch (e) { fail++; console.log(`  ✕ ${t.name}\n      ${String(e.message || e).replace(/\n/g, '\n      ')}`); }
+  // TRACEPROCS=1: name any of Chromium's helper processes that stopped during each test. The simulated camera's video
+  // capture service crashes now and then on this suite (also on 1.36.0); the simulated camera is then gone for the
+  // rest of the run, and every later camera test fails with it
+  if (process.env.TRACEPROCS) { const g = await inMain(`(() => { const e = process.mainModule.require('electron'); if (!globalThis.__tp) { globalThis.__tp = []; e.app.on('child-process-gone', (_e, d) => globalThis.__tp.push((d.name || d.type) + ':' + d.reason)); } const r = globalThis.__tp.splice(0); return r; })()`).catch(() => []); if (g.length) console.log('    TRACE gone:', g.join(', ')); }
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 try { page.close(); } catch {} stopApp(); await sleep(500);

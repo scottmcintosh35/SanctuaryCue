@@ -54,7 +54,7 @@ function placeScreens(why) {
   for (const [id, w] of outWins) {
     if (!w || w.isDestroyed()) { outWins.delete(id); continue; }
     const c = dm.custom(id), r = res[id], name = dm.nameOf(id);
-    if (!c || !c.enabled || (r && r.state === 'none')) { w.close(); continue; }
+    if (!c || !c.enabled || (r && r.state === 'none')) { closeGently(w); continue; }
     try { place(w, name, r, c.onMissing === 'hide'); } catch (e) { log('warn', `displays: ${name} could not be moved: ${e.message}`); }
     copiesFor(id, r);
     if (r && r.state === 'ambiguous') notes.push(`${name}: not sure which display is its display (Display Manager → confirm)`);
@@ -90,7 +90,7 @@ function openOutput(id, reopen) {
   const c = dm.custom(id); if (!c || !c.enabled) return false;
   const have = outWins.get(id);
   if (alive(have) && !reopen) { if (have.isVisible()) have.moveTop(); return true; }
-  if (alive(have)) have.destroy();
+  if (alive(have)) { outWins.delete(id); closeCopies(id); closeGently(have); }
   const r = dm.resolveAll().res[id];
   if (r && r.state === 'none') return false;
   const d = r && r.state === 'display' ? r.displays[0] : null;
@@ -98,19 +98,30 @@ function openOutput(id, reopen) {
   outWins.set(id, w);
   const away = r && (r.state === 'missing' || r.state === 'ambiguous') && c.onMissing === 'hide';
   w.once('ready-to-show', () => { if (!w.isDestroyed() && !away) w.showInactive(); });
-  w.on('closed', () => { if (outWins.get(id) === w) outWins.delete(id); closeCopies(id); outputsChanged(); });
+  // (a window closed after it was replaced by a new one leaves the new one's copies alone)
+  w.on('closed', () => { if (outWins.get(id) === w) { outWins.delete(id); closeCopies(id); } outputsChanged(); });
   copiesFor(id, r);
   outputsChanged();
   return true;
 }
-function closeOutput(id) { const w = outWins.get(id); if (alive(w)) w.close(); closeCopies(id); }
-function closeCopies(id) { for (const w of copyWins.get(id) || []) if (alive(w)) w.close(); copyWins.delete(id); }
+function closeOutput(id) { closeGently(outWins.get(id)); closeCopies(id); }
+function closeCopies(id) { for (const w of copyWins.get(id) || []) closeGently(w); copyWins.delete(id); }
+// Closes a window that runs in its own process, letting its page stop its cameras first, as a window in the console's
+// process does when it closes, instead of the process ending with a camera still open. (Chromium's video capture
+// service crashed now and then in the e2e tests with the simulated camera, also on 1.36.0 without these windows; a
+// crash stops every window's cameras.) A page that doesn't answer is closed after 0.8 s anyway.
+function closeGently(w) {
+  if (!alive(w)) return;
+  let done = false; const go = () => { if (done) return; done = true; if (alive(w)) w.close(); };
+  w.webContents.executeJavaScript('typeof camReleaseAll === "function" && camReleaseAll()', true).then(() => setTimeout(go, 250), go);
+  setTimeout(go, 800);
+}
 // A copy window on every further display of the output's group, while the output itself is open.
 function copiesFor(id, r) {
   const role = OUT_ROLE[id], mainOpen = role ? alive(screenWins.get(role)) : alive(outWins.get(id));
   const want = mainOpen && r && r.state === 'display' ? r.displays.slice(1) : [];
   const have = (copyWins.get(id) || []).filter(alive);
-  while (have.length > want.length) have.pop().close();
+  while (have.length > want.length) closeGently(have.pop());
   want.forEach((d, i) => {
     let w = have[i];
     if (!w) { w = outputWindow(id, d, true); have[i] = w; w.once('ready-to-show', () => { if (!w.isDestroyed()) w.showInactive(); }); }
@@ -251,7 +262,7 @@ function register() {
   // the church's own outputs (1.37): their list, and opening and closing their windows
   ipc.on('outputs-config', 'main', (_e, list) => {
     dm.setOutputs(list);
-    for (const [id, w] of outWins) { const c = dm.custom(id); if (!c || !c.enabled) { if (alive(w)) w.close(); } }
+    for (const [id, w] of outWins) { const c = dm.custom(id); if (!c || !c.enabled) closeGently(w); }
   });
   ipc.handle('output-open', 'main', (_e, id, reopen) => dm.OUT_ID_RE.test(id) ? openOutput(id, !!reopen) : false);
   ipc.on('output-close', 'main', (_e, id) => { if (dm.OUT_ID_RE.test(id)) closeOutput(id); });
