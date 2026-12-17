@@ -1,10 +1,12 @@
 // Automatic updates: looks on GitHub for a newer version and downloads it in the background. It never restarts by
-// itself: the new version installs when SanctuaryCue closes, or straight away if the operator clicks Restart.
+// itself: the new version installs when SanctuaryCue closes, or straight away if the operator clicks Restart (1.36: which
+// closes SanctuaryCue the usual way first, with its last backup and recordings finished: see update-install.js).
 // The portable copy can't replace itself, so it only says that a new version is out.
 const { app } = require('electron');
 const ctx = require('./context');
 const ipc = require('./ipc');
 const { log } = require('./log');
+const { createInstaller } = require('./update-install');
 
 const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
 let updater = null, upd = { state: 'idle' };
@@ -24,6 +26,8 @@ function getUpdater() {
   return updater;
 }
 function register() {
+  const installer = createInstaller({ app, log, getUpdater: () => updater,
+    closeMain: () => { if (!ctx.mainWin) return false; ctx.mainWin.close(); return true; } });
   ipc.handle('update-check', 'main', async () => {
     if (['checking', 'downloading', 'ready'].includes(upd.state)) return updState();
     const u = getUpdater(); if (!u) return updState();
@@ -33,8 +37,7 @@ function register() {
   ipc.handle('update-state', 'main', () => updState());
   ipc.handle('update-install', 'main', () => {
     if (upd.state !== 'ready' || !updater) return false;
-    log('info', `restarting to install ${upd.latest}`); ctx.closeOk = true;
-    setTimeout(() => updater.quitAndInstall(true, true), 300); return true;
+    return installer.request(upd.latest);
   }, false);
 }
 module.exports = { register };
