@@ -112,9 +112,20 @@ if (host && host.onNetcamFrame) {
 // screens and previews redraw cameras that were waiting when something changes (a camera plugged in or back)
 const camWaiters = new Set();
 function camWake(){ for (const fn of [...camWaiters]) fn(); }
+/* A picture taken off the screen lets go of everything (1.36). Each cut makes a new picture and drops the old one; the
+   old one's waiter stayed in camWaiters while its camera was working (it only left when it was woken, after a camera
+   problem), and with it the box, its <video> and the live feed it was still playing: about 16,000 DOM nodes a minute
+   of cuts in the stress test, and the window's memory growing by gigabytes an hour. A picture is let go once it has
+   been on the page and is no longer, or if it was never put on the page within 15 s (a cut replaced before it showed). */
+function camSweep(){
+  for (const fn of [...camWaiters]) { const b = fn.box; if (!b) continue;
+    if (b.isConnected) { b.camSeen = true; continue; }
+    if (b.camSeen || Date.now() - b.camMade > 15000) fn.release(); }
+}
 if (navigator.mediaDevices?.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => setTimeout(camWake, 600));
 // let go of cameras no picture uses (the camera light goes off); a feed shown again is reopened
 setInterval(() => {
+  camSweep();
   const used = new Set([...document.querySelectorAll('video')].map(v => v.srcObject).filter(Boolean));
   for (const [k, f] of camFeeds) if (f.stream && !used.has(f.stream) && Date.now() - f.since > 8000) { f.stream.getTracks().forEach(t => t.stop()); camFeeds.delete(k); }
   for (const [id, n] of netFeeds) if (!used.has(n.stream) && Date.now() - n.since > 8000) { n.stream.getTracks().forEach(t => t.stop()); netFeeds.delete(id); host.netcamSub(id, false); }
@@ -133,11 +144,12 @@ function camPicture(d, {frame, label = true, hold = false, onInfo} = {}){
   const note = document.createElement('div'); note.className = 'camnote';
   box.append(v, note);
   if (frame) v.style.transform = camFrameCss(frame);
-  let tries = 0, timer = 0;
+  let tries = 0, timer = 0, gone = false;
   const attach = async () => {
-    clearTimeout(timer); if (tries && !box.isConnected) { camWaiters.delete(attach); return; }
+    clearTimeout(timer); if (gone) return;
+    if (tries && !box.isConnected && box.camSeen) { attach.release(); return; }
     tries++;
-    const s = await camFeed(d);
+    const s = await camFeed(d); if (gone) return;   // let go while the feed was opening
     const net = s && /^net:/.test(d.deviceId || '') ? camHealth(d) : null;   // a network camera's feed exists while it connects: say how it is doing
     if (net && net.state !== 'live') { if (v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); } box.classList.add('off');
       note.textContent = label ? `📡 ${d.name || 'Camera'}: ${net.state === 'opening' ? 'connecting…' : net.error + ' · trying again…'}` : ''; onInfo && onInfo(null); }
@@ -145,6 +157,8 @@ function camPicture(d, {frame, label = true, hold = false, onInfo} = {}){
     else { box.classList.add('off'); note.textContent = label ? `📷 ${d.name || 'Camera'}: ${camFeeds.get(camKey(d))?.error || 'not connected'} · trying again…` : '';
       onInfo && onInfo(null); timer = setTimeout(attach, Math.min(10000, 2000 + tries * 1000)); }
   };
+  attach.box = box; box.camMade = Date.now();
+  attach.release = () => { gone = true; clearTimeout(timer); camWaiters.delete(attach); v.pause(); v.srcObject = null; };
   camWaiters.add(attach); attach();
   box.setFrame = fr => { v.style.transform = camFrameCss(fr); };
   box.setFreeze = on => { if (on) v.pause(); else if (v.paused && v.srcObject) v.play().catch(() => {}); };

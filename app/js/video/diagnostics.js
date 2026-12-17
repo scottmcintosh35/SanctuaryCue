@@ -7,7 +7,9 @@
 const diag = {perf: {}, meters: null};
 if (VIEW !== 'control' && VIEW !== 'obs') {
   let frames = 0; const tick = () => { frames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
-  const last = new Map();   // video -> {decoded, dropped, t}
+  // video -> {decoded, dropped, t}; weak (1.36): a Map kept every camera picture a screen had ever shown, with its
+  // <video>, after each cut
+  const last = new WeakMap();
   let t0 = performance.now();
   setInterval(() => {
     const now = performance.now(), fps = frames * 1000 / (now - t0); frames = 0; t0 = now;
