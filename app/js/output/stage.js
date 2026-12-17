@@ -25,7 +25,7 @@ function createStage(hostEl, mediaURL, opts = {}){
   const stage = hostEl.firstElementChild, L = n => stage.querySelector(':scope > .layer.' + n);   // its own layers only (a layout can hold a small stage of its own)
   let W = 1920, aspect = '16:9';
   const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
-  const setAspect = a => { aspect = a; W = Math.round(1080 * (ASPECTS[a] || 16/9)); stage.style.width = W + 'px'; fit(); };
+  const setAspect = a => { aspect = a; W = Math.round(1080 * aspectRatio(a)); stage.style.width = W + 'px'; fit(); };
   new ResizeObserver(fit).observe(hostEl); fit();
   const keys = {}; let timerState = null, vidState = {};
   const curVid = () => { const vs = L('bg').querySelectorAll('video'); return vs[vs.length - 1] || null; };

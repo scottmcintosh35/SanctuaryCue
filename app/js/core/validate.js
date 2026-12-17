@@ -95,6 +95,7 @@ function libraryIntegrity(d, extra = {}){
   const st = isObj(d.settings) ? d.settings : {};
   for (const k of ['defaultThemeId', 'scriptureThemeId', 'streamThemeId']) theme(st[k], `the setting ${k}`);
   if (isObj(st.screens)) for (const [r, sc] of Object.entries(st.screens)) if (isObj(sc)) theme(sc.themeId, `the ${r} screen`);
+  for (const o of arr('outputs')) if (isObj(o)) theme(o.themeId, `the output “${String(o.name || '').slice(0, 40)}”`);
   if (st.logoMediaId && !media.has(st.logoMediaId)) add('media', 'the logo screen uses a picture that isn\'t in Media');
   return {count, list, kinds};
 }
@@ -111,5 +112,6 @@ function scheduleFileProblems(m){
     else if (!ITEM_TYPES.includes(it.type)) out.push(`items[${j}] is a kind of item this version doesn't know (${String(it.type).slice(0, 30)})`); });
   for (const k of ['songs', 'presentations', 'themes', 'youtube', 'media', 'audio']) listProblems(out, m, k, {need: {id: 'id'}});
   if (m.blobs !== undefined && !isObj(m.blobs)) out.push('blobs is not a list of files');
+  if (m.outputs !== undefined && !Array.isArray(m.outputs)) out.push('outputs is not a list');
   return out.slice(0, 8);
 }

@@ -44,10 +44,16 @@ function livePayload(){
   const sc = db.settings.screens;
   return {vid: vidPayload(), outputOff: live.outputOff, slide: sl && sl.cd ? {...sl, cd: {...sl.cd, endAt: live.cdEnd}} : sl, next, theme: itemTheme(it), bg: live.bg, clearText: live.clearText, clearBg: live.clearBg, black: live.black,
     message: live.message, ticker: live.ticker, stageMsg: live.stageMsg, notes: live.notesOn && notesDoc() ? {...notesDoc(), page: live.notesPage} : null, timer: live.timer, transition: it ? itemTransition(it) : +db.settings.transition || 0, trMode: it ? itemTrMode(it) : '',
-    aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null,
+    aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null, outs: outsPayload(),
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
     stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), privacy: privacyPayload(), recSize: recSizeCfg(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
+}
+// What the church's own outputs that are switched on need to draw themselves (1.37, outputs.js outRender).
+function outsPayload(){
+  const r = {};
+  for (const o of db.outputs || []) if (!o.builtin && o.enabled) r[o.id] = outRender(o, o.themeId ? theme(o.themeId) : null, o.kind === 'audience' ? outOwnPayload(o) : null);
+  return r;
 }
 let previewStage, cueStage;
 function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }

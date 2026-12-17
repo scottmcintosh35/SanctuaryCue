@@ -123,6 +123,7 @@ function migrate(d){
     if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
+  d.outputs = outNormalize(d.outputs);   // 1.37: the four screens as built-in outputs, and the church's own outputs, checked
   d.songs.forEach(s => { s.arrangements ||= []; s.lines ??= ''; s.copyright ??= ''; });
   if (!d.services.find(s => s.id === d.currentServiceId)) d.currentServiceId = d.services[0].id;
   d.dbv = Math.max(DB_VERSION, +d.dbv || 0);
