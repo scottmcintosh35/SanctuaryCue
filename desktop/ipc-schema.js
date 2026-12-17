@@ -16,7 +16,7 @@ const SCHEMAS = {
   'save-file': ['str', 'bytes|str', 'str?'], 'ew-read': ['bytes', 'str?', 'str?'], 'ew-library': ['bool'], 'take-open-files': [],
   'flush-storage': [], 'builtin-bible': ['str?'], 'run-sheet': ['str', 'str?', 'str?'],
   // backups
-  'backup-choose': [], 'backup-pick': [], 'backup-library': ['str', 'str', 'str', 'num?'], 'backup-put': ['str', 'str', 'str', 'bytes'],
+  'backup-choose': [], 'backup-pick': [], 'backup-library': ['str', 'str', 'str', 'num?'], 'backup-put': ['str', 'str', 'str', 'bytes', 'str?'],
   'backup-get': ['str', 'str', 'str'], 'backup-missing': ['str', 'str', 'arr'], 'backup-list': ['str'], 'backup-read': ['str', 'str'],
   'backup-commit': ['str', 'str', 'obj', 'str?'], 'backup-verify': ['str', 'str'], 'backup-scan': ['str'],
   // diagnostics

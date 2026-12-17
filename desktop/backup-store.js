@@ -27,6 +27,15 @@ async function sha256File(file) {
   return h.digest('hex');
 }
 const exists = async f => { try { await fs.promises.access(f); return true; } catch { return false; } };
+// Links (1.36): a symbolic link, or on Windows a junction (Node reports both as links), is never followed, written
+// through or deleted inside a backup folder: media/ and bibles/ must be real folders, and their files real files.
+// Other reparse points (OneDrive files kept online, deduplicated files) are ordinary files to Node and work as before.
+// The backup folder itself is the one the person chose, wherever it really is.
+const linkErr = what => { const e = new Error(`${what} in the backup folder is a link to somewhere else, which SanctuaryCue doesn't follow: remove the link, or choose another backup folder`); e.code = 'ELINK'; return e; };
+async function lstatOf(f) { try { return await fs.promises.lstat(f); } catch { return null; } }
+async function realDir(root, sub) { const st = await lstatOf(path.join(root, sub)); if (st && st.isSymbolicLink()) throw linkErr(`The ${sub} folder`); return st; }
+// a real file (not a link, not a folder), or null
+async function fileStat(f) { const st = await lstatOf(f); return st && st.isFile() ? st : null; }
 
 // Errors in words a volunteer can act on; the original code stays on .code.
 function plainError(err) {
@@ -126,6 +135,7 @@ async function readSums(root) {
       for (const [k, r] of Object.entries(j.files)) if (validKey(k) && validRec(r))
         out.files[k] = { sha256: r.sha256, size: r.size, mtime: Number.isFinite(r.mtime) ? r.mtime : null, verified: Number.isFinite(r.verified) ? r.verified : 0 };
       if (j.damaged && typeof j.damaged === 'object') for (const [k, t] of Object.entries(j.damaged)) if (validKey(k)) out.damaged[k] = +t || Date.now();
+      const L = j.lastFullCheck; if (L && Number.isFinite(L.at)) out.lastFullCheck = { at: L.at, ok: L.ok === true, files: +L.files || 0, damaged: +L.damaged || 0, missing: +L.missing || 0 };
     }
   } catch {}
   return out;
@@ -138,30 +148,36 @@ const record = (sums, key, hash, st, verified) => { sums.files[key] = { sha256: 
 
 // A media or Bible file the console sent. Already there with the same contents (hashed, not just the same size):
 // not written again. There but different (damaged, or cut short): written again, and counted as repaired.
-// Returns {written, repaired, sha256, size}.
+// One that was there exactly as recorded but differs from what the library has now is a newer version: replaced.
+// Returns {written, repaired, replaced, sha256, size}.
 async function putFile(root, sub, name, bytes, sums) {
   if (!SUBS.includes(sub) || !validName(name)) throw new Error('bad file name');
   const f = path.join(root, sub, name), key = `${sub}/${name}`, want = sha256(bytes);
-  let st = null; try { st = await fs.promises.stat(f); } catch {}
-  if (st && st.size === bytes.length && await sha256File(f) === want) return { written: false, repaired: false, ...record(sums, key, want, st, Date.now()) };
-  const repaired = !!st;
+  await realDir(root, sub);
+  const ls = await lstatOf(f); if (ls && !ls.isFile()) throw linkErr(key);
+  const st = ls, rec = sums.files[key]; let have = null; const hash = async () => (have = have || await sha256File(f));
+  if (st && st.size === bytes.length && await hash() === want) return { written: false, repaired: false, replaced: false, ...record(sums, key, want, st, Date.now()) };
+  // there and still exactly as recorded: the library has a newer version (a picture edited, an audio file replaced), not damage
+  const replaced = !!st && !!rec && !sums.damaged[key] && st.size === rec.size && await hash() === rec.sha256;
+  const repaired = !!st && !replaced;
   await ensureSpace(path.dirname(f), bytes.length);
   await writeVerified(f, bytes);
   const st2 = await fs.promises.stat(f);
-  return { written: true, repaired, ...record(sums, key, want, st2, Date.now()) };
+  return { written: true, repaired, replaced, ...record(sums, key, want, st2, Date.now()) };
 }
 // Names in media/ or bibles/ that don't need copying again: recorded, unchanged since (size and time) and not known to
 // be damaged. Files recorded by 1.35.2 (no time) take their time now and are hashed first by the rolling check.
 // Files with no record (older folders) are copied again once: putFile compares them and keeps the ones that match.
 // `check` (from verifySome) has already moved damaged files out of this list.
 async function goodNames(root, sub, sums) {
+  await realDir(root, sub);
   let names = []; try { names = await fs.promises.readdir(path.join(root, sub)); } catch { return []; }
   const out = [];
   for (const n of names) {
     if (!validName(n)) continue;
     const key = `${sub}/${n}`, rec = sums.files[key];
     if (!rec || sums.damaged[key]) continue;
-    let st; try { st = await fs.promises.stat(path.join(root, sub, n)); } catch { continue; }
+    const st = await fileStat(path.join(root, sub, n)); if (!st) continue;
     if (rec.mtime === null && st.size === rec.size) { rec.mtime = Math.round(st.mtimeMs); rec.verified = 0; }
     if (!fingerprintOk(rec, st)) continue;
     out.push(n);
@@ -176,7 +192,7 @@ async function verifySome(root, sums, budget = 256 * 1024 * 1024) {
   for (const [key, rec] of order) {
     if (bytes >= budget) break;
     const f = keyPath(root, key); if (!f) continue;
-    let st; try { st = await fs.promises.stat(f); } catch { continue; }   // gone: the backup copies it again
+    const st = await fileStat(f); if (!st) continue;   // gone (or a link): the backup copies it again
     bytes += st.size; checked++;
     if (st.size === rec.size && await sha256File(f) === rec.sha256) { rec.verified = Date.now(); rec.mtime = Math.round(st.mtimeMs); }
     else { sums.damaged[key] = Date.now(); damaged.push(key); }
@@ -186,21 +202,26 @@ async function verifySome(root, sums, budget = 256 * 1024 * 1024) {
 // The full check (Backups → Check the whole backup…): every recorded file hashed, every file in media/ and bibles/
 // without a record listed, every library checked against its checksum and manifest.
 async function scanAll(root, sums) {
-  const t0 = Date.now(), damaged = [], missing = [], unrecorded = []; let bytes = 0, files = 0;
+  const t0 = Date.now(), damaged = [], missing = [], unrecorded = [], links = []; let bytes = 0, files = 0;
+  for (const sub of SUBS) await realDir(root, sub);
   for (const [key, rec] of Object.entries(sums.files)) {
     const f = keyPath(root, key); if (!f) continue;
-    let st; try { st = await fs.promises.stat(f); } catch { missing.push(key); continue; }
+    const st = await fileStat(f); if (!st) { missing.push(key); continue; }
     files++; bytes += st.size;
     if (st.size === rec.size && await sha256File(f) === rec.sha256) { rec.verified = Date.now(); rec.mtime = Math.round(st.mtimeMs); delete sums.damaged[key]; }
     else { sums.damaged[key] = Date.now(); damaged.push(key); }
   }
   for (const sub of SUBS) { let names = []; try { names = await fs.promises.readdir(path.join(root, sub)); } catch {}
-    for (const n of names) if (validName(n) && !sums.files[`${sub}/${n}`]) unrecorded.push(`${sub}/${n}`); }
+    for (const n of names) { const st = await lstatOf(path.join(root, sub, n)); if (st && st.isSymbolicLink()) links.push(`${sub}/${n}`);
+      else if (validName(n) && !sums.files[`${sub}/${n}`]) unrecorded.push(`${sub}/${n}`); } }
   const libraries = [];
   for (const f of await fs.promises.readdir(root)) if (/^(library-.*|before-restore-.*)\.json$/.test(f) && !/\.manifest\.json$/.test(f)) {
-    const v = await verifyBackup(root, f, { hashFiles: false, knownDamaged: new Set(damaged) }); libraries.push({ name: f, library: v.library, health: v.health });
+    if (!await fileStat(path.join(root, f))) { links.push(f); continue; }
+    const v = await verifyBackup(root, f, { hashFiles: false, knownDamaged: new Set(damaged), sums }); libraries.push({ name: f, library: v.library, health: v.health, replaced: v.replaced.length });
   }
-  return { files, bytes, damaged, missing, unrecorded, libraries, ms: Date.now() - t0 };
+  // the last full check, for Diagnostics and the Backups window (kept in checksums.json)
+  sums.lastFullCheck = { at: Date.now(), ok: !damaged.length && !missing.length && libraries.every(l => l.library !== 'damaged'), files, damaged: damaged.length, missing: missing.length };
+  return { files, bytes, damaged, missing, unrecorded, links, libraries, ms: Date.now() - t0 };
 }
 
 const manifestName = name => name.replace(/\.json$/, '.manifest.json');
@@ -232,7 +253,7 @@ async function buildManifest(root, name, need, sums, appVersion = '', libFile = 
   for (const [sub, list] of [['media', need.media || []], ['bibles', need.bibles || []]]) for (const n of list) {
     if (!validName(n)) continue;
     const key = `${sub}/${n}`, f = path.join(root, sub, n);
-    let st = null; try { st = await fs.promises.stat(f); } catch {}
+    const st = await fileStat(f);
     if (!st || !st.size) { missing.push(key); continue; }
     let rec = sums.files[key];
     if (sums.damaged[key]) { damaged.push(key); if (rec) files[key] = { sha256: rec.sha256, size: rec.size }; continue; }
@@ -274,12 +295,15 @@ async function readManifest(root, name) { const r = await readManifestFull(root,
 //             'damaged'      the library, or files it needs, don't match their checksums
 //             'interrupted'  the library is newer than its manifest: the backup stopped before finishing
 //             'unverified'   no manifest (before 1.35.2) or an invalid one: only the library's checksum is known
+//   replaced  (1.36, given the folder's `sums`) files replaced by a newer version since: not damage, not counted as bad
 // `complete`, `missing` and `damaged` (both kinds together) are kept for callers from 1.35.2.
-async function verifyBackup(root, name, { hashFiles = true, knownDamaged = null } = {}) {
-  const file = path.join(root, name), buf = await fs.promises.readFile(file), have = sha256(buf), r = await readManifestFull(root, name, have);
-  const parts = { media: { listed: 0, missing: [], damaged: [] }, bibles: { listed: 0, missing: [], damaged: [] } };
+async function verifyBackup(root, name, { hashFiles = true, knownDamaged = null, sums = null } = {}) {
+  for (const sub of SUBS) await realDir(root, sub);
+  const file = path.join(root, name); if (!await fileStat(file)) throw linkErr(name);
+  const buf = await fs.promises.readFile(file), have = sha256(buf), r = await readManifestFull(root, name, have);
+  const parts = { media: { listed: 0, missing: [], damaged: [], replaced: [] }, bibles: { listed: 0, missing: [], damaged: [], replaced: [] } };
   const out = (o) => { const missing = [...parts.media.missing, ...parts.bibles.missing], damaged = [...parts.media.damaged, ...parts.bibles.damaged];
-    return { ...o, media: parts.media, bibles: parts.bibles, missing, damaged }; };
+    return { ...o, media: parts.media, bibles: parts.bibles, missing, damaged, replaced: [...parts.media.replaced, ...parts.bibles.replaced] }; };
   if (!r || r.invalid) {
     const library = await checkFile(file, buf);
     return out({ manifest: r ? 'invalid' : false, invalid: r ? r.invalid : '', committed: false, complete: false, library, health: library === 'damaged' ? 'damaged' : 'unverified' });
@@ -291,8 +315,13 @@ async function verifyBackup(root, name, { hashFiles = true, knownDamaged = null 
   for (const [key, rec] of Object.entries(m.files)) {
     if ((m.damaged || []).includes(key)) continue;
     side(key).listed++;
-    const f = keyPath(root, key); let st = null; try { st = await fs.promises.stat(f); } catch {}
+    const f = keyPath(root, key), st = f && await fileStat(f);
     if (!st) { side(key).missing.push(key); continue; }
+    // the folder's checksums record a newer version than this (older) manifest lists, and the file is that version: a
+    // picture or audio file replaced in the library since this backup, not damage (a restore brings the newer version)
+    const cur = sums && sums.files[key];
+    if (cur && cur.sha256 !== rec.sha256 && !sums.damaged[key] && st.size === cur.size && !(knownDamaged && knownDamaged.has(key))
+      && (!hashFiles || await sha256File(f) === cur.sha256)) { side(key).replaced.push(key); continue; }
     if (st.size !== rec.size || (knownDamaged && knownDamaged.has(key)) || (hashFiles && await sha256File(f) !== rec.sha256)) side(key).damaged.push(key);
   }
   const bad = library === 'damaged' || parts.media.damaged.length || parts.bibles.damaged.length;
@@ -342,4 +371,4 @@ async function renameGeneration(root, from, to) {
 
 module.exports = { sha256, sha256File, plainError, serial, writeVerified, ensureSpace, cleanParts, writeLibrary, checkFile,
   readSums, saveSums, putFile, goodNames, verifySome, scanAll, manifestName, checkManifest, buildManifest, publishManifest, readManifest, readManifestFull,
-  verifyBackup, removeGeneration, renameGeneration, exists, validName, validKey, keyPath, stagedName, writeStaged, commitStaged, cleanStaged, removeStaged };
+  verifyBackup, realDir, fileStat, removeGeneration, renameGeneration, exists, validName, validKey, keyPath, stagedName, writeStaged, commitStaged, cleanStaged, removeStaged };
