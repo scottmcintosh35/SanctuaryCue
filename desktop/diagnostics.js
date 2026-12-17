@@ -17,10 +17,11 @@ const { monitorEventLoopDelay } = require('perf_hooks');
 
 // How quickly the main process answers (1.36): the event loop's delays since the last look (Diagnostics looks every
 // second). Long delays here hold up every window's messages, camera pictures and remote commands.
-let loopH = null;
+let loopH = null; const LOOP_RES = 20;
 function loopDelay() {
-  if (!loopH) { loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable(); return null; }
-  const ms = v => Math.round(v / 1e5) / 10, r = { meanMs: ms(loopH.mean || 0), p99Ms: ms(loopH.percentile(99) || 0), maxMs: ms(loopH.max || 0) };
+  if (!loopH) { loopH = monitorEventLoopDelay({ resolution: LOOP_RES }); loopH.enable(); return null; }
+  // the histogram holds each whole interval (the sampling interval plus the delay): the delay is what is over it
+  const ms = v => Math.max(0, Math.round(((v || 0) / 1e6 - LOOP_RES) * 10) / 10), r = { meanMs: ms(loopH.mean), p99Ms: ms(loopH.percentile(99)), maxMs: ms(loopH.max) };
   loopH.reset(); return r;
 }
 // What keeps the main process busy (1.36): timers, network connections and servers, files and programs in use. A count

@@ -34,9 +34,15 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
-const MINUTES = Math.max(2, +arg('minutes', process.env.SANCTUARYCUE_STRESS_MINUTES || 10));
+const MINUTES = +arg('minutes', process.env.SANCTUARYCUE_STRESS_MINUTES || 10);
 const NCAMS = Math.max(1, Math.min(8, +arg('cameras', 3))), NCLIENTS = Math.max(1, Math.min(20, +arg('clients', 5)));
 const SAMPLE_MS = MINUTES >= 60 ? 60e3 : 15e3;
+// --only slides,cams,remote,reopen,unplug,block,lowdisk: just those actions (to find which one a measure follows)
+// --snapshots: heap snapshots of the windows at the end, in the results folder (large files)
+const SNAPSHOTS = process.argv.includes('--snapshots');
+const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk'];
+const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
+if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(arg('out', path.join(ROOT, 'stress-results')));
 const ELECTRON = require('electron');
@@ -62,7 +68,9 @@ async function connect(match, timeout = 30000) {
   while (!(t = (await targets()).find(x => x.type === 'page' && match(x.url)))) { if (Date.now() > end) throw new Error('page not found'); await sleep(250); }
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   let id = 0; const pend = new Map(), errors = [];
+  let chunks = null;
   ws.onmessage = e => { const m = JSON.parse(e.data);
+    if (m.method === 'HeapProfiler.addHeapSnapshotChunk') { chunks && chunks.push(m.params.chunk); return; }
     if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' ')); };
@@ -75,8 +83,18 @@ async function connect(match, timeout = 30000) {
     return r.result.result.value;
   };
   // JSHeapUsedSize, Nodes, JSEventListeners, Documents… for this window
-  const metrics = async () => { const r = await call('Performance.getMetrics'); return Object.fromEntries(((r.result && r.result.metrics) || []).map(m => [m.name, m.value])); };
-  return { run, metrics, errors, close: () => { closed = true; ws.close(); }, get closed() { return closed; } };
+  // (after a full garbage collection, so what is counted is what is still kept, not garbage waiting to be collected)
+  const metrics = async () => { await call('HeapProfiler.collectGarbage'); const r = await call('Performance.getMetrics'); return Object.fromEntries(((r.result && r.result.metrics) || []).map(m => [m.name, m.value])); };
+  // detached DOM nodes still kept (not in any page), counted by kind: a growing count is a leak. DevTools' DOM agent
+  // keeps every node it has reported, so it is switched off again at once (left on, it was itself the leak it measured)
+  const detached = async () => { await call('DOM.enable'); await call('HeapProfiler.collectGarbage'); const r = await call('DOM.getDetachedDomNodes'); await call('DOM.disable');
+    const list = (r.result && r.result.detachedNodes) || [], by = {};
+    for (const d of list) { const n = d.treeNode || {}, k = (n.nodeName || '?') + (n.attributes ? (i => i >= 0 ? '.' + n.attributes[i + 1] : '')(n.attributes.indexOf('class')) : '');
+      by[k] = (by[k] || 0) + 1 + (d.retainedNodeIds ? d.retainedNodeIds.length : 0); }
+    return { trees: list.length, nodes: Object.values(by).reduce((a, b) => a + b, 0), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8), error: r.error && r.error.message }; };
+  // a heap snapshot of this window (for Chrome DevTools' Memory panel: Load, then search "Detached")
+  const snapshot = async file => { chunks = []; await call('HeapProfiler.takeHeapSnapshot', { reportProgress: false }); fs.writeFileSync(file, chunks.join('')); chunks = null; };
+  return { run, metrics, detached, snapshot, errors, close: () => { closed = true; ws.close(); }, get closed() { return closed; } };
 }
 async function inMain(expr) {
   const t = (await (await fetch(`http://127.0.0.1:${IPORT}/json/list`)).json())[0];
@@ -110,7 +128,7 @@ let stopClients = false;
 async function remoteClient(n) {
   while (!stopClients) {
     const t0 = performance.now();
-    try { const r = await fetch(`http://127.0.0.1:${WEB}/api/state?pin=${PIN}`); await r.text(); remoteTimes.push({ t: Date.now(), ms: performance.now() - t0, status: r.status }); if (r.status !== 200) remoteErrors.push(`client ${n}: ${r.status}`); }
+    if (ONLY.has('remote')) try { const r = await fetch(`http://127.0.0.1:${WEB}/api/state?pin=${PIN}`); await r.text(); remoteTimes.push({ t: Date.now(), ms: performance.now() - t0, status: r.status }); if (r.status !== 200) remoteErrors.push(`client ${n}: ${r.status}`); }
     catch (e) { remoteErrors.push(`client ${n}: ${e.message}`); }
     await sleep(1000 + Math.random() * 500);
   }
@@ -150,17 +168,19 @@ const setup = await page.run(`const t0 = performance.now(), keep = db.songs;
   const s = svc(), songs = db.songs.filter(x => x.id.startsWith('big')).slice(0, 12);
   for (const so of songs) s.items.push({id: uid(), type: 'song', songId: so.id, title: so.title});
   const kjv = await builtinKJV();
-  for (const ref of ['John 3:16-18', 'Psalm 23', 'Romans 8:28-39', 'Isaiah 40:28-31', 'Matthew 5:1-12'])
-    s.items.push({id: uid(), type: 'scripture', ref, title: ref, translation: 'KJV', verses: localPassage(kjv, ref)});
+  const refs = [];
+  for (const ref of ['John 3:16-18', 'Psalms 23:1-6', 'Romans 8:28-39', 'Isaiah 40:28-31', 'Matthew 5:1-12'])
+    try { s.items.push({id: uid(), type: 'scripture', ref, title: ref, translation: 'KJV', verses: localPassage(kjv, ref)}); refs.push(ref); } catch {}
+  if (!refs.length) throw new Error('no Scripture passage could be read from the built-in KJV');
   save(); renderAll();
-  return {ms: Math.round(performance.now() - t0), songs: db.songs.length, media: db.media.length, items: s.items.length, video: video && video.id};`, 300000);
-log(`library: ${setup.songs} songs, ${setup.media} media, ${setup.items} schedule items (set up in ${setup.ms} ms)`);
+  return {ms: Math.round(performance.now() - t0), songs: db.songs.length, media: db.media.length, items: s.items.length, video: video && video.id, refs};`, 300000);
+log(`library: ${setup.songs} songs, ${setup.media} media, ${setup.items} schedule items, Scripture ${setup.refs.join(', ')} (set up in ${setup.ms} ms)`);
 
 // Cameras: the network ones and the fake local one; production cuts between them on the Output and the Stream
 await page.run(`const d = (await camDevices())[0];
   db.cameras = [${cams.map(c => `{id: '${c.id}', net: true, name: 'Net ${c.id}', deviceId: 'net:${c.id}', url: 'http://127.0.0.1:${c.port}/cam', user: '', transport: 'tcp', w: 1280, h: 720, fps: 30, presets: []}`).join(',')},
     ...(d ? [{id: 'loc1', name: 'Local', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}] : [])];
-  save(); live.prod = null; prodCmd({cmd: 'targets', targets: ['main', 'stream']}); prodCmd({cmd: 'settings', tr: {mode: 'mix', ms: 400}, fallback: {mode: 'backup', backup: 'Local'}});
+  save(); live.prod = null; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'settings', tr: {mode: 'mix', ms: 400}, fallback: {mode: 'backup', backup: 'Local'}});
   openScreens(); ${W(2500)} openProduction(); ${W(1500)} openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(4000)}
   live.bg = {kind: 'video', mediaId: '${setup.video}', loop: true}; live.clearBg = false; broadcast(); return 1;`, 60000);
 // offline: Chromium's network switched off for every window (cameras and remotes go through the main process)
@@ -172,7 +192,7 @@ for (let i = 0; i < NCLIENTS; i++) remoteClient(i + 1);
 /* ---------- the service ---------- */
 const samples = [], events = [], start = Date.now(), end = start + MINUTES * 60e3;
 const event = (what) => { events.push({ t: Math.round((Date.now() - start) / 1000), what }); };
-let output = null, prod = null;
+let output = null, prod = null, stream = null;
 const windowOf = async (match) => { try { return await connect(match, 8000); } catch { return null; } };
 async function sample() {
   const t = Math.round((Date.now() - start) / 1000);
@@ -181,17 +201,26 @@ async function sample() {
     nc: ${M('netcams')}.summary().map(n => ({id: n.id, state: n.state, fps: n.fps, ackMs: n.ackMs, ackMaxMs: n.ackMaxMs, skipped: n.skipped, timeouts: n.timeouts, restarts: n.restarts, waiting: n.waiting, staleAcks: n.staleAcks, gates: n.gates}))}; })()`).catch(() => null);
   if (!output || output.closed) output = await windowOf(u => u.includes('view=output'));
   if (!prod || prod.closed) prod = await windowOf(u => u.includes('view=prod'));
-  const win = async (w, extra) => { if (!w) return null; try { const m = await w.metrics(); return { heap: m.JSHeapUsedSize, nodes: m.Nodes, listeners: m.JSEventListeners, docs: m.Documents, ...(extra ? await w.run(extra, 8000) : {}) }; } catch { return null; } };
+  if (!stream || stream.closed) stream = await windowOf(u => u.includes('view=stream'));
+  // nodes/listeners/docs are for the whole renderer process (the screens share the console's); dom: this window's own
+  // elements in its document now
+  const win = async (w, extra) => { if (!w) return null; try { const m = await w.metrics(); return { heap: m.JSHeapUsedSize, nodes: m.Nodes, listeners: m.JSEventListeners, docs: m.Documents, frames: m.Frames,
+    dom: await w.run(`return document.getElementsByTagName('*').length;`, 8000),
+    waiters: await w.run(`return typeof camWaiters === 'undefined' ? null : camWaiters.size;`, 8000), ...(extra ? await w.run(extra, 8000) : {}) }; } catch { return null; } };
   const feeds = `return {feeds: typeof netFeeds === 'undefined' ? {} : Object.fromEntries([...netFeeds.entries()].map(([k, v]) => [k, v.frames]))};`;
   const ctl = await win(page);
   const out = await win(output, `const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return {bgTime: v ? v.currentTime : -1};`);
   const pr = await win(prod, feeds);   // the Production window shows every camera
+  const top = `const c = {}; for (const e of document.getElementsByTagName('*')) c[e.tagName] = (c[e.tagName] || 0) + 1; return {top: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5)};`;
+  const sw = await win(stream, top);
+  for (const [w, m] of [[page, ctl], [output, out], [prod, pr], [stream, sw]]) if (w && m) try { m.detached = await w.detached(); } catch {}
   const rt = remoteTimes.splice(0), ms = rt.map(x => x.ms).sort((a, b) => a - b), q = p => ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.floor(ms.length * p))]) : null;
   const s = { t, cpu: d && d.cpu, cpus: d && d.cpus, mem: d && d.mem, windows: d && d.windows, loop: d && d.main && d.main.loop, rec: d && d.rec && { on: d.rec.on, bytes: d.rec.bytes },
-    main, ctl, out, prod: pr, remote: { n: ms.length, p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null },
+    main, ctl, out, prod: pr, stream: sw, remote: { n: ms.length, p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null },
     camSent: Object.fromEntries(cams.map(c => [c.id, c.sent])), procs: d && d.procs && d.procs.map(p => ({ name: p.name, cpu: Math.round(p.cpu * 10) / 10, mb: Math.round(p.mem / 1048576) })) };
   samples.push(s);
-  log(`t=${t}s cpu ${s.cpu != null ? (s.cpu / (s.cpus || 1)).toFixed(1) : '?'}% of the computer · mem ${s.mem ? Math.round(s.mem / 1048576) : '?'} MB · main heap ${main ? Math.round(main.heap / 1048576) : '?'} MB · loop p99 ${s.loop ? s.loop.p99Ms : '?'} ms · timers ${main ? main.res.timers : '?'} · windows ${s.windows} · ffmpeg ${main ? main.procs : '?'} · remote p95 ${s.remote.p95} ms · rec ${s.rec && s.rec.on ? Math.round(s.rec.bytes / 1048576) + ' MB' : 'off'}`);
+  try { fs.writeFileSync(path.join(OUT, 'stress-samples-running.json'), JSON.stringify({ minutes: MINUTES, samples, events })); } catch {}
+  log(`t=${t}s cpu ${s.cpu != null ? (s.cpu / (s.cpus || 1)).toFixed(1) : '?'}% of the computer · mem ${s.mem ? Math.round(s.mem / 1048576) : '?'} MB · main heap ${main ? Math.round(main.heap / 1048576) : '?'} MB · loop p99 ${s.loop ? s.loop.p99Ms : '?'} ms · timers ${main ? main.res.timers : '?'} · nodes ${ctl ? ctl.nodes : '?'} (console ${ctl ? ctl.dom : '?'}, output ${out ? out.dom : '-'}, prod ${pr ? pr.dom : '-'}, stream ${sw ? sw.dom : '-'}) · camera pictures waiting ${[ctl, out, pr, sw].map(w => w ? w.waiters : '-').join('/')} · detached ${[ctl, out, pr, sw].map(w => w && w.detached ? w.detached.nodes : '-').join('/')} · listeners ${ctl ? ctl.listeners : '?'} · windows ${s.windows} · ffmpeg ${main ? main.procs : '?'} · remote p95 ${s.remote.p95} ms · rec ${s.rec && s.rec.on ? Math.round(s.rec.bytes / 1048576) + ' MB' : 'off'}`);
 }
 
 let cycle = 0, lowDiskDone = false, nextSample = Date.now() + 5000;
@@ -202,23 +231,23 @@ try {
     cycle++;
     // songs and Scripture: a new item, then through its slides
     const item = cycle % 3 === 0 ? scriptItems[cycle % scriptItems.length] : songItems[cycle % songItems.length];
-    await page.run(`goLive('${item}', 0); for (let k = 0; k < 3; k++) { ${W(700)} handleKey(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } return 1;`).catch(e => event('slide change failed: ' + e.message));
+    if (ONLY.has('slides')) await page.run(`goLive('${item}', 0); for (let k = 0; k < 3; k++) { ${W(700)} handleKey(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } return 1;`).catch(e => event('slide change failed: ' + e.message));
     // production: cut or mix to another camera
-    await page.run(`const ids = db.cameras.map(c => c.id); prodCmd({cmd: ${cycle % 2 ? "'cut'" : "'auto'"}, cam: ids[${cycle} % ids.length]}); return 1;`).catch(e => event('camera change failed: ' + e.message));
+    if (ONLY.has('cams')) await page.run(`const ids = db.cameras.map(c => c.id); prodCmd({cmd: ${cycle % 2 ? "'cut'" : "'auto'"}, cam: ids[${cycle} % ids.length]}); return 1;`).catch(e => event('camera change failed: ' + e.message));
     // a remote command (as a Stream Deck would send)
     try { const r = await fetch(`http://127.0.0.1:${WEB}/api/${cycle % 2 ? 'next' : 'prev'}?pin=${PIN}`); if (r.status !== 200) remoteErrors.push('command ' + r.status); } catch (e) { remoteErrors.push('command ' + e.message); }
     // the Output window closed and opened again
-    if (cycle % 12 === 0) { event('Output window closed and opened again'); await page.run(`closeScreen('output'); ${W(1500)} openScreen('output'); ${W(2500)} return 1;`).catch(e => event('reopen failed: ' + e.message)); output = null; }
+    if (ONLY.has('reopen') && cycle % 12 === 0) { event('Output window closed and opened again'); await page.run(`closeScreen('output'); ${W(1500)} openScreen('output'); ${W(2500)} return 1;`).catch(e => event('reopen failed: ' + e.message)); output = null; }
     // a camera's cable pulled for 8 s
-    if (cycle % 15 === 0) { const c = cams[cycle % cams.length]; event(`camera ${c.id} disconnected for 8 s`); unplug(c, 8000); }
+    if (ONLY.has('unplug') && cycle % 15 === 0) { const c = cams[cycle % cams.length]; event(`camera ${c.id} disconnected for 8 s`); unplug(c, 8000); }
     // a window too busy to draw for 2 s (the Output, then the Production window)
-    if (cycle % 9 === 0) { const w = cycle % 18 === 0 ? prod : output; if (w && !w.closed) { event(`${w === prod ? 'Production' : 'Output'} window blocked for 2 s`); await w.run(`const t = Date.now(); while (Date.now() - t < 2000) {} return 1;`).catch(() => {}); } }
+    if (ONLY.has('block') && cycle % 9 === 0) { const w = cycle % 18 === 0 ? prod : output; if (w && !w.closed) { event(`${w === prod ? 'Production' : 'Output'} window blocked for 2 s`); await w.run(`const t = Date.now(); while (Date.now() - t < 2000) {} return 1;`).catch(() => {}); } }
     // near the end, once: the recording drive running low (the recording's own limits), then recording again
-    if (!lowDiskDone && Date.now() > end - Math.min(4, MINUTES / 3) * 60e3) {
+    if (ONLY.has('lowdisk') && !lowDiskDone && Date.now() > end - Math.min(4, MINUTES / 3) * 60e3) {
       lowDiskDone = true; event('recording drive low (simulated)');
       const L = `${M('recording')}.LIMITS`, keep = await inMain(`({...${L}})`);
       await inMain(`(() => { Object.assign(${L}, {stopFreeMB: 1e12, checkMs: 1500}); return 1; })()`);
-      const st = await page.run(`${W(5000)} return await host.recState();`);
+      const st = await page.run(`let s; for (let i = 0; i < 30; i++) { ${W(1000)} s = await host.recState(); if (!s.on) break; } return s;`, 60000);
       event(`recording after low disk: ${st.on ? 'STILL ON' : 'stopped: ' + (st.last && st.last.why)}, file kept ${st.last ? Math.round(st.last.bytes / 1048576) + ' MB' : 'none'}`);
       await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
       const again = await page.run(`return await host.recStart();`); event(`recording again: ${again && again.ok ? 'ok' : JSON.stringify(again)}`);
@@ -227,6 +256,9 @@ try {
     await sleep(1500);
   }
   await sample();
+  if (SNAPSHOTS) for (const [name, w] of [['console', page], ['output', output], ['production', prod], ['stream', stream]]) if (w && !w.closed) {
+    const f = path.join(OUT, `heap-${name}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.heapsnapshot`);
+    try { await w.snapshot(f); log(`heap snapshot: ${f}`); } catch (e) { log(`heap snapshot of ${name} failed: ${e.message}`); } }
 } catch (e) { event('STOPPED: ' + e.stack); console.error(e); }
 
 /* ---------- the end: close everything, count what is left ---------- */
@@ -236,9 +268,15 @@ await sleep(3000);
 const before = await inMain(`(() => ({res: ${M('diagnostics')}.resources(), procs: ${M('procs')}.count()}))()`);
 await page.run(`closeScreens(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); winByName['sanctuary-prod'] && winByName['sanctuary-prod'].close();
   for (const w of outWins) try { w.close(); } catch {} db.cameras = []; save(); broadcast(); return 1;`).catch(() => {});
-await sleep(9000);   // network cameras stop 5 s after the last window lets go
-const left = await inMain(`(() => { const e = require('electron'); return {windows: e.BrowserWindow.getAllWindows().length, procs: ${M('procs')}.count(), res: ${M('diagnostics')}.resources(),
-  nc: ${M('netcams')}.summary().map(n => ({id: n.id, pid: n.pid, shownIn: n.shownIn})), heap: process.memoryUsage().heapUsed}; })()`);
+// network cameras stop 5 s after the last picture lets go (pictures are let go within about 4 s): wait up to 30 s
+const closedAt = Date.now(); let left;
+for (;;) {
+  await sleep(1000);
+  left = (await inMain(`(() => { const e = process.mainModule.require('electron'); return {windows: e.BrowserWindow.getAllWindows().length, procs: ${M('procs')}.count(), res: ${M('diagnostics')}.resources(),
+    nc: ${M('netcams')}.summary().map(n => ({id: n.id, pid: n.pid, shownIn: n.shownIn})), heap: process.memoryUsage().heapUsed}; })()`)) || { windows: -1, procs: -1, res: { timers: -1, sockets: -1, total: -1 }, nc: [], heap: 0 };
+  if ((left.nc.every(n => !n.pid && !n.shownIn) && left.procs === 0) || Date.now() - closedAt > 30000) break;
+}
+left.releasedIn = Math.round((Date.now() - closedAt) / 1000);
 const recFiles = fs.existsSync(RECDIR) ? fs.readdirSync(RECDIR).map(f => ({ f, mb: Math.round(fs.statSync(path.join(RECDIR, f)).size / 1048576) })) : [];
 const logs = fs.existsSync(path.join(PROFILE, 'logs')) ? fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n') : '';
 const errLines = logs.split('\n').filter(l => /\bERROR\b/.test(l));
@@ -249,6 +287,10 @@ const S = samples.filter(s => s.main), warm = S.filter(s => s.t >= Math.min(120,
 const slope = (pts) => { if (pts.length < 3) return 0; const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
   const num = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0), den = pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0); return den ? num / den : 0; };
 const perHour = (get) => slope(warm.map(s => [s.t / 3600, get(s)]).filter(p => p[1] != null && Number.isFinite(p[1])));
+// steady: rising slower than `limit` an hour, or, in a short run where an hourly rate means little, by less in all than
+// ten minutes at that rate (a real leak, like the camera pictures' in 1.36, fails both)
+const warmHours = warm.length > 1 ? (warm.at(-1).t - warm[0].t) / 3600 : 0;
+const steady = (get, limit) => { const r = perHour(get); return r < limit || r * warmHours < limit / 6; };
 const MB = 1048576, r1 = v => Math.round(v * 10) / 10;
 const max = (get) => Math.max(...S.map(get).filter(Number.isFinite)), avg = (get) => { const v = S.map(get).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
 // pictures drawn in the Production window between the first and last samples that have the camera (the window is the
@@ -258,17 +300,18 @@ const feedDelta = id => { const has = s => s.prod && s.prod.feeds && s.prod.feed
 const ncLast = S.at(-1) && S.at(-1).main.nc || [];
 const bgTimes = S.map(s => s.out && s.out.bgTime).filter(v => v != null);
 const checks = [];
-const check = (name, pass, detail) => checks.push({ name, pass: !!pass, detail });
+// pass: true, false, or null for a measure this run did not exercise (--only)
+const check = (name, pass, detail) => checks.push({ name, pass: pass === null ? null : !!pass, detail });
 const dur = S.length ? S.at(-1).t : 0;
 check('ran for the time asked', dur >= MINUTES * 60 - 90, `${Math.round(dur / 60)} of ${MINUTES} min, ${cycle} cycles, ${S.length} samples`);
-check('main process JavaScript memory steady', perHour(s => s.main.heap / MB) < 30, `${r1(perHour(s => s.main.heap / MB))} MB an hour after warm-up (from ${Math.round(S[0]?.main.heap / MB)} to ${Math.round(S.at(-1)?.main.heap / MB)} MB, most ${Math.round(max(s => s.main.heap / MB))} MB)`);
-check('console window memory steady', perHour(s => s.ctl && s.ctl.heap / MB) < 60, `${r1(perHour(s => s.ctl && s.ctl.heap / MB))} MB an hour after warm-up (most ${Math.round(max(s => s.ctl && s.ctl.heap / MB))} MB)`);
-check('Production window memory steady', perHour(s => s.prod && s.prod.heap / MB) < 60, `${r1(perHour(s => s.prod && s.prod.heap / MB))} MB an hour after warm-up`);
-check('all of SanctuaryCue\'s memory steady', perHour(s => s.mem / MB) < 200, `${r1(perHour(s => s.mem / MB))} MB an hour after warm-up (from ${Math.round(S[0]?.mem / MB)} to ${Math.round(S.at(-1)?.mem / MB)} MB in all processes)`);
-check('event listeners do not pile up (console)', perHour(s => s.ctl && s.ctl.listeners) < 200, `${Math.round(perHour(s => s.ctl && s.ctl.listeners))} an hour (from ${S[0]?.ctl?.listeners} to ${S.at(-1)?.ctl?.listeners})`);
-check('event listeners do not pile up (Production)', perHour(s => s.prod && s.prod.listeners) < 200, `${Math.round(perHour(s => s.prod && s.prod.listeners))} an hour (from ${S.find(s => s.prod)?.prod.listeners} to ${[...S].reverse().find(s => s.prod)?.prod.listeners})`);
-check('DOM nodes do not pile up (console)', perHour(s => s.ctl && s.ctl.nodes) < 2000, `${Math.round(perHour(s => s.ctl && s.ctl.nodes))} an hour (from ${S[0]?.ctl?.nodes} to ${S.at(-1)?.ctl?.nodes})`);
-check('main process timers do not pile up', perHour(s => s.main.res.timers) < 20, `${r1(perHour(s => s.main.res.timers))} an hour (from ${S[0]?.main.res.timers} to ${S.at(-1)?.main.res.timers}; most ${max(s => s.main.res.timers)})`);
+check('main process JavaScript memory steady', steady(s => s.main.heap / MB, 30), `${r1(perHour(s => s.main.heap / MB))} MB an hour after warm-up (from ${Math.round(S[0]?.main.heap / MB)} to ${Math.round(S.at(-1)?.main.heap / MB)} MB, most ${Math.round(max(s => s.main.heap / MB))} MB)`);
+check('console window memory steady', steady(s => s.ctl && s.ctl.heap / MB, 60), `${r1(perHour(s => s.ctl && s.ctl.heap / MB))} MB an hour after warm-up (most ${Math.round(max(s => s.ctl && s.ctl.heap / MB))} MB)`);
+check('Production window memory steady', steady(s => s.prod && s.prod.heap / MB, 60), `${r1(perHour(s => s.prod && s.prod.heap / MB))} MB an hour after warm-up`);
+check('all of SanctuaryCue\'s memory steady', steady(s => s.mem / MB, 200), `${r1(perHour(s => s.mem / MB))} MB an hour after warm-up (from ${Math.round(S[0]?.mem / MB)} to ${Math.round(S.at(-1)?.mem / MB)} MB in all processes)`);
+check('event listeners do not pile up (console)', steady(s => s.ctl && s.ctl.listeners, 200), `${Math.round(perHour(s => s.ctl && s.ctl.listeners))} an hour (from ${S[0]?.ctl?.listeners} to ${S.at(-1)?.ctl?.listeners})`);
+check('event listeners do not pile up (Production)', steady(s => s.prod && s.prod.listeners, 200), `${Math.round(perHour(s => s.prod && s.prod.listeners))} an hour (from ${S.find(s => s.prod)?.prod.listeners} to ${[...S].reverse().find(s => s.prod)?.prod.listeners})`);
+check('DOM nodes do not pile up (console)', steady(s => s.ctl && s.ctl.nodes, 2000), `${Math.round(perHour(s => s.ctl && s.ctl.nodes))} an hour (from ${S[0]?.ctl?.nodes} to ${S.at(-1)?.ctl?.nodes})`);
+check('main process timers do not pile up', steady(s => s.main.res.timers, 20), `${r1(perHour(s => s.main.res.timers))} an hour (from ${S[0]?.main.res.timers} to ${S.at(-1)?.main.res.timers}; most ${max(s => s.main.res.timers)})`);
 check('main process answers quickly', max(s => s.loop ? s.loop.p99Ms : NaN) < 200, `event-loop delay p99 at most ${max(s => s.loop ? s.loop.p99Ms : NaN)} ms, longest single wait ${max(s => s.loop ? s.loop.maxMs : NaN)} ms`);
 check('remote clients answered', !remoteErrors.length && max(s => s.remote.p95 ?? NaN) < 500, `p95 at most ${max(s => s.remote.p95 ?? NaN)} ms, slowest ${max(s => s.remote.max ?? NaN)} ms, ${remoteErrors.length} errors${remoteErrors.length ? ': ' + [...new Set(remoteErrors)].slice(0, 3).join('; ') : ''}`);
 for (const c of cams) { const f = feedDelta(c.id), n = ncLast.find(x => x.id === c.id);
@@ -276,13 +319,17 @@ for (const c of cams) { const f = feedDelta(c.id), n = ncLast.find(x => x.id ===
 check('FFmpeg: at most one per network camera, none left over', max(s => s.main.procs) <= NCAMS && left.procs === 0, `at most ${max(s => s.main.procs)} programs running at once for ${NCAMS} cameras, ${left.procs} left after closing`);
 check('motion background kept playing', bgTimes.length >= 2 && bgTimes.filter(v => v >= 0).length >= bgTimes.length * 0.8, `${bgTimes.filter(v => v >= 0).length} of ${bgTimes.length} samples had it playing`);
 check('recording written throughout', S.filter(s => s.rec && s.rec.on).length >= S.length * 0.7 && recFiles.length >= 1, `${recFiles.length} file(s): ${recFiles.map(x => `${x.f} ${x.mb} MB`).join(', ')}; stopped at the end: ${recEnd && recEnd.ok !== false ? 'ok' : JSON.stringify(recEnd)}`);
-check('low disk stopped the recording cleanly', events.some(e => /recording after low disk: stopped/.test(e.what)), events.filter(e => /low disk|recording again/.test(e.what)).map(e => e.what).join('; ') || 'not reached');
+check('low disk stopped the recording cleanly', !ONLY.has('lowdisk') ? null : events.some(e => /recording after low disk: stopped/.test(e.what)), events.filter(e => /low disk|recording again/.test(e.what)).map(e => e.what).join('; ') || 'not reached');
 check('windows closed again at the end', left.windows === 1, `${left.windows} window(s) left (the console only expected)`);
-check('cameras released at the end', left.nc.every(n => !n.pid && !n.shownIn), JSON.stringify(left.nc));
+check('cameras released at the end', left.nc.every(n => !n.pid && !n.shownIn), `after ${left.releasedIn} s: ${JSON.stringify(left.nc)}`);
 check('timers and connections back down at the end', left.res.timers <= (S[0]?.main.res.timers ?? 0) + 5, `timers ${left.res.timers} (at the first sample ${S[0]?.main.res.timers}), connections ${left.res.sockets}, in all ${left.res.total}`);
 check('no errors in the log', !errLines.length, errLines.slice(0, 5).join(' | ') || 'none');
 check('no errors in the console window', !page.errors.length, page.errors.slice(0, 3).join(' | ') || 'none');
 
+// which process grows: each process name's memory, first and last sample after warm-up, and its slope
+const procNames = [...new Set(S.flatMap(s => (s.procs || []).map(p => p.name)))];
+const growth = procNames.map(n => { const pts = warm.map(s => [s.t / 3600, ((s.procs || []).find(p => p.name === n) || {}).mb]).filter(p => p[1] != null);
+  return { n, first: pts[0]?.[1], last: pts.at(-1)?.[1], perHour: Math.round(slope(pts)), samples: pts.length }; }).filter(g => g.samples >= 3).sort((a, b) => b.perHour - a.perHour);
 const cpuAvg = avg(s => s.cpu / (s.cpus || 1)), cpuMax = max(s => s.cpu / (s.cpus || 1));
 const md = `# SanctuaryCue stress test: ${MINUTES} minutes
 
@@ -297,11 +344,11 @@ changes every cycle, a production cut or mix every cycle, the Output, Production
 recording, a remote command every cycle. The Output closed and reopened every 12 cycles, a camera unplugged for 8 s every 15,
 a window blocked for 2 s every 9.
 
-## Result: ${checks.every(c => c.pass) ? 'PASS' : `CHECK (${checks.filter(c => !c.pass).length} of ${checks.length})`}
+## Result: ${checks.every(c => c.pass !== false) ? 'PASS' : `CHECK (${checks.filter(c => c.pass === false).length} of ${checks.length})`}
 
 | | Measure | Numbers |
 |---|---|---|
-${checks.map(c => `| ${c.pass ? 'PASS' : '**CHECK**'} | ${c.name} | ${String(c.detail).replace(/\|/g, '/')} |`).join('\n')}
+${checks.map(c => `| ${c.pass === null ? 'not run' : c.pass ? 'PASS' : '**CHECK**'} | ${c.name} | ${String(c.detail).replace(/\|/g, '/')} |`).join('\n')}
 
 ## CPU and memory
 
@@ -309,6 +356,10 @@ ${checks.map(c => `| ${c.pass ? 'PASS' : '**CHECK**'} | ${c.name} | ${String(c.d
 - Memory, all processes: ${Math.round(S[0]?.mem / MB)} MB at the first sample, ${Math.round(S.at(-1)?.mem / MB)} MB at the last, at most ${Math.round(max(s => s.mem / MB))} MB.
 - Main process JavaScript: ${Math.round(S[0]?.main.heap / MB)} → ${Math.round(S.at(-1)?.main.heap / MB)} MB; after closing everything ${Math.round(left.heap / MB)} MB.
 - By process at the last sample: ${(S.at(-1)?.procs || []).map(p => `${p.name} ${p.cpu} % ${p.mb} MB`).join(' · ')}
+
+| Process | MB after warm-up | MB at the end | MB an hour |
+|---|---|---|---|
+${growth.map(g => `| ${g.n} | ${g.first} | ${g.last} | ${g.perHour} |`).join('\n')}
 
 ## Events
 
@@ -324,6 +375,7 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 fs.writeFileSync(path.join(OUT, `stress-report-${stamp}.md`), md);
 fs.writeFileSync(path.join(OUT, `stress-samples-${stamp}.json`), JSON.stringify({ minutes: MINUTES, cameras: NCAMS, clients: NCLIENTS, setup, samples, events, left, checks, recFiles }, null, 1));
 log(`report: ${path.join(OUT, `stress-report-${stamp}.md`)}`);
-for (const c of checks) console.log(`  ${c.pass ? 'PASS ' : 'CHECK'} ${c.name}: ${c.detail}`);
+for (const c of checks) console.log(`  ${c.pass === null ? 'SKIP ' : c.pass ? 'PASS ' : 'CHECK'} ${c.name}: ${c.detail}`);
+console.log('  memory by process (MB after warm-up → end, MB an hour): ' + growth.map(g => `${g.n} ${g.first}→${g.last} (${g.perHour}/h)`).join(' · '));
 page.close(); output?.close(); prod?.close();
-process.exit(checks.every(c => c.pass) ? 0 : 1);
+process.exit(checks.every(c => c.pass !== false) ? 0 : 1);

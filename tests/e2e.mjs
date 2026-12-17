@@ -1017,6 +1017,30 @@ test('live cameras: a camera behind the words, framing that moves smoothly, and 
   ok(miss.off && /Balcony: not connected · trying again/.test(miss.note), 'a missing camera says so and keeps trying: ' + miss.note);
 });
 
+test('camera pictures 1.36: a picture taken off the screen lets go of its video and feed (no pile-up after many cuts)', async () => {
+  // the stress test (tests/stress.mjs) found every cut kept the old picture, its <video> and the live feed: thousands of
+  // DOM nodes a minute and the window's memory growing by gigabytes an hour
+  const r = await page.run(`const devs = await camDevices(), d = {deviceId: devs[0].deviceId, name: 'Cut test'};
+    const host0 = document.createElement('div'); host0.style.cssText = 'position:fixed;left:0;top:0;width:64px;height:36px'; document.body.appendChild(host0);
+    const w0 = camWaiters.size, gone = [];
+    // (the app sweeps every 4 s; here after each cut, as if each picture had been on screen through one)
+    let most = 0;
+    for (let i = 0; i < 25; i++) { const p = camPicture(d, {label: false}); host0.replaceChildren(p); gone.push(p); ${W(120)} camSweep(); most = Math.max(most, camWaiters.size); }
+    const kept = gone.pop();
+    const never = camPicture(d, {label: false});   // made but never shown (a cut replaced before it showed)
+    never.camMade = Date.now() - 16000;
+    camSweep(); ${W(200)}
+    const res = {before: w0, most, after: camWaiters.size, released: gone.filter(p => !p.video.srcObject).length, of: gone.length,
+      keptPlays: !!kept.video.srcObject, neverReleased: !never.video.srcObject};
+    host0.remove(); camSweep();
+    // and the camera itself is let go (8 s after the last picture), so the next test starts with it closed
+    const key = camKey(d); let t = 0; while (camFeeds.has(key) && t < 20000) { ${W(500)} t += 500; }
+    res.feedClosed = !camFeeds.has(key); return res;`, 60000);
+  ok(r.most <= r.before + 2, 'cuts do not pile up pictures: ' + JSON.stringify(r));
+  eq([r.after <= r.before + 1, r.released, r.keptPlays, r.neverReleased, r.feedClosed], [true, r.of, true, true, true],
+    'pictures taken off the screen (and one never shown) let go of their feed; the one on screen keeps playing; the camera is closed after');
+});
+
 test('live production: Preview and Program, take with a mix, the T-bar, black, previous, and the backup camera when one stops', async () => {
   // two simulated cameras (one device at two sizes) stand in for real ones
   await page.run(`const devs = await camDevices(), d = devs[0];
