@@ -13,6 +13,23 @@ const { findFfmpeg } = require('./ffmpeg');
 const remote = require('./remote-server');
 const children = require('./procs');
 const { screen } = require('electron');
+const { monitorEventLoopDelay } = require('perf_hooks');
+
+// How quickly the main process answers (1.36): the event loop's delays since the last look (Diagnostics looks every
+// second). Long delays here hold up every window's messages, camera pictures and remote commands.
+let loopH = null;
+function loopDelay() {
+  if (!loopH) { loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable(); return null; }
+  const ms = v => Math.round(v / 1e5) / 10, r = { meanMs: ms(loopH.mean || 0), p99Ms: ms(loopH.percentile(99) || 0), maxMs: ms(loopH.max || 0) };
+  loopH.reset(); return r;
+}
+// What keeps the main process busy (1.36): timers, network connections and servers, files and programs in use. A count
+// that keeps rising over a long service is a leak (the stress test watches it).
+function resources() {
+  const all = typeof process.getActiveResourcesInfo === 'function' ? process.getActiveResourcesInfo() : [], by = {};
+  for (const t of all) by[t] = (by[t] || 0) + 1;
+  return { total: all.length, timers: (by.Timeout || 0) + (by.Immediate || 0), sockets: (by.TCPSocketWrap || 0) + (by.TCPServerWrap || 0) + (by.PipeWrap || 0), programs: by.ProcessWrap || 0 };
+}
 
 // Memory of the programs SanctuaryCue started (FFmpeg): one tasklist call, at most every 5 s.
 let childMem = { t: 0, map: new Map() };
@@ -33,6 +50,7 @@ function childMemory() {
 }
 
 function register() {
+  loopDelay();
   ipc.handle('diag-info', 'main', async () => {
     const wins = new Map(BrowserWindow.getAllWindows().map(w => { try { return [w.webContents.getOSProcessId(), w.getTitle().replace(/^SanctuaryCue — /, '')]; } catch { return [0, '']; } }));
     const procs = app.getAppMetrics().map(p => ({ name: p.type === 'Browser' ? 'Main process' : p.type === 'GPU' ? 'Graphics (GPU process)' : p.type === 'Tab' ? (wins.get(p.pid) || 'Window') : (p.name || p.type),
@@ -43,7 +61,7 @@ function register() {
     let dataFree = 0; try { const st = await fs.promises.statfs(app.getPath('userData')); dataFree = st.bavail * st.bsize; } catch {}
     const mu = process.memoryUsage();
     return { uptime: Math.round(process.uptime()), started: Date.now() - Math.round(process.uptime() * 1000),
-      main: { rss: mu.rss, heap: mu.heapUsed }, windows: BrowserWindow.getAllWindows().length, registered: ctx.registeredCount(),
+      main: { rss: mu.rss, heap: mu.heapUsed, loop: loopDelay(), resources: resources() }, windows: BrowserWindow.getAllWindows().length, registered: ctx.registeredCount(),
       displays: screen.getAllDisplays().map(d => ({ w: Math.round(d.bounds.width * d.scaleFactor), h: Math.round(d.bounds.height * d.scaleFactor), hz: d.displayFrequency || 0, primary: d.id === screen.getPrimaryDisplay().id })),
       children: kids.map(k => ({ ...k, mem: kidMem.get(k.pid) || 0 })), dataFree,
       summary: systemSummary().replace(/ · graphics:.*$/, ''), gpu: gpuStatus().replace(/^graphics: /, ''), cpus: os.cpus().length,
@@ -62,4 +80,4 @@ function register() {
     fs.writeFileSync(r.filePath, text); return { path: r.filePath };
   });
 }
-module.exports = { register };
+module.exports = { register, loopDelay, resources };

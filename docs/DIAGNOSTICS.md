@@ -10,10 +10,11 @@ Nothing in Diagnostics or its report contains a password, the phone PIN, a key, 
 
 | Section | Lines | Measured by |
 |---|---|---|
-| This computer | SanctuaryCue version and Windows; graphics; processor (all of SanctuaryCue's processes); memory; each busy process; **main process memory**; **FFmpeg processes and their memory**; **running for**; **displays** (resolution, refresh rate, which is the main one); **windows** open and how many have SanctuaryCue's permissions; **free disk** for the app's data | the main process (`app.getAppMetrics()`, `process.memoryUsage()`, `tasklist` for FFmpeg at most every 5 s, `screen`) |
+| Now (1.36) | one line for a long service: running for, windows open and showing pictures, cameras (network ones live, FFmpeg running), frames dropped, recording time, remote on or off | all of the below |
+| This computer | SanctuaryCue version and Windows; graphics; processor (all of SanctuaryCue's processes); memory; each busy process; **main process memory**; since 1.36 **how quickly the main process answers** (event-loop delay since the last look: p99 and longest; ⚠ past 250 ms) and **what it has in use** (timers, connections, programs: a count that keeps rising over a service is a leak); **FFmpeg processes and their memory**; **running for**; **displays** (resolution, refresh rate, which is the main one); **windows** open and how many have SanctuaryCue's permissions; **free disk** for the app's data | the main process (`app.getAppMetrics()`, `process.memoryUsage()`, `perf_hooks.monitorEventLoopDelay`, `process.getActiveResourcesInfo()`, `tasklist` for FFmpeg at most every 5 s, `screen`) |
 | Screens and windows | frames a second, memory, minimised | each picture window, every 2 s |
 | Cameras | resolution and frames shown; frames dropped; for network cameras: connection, reconnects, **windows' answer time** (smoothed and slowest), pictures skipped for a busy window, **late answers**, **windows paused for not answering**, reconnect attempts; since 1.35.3 also **stale answers** and **subscriptions again** (a window that keeps asking again can't get more pictures that way) and the number of windows the camera goes to | windows and the main process (`desktop/netcams.js`, `desktop/frame-gate.js`) |
-| Library | songs, schedules, media; things that don't add up; **backup** (last one, failed, missing files); **stored size**; storage errors | the console |
+| Library | songs, schedules, media; things that don't add up; **backup** (last one, failed, missing files; since 1.36 when the backup folder was last fully checked, and what that found); **stored size**; storage errors | the console |
 | Stream sound | each source's level, the master | the Stream window |
 | Recording | now, folder and free space (in hours), the last recording, FFmpeg | the main process |
 | Remote and security | what is on and where it listens; **PIN and keys encrypted or not** (1.35.3: as stored, and whether encryption failed or the settings could not be saved); **wrong PINs or keys** in the last 15 minutes and lock-outs; older settings still on | `desktop/remote-server.js` `status()` |
@@ -55,4 +56,9 @@ Keep Diagnostics open during a rehearsal of at least an hour, then compare the s
 - **Screens** at the display's refresh rate;
 - **Network cameras**: answer time well under the level, no windows paused, reconnects only when something really
   dropped;
-- **Recording**: free space enough for the rest of the service.
+- **Recording**: free space enough for the rest of the service;
+- **Main process answers** within a few tens of milliseconds, and **timers** in use not climbing (1.36).
+
+To measure a long service without people or hardware, the stress test (`npm run test:stress -- --minutes 240`, see
+`docs/RELEASE_CHECKLIST.md`) drives SanctuaryCue with simulated cameras, remotes and changes and reports the same
+measures with PASS or CHECK. It is a simulation: it does not replace a rehearsal on the church's own computer.
