@@ -57,7 +57,9 @@ const RECDIR = path.join(PROFILE, 'recordings');
 const WEB = await freePort(18200, 18800), PIN = '2468';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const W = ms => `await new Promise(r => setTimeout(r, ${ms}));`;
-const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+// one log line per call: line breaks and escape codes in a value (a page's text, a path) can't make lines of their own
+const oneLine = v => typeof v === 'string' ? v.replace(/[\r\n]+/g, ' ').replaceAll(String.fromCharCode(27), ' ') : v;
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a.map(oneLine));
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: true, obs: true, api: true, port: WEB, pin: PIN }));
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -245,11 +247,12 @@ try {
     // near the end, once: the recording drive running low (the recording's own limits), then recording again
     if (ONLY.has('lowdisk') && !lowDiskDone && Date.now() > end - Math.min(4, MINUTES / 3) * 60e3) {
       lowDiskDone = true; event('recording drive low (simulated)');
-      const L = `${M('recording')}.LIMITS`, keep = await inMain(`({...${L}})`);
-      await inMain(`(() => { Object.assign(${L}, {stopFreeMB: 1e12, checkMs: 1500}); return 1; })()`);
+      // the limits are kept and put back inside the main process: no values travel back into code
+      const L = `${M('recording')}.LIMITS`;
+      await inMain(`(() => { globalThis.__stressLimits = {...${L}}; Object.assign(${L}, {stopFreeMB: 1e12, checkMs: 1500}); return 1; })()`);
       const st = await page.run(`let s; for (let i = 0; i < 30; i++) { ${W(1000)} s = await host.recState(); if (!s.on) break; } return s;`, 60000);
       event(`recording after low disk: ${st.on ? 'STILL ON' : 'stopped: ' + (st.last && st.last.why)}, file kept ${st.last ? Math.round(st.last.bytes / 1048576) + ' MB' : 'none'}`);
-      await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
+      await inMain(`(() => { Object.assign(${L}, globalThis.__stressLimits); delete globalThis.__stressLimits; return 1; })()`);
       const again = await page.run(`return await host.recStart();`); event(`recording again: ${again && again.ok ? 'ok' : JSON.stringify(again)}`);
     }
     if (Date.now() >= nextSample) { await sample(); nextSample = Date.now() + SAMPLE_MS; }
@@ -313,7 +316,8 @@ check('event listeners do not pile up (Production)', steady(s => s.prod && s.pro
 check('DOM nodes do not pile up (console)', steady(s => s.ctl && s.ctl.nodes, 2000), `${Math.round(perHour(s => s.ctl && s.ctl.nodes))} an hour (from ${S[0]?.ctl?.nodes} to ${S.at(-1)?.ctl?.nodes})`);
 check('main process timers do not pile up', steady(s => s.main.res.timers, 20), `${r1(perHour(s => s.main.res.timers))} an hour (from ${S[0]?.main.res.timers} to ${S.at(-1)?.main.res.timers}; most ${max(s => s.main.res.timers)})`);
 check('main process answers quickly', max(s => s.loop ? s.loop.p99Ms : NaN) < 200, `event-loop delay p99 at most ${max(s => s.loop ? s.loop.p99Ms : NaN)} ms, longest single wait ${max(s => s.loop ? s.loop.maxMs : NaN)} ms`);
-check('remote clients answered', !remoteErrors.length && max(s => s.remote.p95 ?? NaN) < 500, `p95 at most ${max(s => s.remote.p95 ?? NaN)} ms, slowest ${max(s => s.remote.max ?? NaN)} ms, ${remoteErrors.length} errors${remoteErrors.length ? ': ' + [...new Set(remoteErrors)].slice(0, 3).join('; ') : ''}`);
+// (no timings at all: the remote clients were not exercised, which is not a pass)
+check('remote clients answered', !S.some(s => s.remote.n) ? (remoteErrors.length ? false : null) : !remoteErrors.length && max(s => s.remote.p95 ?? NaN) < 500, `p95 at most ${max(s => s.remote.p95 ?? NaN)} ms, slowest ${max(s => s.remote.max ?? NaN)} ms, ${remoteErrors.length} errors${remoteErrors.length ? ': ' + [...new Set(remoteErrors)].slice(0, 3).join('; ') : ''}`);
 for (const c of cams) { const f = feedDelta(c.id), n = ncLast.find(x => x.id === c.id);
   check(`camera ${c.id}: pictures delivered`, f && f.shown > f.sent * 0.5, f ? `${f.shown} drawn of ${f.sent} sent (${Math.round(100 * f.shown / Math.max(1, f.sent))} %); ${n ? `${n.skipped || 0} skipped for a busy window, ${n.timeouts || 0} answers late, ${n.restarts || 0} reconnects, answers in ${n.ackMs ?? '?'} ms (slowest ${n.ackMaxMs ?? '?'} ms)` : ''}` : 'no data'); }
 check('FFmpeg: at most one per network camera, none left over', max(s => s.main.procs) <= NCAMS && left.procs === 0, `at most ${max(s => s.main.procs)} programs running at once for ${NCAMS} cameras, ${left.procs} left after closing`);
