@@ -61,6 +61,7 @@ const W = ms => `await new Promise(r => setTimeout(r, ${ms}));`;
 // one log line per call: line breaks and escape codes in a value (a page's text, a path) can't make lines of their own
 const oneLine = v => String(v).replaceAll(String.fromCharCode(27), ' ').replace(/[\r\n]+/g, ' ');
 const log = (...a) => console.log(oneLine(format(new Date().toISOString().slice(11, 19), ...a)));
+const say = (...a) => console.log(oneLine(format(...a)));   // the same, without the time
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: true, obs: true, api: true, port: WEB, pin: PIN }));
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -380,7 +381,7 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 fs.writeFileSync(path.join(OUT, `stress-report-${stamp}.md`), md);
 fs.writeFileSync(path.join(OUT, `stress-samples-${stamp}.json`), JSON.stringify({ minutes: MINUTES, cameras: NCAMS, clients: NCLIENTS, setup, samples, events, left, checks, recFiles }, null, 1));
 log(`report: ${path.join(OUT, `stress-report-${stamp}.md`)}`);
-for (const c of checks) console.log(oneLine(`  ${c.pass === null ? 'SKIP ' : c.pass ? 'PASS ' : 'CHECK'} ${c.name}: ${c.detail}`));
-console.log(oneLine('  memory by process (MB after warm-up → end, MB an hour): ' + growth.map(g => `${g.n} ${g.first}→${g.last} (${g.perHour}/h)`).join(' · ')));
+for (const c of checks) say(`  ${c.pass === null ? 'SKIP ' : c.pass ? 'PASS ' : 'CHECK'} ${c.name}: ${c.detail}`);
+say('  memory by process (MB after warm-up → end, MB an hour): ' + growth.map(g => `${g.n} ${g.first}→${g.last} (${g.perHour}/h)`).join(' · '));
 page.close(); output?.close(); prod?.close();
 process.exit(checks.every(c => c.pass !== false) ? 0 : 1);
