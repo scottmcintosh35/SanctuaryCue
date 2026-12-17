@@ -1,7 +1,7 @@
 {
   "name": "sanctuarycue",
   "productName": "SanctuaryCue",
-  "version": "1.35.3",
+  "version": "1.36.0",
   "description": "Worship presentation software: lyrics, scripture, media, stage display and timers",
   "main": "main.js",
   "license": "MIT",

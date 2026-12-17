@@ -62,3 +62,25 @@ Keep Diagnostics open during a rehearsal of at least an hour, then compare the s
 To measure a long service without people or hardware, the stress test (`npm run test:stress -- --minutes 240`, see
 `docs/RELEASE_CHECKLIST.md`) drives SanctuaryCue with simulated cameras, remotes and changes and reports the same
 measures with PASS or CHECK. It is a simulation: it does not replace a rehearsal on the church's own computer.
+
+### The stress test in more detail (1.36)
+
+| Option | What it does |
+|---|---|
+| `--minutes N` | How long the service runs (default 10; 240 for four hours). Samples every 15 s, every minute from 60 min. |
+| `--cameras N`, `--clients N` | Simulated network cameras (MJPEG over HTTP, through FFmpeg) and remote clients. |
+| `--only slides,cams,remote,reopen,unplug,block,lowdisk` | Only those actions, to find which one a measure follows. Measures an action did not exercise say *not run*. |
+| `--snapshots` | Heap snapshots of every window at the end (load them in Chrome DevTools' Memory panel and search "Detached"). |
+| `--out folder` | Where the report goes (default `stress-results/`, not in git). |
+
+Reading it:
+- *Memory steady* compares the rate after warm-up with a limit an hour; a short run passes when the whole rise is
+  under ten minutes at that rate (an hourly rate from two minutes means little).
+- *DOM nodes* is Chromium's count for the whole presentation process (the screens share it). Each `<video>` carries
+  about 150 hidden media-control nodes, so camera pictures that are not let go show here first. The *detached* figures
+  per window (console/output/production/stream) count elements kept off the page.
+- *Pictures delivered* can read above 100 %: a picture is drawn again when a window is reopened.
+- Measuring changes what is measured if it is not careful: DevTools' DOM agent keeps every node it has reported, so
+  the test switches it off after each count (left on, it looked like a leak).
+
+What 1.36's runs found and what was fixed is in the CHANGELOG (camera pictures piling up with every cut).
