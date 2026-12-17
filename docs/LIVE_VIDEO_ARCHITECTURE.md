@@ -28,7 +28,7 @@ So everything that already sits over a background (themes, lyrics, Scripture wit
 | `js/video/diagnostics.js` | Every window: reports frames a second and camera frames. Control window: the 🩺 Diagnostics window and its report. |
 | `js/output/stage.js` | Draws a `camera` background. A new **framing** moves the existing picture (a CSS transition) instead of starting a new one, so framing changes are smooth and don't reopen the camera. |
 | `js/output/receivers.js` | Each screen (`main`, `alt`, `stream`) takes **its own** camera from `live.cams`. Black and Output off still win. The OBS Browser Source page can't open cameras (it runs inside OBS), so it never shows one. |
-| `main.js` | Camera permission is given **only to SanctuaryCue's own pages** (`file://`). Web pages shown inside SanctuaryCue (such as YouTube players) can't open cameras. |
+| `main.js` | Camera permission is given **only to SanctuaryCue's own pages** (`file://`). Web pages shown inside SanctuaryCue (such as YouTube players) can't open cameras. It also turns off Chromium's Direct3D 11 camera path (`MediaFoundationD3D11VideoCapture`): on Intel graphics the driver crashed Chromium's camera service now and then (about once in 200 camera starts), stopping every camera picture; frames now come in ordinary memory. |
 
 ## Data
 
