@@ -31,6 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { format } from 'node:util';
 
 const require = createRequire(import.meta.url);
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
@@ -58,8 +59,8 @@ const WEB = await freePort(18200, 18800), PIN = '2468';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const W = ms => `await new Promise(r => setTimeout(r, ${ms}));`;
 // one log line per call: line breaks and escape codes in a value (a page's text, a path) can't make lines of their own
-const oneLine = v => typeof v === 'string' ? v.replace(/[\r\n]+/g, ' ').replaceAll(String.fromCharCode(27), ' ') : v;
-const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a.map(oneLine));
+const oneLine = v => String(v).replaceAll(String.fromCharCode(27), ' ').replace(/[\r\n]+/g, ' ');
+const log = (...a) => console.log(oneLine(format(new Date().toISOString().slice(11, 19), ...a)));
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: true, obs: true, api: true, port: WEB, pin: PIN }));
 fs.mkdirSync(OUT, { recursive: true });
 
