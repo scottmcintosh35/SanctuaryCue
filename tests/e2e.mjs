@@ -597,6 +597,86 @@ test('foldback: your own layout, and a second foldback with its own layout', asy
   await page.run(`closeScreen('foldback'); closeScreen('foldback2'); const sc = db.settings.screens; sc.foldback.enabled = false; sc.foldback2.enabled = false; sc.foldback.layout = 'current-next'; save(); return 1;`);
 });
 
+// ---- the Display Manager (1.37) ----
+const outWinsInfo = () => inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'), ctx = process.mainModule.require('./desktop/context');
+  const mainPid = ctx.mainWin.webContents.getOSProcessId();
+  return BrowserWindow.getAllWindows().filter(w => w.webContents.getURL().includes('view=out')).map(w => ({ url: w.webContents.getURL().split('?')[1], pid: w.webContents.getOSProcessId(), mainPid,
+    title: w.getTitle(), visible: w.isVisible(), content: w.getContentSize() })); })()`);
+const logText = () => fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+
+test('outputs 1.37: several outputs of the church\'s own at once, each in its own process, with its own content, theme, layers and size', async () => {
+  const ids = await page.run(`const t = db.themes.find(x => x.id !== db.settings.defaultThemeId && x.id !== (svc().items.find(i => i.type === 'song') || {}).themeId);
+    const over = outFromPreset('overflow', db.outputs); over.themeId = t.id; db.outputs.push(over);
+    const nur = outFromPreset('nursery', db.outputs); db.outputs.push(nur);
+    const lob = outFromPreset('lobby', db.outputs); lob.ownItem = svc().items.find(i => i.type === 'text').id; lob.size = {w: 1280, h: 1024}; db.outputs.push(lob);
+    save(); syncScreens();
+    for (const o of [over, nur, lob]) { const r = await host.displayAssign(o.id, 'window'); if (!r.ok) throw new Error('assign ' + o.name); }
+    for (const o of [over, nur, lob]) await openOutputWin(o.id);
+    ${W(3000)} const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); ${W(1000)}
+    return {over: over.id, nur: nur.id, lob: lob.id, theme: t.id, song: live.slides[0].text.split('\\n')[0], lobby: slidesFor(svc().items.find(i => i.type === 'text'))[0].text.split('\\n')[0]};`);
+  const wins = await outWinsInfo();
+  eq(wins.length, 3, 'three output windows');
+  ok(wins.every(w => w.pid && w.pid !== w.mainPid), 'each output runs in a process of its own, not the console\'s: ' + JSON.stringify(wins.map(w => [w.pid, w.mainPid])));
+  ok(new Set(wins.map(w => w.pid)).size === 3, 'and not in each other\'s');
+  const lobWin = wins.find(w => w.url.includes(ids.lob));
+  // exactly that size inside, unless the monitor is smaller (Windows keeps a window within the work area)
+  const work = await inMain(`(() => process.mainModule.require('electron').screen.getPrimaryDisplay().workAreaSize.height)()`);
+  ok(lobWin.content[0] === 1280 && (lobWin.content[1] === 1024 || (work < 1060 && lobWin.content[1] >= work - 60)), 'a custom size gives a window that size inside: ' + lobWin.content);
+  const over = await connect(u => u.includes('id=' + ids.over)), nur = await connect(u => u.includes('id=' + ids.nur)), lob = await connect(u => u.includes('id=' + ids.lob));
+  const o = await over.run(`return {t: document.title, txt: document.querySelector('.layer.txt').innerText, theme: JSON.stringify(document.querySelector('.stage').className)};`);
+  ok(/Overflow Room/.test(o.t) && o.txt.toLowerCase().includes(ids.song.toLowerCase()), 'Overflow Room shows the live song: ' + JSON.stringify(o));
+  const n = await nur.run(`return {txt: document.querySelector('.layer.txt').innerText.trim()};`);
+  ok(!n.txt.toLowerCase().includes(ids.song.toLowerCase()), 'the nursery output has its words turned off: ' + n.txt.slice(0, 50));
+  const l = await lob.run(`return {txt: document.querySelector('.layer.txt').innerText, w: document.querySelector('.stage').style.width};`);
+  ok(l.txt.toLowerCase().includes(ids.lobby.toLowerCase()) && !l.txt.toLowerCase().includes(ids.song.toLowerCase()), 'Lobby Announcements shows its own item while the service goes on: ' + l.txt.slice(0, 60));
+  eq(l.w, '1350px', 'drawn at the custom size\'s shape (1280:1024 = 1350 wide at 1080 high)');
+  // an audience alert: on the overflow screen, not on the lobby loop (alerts off there)
+  await page.run(`live.message = 'Car lights on: ABC 123'; broadcast(); ${W(700)} return 1;`);
+  ok((await over.run(`return document.querySelector('.layer.msg').innerText;`)).includes('Car lights on'), 'alert on the overflow screen');
+  ok(!(await lob.run(`return document.querySelector('.layer.msg').innerText;`)).includes('Car lights on'), 'no alert on the lobby loop');
+  ok((await nur.run(`return document.querySelector('.layer.msg').innerText;`)).includes('Car lights on'), 'alert on the nursery screen');
+  await page.run(`live.message = ''; broadcast(); return 1;`);
+  // its own theme: the overflow screen draws with its theme's font, while the Output keeps the song's theme
+  const fontOf = async p => p.run(`const t = document.querySelector('.layer.txt *:not(br)'); return t ? getComputedStyle(t).fontFamily : '';`);
+  const first = f => (f || '').split(',')[0].replace(/['"]/g, '').trim();
+  const fonts = await page.run(`return {mine: theme(${JSON.stringify(ids.theme)}).font, song: itemTheme(svc().items.find(i => i.type === 'song')).font};`);
+  const fo = await fontOf(over);
+  ok(fo.includes(first(fonts.mine)), `the overflow screen uses its own theme's font ${first(fonts.mine)}: ${fo}`);
+  ok(first(fonts.mine) === first(fonts.song) || !fo.includes(first(fonts.song)), `not the song's own theme (${first(fonts.song)})`);
+  over.close(); nur.close(); lob.close();
+  // switched off in the library: its window closes
+  await page.run(`db.outputs.find(o => o.id === ${JSON.stringify(ids.nur)}).enabled = false; save(); syncScreens(); ${W(1200)} return 1;`);
+  eq((await outWinsInfo()).length, 2, 'the switched-off output closed');
+  await page.run(`closeScreens(); ${W(1500)} return 1;`);
+  eq((await outWinsInfo()).length, 0, 'Close screens closes the church\'s own outputs too');
+  ok(/Overflow Room opened at .* \(its own process\)/.test(logText()), 'the log says each opened in its own process');
+});
+
+test('outputs 1.37: a frozen output is reloaded on its own, the console keeps working, and Privacy Lock is back before anything is drawn', async () => {
+  const id = await page.run(`const o = outFromPreset('livestream', db.outputs); db.outputs.push(o); save(); syncScreens(); await host.displayAssign(o.id, 'window');
+    await openOutputWin(o.id); ${W(2500)} const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); ${W(500)} return o.id;`);
+  let s = await connect(u => u.includes('id=' + id));
+  ok((await s.run(`return document.querySelector('.layer.txt').innerText;`)).length > 0, 'the livestream output shows the words');
+  await page.run(`privacySet(true); ${W(800)} return 1;`);
+  const priv = await s.run(`return document.querySelector('.layer.txt').innerText;`);
+  ok(priv.length > 0 && (await page.run(`return live.slides[0].text;`)).split('\n')[0] !== priv.split('\n')[0], 'Privacy Lock covers the livestream output: ' + priv.slice(0, 40));
+  // freeze its page, and let the main process see it as not responding
+  s.run(`while (true) {}`).catch(() => {}); await sleep(300);
+  await inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); const w = BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('id=${id}')); w.emit('unresponsive'); return 1; })()`);
+  const t0 = Date.now(), pings = [];
+  for (let i = 0; i < 8; i++) { const a = Date.now(); await page.run(`return live.index;`); pings.push(Date.now() - a); await sleep(1500); }
+  ok(Math.max(...pings) < 1000, 'the console answers while the output is frozen: ' + pings.join(', ') + ' ms');
+  for (let i = 0; i < 40 && !/Livestream did not respond for 15 s: reloading it/.test(logText()); i++) await sleep(500);
+  ok(/Livestream did not respond for 15 s: reloading it/.test(logText()), 'reloaded after 15 s');
+  await sleep(4000); s.close();
+  s = await connect(u => u.includes('id=' + id));
+  const after = await s.run(`for (let i = 0; i < 40 && !document.querySelector('.layer.txt')?.innerText; i++) await new Promise(r => setTimeout(r, 100)); return document.querySelector('.layer.txt').innerText;`);
+  eq(after.split('\n')[0], priv.split('\n')[0], 'after the reload it shows the privacy screen again, not the service');
+  ok(Date.now() - t0 < 40000, 'all within 40 s');
+  s.close();
+  await page.run(`privacySet(false); closeScreens(); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(1000)} return 1;`);
+});
+
 test('service timing: planned lengths, time left and ahead / behind', async () => {
   const r = await page.run(`const s = svc(), items = s.items.filter(i => i.type !== 'header'), song = items.find(i => i.type === 'song');
     const d = new Date(Date.now() - 60e3); s.start = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); delete s.date;

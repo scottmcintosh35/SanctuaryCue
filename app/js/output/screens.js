@@ -2,7 +2,20 @@
 /* --- screens: Output, Alternate output, Foldback --- */
 const SCREEN_WIN = {output: ['output', 'sanctuary-output'], alt: ['alt', 'sanctuary-alt'], foldback: ['stage', 'sanctuary-stage'], foldback2: ['stage&fb=2', 'sanctuary-stage2']};
 const screenOpen = r => { const w = winByName[SCREEN_WIN[r][1]]; return !!(w && !w.closed); };
-function syncScreens(){ if (host && host.screensConfig) host.screensConfig(JSON.parse(JSON.stringify(db.settings.screens))); }
+// The four screens' settings, and (1.37) the church's own outputs, for the main process: it places their windows.
+function syncScreens(){
+  if (host && host.screensConfig) host.screensConfig(JSON.parse(JSON.stringify(db.settings.screens)));
+  if (host && host.outputsConfig) host.outputsConfig((db.outputs || []).map(o => o.builtin ? {id: o.id, name: o.name}
+    : {id: o.id, name: o.name, enabled: o.enabled, kind: o.kind, onMissing: o.onMissing, size: o.size, video: o.kind !== 'confidence' && (o.layers.bg || o.camera !== 'none')}));
+}
+/* --- the church's own outputs (1.37): windows the main process opens, each in its own process --- */
+const OUT_OPEN = new Set();   // which are open, as the main process last said
+const ownOutputs = () => (db.outputs || []).filter(o => !o.builtin);
+const outputOpenNow = id => OUT_OPEN.has(id);
+async function openOutputWin(id, reopen){ syncScreens(); if (!host || !host.outputOpen) return toast('Outputs open in the SanctuaryCue desktop app');
+  const ok = await host.outputOpen(id, !!reopen); if (ok) { OUT_OPEN.add(id); setTimeout(renderScreensBtn, 300); } return ok; }
+function closeOutputWin(id){ host && host.outputClose && host.outputClose(id); }
+if (VIEW === 'control' && host && host.onOutputsState) host.onOutputsState(s => { OUT_OPEN.clear(); for (const id of (s && s.open) || []) OUT_OPEN.add(id); renderScreensBtn(); if (typeof dmRefresh === 'function') dmRefresh(); });
 function closeScreen(r){ const w = winByName[SCREEN_WIN[r][1]]; if (w && !w.closed) w.close(); }
 function openScreen(r, reopen){
   syncScreens(); const [view, name] = SCREEN_WIN[r];
@@ -12,9 +25,11 @@ function openScreen(r, reopen){
   for (const ms of [1500, 3000]) setTimeout(() => { const v = live.bg && live.bg.kind === 'video' && !live.clearBg && previewStage && previewStage.vid('get');
     if (v && v.duration) send({type: 'vid', cmd: 'seek', val: v.currentTime + 0.05}); }, ms);
 }
-function openScreens(){ const sc = db.settings.screens; openScreen('output'); if (sc.alt.enabled) openScreen('alt'); if (sc.foldback.enabled) openScreen('foldback'); if (sc.foldback2.enabled) openScreen('foldback2'); setTimeout(renderScreensBtn, 400); }
-const anyScreenOpen = () => Object.keys(SCREEN_WIN).some(screenOpen);
-function closeScreens(){ Object.keys(SCREEN_WIN).forEach(closeScreen); setTimeout(renderScreensBtn, 300); toast('Screens closed'); }
+function openScreens(){ const sc = db.settings.screens; openScreen('output'); if (sc.alt.enabled) openScreen('alt'); if (sc.foldback.enabled) openScreen('foldback'); if (sc.foldback2.enabled) openScreen('foldback2');
+  for (const o of ownOutputs()) if (o.enabled) openOutputWin(o.id);
+  setTimeout(renderScreensBtn, 400); }
+const anyScreenOpen = () => Object.keys(SCREEN_WIN).some(screenOpen) || OUT_OPEN.size > 0;
+function closeScreens(){ Object.keys(SCREEN_WIN).forEach(closeScreen); for (const id of [...OUT_OPEN]) closeOutputWin(id); setTimeout(renderScreensBtn, 300); toast('Screens closed'); }
 function renderScreensBtn(){ const b = $('#openOut'); if (!b) return; const on = anyScreenOpen(); if (b.dataset.on === String(on)) return;
   b.dataset.on = String(on); b.textContent = on ? '■ Close screens' : '▶ Screens'; b.classList.toggle('acc', !on); b.classList.toggle('closing', on);
   b.title = on ? 'Close the Output, Alternate output and Foldback windows' : 'Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays'; }

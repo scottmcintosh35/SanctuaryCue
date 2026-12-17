@@ -16,7 +16,9 @@ const alive = w => !!(w && !w.isDestroyed());
 // Windows allowed to talk to the shell, by role. A window is registered when the shell creates it (the console) or
 // allows the console to open it (the screens), and forgotten when it is destroyed. SongSelect and YouTube have no
 // bridge and are never registered.
-const ROLES = ['main', 'output', 'alt', 'foldback', 'foldback2', 'stream', 'prod'];
+// 'screen' (1.37): the church's own outputs and the copies of an output on its group's other displays. They may use
+// only the channels every registered window may use ('app'); no channel names them, so they get nothing more.
+const ROLES = ['main', 'output', 'alt', 'foldback', 'foldback2', 'stream', 'prod', 'screen'];
 const roles = new Map();   // webContents id → {role, wc}: the very webContents registered, not just its number
 ctx.registerWindow = (w, role) => {
   if (!ROLES.includes(role) || !alive(w)) return;
