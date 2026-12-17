@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.36.0: production validation and performance (not released yet)
+## 1.36.0: production validation and performance (17 December 2026)
 
 ### Fixed
 - **Camera pictures piled up with every cut (found by the new stress test).** Each cut or mix makes a new camera
