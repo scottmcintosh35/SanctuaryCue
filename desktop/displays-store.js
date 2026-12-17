@@ -21,7 +21,8 @@ const LIMITS = { identities: 64, groups: 32, members: 16, assignments: 256, name
 
 const empty = () => ({ format: FORMAT, v: 1, identities: [], assignments: {}, groups: [], autoPicks: {}, legacy: {} });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
+// text from the file, with control characters (line breaks, escape codes) made spaces, and cut to a length
+const str = (v, max) => (typeof v === 'string' ? [...v].map(ch => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, max) : '');
 const int = (v, lo, hi) => (Number.isFinite(v) && Math.round(v) === v && v >= lo && v <= hi ? v : null);
 const pair = (v, lo, hi) => (Array.isArray(v) && v.length === 2 && int(v[0], lo, hi) !== null && int(v[1], lo, hi) !== null ? [v[0], v[1]] : null);
 

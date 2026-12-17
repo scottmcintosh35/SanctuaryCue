@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { resolve, targetFor, estimateLoad, planTo } = require('../../desktop/display-plan.js');
 
 const D = (id, x, w = 1920, h = 1080) => ({ id, bounds: { x, y: 0, width: w, height: h } });
-const main = D(1, 0), a = D(2, 1920), b = D(3, 3840), c = D(4, 5760), d = D(5, 7680), e = D(6, 9600);
+const main = D(1, 0), a = D(2, 1920), b = D(3, 3840), c = D(4, 5760), d = D(5, 7680);
 const ids = keys => ({ byKey: keys, status: Object.fromEntries(Object.keys(keys).map(k => [k, 'connected'])) });
 const where = (r, id) => r[id].state === 'display' ? r[id].displays.map(x => x.id) : r[id].state;
 const four = (o = {}) => [{ id: 'main', target: 'auto' }, { id: 'alt', enabled: false, target: 'auto' }, { id: 'fb1', enabled: false, target: 'auto' }, { id: 'fb2', enabled: false, target: 'auto' }]
