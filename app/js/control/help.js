@@ -233,10 +233,19 @@ const HELP = [
  ['screens', 'Screens and livestream', `<h3>Screens and livestream</h3><ul>
    <li><b>🖥 Displays</b> chooses where each screen goes: the main <b>Output</b>, an <b>Alternate output</b> (for example a lobby TV, with its own theme) and the <b>Foldback</b> for the stage, which shows the current and next slide, the clock, the timer and stage messages.</li>
    <li><b>Identify</b> shows a big number on each display so you can tell them apart.</li>
+   <li>More screens, names for your displays, or one output on two projectors: <b>Display Manager…</b> in 🖥 Displays. See <a href="#" data-help="dm">The Display Manager</a>.</li>
    <li>If a projector or TV is unplugged or switched off during the service, its screen becomes a window on your monitor instead of covering the main window. When it comes back, changes resolution, or the computer wakes from sleep, the screens go back to their displays by themselves, and a message says what moved.</li>
    <li>The <b>Alternate output</b> copies the Output, or shows <b>its own item</b>: see <a href="#" data-help="altown">The Alternate output on its own</a>. <b>Foldback 2</b> is a second stage screen with its own layout, and either foldback can have <b>your own layout</b>: see <a href="#" data-help="fblayout">Foldback layouts</a>.</li>
    <li><b>▶ Screens</b> opens the screens; while they are open the same button reads <b>■ Close screens</b> and closes them all in one click.</li>
    <li><b>Stream Overlay</b> puts lower-third lyrics over your livestream camera: see <a href="#" data-help="obs">Livestream: OBS and the stream overlay</a>.</li></ul>`],
+ ['dm', 'The Display Manager', `<h3>The Display Manager</h3>
+  <p><b>🖥 Displays → Display Manager…</b> is for churches with more than one projector, TV or monitor. If you have one projector you don't need it: the Output goes on it as before.</p><ul>
+   <li><b>Name your displays</b> (left column): type a name like <i>Main projector</i> or <i>Lobby TV</i>. SanctuaryCue recognises each display again when Windows renumbers them. Names stay on this computer; they are not in your backups.</li>
+   <li><b>Add an output</b> (middle column): <b>+ Add output…</b> offers Main Sanctuary, Alternate Audience, Choir Monitor, Pastor Monitor, Confidence Monitor, Livestream, Nursery, Overflow Room, Fellowship Hall and Lobby Announcements.</li>
+   <li><b>Choose where it shows</b> (right column, <b>Show it on</b>): a display by its name, a <b>group</b> of displays (the same picture on all of them), Auto, or a window.</li>
+   <li>Each output has its own theme, aspect ratio or resolution, and what it shows: the words, backgrounds, the logo, alerts, the timer, a camera. The <b>Lobby</b> output shows an item of its own on a loop. A <b>confidence</b> output (pastor, choir) has the foldback layouts; untick <b>Sermon notes</b> for a choir monitor.</li>
+   <li><b>⚠ Identical displays: which one is …?</b> Two displays of the same model have moved and SanctuaryCue can't tell which is which. Click <b>Identify</b>, read the number on the display, and click <b>It is display N</b>. Until you do, no pastor, confidence or livestream output goes on either one.</li>
+   <li>Each output runs on its own: if one gets stuck it restarts by itself, and the main window keeps working.</li></ul>`],
  ['altown', 'The Alternate output on its own', `<h3>The Alternate output on its own</h3>
   <p>Normally the Alternate output (lobby, overflow room, side screens) shows a copy of the Output. It can also show <b>its own item</b>, for example the announcements loop in the lobby while the sermon is on the main screen.</p><ul>
    <li>Switch on the Alternate output in <b>🖥 Displays</b>.</li>

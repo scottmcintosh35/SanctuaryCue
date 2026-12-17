@@ -1,6 +1,7 @@
 # Professional Display Manager: implementation plan for the next release
 
-**Status: a plan. Nothing here is implemented in 1.36.** It turns `DISPLAY_MANAGER_PLAN.md` (the architecture and
+**Status: implemented in 1.37.0**, with the differences listed in section 8 (what was built, and why it differs
+where it does). The rest of this document is the plan as it was written before the work started. It turns `DISPLAY_MANAGER_PLAN.md` (the architecture and
 its review against 1.35.3, section 10) into work items, data models, migrations and tests for the release after
 1.36. It was written after reading the code as of 1.36: `desktop/display-plan.js`, `desktop/windows.js`,
 `app/js/output/*` (screens, receivers, stage, alternate, foldback layout, stream overlay), the Production and Stream
@@ -144,3 +145,33 @@ Items 1–4 are the next release's core. 5–10 may be split over two releases. 
 
 Edge blending, projection mapping, video-wall bezels, colour calibration, changing the display's own resolution,
 native NDI or SDI output, sending outputs to other computers.
+
+## 8. What 1.37.0 implemented, and where it differs from this plan
+
+| Item | Status | Where | Differs from the plan |
+|---|---|---|---|
+| 1 Roles as data in placement | done | `desktop/display-plan.js` `resolve`, `planTo`, `estimateLoad` | `targetFor`/`planScreen`/`ROLES` kept unchanged next to the new `resolve` (the four screens' 1.36 placement is unit tested to be identical) |
+| 2 Display registry | done | `desktop/display-registry.js` (no Electron) | matching order: label + size + position, label + size, label + position, label alone; one to one; an identity matched by several displays is **ambiguous** and its candidate displays are held back from the other identities |
+| 3 `displays.json` | done | `desktop/displays-store.js` | groups live here too (members are physical displays, so they belong to the computer); `autoPicks` keeps Auto sticky by display; `legacy` records the 1.36 setting last adopted |
+| 4 Outputs as data | done | `app/js/output/outputs.js`, `data.js` migrate, `receivers.js` | `db.outputs` holds the four built-in outputs as `{id, builtin, name}` only: their settings stay in `db.settings.screens`, read and written where 1.36 does (no copy to keep in step). `screenState` gained a `'custom'` variant driven by the output; the four variants are unchanged (checked by an equivalence script over 80,000 states) |
+| 5 Output windows from the main process | done for the church's own outputs | `desktop/windows.js` `outputWindow`, `display-manager.js` | the four built-in screens keep `window.open` and their frame names (remotes, scenes, tests and the OBS page address them). Every output of the church's own is a `BrowserWindow` in **its own process** (not only video ones: isolation was worth the ~120 MB), IPC role `'screen'` with the same narrow permissions as the screens |
+| 6 Display Manager window | done | `app/js/output/display-manager.js`, `app.css` | assignment by menu, not drag (one control that works the same with a mouse, a touch screen and the keyboard) |
+| 7 Layouts | done by reuse | `foldback-layout.js` | confidence outputs use the foldback layouts and designer (generalised to an output); audience outputs choose layers. No `db.layouts` kind `'output'` and no `output-layout.js` yet |
+| 8 Disconnect behaviour | done | `windows.js` `place()` | default stays as 1.36 (a window on the main monitor); "hide until it comes back" is an option per output. A sensitive output (confidence, livestream, the foldbacks) is **never** placed on an ambiguous display |
+| 9 Load estimate | done | `display-plan.js` `estimateLoad`, Display Manager warnings | Diagnostics shows each output's process by its name (the window title); no per-output frame counter yet |
+| 10 Docs, Help, release checklist | done | `docs/`, `README.md`, `CHANGELOG.md` | |
+
+Also as planned: remotes, control links and the OBS page are unchanged (no new parameters were needed); scenes keep
+`main`/`alt`/`stream`, and an output's camera layer follows one of those three Production targets.
+
+Not done, and why:
+- **Per-output projection of the live state** (section 5, third concern): every output still gets the whole live
+  state. The stress test with 6 outputs (`tests/stress.mjs --outputs 6`) measures the cost; it is left until a
+  measurement says it matters.
+- **Simulated displays through a `SANCTUARYCUE_TEST_DISPLAYS` file** (section 6): not added. The e2e tests replace
+  Electron's `screen.getAllDisplays` inside the test's own app instance through the inspector instead, so the shipped
+  app has no switch that changes what displays it believes are connected.
+- **`safeMode` and `sink` fields**: not added; nothing uses them yet. Outputs carry `v: 1`, and unknown fields are
+  kept, so they can be added later without a migration.
+- **Hardware checks** (DISPLAY_MANAGER_PLAN.md section 9): not run for this change. Everything above is tested with
+  simulated displays; see the release checklist.

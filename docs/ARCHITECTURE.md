@@ -10,7 +10,7 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 
 | Module | What it does | Electron? |
 |---|---|---|
-| `context.js` | Shared state: the main, Stream and Output windows, closing flags. The register of SanctuaryCue's own windows and their roles (`main`, `output`, `alt`, `foldback`, `foldback2`, `stream`, `prod`), and the sender checks built on it | – |
+| `context.js` | Shared state: the main, Stream and Output windows, closing flags. The register of SanctuaryCue's own windows and their roles (`main`, `output`, `alt`, `foldback`, `foldback2`, `stream`, `prod`, and `screen` for the church's own outputs, 1.37), and the sender checks built on it | – |
 | `app-page.js` | Is a URL SanctuaryCue's own `app/index.html`? Node's `fileURLToPath` and Windows or POSIX path rules (1.35.2) | no |
 | `ipc-schema.js` | The argument types of every IPC channel (1.35.2) | no |
 | `ipc.js` | `handle(channel, from, fn, deny)` / `on(channel, from, fn)`. `from` is `'main'` (only the operator console), `'app'` (any registered SanctuaryCue window), a list of roles, or a function of the event (also limited to registered windows). Arguments over the channel's size limit (`MAX_BYTES`: 256 KB unless the channel carries files or recordings), or not matching the channel's schema (`ipc-schema.js`), are refused. Refused calls get `deny` and are logged once a minute per channel; errors are logged. | yes |
@@ -19,7 +19,10 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | `log.js` | The diagnostic log: rate-limited, rotated at 2 MB, never song words or secrets | yes |
 | `settings.js` | `remote.json`: remote server, OBS overlay, control links, FFmpeg location. The PIN and keys are stored encrypted with Windows' data protection; the file is written to a temporary file and renamed | yes |
 | `windows.js` | Main window, screens on their displays, Stream and Production windows, raising dialogs, identifying displays, the close handshake (last backup before closing); screens put back after display changes and waking up, a stuck screen reloaded | yes |
-| `display-plan.js` | Which display each screen belongs on, and what to do with an open screen when displays change (1.35.2) | no |
+| `display-plan.js` | Which display each screen belongs on, and what to do with an open screen when displays change (1.35.2); 1.37: `resolve` (every output, with groups, sticky Auto and ambiguous displays), `planTo`, `estimateLoad` | no |
+| `display-registry.js` | 1.37: recognising physical displays again (label, size, position), names, identical displays, operator confirmation | no |
+| `displays-store.js` | 1.37: `displays.json` (this computer's displays, assignments, groups): validated, written atomically, a damaged file kept aside; adopting 1.36's screen settings | no |
+| `display-manager.js` | 1.37: the Display Manager's main-process side: matches displays, resolves where each output goes, its IPC (all `'main'` only), warnings | yes |
 | `remote-server.js` | The HTTP server (below) | yes |
 | `auth.js` | Credentials, `remote.json` migration, wrong-credential tracking | no |
 | `control-api.js` | Remote command schema and checks | no |
@@ -43,6 +46,36 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 **Who may call the bridge (1.35.1, 1.35.2).** A call is accepted only from a window SanctuaryCue registered when it opened it (with its role), only from that window's main frame (never an embedded or detached frame), and only while it shows SanctuaryCue's own `app/index.html`, recognised by `app-page.js` (drive letters and case on Windows, `%`-encoding, UNC paths; encoded separators and NUL refused). Any `file://` page is not enough. The registration holds the window's `webContents` itself, not only its id, and ends when the window is destroyed. Its arguments must then pass `payload.js` and the channel's schema; refusals are logged with which window sent them. The end-to-end suite ends by checking that no call the app made during the whole run was refused.
 
 Modules marked "no" have no Electron dependency and are covered by `node --test` unit tests in `tests/unit/`.
+
+## Display Manager (1.37)
+
+Two kinds of output:
+
+- **The four built-in screens** (Output, Alternate output, Foldback, Foldback 2) are opened as before: `window.open`
+  from the console under their frame names, sharing the console's renderer process, settings in
+  `db.settings.screens`. Remotes, control links, scenes, recordings and the OBS page address them as before.
+- **The church's own outputs** (`db.outputs`, made from ten presets in the Display Manager) are `BrowserWindow`s the
+  main process creates (`windows.js` `outputWindow`), each loading `index.html?view=out&id=<id>` **in its own renderer
+  process**, registered with the role `screen` (only the IPC channels every SanctuaryCue window may use). They get the
+  live state and media over the `BroadcastChannel` the screens already use. A stuck output is reloaded after 15 s
+  without touching the console (`hookScreen`); its camera pictures go through its own picture gate.
+
+What each output shows is in the library (`app/js/output/outputs.js` validates it: `outClean`, `outNormalize`, at most
+64, ids `^[a-z0-9]{2,24}$`, sizes 160–7680). `screenState(L, 'custom', oc)` in `receivers.js` draws it with the same
+stage renderer as the screens: audience outputs take the Alternate output's path (own theme, aspect, layers, an item of
+their own on a loop), livestream outputs the Stream window's path (so **Privacy Lock covers them**), confidence outputs
+the foldback renderer (with sermon notes and stage messages each switchable). Notes and stage messages are removed from
+every audience and livestream output's state.
+
+Where each output goes belongs to the computer: `displays.json` in the app data folder (never backed up or exported)
+holds the display identities and names, the assignments (`auto`, `window`, `none`, `{identity}`, `{group}`), the
+groups and the sticky Auto picks. `display-registry.js` matches identities to the displays connected now (one to one;
+label + size + position first, then looser rules); when identical displays can't be told apart, the identity is
+**ambiguous** and no confidence, livestream or foldback output is placed on any of its candidates until the operator
+confirms which is which (Identify, then *It is display N*). An assigned display that is missing shows the output as a
+window on the main monitor (as 1.36), or hides it if the output asks to. The first time 1.37 runs, the four screens'
+1.36 display settings are adopted (`adoptScreens`), and changes from the Displays dialog are adopted again; the
+Display Manager writes the 1.36 value back to `db.settings.screens`, so a library opened in 1.36 keeps its screens.
 
 ## Remote server
 
@@ -111,4 +144,4 @@ The Release workflow (pushing a `v*` tag) lints, tests, builds, writes a Cyclone
 
 `npm test` runs, in order: the unit tests (`npm run test:unit`: `scripts/test-unit.mjs` passes each `tests/unit/*.test.mjs` to `node --test` by path, because a directory argument isn't read the same way by every Node version), the QR code check, and the end-to-end suite (`tests/e2e.mjs`), which starts the real app with a throwaway profile, its own ports, a simulated camera and microphone, and drives the pages over DevTools and the main process over the inspector.
 
-`npm run test:stress` (1.36, `tests/stress.mjs`, not part of `npm test`) runs a long, busy service the same way, with simulated network cameras, remote clients, network loss and low disk, samples CPU, memory, event-loop delay, timers, each window's JavaScript memory, DOM nodes and event listeners, camera pictures and remote response times, closes everything and counts what is left, and writes a report with PASS or CHECK for each measure (`--minutes`, `--cameras`, `--clients`, `--out`).
+`npm run test:stress` (1.36, `tests/stress.mjs`, not part of `npm test`) runs a long, busy service the same way, with simulated network cameras, remote clients, network loss and low disk, samples CPU, memory, event-loop delay, timers, each window's JavaScript memory, DOM nodes and event listeners, camera pictures and remote response times, closes everything and counts what is left, and writes a report with PASS or CHECK for each measure (`--minutes`, `--cameras`, `--clients`, `--out`; 1.37: `--outputs N` opens N of the church's own outputs, blocks one now and then and measures the console's answer time).
