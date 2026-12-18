@@ -31,6 +31,12 @@ earlier releases are summarised at the end.
   window keeps working, and comes back with the live slide (and the privacy screen first, under Privacy Lock).
   Diagnostics lists each by name with its memory and CPU.
 
+### Fixed
+- **Every camera could stop at once on Intel graphics.** Chromium's camera service crashed now and then inside the
+  Intel graphics driver (about once in 200 camera starts in testing), and every camera picture stopped with it. The
+  camera service no longer uses the graphics card for camera frames (a little more processor time per camera).
+  Output windows of the church's own also stop their cameras before they close.
+
 ### Unchanged
 - A church that never opens the Display Manager sees the same four screens, on the same displays, opened the same
   way. The Displays dialog works as before and shows display names. Remotes, control links (Stream Deck / Companion),
@@ -47,6 +53,7 @@ earlier releases are summarised at the end.
   several outputs in their own processes; a frozen output reloaded with Privacy Lock back first; displays renumbered,
   identical, unplugged, rearranged and confirmed, and a group; the Display Manager window; control links and the
   Sunday check with outputs open; a camera layer released with its output. Library fixtures from 1.36 and 1.37.
+- `TRACEPROCS=1 node tests/e2e.mjs` names any of Chromium's helper processes that stopped during each test.
 - Stress: `npm run test:stress -- --outputs N`. No physical displays were used for these tests; the hardware checks
   are in the release checklist.
 
