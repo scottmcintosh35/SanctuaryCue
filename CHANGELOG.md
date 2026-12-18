@@ -84,7 +84,20 @@ right thing; they cannot show what a graphics driver, a dock or Windows' own win
   delayed-show fix). The 1.37.1 display tests now space the simulated displays apart (a real window made full screen
   on a simulated display takes the real monitor's size) and set *May show*. The camera back-pressure test passed.
 - QR, release-file and security tests (9 passed): all passed.
-- Local build, SBOM, checksums and `verify-release`, and the stress tests (60 minutes and four hours, six outputs): running; their results are added here before release. The eight-hour `npm run test:endurance` was added but not run.
+- Local build (installer and portable), SBOM, checksums and `verify-release`: passed. CI on the pull request (build,
+  review, CodeQL): passed.
+- Stress test, 60 minutes, six outputs of the church's own: 26 of 27 checks passed. **One CHECK: all of SanctuaryCue's
+  memory grew 223 MB an hour after warm-up** (limit 200; 1.37.1's 60-minute six-output run: 152). By half it was +676
+  then −254 MB an hour (graphics process +277 → −212, console +311 → −61): caches filling in a short run, not a steady
+  climb. The limit was not raised.
+- Stress test, four hours, six outputs: **27 of 27 checks passed**; all memory 34 MB an hour after warm-up (3796 →
+  4059 MB), by half +174 then −194 MB an hour; the six outputs flat (107 → 108 MB); 347 two-second output stalls with
+  the console answering within 286 ms; cameras, recording, the low-disk stop and FFmpeg as expected.
+- **Not explained:** the main process's memory outside JavaScript grew in both halves of the four-hour run (+38, then
+  +22 MB an hour; 211 → 331 MB), with its JavaScript heap flat at 7 MB and its Buffers flat. 1.37.1 showed the same;
+  about 100 MB over a three-hour service. Not a release blocker for a computer restarted between services, but not
+  found yet.
+- Not run: the eight-hour `npm run test:endurance`.
 
 ## 1.37.1: reliability and privacy hardening for the Display Manager (18 December 2026)
 
