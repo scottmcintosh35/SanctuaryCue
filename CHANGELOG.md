@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.37.0: Professional Display Manager (not released yet)
+## 1.37.0: Professional Display Manager (17 December 2026)
 
 ### Added
 - **Display Manager** (🖥 Displays → *Display Manager…*): the displays on this computer with names you give them
