@@ -44,6 +44,27 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 
 **Things it will never do.** When two identical displays (same model and size) have both moved or been reconnected and SanctuaryCue can't tell which is which, it **asks**: the display shows "⚠ Identical displays: which one is …?", and no confidence monitor, pastor monitor or livestream output is put on either of them until you click **Identify** and **It is display N**. Sermon notes and stage messages never appear on an audience or livestream output. **Privacy Lock** covers every livestream output, as it covers the Stream window.
 
+**Private outputs only go on confirmed displays (1.37.1).** The two Foldbacks and every confidence, pastor or livestream output go full screen only on a display you have **confirmed**: one you chose for an output (in the Display Manager or the Displays dialog), put in a group, or clicked **Confirm** on (after **Identify**). A display SanctuaryCue has only *seen* shows "Not confirmed" with a **Confirm** button. Until a private output has a confirmed display, it is a window in the middle of your monitor (or hidden, if you chose *Hide it*), never full screen somewhere else:
+
+- **Its display is unplugged** (or Windows moves it, or the computer sleeps): it is hidden at once, before anything else happens, then shown as a window on your monitor (or kept hidden) until the display is back.
+- **Identical monitors** renumbered by Windows, swapped places in Windows' display settings, or swapped cables: SanctuaryCue still follows them by position for audience screens, but each shows "⚠ Identical displays were renumbered or moved", and private outputs wait until you click **Identify** and **It is display N**. (If Windows reports nothing different after cables are swapped, SanctuaryCue cannot notice: see the hardware checklist.)
+- **On Auto**, a private output takes only a confirmed display, never one that is only seen or that identical displays could be.
+- **Dragged by hand:** a private output's window can be moved anywhere as a window, but made full screen on a display that is not its confirmed one it is hidden and put back on your monitor. Choose its display in **Show it on** instead.
+- **A group deleted, or a display forgotten**, during a service: a private output on it goes to a window on your monitor (audience outputs go back to Auto, as before). A display taken out of a group closes that output's copy on it at once.
+
+**After updating from 1.37.0:** displays you had already chosen, grouped, or that Auto was using are confirmed. Identical monitors are re-checked the first time: if a pastor or confidence monitor on one of them opens as a window, click **Identify**, then **It is display N**, once. **After updating from 1.36:** a Foldback on Auto, or on a display chosen in the old Displays dialog, opens as a window until you choose or confirm its display once.
+
+### Output settings: which wins (1.37.1)
+
+For an output of your own (the four built-in screens are unchanged):
+
+- **Shape:** *Its own resolution* (W × H) wins over its aspect ratio; its aspect ratio wins over the item's (an output showing its own item uses that item's aspect only when the output has none); otherwise the live item's, then the Output's. A livestream output with none of these is 16:9, and its privacy screen keeps its shape.
+- **Theme:** the output's theme wins over the item's theme (also for an output showing its own item). A livestream output without one uses the Stream theme.
+- **What it shows:** *Words* off removes the words everywhere on it, also inside a camera layout's slide box. *Backgrounds* off removes backgrounds, including its own theme's. The camera is its own setting (*No camera* turns it off) and is not turned off by *Backgrounds* off. **Black** and **Output: OFF** always win.
+- **Video controls** (play, pause, seek in the Live panel) reach an output only while it shows the same video as the Output. An output showing its own item, or its own theme's video, keeps playing by itself. Video sound plays only from the Output.
+
+The **Load** line under each output (and under the list) is an estimate that counts every window that draws: the output's copies on the other displays of its group, the Stream and Production windows, camera layers, resolution and processes. Diagnostics shows what each window really uses.
+
 The **warnings** at the top say what needs a look: a display that isn't connected, two outputs on the same display, an output that can't be placed, or more outputs open than this computer is likely to manage. Each output you add runs in its own process (about 120 MB of memory), so a stuck output is restarted by itself after 15 s while the main window keeps working. ⚙ Settings → Diagnostics lists each output by name, with its memory and CPU.
 
 **Examples**

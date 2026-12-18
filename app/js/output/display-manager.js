@@ -35,15 +35,19 @@ function dmDraw(){
   const conn = st.displays.filter(d => d.status !== 'missing'), gone = st.displays.filter(d => d.status === 'missing');
   const outsOn = name => st.outputs.filter(o => o.state === 'display' && o.on.includes(name)).map(o => o.name);
   const where = o => o.state === 'display' ? `on ${o.on.join(' + ')}${o.auto ? ' (Auto)' : ''}` : o.state === 'window' ? `in a window${o.reason && o.reason !== 'chosen: in a window' ? ' · ' + o.reason : ''}`
-    : o.state === 'none' ? (o.reason === 'switched off' ? 'switched off' : 'not shown') : o.state === 'ambiguous' ? '⚠ which display? confirm it' : '⚠ its display is not connected';
+    : o.state === 'none' ? (o.reason === 'switched off' ? 'switched off' : 'not shown') : o.state === 'ambiguous' ? '⚠ which display? confirm it' : o.state === 'unconfirmed' ? '⚠ not shown full screen: confirm its display' : '⚠ its display is not connected';
   const dispCard = d => `<div class="dmd ${d.status}"><div class="row"><span class="dmn">${d.n || '–'}</span>
       <input class="grow" data-rn="${esc(d.key)}" value="${esc(d.name)}" maxlength="40" title="The name this computer gives this display">
       ${d.primary ? '<span class="dmb">your main display</span>' : ''}</div>
     <div class="muted dmm">${d.size ? `${d.size[0]}×${d.size[1]}` : ''}${d.scale && d.scale !== 1 ? ` · ${Math.round(d.scale * 100)}%` : ''}${d.pos ? ` · at ${d.pos[0]}, ${d.pos[1]}` : ''}${d.label ? ' · ' + esc(d.label) : ''}</div>
     ${d.status === 'ambiguous' ? `<div class="dmamb">⚠ Identical displays: which one is “${esc(d.name)}”? Click <b>Identify</b>, then choose the number shown on it:
         <div class="row" style="margin-top:4px">${d.candidates.map(c => `<button class="sm" data-cf="${esc(d.key)}" data-did="${esc(c.id)}">It is display ${c.n}</button>`).join('')}</div></div>`
+      : d.status === 'connected' && !d.sure ? `<div class="dmamb">⚠ Identical displays were renumbered or moved: private outputs wait. Click <b>Identify</b>, then say which number is “${esc(d.name)}”:
+        <div class="row" style="margin-top:4px">${d.twins.map(c => `<button class="sm" data-cf="${esc(d.key)}" data-did="${esc(c.id)}">It is display ${c.n}</button>`).join('')}</div></div>`
+      : d.status === 'connected' && !d.confirmed ? `<div class="dmon">${outsOn(d.name).map(n => `<span class="dmchip">${esc(n)}</span>`).join('') || '<span class="muted">nothing on it</span>'}</div>
+        <div class="row dmamb"><span class="grow">Not confirmed: confidence, pastor and livestream outputs on Auto skip it.</span><button class="sm" data-cf="${esc(d.key)}" data-did="${esc(d.id)}" title="Say that this is the display named here (after Identify), so private outputs may use it">Confirm</button></div>`
       : d.status === 'connected' ? `<div class="dmon">${outsOn(d.name).map(n => `<span class="dmchip">${esc(n)}</span>`).join('') || '<span class="muted">nothing on it</span>'}</div>` : ''}
-    ${d.status === 'missing' ? `<div class="row"><span class="muted grow">last seen ${d.lastSeen ? new Date(d.lastSeen).toLocaleDateString() : 'before'}</span><button class="sm" data-fg="${esc(d.key)}" title="Forget this display (outputs chosen for it go back to Auto)">Forget</button></div>` : ''}</div>`;
+    ${d.status === 'missing' ? `<div class="row"><span class="muted grow">last seen ${d.lastSeen ? new Date(d.lastSeen).toLocaleDateString() : 'before'}</span><button class="sm" data-fg="${esc(d.key)}" title="Forget this display (audience outputs chosen for it go back to Auto; private ones to a window on this monitor)">Forget</button></div>` : ''}</div>`;
   const groupCard = g => DM.groupEdit === g.id ? dmGroupForm(g) : `<div class="dmd"><div class="row"><b class="grow">${esc(g.name)}</b><button class="sm" data-ge="${esc(g.id)}">Change</button><button class="sm" data-gd="${esc(g.id)}">Delete</button></div>
     <div class="dmon">${g.members.map(k => `<span class="dmchip">${esc((st.displays.find(d => d.key === k) || {}).name || k)}</span>`).join('') || '<span class="muted">no displays yet</span>'}</div></div>`;
   const outRow = o => { const lib = dmOut(o.id) || {}, kind = lib.builtin ? dmBuiltin(o.id).kind : lib.kind;
@@ -62,7 +66,7 @@ function dmDraw(){
         ${st.outputs.map(outRow).join('')}
         <div class="row" style="margin-top:8px"><select id="dmAdd" class="grow"><option value="">+ Add output…</option>${Object.entries(OUT_PRESETS).map(([k, p]) => `<option value="${k}" title="${esc(p.blurb)}">${esc(p.name)}</option>`).join('')}</select></div>
         <div class="row" style="margin-top:8px"><button class="acc grow" id="dmAll">▶ Open screens</button><button id="dmNone">■ Close</button></div>
-        <p class="muted" style="font-size:12px">Load: ${st.load.screens} screen${st.load.screens === 1 ? '' : 's'} open${st.load.processes ? `, ${st.load.processes} in their own process` : ''}, about ${st.load.memMB} MB. <a href="#" id="dmDiag">Diagnostics</a></p></section>
+        <p class="muted" style="font-size:12px">Load: ${st.load.windows} window${st.load.windows === 1 ? '' : 's'} drawing${st.load.processes ? `, ${st.load.processes} in their own process` : ''}${st.load.cameras ? `, ${st.load.cameras} with a camera layer` : ''}, about ${st.load.drawHd} full-HD screens of moving pictures, about ${st.load.memMB} MB. <a href="#" id="dmDiag">Diagnostics</a></p></section>
       <section id="dmEd"></section></div>`;
   dmEditor(st);
   const on = (sel, ev, fn) => el.querySelectorAll(sel).forEach(x => x[ev] = fn);
@@ -71,7 +75,7 @@ function dmDraw(){
   on('[data-fg]', 'onclick', async e => { const r = await host.displayForget(e.target.dataset.fg); if (!r.ok) toast(r.error || 'It could not be forgotten'); dmRefresh(); });
   on('[data-sel]', 'onclick', e => { DM.sel = e.currentTarget.dataset.sel; DM.pv = null; dmDraw(); });
   on('[data-ge]', 'onclick', e => { DM.groupEdit = e.target.dataset.ge; dmDraw(); });
-  on('[data-gd]', 'onclick', async e => { const g = st.groups.find(x => x.id === e.target.dataset.gd); if (!confirm(`Delete the group “${g.name}”? Outputs shown on it go back to Auto.`)) return;
+  on('[data-gd]', 'onclick', async e => { const g = st.groups.find(x => x.id === e.target.dataset.gd); if (!confirm(`Delete the group “${g.name}”? Audience outputs shown on it go back to Auto; confidence, pastor and livestream outputs go to a window on this monitor.`)) return;
     await host.displayGroupDelete(g.id); await host.outputPlace(); dmRefresh(); });
   const gs = $('#dmGs', el); if (gs) gs.onclick = async () => { const f = $('#dmGf', el);
     const r = await host.displayGroup({id: f.dataset.gid || null, name: $('#dmGname', el).value, members: [...f.querySelectorAll('[data-gm]:checked')].map(c => c.dataset.gm)});
@@ -139,8 +143,9 @@ function dmEditor(st){
     ${b ? '' : `<div class="grid2"><div><label>Kind</label>${sel('kind', o.kind, Object.entries(OUT_KINDS))}</div><div><label>&nbsp;</label>${chk('enabled', o.enabled, 'Switched on')}</div></div>`}
     ${b && id !== 'main' ? `<div class="row" style="margin-top:8px">${chk('benabled', sc.enabled, 'Switched on')}</div>` : ''}
     <label>Show it on</label>${sel('target', cur, targets, 'id="dmTarget"')}
-    <div class="muted dmm ${so.state === 'missing' || so.state === 'ambiguous' ? 'warn' : ''}">${so.state === 'display' ? `Now on ${esc(so.on.join(' + '))}.` : so.state === 'window' ? `Now in a window${so.reason && so.reason !== 'chosen: in a window' ? ' (' + esc(so.reason) + ')' : ''}.` : so.reason ? esc(so.reason[0].toUpperCase() + so.reason.slice(1)) + '.' : ''}
-      ${so.sensitive && so.target === 'auto' ? ' Choose its display: a confidence or livestream output on Auto could land on a room screen.' : so.target === 'auto' ? ' ' + DM_TARGET_NOTE : ''}</div>
+    <div class="muted dmm ${['missing', 'ambiguous', 'unconfirmed'].includes(so.state) ? 'warn' : ''}">${so.state === 'display' ? `Now on ${esc(so.on.join(' + '))}.` : so.state === 'window' ? `Now in a window${so.reason && so.reason !== 'chosen: in a window' ? ' (' + esc(so.reason) + ')' : ''}.` : so.reason ? esc(so.reason[0].toUpperCase() + so.reason.slice(1)) + '.' : ''}
+      ${so.sensitive && so.target === 'auto' ? ' On Auto, a confidence or livestream output only goes to a display you have confirmed; choosing its display is clearer.' : so.target === 'auto' ? ' ' + DM_TARGET_NOTE : ''}</div>
+    ${so.load ? `<div class="muted dmm" title="An estimate: Diagnostics shows what each window really uses">Load: ${so.load.windows} window${so.load.windows === 1 ? '' : 's'}${so.load.copies ? ` (${so.load.copies} cop${so.load.copies === 1 ? 'y' : 'ies'} on its group)` : ''} · ${esc(so.load.sizes.join(', '))}${so.load.video ? ' · video' : ''}${so.load.camera ? ' · camera' : ''} · ${so.load.processes ? `${so.load.processes} own process${so.load.processes === 1 ? '' : 'es'}` : 'the console’s process'} · about ${so.load.memMB} MB</div>` : ''}
     ${b ? '' : `<label>When its display isn’t connected</label>${sel('onMissing', o.onMissing, [['window', 'Show it in a window on this monitor'], ['hide', 'Hide it until the display comes back']])}`}
     ${body}
     <div class="dmpv" id="dmPv"></div>

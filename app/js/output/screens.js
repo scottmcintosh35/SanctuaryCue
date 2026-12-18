@@ -6,7 +6,8 @@ const screenOpen = r => { const w = winByName[SCREEN_WIN[r][1]]; return !!(w && 
 function syncScreens(){
   if (host && host.screensConfig) host.screensConfig(JSON.parse(JSON.stringify(db.settings.screens)));
   if (host && host.outputsConfig) host.outputsConfig((db.outputs || []).map(o => o.builtin ? {id: o.id, name: o.name}
-    : {id: o.id, name: o.name, enabled: o.enabled, kind: o.kind, onMissing: o.onMissing, size: o.size, video: o.kind !== 'confidence' && (o.layers.bg || o.camera !== 'none')}));
+    : {id: o.id, name: o.name, enabled: o.enabled, kind: o.kind, onMissing: o.onMissing, size: o.size, video: o.kind !== 'confidence' && (o.layers.bg || o.camera !== 'none'),
+      camera: o.kind !== 'confidence' && o.camera !== 'none', notes: o.kind === 'confidence' && !!(o.fb && o.fb.notes === true), stageMsg: o.kind === 'confidence' && !(o.fb && o.fb.stageMsg === false)}));
 }
 /* --- the church's own outputs (1.37): windows the main process opens, each in its own process --- */
 const OUT_OPEN = new Set();   // which are open, as the main process last said
@@ -63,7 +64,12 @@ async function openDisplays(){
   m.querySelectorAll('[data-s]').forEach(el => el.onchange = () => {
     const [r, k] = el.dataset.s.split('.'); let v = el.type === 'checkbox' ? el.checked : el.value; if (k === 'scale') v = +v;
     sc[r][k] = v; if (k === 'layout' && v === 'custom' && !(sc[r].boxes || []).length) sc[r].boxes = structuredClone(FB_PRESETS.std.boxes);
-    save(); syncScreens(); broadcast();
+    save();
+    // a display chosen here is the operator's choice, as in the Display Manager (1.37.1): it is recorded first, so
+    // it counts as confirmed and is not taken over again as a 1.36 setting
+    if (k === 'display' && host && host.displayAssign) { const id = OUT_BUILTIN.find(b => b.role === r).id;
+      host.displayAssign(id, String(v), String(v)).then(() => { syncScreens(); broadcast(); host.outputPlace && host.outputPlace(); }); return; }
+    syncScreens(); broadcast();
     if (k === 'enabled' && !v) closeScreen(r);
     if (k === 'layout' && v === 'custom') openFoldbackDesigner(r);
   });

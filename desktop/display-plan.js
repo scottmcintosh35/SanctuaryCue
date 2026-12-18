@@ -47,64 +47,90 @@ function windowBounds(displays, primaryId) {
 // ---- 1.37: outputs as data (the Display Manager) ----
 // outputs, in order (the four screens first, then the church's own): [{ id, enabled, target, sensitive, autoPick }]
 //   target: 'auto' | 'window' | 'none' | { identity: key } | { group: id } | { display: id } (an Electron id, as 1.36 saved it)
-//   sensitive: a confidence or livestream output (notes, stage messages, the stream's look): never placed on a
-//              display SanctuaryCue is not sure of
+//   sensitive: a confidence, pastor or livestream output (sermon notes, stage messages, the stream's look)
 //   autoPick: the display identity Auto chose last time, so Auto keeps the same physical display when Windows
 //             renumbers them (1.36 took "the next free display" again, which could be another one)
-// ident: the registry's match ({ byKey, status }); groups: { id: [identity keys] }.
+// ident: the registry's match ({ byKey, status, sure, confirmed }); groups: { id: [identity keys] }.
 // Returns { [output id]: { state, displays, keys, reason } }:
-//   state 'display'   on displays[0] (and the rest, for a group, as copies)
-//         'window'    in a window on the operator's monitor
-//         'none'      not shown (switched off)
-//         'missing'   its display (or every display of its group) is not connected
-//         'ambiguous' SanctuaryCue cannot tell which connected display is its display: the operator confirms
+//   state 'display'     on displays[0] (and the rest, for a group, as copies)
+//         'window'      in a window on the operator's monitor
+//         'none'        not shown (switched off)
+//         'missing'     its display (or every display of its group) is not connected
+//         'ambiguous'   SanctuaryCue cannot tell which connected display is its display: the operator confirms
+//         'unconfirmed' (1.37.1, sensitive outputs only) its display is connected but not certain or not confirmed
 // Explicit choices are placed first, then Auto outputs keep the display they had, then the rest of Auto takes the next
-// free display that is not the operator's, in order. With no saved choices this is exactly what 1.36 did.
+// free display that is not the operator's, in order. With no saved choices this is exactly what 1.36 did for the
+// audience screens.
+//
+// Fail-closed rules for sensitive outputs (1.37.1). A sensitive output is put on a display only when that display is
+// trusted: matched to a saved identity, sure (not an identical monitor that was renumbered, moved or swapped since
+// SanctuaryCue was last sure of it) and confirmed by the operator. Otherwise it is 'unconfirmed' (or 'ambiguous' /
+// 'missing'), and windows.js hides it or shows it in a window on the operator's monitor, never full screen on a display.
+// - chosen display (identity): connected, sure and confirmed, else 'unconfirmed'
+// - chosen by a 1.36 display number: only if that display's identity is trusted
+// - group: only its trusted members; none trusted → 'unconfirmed' (or 'missing')
+// - Auto: the display it had (autoPick) if trusted, else the next free trusted display; never a display that is only
+//   seen, never a display an ambiguous identity could be. With no trusted display free it is 'unconfirmed' (when an
+//   untrusted one was free) or 'window'.
 function resolve(outputs, displays, primaryId, ident = {}, groups = {}) {
-  const byKey = ident.byKey || {}, status = ident.status || {};
+  const byKey = ident.byKey || {}, status = ident.status || {}, sure = ident.sure || null, confirmed = ident.confirmed || null;
   const dById = new Map((displays || []).map(d => [String(d.id), d]));
   const res = {}, taken = new Set();
   const isPrimary = id => String(id) === String(primaryId);
   const keyState = k => status[k] || 'missing';
+  // without trust information (callers from 1.37.0 and older tests) every matched identity is trusted, as before
+  const trustedK = k => keyState(k) === 'connected' && (!sure || !!sure[k]) && (!confirmed || !!confirmed[k]);
+  const keyOf = id => Object.keys(byKey).find(k => byKey[k] === String(id)) || '';
+  const trustedD = d => { const k = keyOf(d.id); return !!k && trustedK(k); };
   const used = (outputs || []).filter(o => o && o.enabled !== false);
   for (const o of outputs || []) if (o && o.enabled === false) res[o.id] = { state: 'none', displays: [], reason: 'switched off' };
+  const UNSURE = 'its display is connected but not confirmed: confirm it in the Display Manager';
   // 1. explicit choices
   for (const o of used) {
-    const t = o.target || 'auto';
+    const t = o.target || 'auto', sens = !!o.sensitive;
     if (t === 'window') res[o.id] = { state: 'window', displays: [], reason: 'chosen: in a window' };
     else if (t === 'none') res[o.id] = { state: 'none', displays: [], reason: 'chosen: not shown' };
     else if (t.display != null) {
       const d = dById.get(String(t.display));
-      res[o.id] = d ? { state: 'display', displays: [d] } : { state: 'missing', displays: [], reason: 'its display is not connected' };
+      if (d && sens && !trustedD(d)) res[o.id] = { state: 'unconfirmed', displays: [], reason: UNSURE };
+      else res[o.id] = d ? { state: 'display', displays: [d] } : { state: 'missing', displays: [], reason: 'its display is not connected' };
       if (d) taken.add(String(d.id));
     } else if (t.identity) {
       const k = t.identity, s = keyState(k), d = s === 'connected' && dById.get(String(byKey[k]));
-      res[o.id] = d ? { state: 'display', displays: [d], keys: [k] }
+      if (d && sens && !trustedK(k)) res[o.id] = { state: 'unconfirmed', displays: [], keys: [k], reason: UNSURE };
+      else res[o.id] = d ? { state: 'display', displays: [d], keys: [k] }
         : { state: s === 'ambiguous' ? 'ambiguous' : 'missing', displays: [], keys: [k], reason: s === 'ambiguous' ? 'which display is its display is not certain' : 'its display is not connected' };
       if (d) taken.add(String(d.id));
     } else if (t.group) {
-      const keys = (groups[t.group] || []).slice();
-      const on = keys.filter(k => keyState(k) === 'connected').map(k => dById.get(String(byKey[k]))).filter(Boolean);
-      const amb = keys.some(k => keyState(k) === 'ambiguous');
-      if (on.length) res[o.id] = { state: 'display', displays: on, keys, ...(amb ? { reason: 'a display of its group is not certain, and is left out' } : {}) };
-      else res[o.id] = { state: amb ? 'ambiguous' : 'missing', displays: [], keys, reason: !keys.length ? 'its group has no displays' : amb ? 'which displays are its group is not certain' : 'no display of its group is connected' };
-      for (const d of on) taken.add(String(d.id));
+      const known = Object.prototype.hasOwnProperty.call(groups, t.group);
+      const keys = (known ? groups[t.group] : []).slice();
+      const conn = keys.filter(k => keyState(k) === 'connected');
+      const okKeys = sens ? conn.filter(trustedK) : conn;
+      const on = okKeys.map(k => dById.get(String(byKey[k]))).filter(Boolean);
+      const amb = keys.some(k => keyState(k) === 'ambiguous'), unsure = conn.length > okKeys.length;
+      if (on.length) res[o.id] = { state: 'display', displays: on, keys, ...(amb || unsure ? { reason: 'a display of its group is not certain, and is left out' } : {}) };
+      else res[o.id] = { state: unsure ? 'unconfirmed' : amb ? 'ambiguous' : 'missing', displays: [], keys,
+        reason: !known ? 'its group no longer exists' : !keys.length ? 'its group has no displays' : unsure ? 'the displays of its group are not confirmed' : amb ? 'which displays are its group is not certain' : 'no display of its group is connected' };
+      for (const k of conn) { const d = dById.get(String(byKey[k])); if (d) taken.add(String(d.id)); }
     }
   }
   const autos = used.filter(o => !res[o.id]);
-  // 2. Auto outputs keep the display they had, while it is connected and free
+  // 2. Auto outputs keep the display they had, while it is connected and free (and trusted, for a sensitive one)
   for (const o of autos) {
     const k = o.autoPick; if (!k) continue;
     const s = keyState(k), d = s === 'connected' && dById.get(String(byKey[k]));
-    if (d && !isPrimary(d.id) && !taken.has(String(d.id))) { res[o.id] = { state: 'display', displays: [d], keys: [k], auto: true }; taken.add(String(d.id)); }
+    if (d && !isPrimary(d.id) && !taken.has(String(d.id)) && (!o.sensitive || trustedK(k))) { res[o.id] = { state: 'display', displays: [d], keys: [k], auto: true }; taken.add(String(d.id)); }
     else if (s === 'ambiguous' && o.sensitive) res[o.id] = { state: 'ambiguous', displays: [], keys: [k], reason: 'which display is its display is not certain' };
   }
-  // 3. the rest of Auto: the next free display that isn't the operator's
+  // 3. the rest of Auto: the next free display that isn't the operator's (a trusted one, for a sensitive output)
   const free = (displays || []).filter(d => !isPrimary(d.id) && !taken.has(String(d.id)));
   for (const o of autos) {
     if (res[o.id]) continue;
-    const d = free.shift();
-    res[o.id] = d ? { state: 'display', displays: [d], auto: true } : { state: 'window', displays: [], reason: 'no free display', auto: true };
+    const i = o.sensitive ? free.findIndex(trustedD) : 0;
+    const d = i >= 0 ? free.splice(i, 1)[0] : null;
+    if (d) res[o.id] = { state: 'display', displays: [d], auto: true };
+    else if (o.sensitive && free.length) res[o.id] = { state: 'unconfirmed', displays: [], reason: 'no confirmed display is free: choose or confirm its display in the Display Manager', auto: true };
+    else res[o.id] = { state: 'window', displays: [], reason: 'no free display', auto: true };
   }
   return res;
 }
@@ -120,25 +146,65 @@ function planTo(now, target, displays, primaryId) {
   return { action: 'keep' };
 }
 
-// A rough estimate of what the open outputs ask of the computer, for a warning before it is overloaded. Each output:
-// { w, h, video (motion backgrounds or cameras may play), own (its own process) }. Measured by the stress test (1.37):
-// a screen in its own process uses about 60–120 MB, and playing video costs in proportion to the pixels drawn. The
-// levels are deliberately cautious: the warning says "check it", it never stops anything.
-const HD = 1920 * 1080;
-function estimateLoad(list) {
-  const outs = (list || []).filter(Boolean);
-  const px = outs.reduce((s, o) => s + Math.max(0, (+o.w || 1920) * (+o.h || 1080)), 0);
-  const vpx = outs.filter(o => o.video).reduce((s, o) => s + Math.max(0, (+o.w || 1920) * (+o.h || 1080)), 0);
-  const procs = outs.filter(o => o.own).length;
-  const memMB = procs * 120 + (outs.length - procs) * 40;
-  const hd = Math.round(px / HD * 10) / 10, videoHd = Math.round(vpx / HD * 10) / 10;
-  const reasons = [];
-  if (videoHd > 8) reasons.push(`video on about ${videoHd} full-HD screens`);
-  else if (videoHd > 4) reasons.push(`video on about ${videoHd} full-HD screens`);
-  if (outs.length > 16) reasons.push(`${outs.length} screens open`);
-  else if (outs.length > 8) reasons.push(`${outs.length} screens open`);
-  const level = videoHd > 8 || outs.length > 16 ? 'over' : videoHd > 4 || outs.length > 8 ? 'high' : 'ok';
-  return { level, screens: outs.length, hd, videoHd, processes: procs, memMB, reasons };
+// 1.37.1: where a sensitive output's window goes when it has no trusted display: a window on the operator's monitor,
+// never full screen, never left on another display. `now`: {bounds, fullScreen}. {action: 'keep'} when it already is
+// such a window, else {action: 'window', reason}.
+const centre = b => b && { x: b.x + Math.floor(b.width / 2), y: b.y + Math.floor(b.height / 2) };
+function planAway(now, displays, primaryId) {
+  const primary = (displays || []).find(x => String(x.id) === String(primaryId));
+  if (!now.fullScreen && primary && inside(centre(now.bounds), primary.bounds)) return { action: 'keep' };
+  return { action: 'window', reason: now.fullScreen ? 'it may not stay full screen on a display that is not its own' : 'it is moved to the operator\'s monitor' };
+}
+// Is a window of a sensitive output showing where it must not, right now? A visible window that is full screen
+// anywhere but on one of the displays it is trusted on (r: its resolve() result) or the operator's monitor, or that
+// sits on no display at all.
+// The centre of the window is used, not exact bounds, so a pixel's difference at a mixed scale never makes it flicker.
+// Full screen on the operator's own monitor (primaryId) is allowed: the operator can see it there and nobody else can.
+function exposed(now, r, displays, primaryId) {
+  if (!now || now.visible === false) return false;
+  const c = centre(now.bounds);
+  const allowed = r && r.state === 'display' ? (r.displays || []).slice() : [];
+  const primary = primaryId != null && (displays || []).find(x => String(x.id) === String(primaryId));
+  if (primary) allowed.push(primary);
+  if (now.fullScreen) return !allowed.some(d => inside(c, d.bounds));
+  // a window (not full screen) is the operator's to move; only one Windows left outside every display is hidden
+  return !!displays && displays.length > 0 && !displays.some(d => inside(c, d.bounds));
 }
 
-module.exports = { targetFor, planScreen, windowBounds, ROLES, resolve, planTo, estimateLoad };
+// An estimate of what the open windows ask of the computer, for a warning before it is overloaded (1.37.1: every
+// physical window, group copies and the Stream and Production windows included). Each window:
+//   { id, w, h (pixels drawn), video (motion backgrounds may play), camera (a camera layer may play), own (its own
+//     renderer process), copy (a copy on a group's further display), extra (the Stream or Production window), name }
+// Costs, from the stress test on the development PC (1.37): a window in its own process about 120 MB, one in the
+// console's process about 40 MB; drawing moving pictures costs in proportion to the pixels (a full-HD screen = 1), a
+// camera layer about as much as a video plus its decoding, a still screen about a quarter. Network cameras are decoded
+// once (FFmpeg) whatever the number of windows, so they are not multiplied. The levels are deliberately cautious: the
+// warning says "check it", it never stops anything.
+const HD = 1920 * 1080;
+const MB = { own: 120, shared: 40, camera: 30 };
+function estimateLoad(list) {
+  const outs = (list || []).filter(Boolean);
+  const px = o => Math.max(0, (+o.w || 1920) * (+o.h || 1080));
+  const r1 = v => Math.round(v * 10) / 10;
+  let hd = 0, videoHd = 0, drawHd = 0, memMB = 0, procs = 0, cams = 0;
+  const perOutput = {};
+  for (const o of outs) {
+    const p = px(o) / HD, moving = !!(o.video || o.camera);
+    const draw = (o.camera ? 1.3 : o.video ? 1 : 0.25) * p;
+    const mem = (o.own ? MB.own : MB.shared) + (o.camera ? MB.camera : 0);
+    hd += p; if (moving) videoHd += p; drawHd += draw; memMB += mem; if (o.own) procs++; if (o.camera) cams++;
+    if (o.id && !o.extra) { const e = perOutput[o.id] ||= { windows: 0, copies: 0, hd: 0, drawHd: 0, memMB: 0, processes: 0, video: false, camera: false, sizes: [] };
+      e.windows++; if (o.copy) e.copies++; e.hd = r1(e.hd + p); e.drawHd = r1(e.drawHd + draw); e.memMB += mem; if (o.own) e.processes++;
+      e.video ||= !!o.video; e.camera ||= !!o.camera; e.sizes.push(`${+o.w || 1920}×${+o.h || 1080}`); }
+  }
+  hd = r1(hd); videoHd = r1(videoHd); drawHd = r1(drawHd);
+  const screens = outs.length, reasons = [];
+  if (drawHd > 4) reasons.push(`moving pictures on about ${drawHd} full-HD screens' worth of pixels`);
+  if (screens > 8) reasons.push(`${screens} windows drawing`);
+  if (procs > 12) reasons.push(`${procs} renderer processes`);
+  if (memMB > 3000) reasons.push(`about ${memMB} MB for the screens`);
+  const level = drawHd > 8 || screens > 16 || procs > 20 || memMB > 5000 ? 'over' : drawHd > 4 || screens > 8 || procs > 12 || memMB > 3000 ? 'high' : 'ok';
+  return { level, screens, windows: screens, hd, videoHd, drawHd, processes: procs, cameras: cams, memMB, reasons, perOutput };
+}
+
+module.exports = { targetFor, planScreen, windowBounds, ROLES, resolve, planTo, planAway, exposed, estimateLoad };

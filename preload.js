@@ -90,5 +90,9 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   displayGroup: g => ipcRenderer.invoke('display-group', g),
   displayGroupDelete: id => ipcRenderer.invoke('display-group-delete', id),
   onOutputsState: cb => ipcRenderer.on('outputs-state', (_e, s) => cb(s)),
+  // 1.37.1: sermon notes, stage messages and speaker notes go from the console to the main process, which sends each
+  // confidence output only what it is allowed to show. Public outputs are never sent any of it.
+  privateState: p => ipcRenderer.send('private-state', p),
+  onPrivate: cb => ipcRenderer.on('private-state', (_e, s) => cb(s)),
   onUpdate: cb => ipcRenderer.on('update-state', (_e, s) => cb(s))
 });

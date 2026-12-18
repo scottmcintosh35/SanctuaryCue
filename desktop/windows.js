@@ -12,6 +12,7 @@ const ipc = require('./ipc');
 const { log } = require('./log');
 const plan = require('./display-plan');
 const dm = require('./display-manager');
+const priv = require('./private-state');
 
 const ROOT = path.join(__dirname, '..');
 const ICON = path.join(ROOT, 'app', 'icon.png');
@@ -28,6 +29,25 @@ const targetFor = role => { const r = dm.resolveAll().res[ROLE_OUT[role]]; retur
 
 // Open screen windows by role, so they can be put back where they belong when displays change.
 const screenWins = new Map();
+const AWAY = ['missing', 'ambiguous', 'unconfirmed'];
+const geom = w => ({ bounds: w.getBounds(), fullScreen: w.isFullScreen(), visible: w.isVisible() });
+// 1.37.1: a sensitive output's window (Foldback, Foldback 2, the church's confidence, pastor and livestream outputs)
+// is moved only while hidden, and shown again only after checking it landed where it is allowed to be. Windows can
+// finish leaving full screen after setBounds returns, so the check runs a moment later, up to three times; if the
+// window still is not where it belongs it stays hidden and the log says so.
+// If it is still not in place after about 1.5 s (a slow full-screen change), the whole placement runs again, up to
+// three rounds; after that it stays hidden until the next display change, and the log says so.
+function showChecked(w, name, ok, tries = 6) {
+  setTimeout(() => {
+    if (!alive(w)) return;
+    if (ok()) { rounds.delete(w); if (!w.isVisible()) w.showInactive(); return; }
+    if (tries > 1) { const again = relocateAway.get(w); if (again) again(); showChecked(w, name, ok, tries - 1); return; }
+    const n = (rounds.get(w) || 0) + 1; rounds.set(w, n);
+    if (n <= 3) placeSoon(`checked again (${name} was not yet in place)`, 500);
+    else { rounds.delete(w); log('warn', `displays: ${name} is kept hidden: it could not be placed safely (it is shown again after the next display change or Display Manager change)`); }
+  }, 250);
+}
+const relocateAway = new WeakMap(), rounds = new WeakMap();
 // A display was connected, unplugged or changed resolution, or the computer woke up: each screen goes to the display
 // it belongs on now, full screen; one whose display is gone becomes a window instead of covering the console.
 // Returns what moved, for the log and the operator.
@@ -35,36 +55,102 @@ function placeScreens(why) {
   const displays = screen.getAllDisplays(), primary = screen.getPrimaryDisplay().id, moved = [], notes = [];
   const { res } = dm.resolveAll();
   // one window: to its display (full screen), or a window; hidden while its display is missing if it asks for that
-  const place = (w, name, r, hideWhenMissing) => {
+  const place = (w, name, r, hideWhenMissing, sensitive) => {
     const target = r && r.state === 'display' ? r.displays[0] : null;
-    const away = r && (r.state === 'missing' || r.state === 'ambiguous');
+    const away = !!(r && AWAY.includes(r.state));
     if (away && hideWhenMissing) { if (w.isVisible()) { w.hide(); moved.push(`${name} hidden (${r.reason})`); } return; }
+    if (sensitive && !target) {
+      // never full screen, never on another display: a window on the operator's monitor, shown once it is there
+      const toWindow = () => { if (!alive(w)) return; if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(plan.windowBounds(displays, primary)); };
+      relocateAway.set(w, toWindow);
+      const p = plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, displays, primary);
+      if (p.action === 'window') { if (w.isVisible()) w.hide(); toWindow(); moved.push(`${name} shown as a window on the operator's monitor (${(r && r.reason) || p.reason})`); }
+      showChecked(w, name, () => plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, screen.getAllDisplays(), screen.getPrimaryDisplay().id).action === 'keep');
+      return;
+    }
+    relocateAway.delete(w);
     const p = plan.planTo({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, target, displays, primary);
-    if (p.action === 'fullscreen') { if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(p.display.bounds); w.setFullScreen(true); moved.push(`${name} back on its display`); }
+    if (p.action === 'fullscreen') { if (sensitive && w.isVisible()) w.hide(); if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(p.display.bounds); w.setFullScreen(true); moved.push(`${name} back on its display`); }
     else if (p.action === 'window') { w.setFullScreen(false); w.setBounds(plan.windowBounds(displays, primary)); moved.push(`${name} shown as a window (${p.reason})`); }
-    if (!w.isVisible()) { w.showInactive(); if (p.action === 'keep') moved.push(`${name} shown again`); }
+    if (sensitive) { if (!w.isVisible()) showChecked(w, name, () => !plan.exposed({ ...geom(w), visible: true }, dm.resolveAll().res[idOfWin(w)], screen.getAllDisplays(), screen.getPrimaryDisplay().id)); }
+    else if (!w.isVisible()) { w.showInactive(); if (p.action === 'keep') moved.push(`${name} shown again`); }
   };
   for (const [role, w] of screenWins) {
     if (!w || w.isDestroyed()) { screenWins.delete(role); continue; }
     const id = ROLE_OUT[role], r = res[id];
-    try { place(w, NAMES[role], r, false); } catch (e) { log('warn', `displays: ${NAMES[role]} could not be moved: ${e.message}`); }
+    try { place(w, NAMES[role], r, false, dm.sensitive(id)); } catch (e) { log('warn', `displays: ${NAMES[role]} could not be moved: ${e.message}`); }
     copiesFor(id, r);
     if (r && r.state === 'ambiguous') notes.push(`${dm.nameOf(id)}: not sure which display is its display (Display Manager → confirm)`);
+    if (r && r.state === 'unconfirmed') notes.push(`${dm.nameOf(id)}: its display is not confirmed (Display Manager → confirm)`);
   }
   for (const [id, w] of outWins) {
     if (!w || w.isDestroyed()) { outWins.delete(id); continue; }
     const c = dm.custom(id), r = res[id], name = dm.nameOf(id);
     if (!c || !c.enabled || (r && r.state === 'none')) { closeGently(w); continue; }
-    try { place(w, name, r, c.onMissing === 'hide'); } catch (e) { log('warn', `displays: ${name} could not be moved: ${e.message}`); }
+    try { place(w, name, r, c.onMissing === 'hide', !!c.sensitive); } catch (e) { log('warn', `displays: ${name} could not be moved: ${e.message}`); }
     copiesFor(id, r);
     if (r && r.state === 'ambiguous') notes.push(`${name}: not sure which display is its display (Display Manager → confirm)`);
+    if (r && r.state === 'unconfirmed') notes.push(`${name}: its display is not confirmed (Display Manager → confirm)`);
   }
   log('info', `displays ${why}: ${displays.length} connected${moved.length ? '; ' + moved.join('; ') : ''}`);
   if (moved.length || notes.length) ctx.toMain('displays-changed', [...moved, ...notes].join(' · '));
   outputsChanged();
   return moved;
 }
+// The output id a window draws (a screen, one of the church's own, or a copy), or ''.
+function idOfWin(w) {
+  for (const [role, x] of screenWins) if (x === w) return ROLE_OUT[role];
+  for (const [id, x] of outWins) if (x === w) return id;
+  for (const [id, list] of copyWins) if (list.includes(w)) return id;
+  return '';
+}
+// Every window of a sensitive output that is open now: [{ id, w, name }].
+function sensitiveWindows() {
+  const out = [];
+  for (const [role, w] of screenWins) if (alive(w) && dm.sensitive(ROLE_OUT[role])) out.push({ id: ROLE_OUT[role], w, name: NAMES[role] });
+  for (const [id, w] of outWins) if (alive(w) && dm.sensitive(id)) out.push({ id, w, name: dm.nameOf(id) });
+  for (const [id, list] of copyWins) if (dm.sensitive(id)) for (const w of list) if (alive(w)) out.push({ id, w, name: dm.nameOf(id) + ' (copy)' });
+  return out;
+}
+// 1.37.1, at once, before anything else: a display was connected, unplugged or changed, an assignment or group
+// changed, or a sensitive window moved. Every visible window of a sensitive output that is now full screen anywhere
+// but on a display it is trusted on is hidden immediately (no waiting for the displays to settle); placeScreens shows
+// it again once it is placed. Returns the names hidden.
+function guardSensitive(why) {
+  const list = sensitiveWindows(); if (!list.length) return [];
+  let res = {}; try { res = dm.resolveAll().res; } catch (e) { log('warn', `displays: could not check the private outputs (${e.message}): hiding them`); }
+  const displays = screen.getAllDisplays(), hid = [];
+  for (const { id, w, name } of list) {
+    if (!w.isVisible()) continue;
+    if (plan.exposed(geom(w), res[id], displays, screen.getPrimaryDisplay().id)) { w.hide(); hid.push(name); }
+  }
+  if (hid.length) log('warn', `displays ${why}: ${hid.join(', ')} hidden at once (not on a display it is trusted on) until it is placed again`);
+  return hid;
+}
 const NAMES = { output: 'Output', alt: 'Alternate output', foldback: 'Foldback', foldback2: 'Foldback 2' };
+
+/* ---- the private live state (1.37.1) ----
+   The console broadcasts the live state to every screen without sermon notes, stage messages or PowerPoint speaker
+   notes. Those come here instead, one entry per confidence output ({ fb1, fb2, <own confidence output id> }), and each
+   entry is sent only to that output's windows (its copies included), after checking again here that the output is a
+   confidence monitor and that its own switches allow notes and stage messages. Audience and livestream outputs, the
+   Output, the Alternate output, the Stream and Production windows and the OBS page are never sent any of it. */
+let privateLast = {};
+const privateFor = id => priv.entryFor(id, privateLast[id], id === 'fb1' || id === 'fb2' ? null : dm.custom(id));
+// The windows of one output: its screen or its own window, and its copies.
+function windowsOf(id) {
+  const role = OUT_ROLE[id], list = [];
+  if (role) { const w = screenWins.get(role); if (alive(w)) list.push(w); }
+  const o = outWins.get(id); if (alive(o)) list.push(o);
+  for (const w of copyWins.get(id) || []) if (alive(w)) list.push(w);
+  return list;
+}
+function routePrivate(p) {
+  privateLast = p && typeof p === 'object' ? p : {};
+  for (const id of priv.allowedIds(dm.outputs())) { const entry = privateFor(id); for (const w of windowsOf(id)) w.webContents.send('private-state', entry); }
+}
+// What every window that may show private content is sent when it finishes loading (a reload after a crash too).
+function sendPrivateTo(w) { const id = idOfWin(w); if (id && alive(w) && priv.allowedIds(dm.outputs()).includes(id)) w.webContents.send('private-state', privateFor(id)); }
 
 /* ---- the church's own outputs (1.37): one window each, created here, each in its own process ---- */
 const outWins = new Map();    // output id -> its window
@@ -79,6 +165,10 @@ function outputWindow(id, display, copy) {
   const opts = { ...windowOptionsFor('sanctuary-out'), show: false, title: 'SanctuaryCue — ' + dm.nameOf(id) };
   if (display) Object.assign(opts, { x: display.bounds.x, y: display.bounds.y, width: display.bounds.width, height: display.bounds.height, frame: false, fullscreen: true });
   else if (size) Object.assign(opts, { width: size.w, height: size.h, useContentSize: true });   // a custom size: exactly that inside, for capturing it
+  // a private output with no trusted display opens in the middle of the operator's monitor (1.37.1)
+  if (!display && dm.sensitive(id)) { const wb = plan.windowBounds(screen.getAllDisplays(), screen.getPrimaryDisplay().id);
+    const ww = size ? size.w : wb.width, hh = size ? size.h : wb.height, p = screen.getPrimaryDisplay().bounds;
+    Object.assign(opts, { x: Math.round(p.x + Math.max(0, (p.width - ww) / 2)), y: Math.round(p.y + Math.max(0, (p.height - hh) / 2)) }); }
   const w = new BrowserWindow(opts);
   ctx.registerWindow(w, 'screen');
   hookScreen(w, `${dm.nameOf(id)}${copy ? ' (copy)' : ''}`, true);
@@ -96,8 +186,8 @@ function openOutput(id, reopen) {
   const d = r && r.state === 'display' ? r.displays[0] : null;
   const w = outputWindow(id, d, false);
   outWins.set(id, w);
-  const away = r && (r.state === 'missing' || r.state === 'ambiguous') && c.onMissing === 'hide';
-  w.once('ready-to-show', () => { if (!w.isDestroyed() && !away) w.showInactive(); });
+  const away = r && AWAY.includes(r.state) && c.onMissing === 'hide';
+  w.once('ready-to-show', () => { if (!w.isDestroyed() && !away) showWhenSafe(w, id); });
   // (a window closed after it was replaced by a new one leaves the new one's copies alone)
   w.on('closed', () => { if (outWins.get(id) === w) { outWins.delete(id); closeCopies(id); } outputsChanged(); });
   copiesFor(id, r);
@@ -112,6 +202,8 @@ function closeCopies(id) { for (const w of copyWins.get(id) || []) closeGently(w
 // crash stops every window's cameras.) A page that doesn't answer is closed after 0.8 s anyway.
 function closeGently(w) {
   if (!alive(w)) return;
+  // out of sight at once (1.37.1): a copy taken off a display, or a private output, is never seen while its page stops
+  try { w.hide(); } catch {}
   let done = false; const go = () => { if (done) return; done = true; if (alive(w)) w.close(); };
   w.webContents.executeJavaScript('typeof camReleaseAll === "function" && camReleaseAll()', true).then(() => setTimeout(go, 250), go);
   setTimeout(go, 800);
@@ -124,20 +216,44 @@ function copiesFor(id, r) {
   while (have.length > want.length) closeGently(have.pop());
   want.forEach((d, i) => {
     let w = have[i];
-    if (!w) { w = outputWindow(id, d, true); have[i] = w; w.once('ready-to-show', () => { if (!w.isDestroyed()) w.showInactive(); }); }
+    if (!w) { const nw = outputWindow(id, d, true); w = have[i] = nw; nw.once('ready-to-show', () => { if (!nw.isDestroyed()) showWhenSafe(nw, id); }); }
     else { const p = plan.planTo({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, d, screen.getAllDisplays(), screen.getPrimaryDisplay().id);
-      if (p.action === 'fullscreen') { if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(d.bounds); w.setFullScreen(true); } }
+      if (p.action === 'fullscreen') { const sens = dm.sensitive(id), vis = w.isVisible(); if (sens && vis) w.hide();
+        if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(d.bounds); w.setFullScreen(true); if (sens && vis) showWhenSafe(w, id); } }
   });
   if (have.length) copyWins.set(id, have); else copyWins.delete(id);
+}
+// Shows a newly made window once it is ready, if it may be seen where it is now: a sensitive output's window is
+// checked against where it belongs at that moment (the displays may have changed while its page loaded).
+function showWhenSafe(w, id) {
+  if (!alive(w)) return;
+  if (dm.sensitive(id) && plan.exposed({ ...geom(w), visible: true }, dm.resolveAll().res[id], screen.getAllDisplays(), screen.getPrimaryDisplay().id)) {
+    log('warn', `displays: ${dm.nameOf(id)} was not shown: where it opened is no longer a display it is trusted on`); placeSoon('checked (a private output opened)', 50); return;
+  }
+  w.showInactive();
+}
+// Every window drawing an output now, for the load estimate (display-manager.js state): its pixels, its process.
+const otherWins = new Map();   // 'stream' | 'prod' -> window
+function windowInfo() {
+  const px = w => { const b = w.getContentBounds(); let s = 1; try { s = screen.getDisplayMatching(w.getBounds()).scaleFactor || 1; } catch {} return { w: Math.round(b.width * s), h: Math.round(b.height * s) }; };
+  const out = [];
+  for (const [role, w] of screenWins) if (alive(w)) out.push({ id: ROLE_OUT[role], ...px(w), own: false, copy: false });
+  for (const [id, w] of outWins) if (alive(w)) out.push({ id, ...px(w), own: true, copy: false });
+  for (const [id, list] of copyWins) for (const w of list) if (alive(w)) out.push({ id, ...px(w), own: true, copy: true });
+  for (const [k, w] of otherWins) if (alive(w)) out.push({ id: k, extra: true, name: k === 'stream' ? 'Stream window' : 'Production window', ...px(w), own: false, video: true, camera: k === 'prod' });
+  return out;
 }
 let placeTimer = null;
 // displays settle over a second or two after a change (Windows renumbers and moves windows itself first)
 const placeSoon = (why, ms = 1500) => { clearTimeout(placeTimer); placeTimer = setTimeout(() => placeScreens(why), ms); };
 function watchDisplays() {
-  screen.on('display-added', () => placeSoon('changed (one connected)'));
-  screen.on('display-removed', () => placeSoon('changed (one unplugged)', 800));
-  screen.on('display-metrics-changed', (_e, _d, changed) => { if (changed.includes('bounds') || changed.includes('scaleFactor')) placeSoon('changed (resolution or position)'); });
-  powerMonitor.on('resume', () => { log('info', 'the computer woke up'); placeSoon('checked after waking up', 3000); });
+  // first, at once, private outputs that may now be on the wrong display are hidden; then, once the displays have
+  // settled, every screen is placed (and private ones shown again where they are trusted)
+  screen.on('display-added', () => { guardSensitive('changed (one connected)'); placeSoon('changed (one connected)'); });
+  screen.on('display-removed', () => { guardSensitive('changed (one unplugged)'); placeSoon('changed (one unplugged)', 800); });
+  screen.on('display-metrics-changed', (_e, _d, changed) => { if (changed.includes('bounds') || changed.includes('scaleFactor')) { guardSensitive('changed (resolution or position)'); placeSoon('changed (resolution or position)'); } });
+  powerMonitor.on('suspend', () => guardSensitive('going to sleep'));
+  powerMonitor.on('resume', () => { log('info', 'the computer woke up'); guardSensitive('woke up'); placeSoon('checked after waking up', 3000); });
   powerMonitor.on('suspend', () => log('info', 'the computer is going to sleep'));
 }
 
@@ -156,6 +272,12 @@ function hookScreen(w, name, created) {
   const opened = () => { if (w.isDestroyed()) return; const b = w.getBounds(); log('info', `${name} opened at ${b.width}x${b.height}${w.isFullScreen() ? ' full screen' : ''}${created ? ' (its own process)' : ''}`); };
   if (created) w.once('ready-to-show', opened); else opened();
   w.on('closed', () => { clearTimeout(stuck); log('info', `${name} closed`); });
+  // 1.37.1: Windows may move a window itself (a display unplugged, a dock reconnected): a private output's window that
+  // ends up full screen where it is not trusted is hidden at once, then placed again
+  const moved = () => { if (!alive(w) || !w.isVisible()) return; const id = idOfWin(w); if (!id || !dm.sensitive(id)) return;
+    if (plan.exposed(geom(w), dm.resolveAll().res[id], screen.getAllDisplays(), screen.getPrimaryDisplay().id)) { w.hide(); log('warn', `displays: ${name} moved where it is not trusted: hidden until it is placed again`); placeSoon('checked (a private output was moved)', 300); } };
+  w.on('move', moved); w.on('enter-full-screen', moved);
+  w.webContents.on('did-finish-load', () => setTimeout(() => sendPrivateTo(w), 50));
   w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
   w.webContents.on('will-navigate', (e, url) => { if (!ctx.isAppPage(url)) e.preventDefault(); });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -175,6 +297,9 @@ function windowOptionsFor(frameName) {
     const b = target.bounds;
     return { ...base, x: b.x, y: b.y, width: b.width, height: b.height, frame: false, fullscreen: true };
   }
+  // a Foldback with no trusted display opens as a window in the middle of the operator's monitor (1.37.1), not
+  // wherever Windows would put a new window
+  if (ROLE[frameName] && dm.sensitive(ROLE_OUT[ROLE[frameName]])) return { ...base, ...plan.windowBounds(screen.getAllDisplays(), screen.getPrimaryDisplay().id) };
   return { ...base, width: 960, height: 540 };
 }
 
@@ -213,6 +338,7 @@ function createMain() {
       setTimeout(() => { if (!w.isDestroyed()) copiesFor(ROLE_OUT[r], dm.resolveAll().res[ROLE_OUT[r]]); }, 500); }
     hookScreen(w, name, false);
     const rec = () => require('./recording');
+    if (frame === 'sanctuary-stream' || frame === 'sanctuary-prod') { const k = frame === 'sanctuary-stream' ? 'stream' : 'prod'; otherWins.set(k, w); w.on('closed', () => { if (otherWins.get(k) === w) otherWins.delete(k); }); }
     if (frame === 'sanctuary-stream') { ctx.streamWin = w; w.on('closed', () => { if (ctx.streamWin === w) ctx.streamWin = null; rec().recClose('the Stream window was closed', 'stream'); }); }
     if (frame === 'sanctuary-output') { ctx.outputWin = w; w.on('closed', () => { if (ctx.outputWin === w) ctx.outputWin = null; rec().recClose('the Output was closed', 'output'); }); }
   });
@@ -258,11 +384,18 @@ function register() {
     if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.moveTop(); w.focus(); }
   });
   dm.setOpenIds(openOutputIds);
+  dm.setWindowInfo(windowInfo);
+  // a change in the Display Manager: private outputs checked at once, then everything placed
+  dm.onChanged(why => { guardSensitive(why); placeScreens(why); });
   ipc.on('screens-config', 'main', (_e, c) => dm.setScreens(c));
+  ipc.on('private-state', 'main', (_e, p) => routePrivate(p));
   // the church's own outputs (1.37): their list, and opening and closing their windows
   ipc.on('outputs-config', 'main', (_e, list) => {
+    const before = JSON.stringify(dm.outputs().map(o => [o.id, o.enabled, o.sensitive, o.onMissing]));
     dm.setOutputs(list);
     for (const [id, w] of outWins) { const c = dm.custom(id); if (!c || !c.enabled) closeGently(w); }
+    // an output made private (its kind changed to confidence or livestream) is checked and placed at once
+    if (JSON.stringify(dm.outputs().map(o => [o.id, o.enabled, o.sensitive, o.onMissing])) !== before) { guardSensitive('outputs changed'); placeSoon('checked (outputs changed)', 100); }
   });
   ipc.handle('output-open', 'main', (_e, id, reopen) => dm.OUT_ID_RE.test(id) ? openOutput(id, !!reopen) : false);
   ipc.on('output-close', 'main', (_e, id) => { if (dm.OUT_ID_RE.test(id)) closeOutput(id); });
@@ -287,4 +420,4 @@ function register() {
   // The console has made its last backup: it may close now.
   ipc.on('close-ready', 'main', () => { ctx.closeOk = true; if (ctx.mainWin) ctx.mainWin.close(); });
 }
-module.exports = { createMain, register, watchDisplays, placeScreens, openOutput, closeOutput, openOutputIds, ICON, ROOT };
+module.exports = { createMain, register, watchDisplays, placeScreens, guardSensitive, openOutput, closeOutput, openOutputIds, sensitiveWindows, windowInfo, privateFor, ICON, ROOT };

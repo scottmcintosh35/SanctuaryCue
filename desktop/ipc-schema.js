@@ -12,6 +12,8 @@ const SCHEMAS = {
   'outputs-config': ['arr'], 'output-open': ['str', 'bool?'], 'output-close': ['str'], 'output-place': [], 'display-state': [],
   'display-assign': ['str', 'str', 'str?'], 'display-rename': ['str', 'str'], 'display-forget': ['str'], 'display-confirm': ['str', 'str'],
   'display-group': ['obj'], 'display-group-delete': ['str'],
+  // the private part of the live state, for the confidence outputs allowed to show it (1.37.1)
+  'private-state': ['obj'],
   // tools and media
   'fonts': [], 'ffmpeg-info': [], 'ffmpeg-choose': [], 'audio-convert': ['bytes', 'str?'], 'ppt-export': ['bytes', 'str?'],
   'stock-list': [], 'stock-read': ['str'], 'yt-info': ['str'], 'yt-browse': [],

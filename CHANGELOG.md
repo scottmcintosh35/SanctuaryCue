@@ -4,6 +4,87 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.37.1: reliability and privacy hardening for the Display Manager (not released yet)
+
+A hardening release: no new features. Everything below was tested with **simulated** displays and cameras only; no
+physical monitor, projector, dock or camera was used. The hardware checks still to do are in
+[the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Private outputs").
+
+### Fixed: private outputs fail closed
+- **A confidence, pastor or livestream output (and the two Foldbacks) goes full screen only on a display you have
+  confirmed**: one you chose for it or for a group, chose in the Displays dialog, or clicked **Confirm** on after
+  Identify. On Auto it takes only a confirmed display; a display SanctuaryCue has only seen is never used for it.
+  Until then it is a window on your monitor (or hidden, if you chose that).
+- **Its display unplugged, a display added, a resolution change, sleep and wake**: a private output that is now full
+  screen anywhere but its own display is **hidden in the same moment**, before the displays settle, then shown as a
+  window on your monitor (or kept hidden) until its display is back. A window Windows moves by itself is caught the
+  same way. Private windows are moved only while hidden and shown again only once they are where they belong.
+- **Identical monitors** renumbered by Windows or swapped in its display settings: audience screens follow them by
+  position, as in 1.37.0, but private outputs wait until you confirm which is which (they were placed by position).
+- **A group deleted or a display forgotten during a service**: private outputs on it go to a window on your monitor
+  instead of Auto (which could have chosen a room screen); a display taken out of a group goes dark at once.
+- A Foldback set to a 1.36 display number is placed only if that display is confirmed.
+- The Sunday check and Help say when a private output waits for a confirmed display, and why.
+
+### Fixed: what each screen is sent
+- **Sermon notes, stage messages and PowerPoint speaker notes are no longer sent to public screens at all.** Before,
+  every screen received them and audience and livestream outputs only left them out when drawing. Now the live state
+  sent to the screens has none of them; each confidence monitor gets its own private part from the main process, only
+  what its switches allow (the choir monitor: neither; a confidence monitor: no sermon notes unless switched on).
+- **The OBS Browser Source** received the live slide's PowerPoint speaker notes over the network. It no longer does.
+- Privacy Lock, the phone remote, control links (Stream Deck / Companion), scenes, recordings and the OBS page work
+  as before.
+
+### Fixed: each output's own settings
+- Written-down rules for what wins (User guide, "Output settings: which wins"): its own resolution, then its aspect
+  ratio, then its item's; its theme over the item's (also for an output showing its own item, where the item's used
+  to win); a livestream output's privacy screen keeps the output's shape (it was always 16:9).
+- **Video controls** (play, pause, seek) no longer reach an output that shows its own item or its own theme's video;
+  they still reach every screen showing the Output's video.
+- **Words off** also keeps the words out of a camera layout's slide box.
+
+### Improved: load estimate and diagnostics
+- The estimate counts **every window that draws**: an output's copies on the other displays of its group, the Stream
+  and Production windows, camera layers, each window's real resolution and its process. The Display Manager shows each
+  output's windows, sizes, video and camera, processes and memory.
+
+### Upgrading
+- From 1.37.0: displays you had chosen, grouped, or that Auto was using stay confirmed. With identical monitors, a
+  private output may open as a window once: click Identify, then *It is display N*.
+- From 1.36: a Foldback on Auto, or on a display chosen in the old Displays dialog, opens as a window until you choose
+  or confirm its display once.
+- Libraries, backups, schedules, remotes, control links, OBS, Stream Deck and Companion are unchanged. `displays.json`
+  gains `trust`, `lastId` and `confirmed`. 1.37.0 can read it but drops `lastId` and `confirmed` when it saves; after
+  going back to 1.37.0 and forward again, confirm the displays of private outputs once more.
+
+### Tests
+All of these ran on one Windows 11 PC with simulated displays. **No test used real monitors, cables or a
+docking station**: the display tests replace Windows' list of displays with made-up ones and pretend a window is
+full screen. They show that the logic does the right thing; they cannot show what a particular graphics driver
+does when a cable is pulled. Section 5 of `docs/RELEASE_CHECKLIST.md` is the check to do on real displays.
+
+- ESLint: 0 errors (2 old warnings in `tests/stress.mjs`).
+- Unit tests: 133 passed (119 in 1.37.0). New: `tests/unit/display-failclosed.test.mjs` (8: twins, renumbering,
+  swapped identical monitors, unconfirmed Auto, deleted and empty groups, exposure, the move-away plan, the
+  upgrade of old settings) and 6 in `outputs.test.mjs` (public payload never carries notes or stage messages,
+  the private part per output, the settings precedence table, all 64 background/camera/logo/words layer
+  combinations, camera layout with words off, which outputs follow the Output's video controls).
+- End-to-end tests: 73 (69 in 1.37.0). The full run had 72 passed and 1 failed: the network camera
+  back-pressure test counted 6 pictures against a limit of 5 under load. It passed when run again on its own,
+  and nothing in 1.37.1 touches that code. New: a full-screen pastor monitor whose display is unplugged; a
+  private Auto output meeting identical unconfirmed displays, identical monitors swapping places, a group
+  changed and deleted during a service; public outputs never sent sermon notes, stage messages or speaker
+  notes; each output keeping its own theme, aspect ratio and size and its own video controls.
+- QR, release-file unit tests and the security tests (9 passed): all passed.
+- A local build of the installer and portable app, SBOM and checksums: `scripts/verify-release.mjs` passed.
+- Stress tests (simulated cameras, remotes and low disk; outputs as windows): **30 minutes with six outputs of the
+  church's own: PASS** (27 of 27 measures; the six stayed open, their memory 107 → 108 MB, the console answered in at
+  most 281 ms while an output was blocked). **Four hours: PASS** (23 of 23 measures; memory 95.6 MB an hour after
+  warm-up, under the 200 MB limit and lower than the about 250 MB an hour seen with 1.36.0 and 1.37.0 in 60-minute
+  runs; main process p99 at most 3.9 ms; at most one FFmpeg per network camera this time, none left over; no errors).
+  The rise in memory comes from Chromium's renderer and GPU processes and is not fixed; one run passing the FFmpeg
+  check does not mean the occasional trip during low-disk MKV → MP4 conversion is gone.
+
 ## 1.37.0: Professional Display Manager (17 December 2026)
 
 ### Added

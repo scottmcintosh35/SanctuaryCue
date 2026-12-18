@@ -47,8 +47,24 @@ function livePayload(){
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null, outs: outsPayload(),
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
-    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), privacy: privacyPayload(), recSize: recSizeCfg(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null};
+    stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), privacy: privacyPayload(), recSize: recSizeCfg(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null,
+    pk: (live.itemId || '') + ':' + live.index};
 }
+/* --- 1.37.1: what every screen is sent, and what only the confidence monitors are sent ---
+   The live state goes to every screen (BroadcastChannel, and postMessage to the windows the console opened) without
+   the platform's private parts: sermon notes, stage messages and PowerPoint speaker notes. Those go to the main
+   process (privatePayload), which sends each confidence output only its own entry (desktop/windows.js routePrivate).
+   The console's own preview, the Display Manager's preview and the phone remote are the operator's and are unchanged. */
+// (outPublicLive and outPrivatePayload are in outputs.js, unit tested)
+const publicLive = p => outPublicLive(p);
+const privatePayload = p => outPrivatePayload(p, db.settings.screens, db.outputs);
+let privLast = '';
+function pushPrivate(p, force){
+  if (VIEW !== 'control' || !host || !host.privateState) return;
+  const r = privatePayload(p), j = JSON.stringify(r); if (!force && j === privLast) return;
+  privLast = j; host.privateState(r);
+}
+function sendLive(p, force){ send({type: 'live', live: publicLive(p)}); pushPrivate(p, force); }
 // What the church's own outputs that are switched on need to draw themselves (1.37, outputs.js outRender).
 function outsPayload(){
   const r = {};
@@ -56,12 +72,13 @@ function outsPayload(){
   return r;
 }
 let previewStage, cueStage;
-function broadcast(){ rememberLive(); const p = livePayload(); send({type:'live', live:p}); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
+function broadcast(){ rememberLive(); const p = livePayload(); sendLive(p); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
 // OBS Browser Source overlay: only the lower-third words travel over the network (no notes, no pictures).
 let OBS_ON = false, obsLast = '';
 function pushObs(p){
   if (!OBS_ON || !host || !host.obsLive || VIEW !== 'control') return;
-  p ||= livePayload();
+  // from the public payload (1.37.1): before, the live slide's PowerPoint speaker notes travelled with it to the OBS page
+  p = outPublicLive(p || livePayload());
   const s = JSON.stringify({outputOff: p.outputOff, black: p.black, clearText: p.clearText, slide: p.slide ? {...p.slide, media: undefined, foot: ''} : null, theme: p.theme,
     transition: p.transition, message: p.message, lt: p.lt, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}, privacy: p.privacy ? {} : null});
   if (s !== obsLast) { obsLast = s; host.obsLive(s); }
@@ -70,7 +87,7 @@ const opMediaCache = {};
 async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return opMediaCache[id]; const b = await idb.get(id); return b ? (opMediaCache[id] = URL.createObjectURL(b)) : null; }
 function onReceiverMsg(d){
   if (d.type === 'perf' || d.type === 'meters') return diagMsg(d);
-  if (d.type === 'hello') send({type:'live', live: livePayload()});
+  if (d.type === 'hello') sendLive(livePayload(), true);
   else if (d.type === 'need') idb.get(d.id).then(blob => send({type:'media', id:d.id, blob}));
   else if (d.type === 'ytInfo') onYtInfo(d.info || {});
   else if (d.type === 'notesPages') { live.notesPages = Math.max(1, +d.n || 1); if (live.notesPage > live.notesPages - 1) { live.notesPage = live.notesPages - 1; broadcast(); } else { renderNotesBox(); pushRemote(); } }

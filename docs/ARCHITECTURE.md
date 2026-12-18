@@ -22,7 +22,8 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | `display-plan.js` | Which display each screen belongs on, and what to do with an open screen when displays change (1.35.2); 1.37: `resolve` (every output, with groups, sticky Auto and ambiguous displays), `planTo`, `estimateLoad` | no |
 | `display-registry.js` | 1.37: recognising physical displays again (label, size, position), names, identical displays, operator confirmation | no |
 | `displays-store.js` | 1.37: `displays.json` (this computer's displays, assignments, groups): validated, written atomically, a damaged file kept aside; adopting 1.36's screen settings | no |
-| `display-manager.js` | 1.37: the Display Manager's main-process side: matches displays, resolves where each output goes, its IPC (all `'main'` only), warnings | yes |
+| `display-manager.js` | 1.37: the Display Manager's main-process side: matches displays, resolves where each output goes, its IPC (all `'main'` only), warnings; 1.37.1: operator confirmation (`vouch`), fallbacks for deleted groups and forgotten displays, per-window load | yes |
+| `private-state.js` | 1.37.1: what each output may be sent of the private live state (sermon notes, stage messages, speaker notes): only the Foldbacks and confidence outputs, by their own switches | no |
 | `remote-server.js` | The HTTP server (below) | yes |
 | `auth.js` | Credentials, `remote.json` migration, wrong-credential tracking | no |
 | `control-api.js` | Remote command schema and checks | no |
@@ -76,6 +77,57 @@ confirms which is which (Identify, then *It is display N*). An assigned display 
 window on the main monitor (as 1.36), or hides it if the output asks to. The first time 1.37 runs, the four screens'
 1.36 display settings are adopted (`adoptScreens`), and changes from the Displays dialog are adopted again; the
 Display Manager writes the 1.36 value back to `db.settings.screens`, so a library opened in 1.36 keeps its screens.
+
+### Fail-closed private outputs (1.37.1)
+
+**Sensitive outputs** are the two Foldbacks and every output of kind *confidence* or *stream*
+(`display-manager.js` `sensitive`). They are placed by stricter rules:
+
+- **Trust** (`display-registry.js` `match` → `sure`, `twin`, `confirmed`; `trustedKey`). An identity is *sure* unless it
+  is a **twin** (another saved or connected display has the same label and resolution) whose current Electron id or
+  position differs from the ones it had when SanctuaryCue was last sure of it (`lastId`, `pos`). Renumbered, swapped or
+  rearranged identical monitors are therefore matched (by position, for audience outputs, as 1.37.0) but not sure;
+  `learn` does not update `lastId`/`pos` of an unsure twin, so a guess never becomes sure by itself. An identity is
+  *confirmed* when the operator vouched for it: chose it for an output (`display-assign`, also from the Displays
+  dialog), put it in a group, or confirmed it (`display-confirm`, after Identify). A 1.37.0 `displays.json` is migrated
+  once (`displays-store.js` `migrateTrust`, `trust: 1`): identities already assigned, grouped or Auto-picked are confirmed.
+- **Placement** (`display-plan.js` `resolve`). A sensitive output is put on a display only if that display's identity
+  is connected, sure and confirmed; otherwise its state is `unconfirmed` (or `ambiguous` / `missing`). This applies to
+  chosen displays, 1.36 display numbers, group members (untrusted ones are left out) and Auto (the sticky pick if
+  trusted, else the next free trusted display). A deleted group resolves to `missing` ("its group no longer exists"),
+  and the Display Manager re-assigns its outputs (`fallback`: sensitive → `window`, audience → `auto`); so does
+  forgetting a display.
+- **Windows** (`windows.js`). `guardSensitive` runs synchronously on `display-added`, `display-removed`,
+  `display-metrics-changed` (bounds or scale), `suspend`, `resume`, every Display Manager change and every
+  `outputs-config` that changes an output's kind: any visible sensitive window that is full screen anywhere but on a
+  display it is trusted on (or the operator's monitor) is **hidden at once** (`display-plan.js` `exposed`, by the
+  window's centre, so a pixel's difference never makes it flicker). Each sensitive window also checks itself on `move`
+  and `enter-full-screen`, so a window Windows relocates is hidden in the same event. The full placement still runs
+  after the displays settle (`placeSoon`); a sensitive window is moved only while hidden and shown again only after a
+  check 250 ms later (`showChecked`, three tries; it stays hidden and logs if it cannot be placed safely). Without a
+  trusted display it becomes a window in the middle of the operator's monitor (`planAway`, `windowBounds`), never left
+  full screen elsewhere. New windows of sensitive outputs open on the operator's monitor and are shown only if still
+  safe when ready (`showWhenSafe`); `closeGently` hides a window before its page stops.
+
+### Live state: public and private parts (1.37.1)
+
+The console's `livePayload()` is unchanged, and stays the console's (its preview, the Display Manager preview, the
+phone remote). What leaves the console is split (`outputs.js` `outPublicLive`, `outPrivatePayload`; `live.js`
+`sendLive`, `pushPrivate`):
+
+- **Public** (`BroadcastChannel 'sanctuary-live'` and `postMessage` to the windows the console opened, which every
+  screen, the Stream and Production windows and the church's own outputs receive; and the OBS page): the live state
+  with `notes: null`, `stageMsg: ''` and no `notes` on the live or next slide (PowerPoint speaker notes). Before 1.37.1
+  the OBS page's payload carried the slide's speaker notes; it is now built from the public payload.
+- **Private** (IPC `private-state`, from the console only, then `windows.js` `routePrivate`): one entry per confidence
+  output (`fb1`, `fb2`, and each enabled confidence output of the church's own), following its switches. The main
+  process checks each entry again (`private-state.js` `entryFor`: only the Foldbacks and confidence outputs, notes only
+  if the output's *Sermon notes* is on, stage messages unless switched off) and sends it with
+  `webContents.send('private-state')` only to that output's windows (its copies included); a window that (re)loads is
+  sent its entry again. `receivers.js` keeps the private part from the moment the page starts (`PRIV`) and merges it
+  into the live state in `runStageDisplay`; speaker notes are used only for the slide they belong to (`pk`).
+- Privacy Lock, remotes, control links, scenes, OBS, Stream Deck and Companion are unchanged: none of them read notes
+  or stage messages (the phone remote shows the notes' page number, as before).
 
 ## Remote server
 

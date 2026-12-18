@@ -713,7 +713,13 @@ test('displays 1.37: named displays survive renumbering; identical monitors are 
     await setDisplays([fake(912, `${W0} + 1280`), fake(911, W0)]);
     st = await state();
     eq([disp(st, 'Pastor screen').id, disp(st, 'Overflow TV').id], ['911', '912'], 'names follow the displays after renumbering');
-    eq([out(st, ids.pastor).on, out(st, ids.over).on], [['Pastor screen'], ['Overflow TV']], 'and the outputs follow their displays');
+    // 1.37.1: the overflow (an audience output) follows its display by position; the pastor's notes wait until the
+    // operator confirms which identical monitor is the pastor's: renumbered, SanctuaryCue is not sure
+    eq([out(st, ids.pastor).state, out(st, ids.over).on], ['unconfirmed', ['Overflow TV']], 'the audience output follows; the private one waits');
+    ok(st.warnings.some(w => /Pastor screen: identical displays were renumbered or moved/.test(w)), 'and the Display Manager says why: ' + st.warnings.join(' | '));
+    await page.run(`await host.displayConfirm(${JSON.stringify(disp(st, 'Pastor screen').key)}, '911'); return 1;`);
+    st = await state();
+    eq([out(st, ids.pastor).on, out(st, ids.over).on], [['Pastor screen'], ['Overflow TV']], 'confirmed: the outputs follow their displays');
     // the pastor's screen unplugged: its output is not moved anywhere, and is hidden (it asked to be)
     await setDisplays([fake(912, `${W0} + 1280`)]);
     st = await state();
@@ -753,6 +759,187 @@ test('displays 1.37: named displays survive renumbering; identical monitors are 
   } finally {
     await inMain(`(() => { const s = ${SC}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; return 1; })()`);
     await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
+  }
+});
+
+/* ---- 1.37.1: private outputs fail closed; public outputs are never sent private content. Simulated displays (Electron's
+   screen replaced inside this test app through the inspector), as in the 1.37.0 tests: this checks SanctuaryCue's own
+   decisions, not what real monitors, drivers or Windows do (RELEASE_CHECKLIST.md, the hardware checklist). ---- */
+const SCR = `process.mainModule.require('electron').screen`;
+// Electron-like display objects at the right of the real main display; label TEST TWIN = identical monitors
+const fakeD = (id, x, label = 'TEST TWIN') => `{id: ${id}, label: '${label}', bounds: {x: p.bounds.x + p.bounds.width + ${x}, y: p.bounds.y, width: 1280, height: 720}, workArea: {x: p.bounds.x + p.bounds.width + ${x}, y: p.bounds.y, width: 1280, height: 720}, size: {width: 1280, height: 720}, scaleFactor: 1, rotation: 0, internal: false}`;
+const fakeDisplays = list => inMain(`(() => { const s = ${SCR}; globalThis.__realAll ||= s.getAllDisplays; const p = s.getPrimaryDisplay(); s.getAllDisplays = () => [p, ${list.join(', ')}]; return 1; })()`);
+const realDisplays = () => inMain(`(() => { const s = ${SCR}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; return 1; })()`);
+// in the main process: the window of an output (by id), and (to simulate Windows putting it full screen somewhere)
+// its reported bounds and full-screen state replaced until `unfake`
+const winOf = id => `require('electron').BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('id=${id}') && !x.webContents.getURL().includes('copy=1'))`;
+const pretendFullScreenOn = (id, x) => inMain(`(() => { const require = process.mainModule.require, w = ${winOf(id)}, p = require('electron').screen.getPrimaryDisplay();
+  w.getBounds = () => ({x: p.bounds.x + p.bounds.width + ${x}, y: p.bounds.y, width: 1280, height: 720}); w.isFullScreen = () => true; return w.isVisible(); })()`);
+const unfake = id => inMain(`(() => { const require = process.mainModule.require, w = ${winOf(id)}; delete w.getBounds; delete w.isFullScreen; return 1; })()`);
+const winState = id => inMain(`(() => { const require = process.mainModule.require, w = ${winOf(id)}, p = require('electron').screen.getPrimaryDisplay().bounds; if (!w) return null;
+  const b = w.getBounds(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  return {visible: w.isVisible(), full: w.isFullScreen(), onPrimary: cx >= p.x && cx < p.x + p.width && cy >= p.y && cy < p.y + p.height}; })()`);
+const dmState = () => page.run(`return await host.displayState();`);
+const outOf = (st, id) => st.outputs.find(o => o.id === id);
+
+test('displays 1.37.1: a full-screen pastor monitor whose display is unplugged is hidden at once, then shown only as a window on the operator\'s monitor', async () => {
+  try {
+    await fakeDisplays([fakeD(951, 0), fakeD(952, 1280)]);
+    const id = await page.run(`const a = outFromPreset('pastor', db.outputs, structuredClone(FB_PRESETS.preacher.boxes)); db.outputs.push(a); save(); syncScreens(); ${W(300)} return a.id;`);
+    let st = await dmState();
+    const twin = st.displays.find(d => d.id === '951');
+    ok(twin && twin.status === 'connected', 'the simulated display is seen');
+    await page.run(`await host.displayAssign(${JSON.stringify(id)}, 'id:${twin.key}'); await openOutputWin(${JSON.stringify(id)}); ${W(2500)} return 1;`);
+    st = await dmState();
+    eq(outOf(st, id).state, 'display', 'chosen by the operator: on its display');
+    // Windows has it full screen on that display
+    ok(await pretendFullScreenOn(id, 0), 'its window is showing');
+    // the display is unplugged: in the same moment the event arrives (no waiting for the displays to settle) it is hidden
+    const at = await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(), require = process.mainModule.require; s.getAllDisplays = () => [p, ${fakeD(952, 1280)}];
+      s.emit('display-removed', {}, p); return ${winOf(id)}.isVisible(); })()`);
+    eq(at, false, 'hidden immediately');
+    ok(/Pastor Monitor hidden at once \(not on a display it is trusted on\)/.test(logText()), 'and the log says so');
+    await unfake(id); await sleep(2500);
+    const ws = await winState(id);
+    eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'then shown again only as a window on the operator\'s monitor');
+    ok(/Pastor Monitor shown as a window on the operator's monitor \(its display is not connected\)/.test(logText()), 'placed as a window: ' + logText().split('\n').filter(l => /Pastor Monitor/.test(l)).slice(-2).join(' | '));
+    // plugged in again: back on its display (the window logic is simulated; real full screen needs real monitors)
+    await fakeDisplays([fakeD(951, 0), fakeD(952, 1280)]);
+    await inMain(`(() => { const s = ${SCR}; s.emit('display-added', {}, s.getPrimaryDisplay()); return 1; })()`); await sleep(2500);
+    eq(outOf(await dmState(), id).state, 'display', 'back on its display when it comes back');
+  } finally {
+    await realDisplays();
+    await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
+  }
+});
+
+test('displays 1.37.1: a private Auto output meets identical displays that are not confirmed; identical monitors swap places; a group changed and deleted during a service', async () => {
+  try {
+    // four identical displays: the built-in screens on Auto (the Output, and the Alternate output if it is on) take the first
+    await fakeDisplays([961, 962, 963, 964].map((d, i) => fakeD(d, i * 1280, 'TEST QUAD')));
+    const ids = await page.run(`const s = outFromPreset('livestream', db.outputs); db.outputs.push(s); const o = outFromPreset('overflow', db.outputs); db.outputs.push(o);
+      const c = outFromPreset('choir', db.outputs); db.outputs.push(c); save(); syncScreens(); ${W(300)}
+      await host.displayAssign(s.id, 'auto'); await host.displayAssign(o.id, 'auto'); return {stream: s.id, over: o.id, choir: c.id};`);
+    let st = await dmState();
+    const quad = st.displays.filter(d => d.label === 'TEST QUAD').sort((a, b) => a.id.localeCompare(b.id));
+    eq(quad.map(d => [d.status, d.confirmed]), Array(4).fill(['connected', false]), 'four identical displays, seen but not confirmed');
+    const [, , Q, R] = quad;   // 963 and 964: never taken by the built-in screens or the overflow here
+    eq(outOf(st, ids.stream).state, 'unconfirmed', 'the livestream output on Auto is not put on either');
+    eq(outOf(st, ids.over).state, 'display', 'the overflow (an audience output) on Auto is placed as before');
+    ok(st.warnings.some(w => /Livestream is private to the platform or the livestream/.test(w)), 'the Display Manager says why');
+    await page.run(`await openOutputWin(${JSON.stringify(ids.stream)}); ${W(2500)} return 1;`);
+    let ws = await winState(ids.stream);
+    eq([ws.full, ws.onPrimary], [false, true], 'opened as a window on the operator\'s monitor, not full screen');
+    // the operator confirms one: the livestream goes there
+    await page.run(`await host.displayConfirm(${JSON.stringify(R.key)}, '964'); return 1;`);
+    st = await dmState();
+    eq(outOf(st, ids.stream).on, [R.name], 'confirmed: placed');
+    // Windows puts it full screen there; then two identical monitors exchange places (same ids, positions swapped)
+    await pretendFullScreenOn(ids.stream, 3840);
+    const vis = await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(), require = process.mainModule.require;
+      s.getAllDisplays = () => [p, ${fakeD(961, 0, 'TEST QUAD')}, ${fakeD(962, 1280, 'TEST QUAD')}, ${fakeD(964, 2560, 'TEST QUAD')}, ${fakeD(963, 3840, 'TEST QUAD')}];
+      s.emit('display-metrics-changed', {}, p, ['bounds']); return ${winOf(ids.stream)}.isVisible(); })()`);
+    eq(vis, false, 'swapped: hidden at once');
+    await unfake(ids.stream); await sleep(2500);
+    st = await dmState();
+    eq(outOf(st, ids.stream).state, 'unconfirmed', 'and it waits for the operator');
+    ok([Q.key, R.key].every(k => !st.displays.find(d => d.key === k).sure), 'neither of the two that swapped is sure any more');
+    ws = await winState(ids.stream);
+    eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'meanwhile a window on the operator\'s monitor');
+    // confirm both again (Identify, "It is display …")
+    await page.run(`await host.displayConfirm(${JSON.stringify(Q.key)}, '963'); await host.displayConfirm(${JSON.stringify(R.key)}, '964'); return 1;`);
+    // a group of both for the choir monitor (a private output on two displays: one window and one copy)
+    const g = await page.run(`return await host.displayGroup({name: 'Choir loft', members: [${JSON.stringify(Q.key)}, ${JSON.stringify(R.key)}]});`);
+    await page.run(`await host.displayAssign(${JSON.stringify(ids.choir)}, 'group:' + ${JSON.stringify(g.id)}); await host.displayAssign(${JSON.stringify(ids.over)}, 'group:' + ${JSON.stringify(g.id)});
+      await openOutputWin(${JSON.stringify(ids.choir)}); ${W(3000)} return 1;`);
+    const copies = async id => (await outWinsInfo()).filter(w => w.url.includes('id=' + id)).length;
+    eq(await copies(ids.choir), 2, 'the choir monitor on both displays of its group: a window and a copy');
+    eq(outOf(await dmState(), ids.choir).load.windows, 2, 'and the load counts both windows');
+    // the group changed during the service: one display taken out; its copy closes
+    await page.run(`await host.displayGroup({id: ${JSON.stringify(g.id)}, name: 'Choir loft', members: [${JSON.stringify(Q.key)}]}); ${W(2000)} return 1;`);
+    eq(await copies(ids.choir), 1, 'one display left: the copy is closed');
+    // the group deleted: the choir monitor goes to a window on the operator's monitor, the overflow back to Auto
+    await page.run(`await host.displayGroupDelete(${JSON.stringify(g.id)}); ${W(2000)} return 1;`);
+    st = await dmState();
+    eq([outOf(st, ids.choir).target, outOf(st, ids.choir).state, outOf(st, ids.over).target], ['window', 'window', 'auto'], 'deleted: private → a window, audience → Auto');
+    ws = await winState(ids.choir);
+    eq([ws.full, ws.onPrimary], [false, true], 'the choir monitor is a window on the operator\'s monitor');
+  } finally {
+    await realDisplays();
+    await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
+  }
+});
+
+test('live state 1.37.1: public outputs are never sent sermon notes, stage messages or speaker notes; confidence monitors still show what they may', async () => {
+  const NOTE = 'Sermon point: PRIVATE-NOTE-7731', MSG = 'PRIVATE-STAGE-4410', SPK = 'PRIVATE-SPEAKER-9924';
+  try {
+    const ids = await page.run(`const over = outFromPreset('overflow', db.outputs); db.outputs.push(over); const ls = outFromPreset('livestream', db.outputs); db.outputs.push(ls);
+      const pas = outFromPreset('pastor', db.outputs, structuredClone(FB_PRESETS.preacher.boxes)); db.outputs.push(pas);
+      const band = outFromPreset('confidence', db.outputs); db.outputs.push(band); save(); syncScreens();
+      for (const o of [over, ls, pas, band]) { await host.displayAssign(o.id, 'window'); await openOutputWin(o.id); }
+      if (!screenOpen('output')) openScreen('output'); ${W(3000)} return {over: over.id, ls: ls.id, pas: pas.id, band: band.id};`);
+    // every screen records everything it receives: the live state (BroadcastChannel and postMessage) and the private part
+    const rec = `window.__got = []; const bc2 = new BroadcastChannel('sanctuary-live'); bc2.onmessage = e => window.__got.push(JSON.stringify(e.data));
+      window.addEventListener('message', e => { try { window.__got.push(JSON.stringify(e.data)); } catch {} });
+      if (window.sanctuaryHost && window.sanctuaryHost.onPrivate) window.sanctuaryHost.onPrivate(p => window.__got.push('PRIVATE ' + JSON.stringify(p))); return 1;`;
+    const win = {};
+    for (const [k, id] of Object.entries(ids)) { win[k] = await connect(u => u.includes('id=' + id)); await win[k].run(rec); }
+    win.output = await output(); await win.output.run(rec);
+    // the operator: sermon notes on, a stage message, and a PowerPoint-like slide with speaker notes and no words
+    await page.run(`svc().notes = {text: ${JSON.stringify(NOTE)}, size: 100}; live.notesOn = true; live.stageMsg = ${JSON.stringify(MSG)};
+      const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 0); ${W(300)}
+      live.slides = [{label: 'Slide 1', text: '', notes: ${JSON.stringify(SPK)}}]; live.index = 0; broadcast(); ${W(1500)} return 1;`);
+    const got = {};
+    for (const [k, c] of Object.entries(win)) got[k] = await c.run(`return window.__got.join('\\n');`);
+    for (const k of ['over', 'ls', 'output']) {
+      ok(got[k].length > 100, `${k} received the live state`);
+      for (const t of [NOTE, MSG, SPK]) ok(!got[k].includes(t), `${k} (a public output) was sent “${t}”`);
+    }
+    // the pastor monitor is sent all three, and shows the notes and the stage message
+    for (const t of [NOTE, MSG, SPK]) ok(got.pas.includes(t), `the pastor monitor was sent “${t}”`);
+    const pasText = await win.pas.run(`${W(300)} return document.body.innerText;`);
+    ok(pasText.includes('PRIVATE-NOTE-7731') && pasText.includes(MSG), 'the pastor monitor shows the notes and the stage message');
+    // the band's confidence monitor (sermon notes off): the stage message and speaker notes, never the sermon notes
+    ok(!got.band.includes(NOTE) && got.band.includes(MSG) && got.band.includes(SPK), 'the confidence monitor: no sermon notes, but stage messages and speaker notes');
+    ok((await win.band.run(`return document.body.innerText;`)).includes(SPK), 'it shows the speaker notes for a slide without words, as before');
+    // and the OBS Browser Source (over the network) carries none of it
+    const ac = new AbortController(), res = await fetch(`http://127.0.0.1:${WEB}/obs/events?pin=${PIN}`, { signal: ac.signal });
+    const rd = res.body.getReader(), dec = new TextDecoder(); let obs = '';
+    await page.run(`const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 1); ${W(200)} live.slides = [{label: 'Slide 2', text: 'Public words', notes: ${JSON.stringify(SPK)}}]; live.index = 0; broadcast(); return 1;`);
+    const end = Date.now() + 2500; while (Date.now() < end) { const { value, done } = await Promise.race([rd.read(), sleep(500).then(() => ({}))]); if (done) break; if (value) obs += dec.decode(value); }
+    ac.abort();
+    ok(obs.includes('Public words'), 'the OBS page received the live words: ' + obs.slice(0, 80));
+    ok(![NOTE, MSG, SPK].some(t => obs.includes(t)), 'the OBS page is sent none of it');
+    for (const c of Object.values(win)) c.close();
+  } finally {
+    await page.run(`live.notesOn = false; live.stageMsg = ''; delete svc().notes; for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); broadcast(); ${W(800)} return 1;`);
+  }
+});
+
+test('outputs 1.37.1: each output keeps its own theme, aspect ratio and size, and the Output\'s video controls do not reach an output showing its own content', async () => {
+  try {
+    const r = await page.run(`await importStock(); const vid = db.media.find(x => x.type === 'video');
+      const t = db.themes.find(x => x.id !== db.settings.defaultThemeId);
+      const a = outFromPreset('overflow', db.outputs); a.themeId = t.id; a.aspect = '4:3'; db.outputs.push(a);
+      const b = outFromPreset('fellowship', db.outputs); b.size = {w: 800, h: 600}; db.outputs.push(b);
+      const lob = outFromPreset('lobby', db.outputs); lob.ownItem = svc().items.find(i => i.type === 'text').id; db.outputs.push(lob);
+      save(); syncScreens(); for (const o of [a, b, lob]) { await host.displayAssign(o.id, 'window'); await openOutputWin(o.id); }
+      const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 0);
+      live.bg = {kind: 'video', mediaId: vid.id, loop: true}; live.clearBg = false; broadcast(); ${W(3500)} return {a: a.id, b: b.id, lob: lob.id, theme: t.id};`);
+    const ca = await connect(u => u.includes('id=' + r.a)), cb = await connect(u => u.includes('id=' + r.b)), cl = await connect(u => u.includes('id=' + r.lob));
+    const shape = c => c.run(`const s = document.querySelector('.stage'); return s ? Math.round(s.offsetWidth / s.offsetHeight * 100) / 100 : 0;`);
+    eq(await shape(ca), 1.33, 'the overflow at its own 4:3');
+    eq(await shape(cb), 1.33, 'the fellowship hall at its custom 800×600');
+    eq((await outWinsInfo()).find(w => w.url.includes(r.b)).content, [800, 600], 'drawn at exactly that size');
+    // the Output's video controls: pause reaches the overflow (it shows the same video), not the lobby (its own item)
+    const playing = c => c.run(`const v = [...document.querySelectorAll('video')].find(v => v.src && v.closest('.stage')); return v ? !v.paused : null;`);
+    await page.run(`vidCmd('pause'); ${W(800)} return 1;`);
+    eq(await playing(ca), false, 'the overflow follows the Output\'s pause');
+    ok(await playing(cl) !== false, 'the lobby (its own item) is not paused by the Output\'s controls');
+    await page.run(`vidCmd('play'); ${W(500)} return 1;`);
+    for (const c of [ca, cb, cl]) c.close();
+  } finally {
+    await page.run(`live.bg = {kind: 'none'}; broadcast(); for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
   }
 });
 
