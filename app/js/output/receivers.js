@@ -13,6 +13,10 @@ function receiverMedia(){
   }
   return {mediaURL, onMedia, forget};
 }
+// The private part of the live state (1.37.1), kept from the moment the page starts: it may arrive before the first
+// live state tells a window which kind of screen it is. Only confidence monitors' windows are ever sent it.
+const PRIV = {now: null, subs: []};
+if (typeof VIEW !== 'undefined' && VIEW !== 'control' && VIEW !== 'obs' && typeof host !== 'undefined' && host && host.onPrivate) host.onPrivate(p => { PRIV.now = p && typeof p === 'object' ? p : {}; PRIV.subs.forEach(f => f(PRIV.now)); });
 function rsend(msg){ try { bc && bc.postMessage(msg); } catch {} try { window.opener && window.opener.postMessage(msg, '*'); } catch {} }
 function listen(fn){
   if (VIEW === 'obs') {   // OBS Browser Source: the live slides arrive from SanctuaryCue's own small web server
@@ -30,13 +34,23 @@ function listen(fn){
 // 1.37: 'custom' is one of the church's own outputs, drawn from its settings `oc` (outRender in outputs.js, sent in
 // L.outs): an audience output is drawn the way the Alternate output is (with its own theme, aspect ratio, layers and
 // camera), a livestream output the way the Stream window is (so Privacy Lock covers it). The four screens are unchanged.
+// 1.37.1, the documented precedence for the church's own outputs (USER-GUIDE.md "Output settings: which wins"):
+//   size:   a custom size (W×H) > the output's aspect ratio > its own item's aspect (an "own" output) > the live item's
+//           aspect > the Output's aspect; a livestream output with none of these is 16:9 (its privacy screen too)
+//   theme:  the output's theme > its own item's theme (an "own" output) > the live item's theme; a livestream output
+//           without a theme of its own uses the Stream theme
+//   layers: Words off removes the words everywhere on it, also inside a camera layout's slide box; Backgrounds off
+//           removes backgrounds and the output theme's background; the camera layer has its own setting ("No camera"
+//           turns it off) and is not turned off by Backgrounds off; Black and Output off always win
+//   video:  the Output's video controls (play, pause, seek) reach an output only while it shows the same video as the
+//           Output; an output showing its own item or its own theme's video keeps playing on its own
 function screenState(L, variant, oc){
   const custom = variant === 'custom';
   if (custom && !oc) return {transition: 0, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
   const obs = variant === 'obs', stream = variant === 'stream' || obs || (custom && oc.kind === 'stream'), alt = variant === 'alt' || (custom && !stream);
   // stream privacy: the livestream shows the privacy screen (the OBS page shows nothing); the room's screens carry on
   if (L.privacy && stream) return obs ? {transition: L.transition, bg: {kind: 'color', color: 'transparent'}, slide: null, timer: {showOnOutput: false}, logo: {}, bug: {}}
-    : {aspect: '16:9', transition: L.transition, bg: L.privacy.bg, clearBg: false, slide: {text: L.privacy.text}, theme: L.privacy.theme, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
+    : {aspect: (custom && oc.aspect) || '16:9', transition: L.transition, bg: L.privacy.bg, clearBg: false, slide: {text: L.privacy.text}, theme: L.privacy.theme, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
   let S = L; const ly = custom ? oc.layers || {} : null;
   const a = custom ? {showBg: ly.bg !== false, showAlerts: ly.alerts !== false, showLogo: ly.logo !== false, showTimer: ly.timer !== false} : (S.screens && S.screens.alt) || {};
   const own = custom ? oc.own : S.altOwn, altTheme = custom ? oc.theme : S.altTheme;
@@ -48,7 +62,7 @@ function screenState(L, variant, oc){
   else if (stream) S = {...S, aspect: custom ? aspect : '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
     slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: (custom && oc.theme) || S.stream.theme, timer: {...S.timer, showOnOutput:false}};
   else if (alt && own) { const o = own;
-    S = {...S, aspect: o.aspect || aspect, slide: o.slide, theme: o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
+    S = {...S, aspect: custom ? oc.aspect || o.aspect || aspect : o.aspect || aspect, slide: o.slide, theme: (custom && oc.theme) || o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
       message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
   else if (alt) { const atb = altTheme && altTheme.bg && altTheme.bg.kind && altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? altTheme.bg : null;
     S = {...S, aspect, theme: altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
@@ -71,7 +85,7 @@ function screenState(L, variant, oc){
       // a layout that shows the slide draws it (words and all) in its box, so the screen's own words step aside
       if (layUsesSlide(bg) || (bg.mix && layUsesSlide(bg.mix.src))) {
         const base = stream ? {...L, aspect: '16:9'} : S;
-        bg.slide = {aspect: '16:9', slide: L.black ? null : base.slide, theme: base.theme, bg: base.bg, clearBg: base.clearBg, clearText: base.clearText, transition: base.transition, trMode: base.trMode,
+        bg.slide = {aspect: '16:9', slide: L.black || (custom && ly.slide === false) ? null : base.slide, theme: base.theme, bg: base.bg, clearBg: base.clearBg, clearText: base.clearText, transition: base.transition, trMode: base.trMode,
           timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
         if (bg.mix) bg.mix.src = {...bg.mix.src, slide: bg.slide};
         S = {...S, clearText: true};
@@ -83,6 +97,8 @@ function screenState(L, variant, oc){
 }
 // A window the main process opened for one output (1.37): index.html?view=out&id=… One of the church's own outputs, or
 // a copy of a built-in one on another display of its group (&copy=1: never plays sound, never reports to the console).
+// Does a screen show the same video as the live state (so the Output's video controls apply to it)?
+const sameVideo = (a, b) => !!a && !!b && a.kind === 'video' && b.kind === 'video' && a.mediaId === b.mediaId;
 function runOutputById(id){
   const copy = new URLSearchParams(location.search).get('copy') === '1';
   if (id === 'main' || id === 'alt') return runOutput(id === 'main' ? 'main' : 'alt', '', copy);
@@ -110,20 +126,23 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
   const onYt = variant === 'main' && !copy ? info => { const now = Date.now();
     if (info.playerState === ytLastState && !info.error && now - ytLast < 900) return; ytLast = now; ytLastState = info.playerState;
     rsend({type: 'ytInfo', info: {state: info.playerState ?? null, t: info.currentTime ?? null, d: info.duration ?? null, muted: info.muted ?? null, error: info.error ?? null}}); } : null;
-  const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' && !copy ? 'play' : 'mute', onYt}); let ownNow = false, kindNow = '';
+  const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' && !copy ? 'play' : 'mute', onYt}); let ownNow = false, kindNow = '', followsLive = true;
   const onMsg = d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
     if (d.type === 'forget') return m.forget(d.id);
     if (d.type === 'yt') return st.yt(d.func, d.args);
-    if (d.type === 'vid') return alt && ownNow ? undefined : st.vid(d.cmd, d.val);   // the Output's video controls don't touch the Alternate output's own video
+    // the Output's video controls reach this screen only while it shows the same video as the Output (1.37.1): not an
+    // Alternate or own output's own item, nor an output theme's own background video
+    if (d.type === 'vid') return followsLive ? st.vid(d.cmd, d.val) : undefined;
     if (d.type !== 'live') return;
     const oc = custom ? (d.live.outs && d.live.outs[outId]) || null : null;
     if (custom) {   // the church's own output: its name in the title; changed into a confidence monitor, it starts again as one
       if (oc && oc.kind === 'confidence') return location.reload();
       if (oc && kindNow !== oc.kind + oc.name) { kindNow = oc.kind + oc.name; document.title = 'SanctuaryCue — ' + oc.name; }
     }
-    ownNow = !!(alt && (custom ? oc && oc.own : d.live.altOwn));
+    ownNow = !!(custom ? oc && oc.own : alt && d.live.altOwn);
     const S = screenState(d.live, variant, oc);
+    followsLive = !ownNow && sameVideo(S.bg, d.live.bg);
     if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here
     SND.recSize = d.live.recSize || '1080';   // the Output can be recorded too (picture only)   // the stream's sound mix plays and records here
     st.render(S);
@@ -175,7 +194,16 @@ function runStageDisplay(outId = '', role = '', copy = false, firstLive = null){
   const sdText = sl => sl.cd ? [sl.text, cdText(sl.cd)].filter(Boolean).join('\n') : sl.text2 ? `${sl.tr1}: ${sl.text}\n\n${sl.tr2}: ${sl.text2}` : sl.text || sl.notes || '[' + (sl.yt ? 'YouTube: ' + (sl.ytTitle || '') : sl.label || 'Media') + ']';
   setInterval(tick, 250); tick();
   let named = '';
-  const onMsg = d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'forget') return md.forget(d.id); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type === 'vid') return mir && mir.vid(d.cmd, d.val); if (d.type !== 'live') return; S = d.live;
+  // 1.37.1: the live state arrives without sermon notes, stage messages or speaker notes; the main process sends this
+  // confidence monitor its own private part separately (only what its switches allow). The speaker notes are used
+  // only for the slide they belong to (pk), as the two arrive by different ways.
+  let priv = {notes: null, stageMsg: '', slideNotes: '', nextNotes: '', pk: ''}, lastLive = null;
+  const withPrivate = L => { const same = priv.pk && priv.pk === L.pk;
+    return {...L, notes: priv.notes || null, stageMsg: priv.stageMsg || '',
+      slide: L.slide && same && priv.slideNotes ? {...L.slide, notes: priv.slideNotes} : L.slide, next: L.next && same && priv.nextNotes ? {...L.next, notes: priv.nextNotes} : L.next}; };
+  if (PRIV.now) priv = PRIV.now;
+  PRIV.subs.push(p => { priv = p; if (lastLive) onMsg(lastLive); });
+  const onMsg = d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'forget') return md.forget(d.id); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type === 'vid') return mir && mir.vid(d.cmd, d.val); if (d.type !== 'live') return; lastLive = d; S = withPrivate(d.live);
     const oc = outId ? (S.outs && S.outs[outId]) || null : null;
     if (outId) {   // the church's own: hidden while switched off; changed into another kind, it starts again as that
       if (oc && oc.kind !== 'confidence') return location.reload();

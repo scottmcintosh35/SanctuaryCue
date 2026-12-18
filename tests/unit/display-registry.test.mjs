@@ -99,7 +99,7 @@ test('a dock that sleeps: displays missing, then back with different ids, each w
 });
 
 test('nothing breaks on odd input', () => {
-  assert.deepEqual(match(null, null), { byKey: {}, status: {}, candidates: {}, unknown: [] });
+  assert.deepEqual(match(null, null), { byKey: {}, status: {}, candidates: {}, unknown: [], sure: {}, twin: {}, confirmed: {} });
   assert.deepEqual(match([{ key: '../x' }, null], [laptop]).unknown, ['1'], 'unusable keys are ignored');
   assert.equal(confirm(learnAll([laptop]), [laptop], 'nope', '1'), null);
   assert.equal(norm({ id: 3, bounds: { x: 1, y: 2, width: 960, height: 540 }, scaleFactor: 2 }).w, 1920);

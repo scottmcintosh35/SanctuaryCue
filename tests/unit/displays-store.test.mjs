@@ -20,7 +20,7 @@ test('no file yet: a fresh start, no error', () => {
 
 test('written in one step and read back the same', () => {
   const f = file('rt'), d = store.empty();
-  d.identities.push({ key: 'd1', name: 'Main projector', label: 'EPSON PJ', size: [1920, 1080], scale: 1, pos: [1920, 0], lastSeen: 5 });
+  d.identities.push({ key: 'd1', name: 'Main projector', label: 'EPSON PJ', size: [1920, 1080], scale: 1, pos: [1920, 0], lastSeen: 5, lastId: '7', confirmed: true });
   d.assignments.main = { identity: 'd1' }; d.groups.push({ id: 'g1', name: 'Side screens', members: ['d1'] });
   d.future = { kept: true };   // a later version's field
   store.save(f, d);

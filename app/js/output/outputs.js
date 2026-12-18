@@ -128,6 +128,23 @@ function outDelete(list, id){
 }
 // Is this output's content private to the platform or to the livestream (never to be guessed onto a room display)?
 const outSensitive = o => !!o && (o.kind === 'confidence' || o.kind === 'stream' || o.id === 'fb1' || o.id === 'fb2');
+// 1.37.1: the live state every screen is sent (BroadcastChannel and postMessage), without the platform's private parts:
+// sermon notes, stage messages, and the speaker notes of the live and next slide (PowerPoint).
+const outNoNotes = s => s && typeof s === 'object' && 'notes' in s ? (({notes: _n, ...x}) => x)(s) : s;
+function outPublicLive(p){ return {...p, notes: null, stageMsg: '', slide: outNoNotes(p.slide), next: outNoNotes(p.next)}; }
+// The private part, one entry per confidence output, following its own switches: the two Foldbacks show sermon notes
+// and stage messages unless switched off in the Display Manager; the church's own confidence outputs show sermon notes
+// only when "Sermon notes" is on, and stage messages unless switched off. Every confidence output gets the speaker notes
+// of the live and next slide (it shows them for a slide without words, as before). pk: which slide they belong to.
+function outPrivatePayload(p, screens, outputs){
+  const base = {slideNotes: (p.slide && typeof p.slide.notes === 'string' && p.slide.notes) || '', nextNotes: (p.next && typeof p.next.notes === 'string' && p.next.notes) || '', pk: p.pk || ''};
+  const sc = screens || {}, r = {};
+  for (const [id, role] of [['fb1', 'foldback'], ['fb2', 'foldback2']]) { const f = sc[role] || {};
+    r[id] = {...base, notes: f.notes === false ? null : p.notes || null, stageMsg: f.stageMsg === false ? '' : p.stageMsg || ''}; }
+  for (const o of outputs || []) if (o && !o.builtin && o.enabled && o.kind === 'confidence')
+    r[o.id] = {...base, notes: o.fb && o.fb.notes === true ? p.notes || null : null, stageMsg: o.fb && o.fb.stageMsg === false ? '' : p.stageMsg || ''};
+  return r;
+}
 // What a screen with this output needs to draw it, sent with the live state (receivers.js screenState and
 // runStageDisplay). theme: the output's theme, looked up by the caller. own: its own item's slide, for 'own' outputs.
 function outRender(o, theme, own){

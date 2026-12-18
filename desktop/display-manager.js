@@ -26,6 +26,14 @@ let outputsCfg = [];   // the church's own outputs: [{ id, name, enabled, kind, 
 let names = {};        // output id -> name, the built-in ones included (renamed in the Display Manager)
 let openIds = () => [];  // which outputs have a window open (windows.js says)
 const setOpenIds = fn => { openIds = fn; };
+// every window that draws an output now, copies included (windows.js says): [{ id, copy, w, h, own, extra }]
+let windowInfo = () => [];
+const setWindowInfo = fn => { windowInfo = fn; };
+// windows.js re-places the windows after a change made here (an assignment, a group changed or deleted, a display
+// confirmed or forgotten), at once: a private output must not stay where it no longer belongs until the next check
+let changedHook = () => {};
+const onChanged = fn => { changedHook = fn; };
+const changed = why => { try { changedHook(why); } catch (e) { log('warn', `displays: could not re-place the screens: ${e.message}`); } };
 
 function init() {
   file = path.join(app.getPath('userData'), 'displays.json');
@@ -67,7 +75,7 @@ function defaultTarget(o) {
   return o.sensitive ? 'window' : 'auto';
 }
 function outputsList() {
-  return [...BUILTIN.map(b => ({ id: b.id, enabled: builtinEnabled(b), sensitive: !!b.sensitive })), ...outputsCfg]
+  return [...BUILTIN.map(b => ({ id: b.id, enabled: builtinEnabled(b), sensitive: !!b.sensitive })), ...outputsCfg.map(o => ({ ...o }))]
     .map(o => ({ ...o, target: data.assignments[o.id] || defaultTarget(o), autoPick: data.autoPicks[o.id] }));
 }
 // Where every output belongs now. Auto's choices are remembered by display identity (autoPicks), so the same physical
@@ -83,6 +91,9 @@ function resolveAll() {
   }
   return { res, ds, match };
 }
+// Is this output's content private (sermon notes, stage messages, the livestream's look)? The two Foldbacks and the
+// church's confidence and livestream outputs. Used for placement and for routing the private live state.
+const sensitive = id => { const b = BUILTIN.find(x => x.id === id); return b ? !!b.sensitive : !!(custom(id) && custom(id).sensitive); };
 const nameOf = id => names[id] || (BUILTIN.find(b => b.id === id) || {}).name || (outputsCfg.find(o => o.id === id) || {}).name || id;
 const custom = id => outputsCfg.find(o => o.id === id) || null;
 
@@ -101,7 +112,9 @@ function setOutputs(list) {
     const kind = KINDS.includes(o.kind) ? o.kind : 'audience';
     const size = o.size && Number.isInteger(o.size.w) && Number.isInteger(o.size.h) && o.size.w >= 160 && o.size.h >= 160 && o.size.w <= 7680 && o.size.h <= 7680 ? { w: o.size.w, h: o.size.h } : null;
     out.push({ id: o.id, name: String(o.name || o.id).slice(0, 40), enabled: o.enabled !== false, kind, sensitive: kind !== 'audience',
-      onMissing: o.onMissing === 'hide' ? 'hide' : 'window', size, video: o.video !== false });
+      onMissing: o.onMissing === 'hide' ? 'hide' : 'window', size, video: o.video !== false, camera: o.camera === true,
+      // what a confidence output may be sent of the private live state (its own switches; main checks them again)
+      notes: kind === 'confidence' && o.notes === true, stageMsg: kind === 'confidence' && o.stageMsg !== false });
   }
   outputsCfg = out;
   names = {};
@@ -121,8 +134,12 @@ function state(openIds = []) {
   const nameByDisplay = id => { const k = Object.keys(match.byKey).find(x => match.byKey[x] === String(id)); const i = k && data.identities.find(x => x.key === k); return i ? i.name : `Display ${(byId.get(String(id)) || {}).n || '?'}`; };
   const displays = data.identities.map(i => {
     const st = match.status[i.key] || 'missing', on = st === 'connected' && byId.get(String(match.byKey[i.key]));
+    // a connected display that is not trusted: which connected displays it could be (identical ones), for Confirm
+    const twins = on && match.twin[i.key] ? ds.filter(d => String(d.label || '') === String(i.label || '') && Math.round(d.bounds.width * d.scaleFactor) === (i.size || [])[0] && Math.round(d.bounds.height * d.scaleFactor) === (i.size || [])[1])
+      .map(d => ({ id: String(d.id), n: (byId.get(String(d.id)) || {}).n || 0 })) : [];
     return { key: i.key, name: i.name, label: i.label, size: i.size, scale: i.scale, pos: i.pos, lastSeen: i.lastSeen, status: st,
       id: on ? String(on.d.id) : '', n: on ? on.n : 0, primary: !!(on && on.d.primary),
+      sure: !!(on && match.sure[i.key]), confirmed: !!i.confirmed, twin: !!match.twin[i.key], twins,
       candidates: (match.candidates[i.key] || []).map(id => ({ id, n: (byId.get(id) || {}).n || 0 })) };
   });
   const outputs = outputsList().map(o => {
@@ -136,14 +153,18 @@ function state(openIds = []) {
   for (const o of outputs) {
     if (o.state === 'missing' && o.target !== 'auto') warnings.push(`${o.name}: its display is not connected${custom(o.id) && custom(o.id).onMissing === 'hide' ? ' (hidden until it comes back)' : ' (shown in a window until it comes back)'}.`);
     if (o.state === 'ambiguous') warnings.push(`${o.name} is not shown on any display until you confirm which display is its display.`);
+    if (o.state === 'unconfirmed') warnings.push(`${o.name} is private to the platform or the livestream and is not shown full screen on a display that is not confirmed (${o.reason}).`);
   }
+  for (const d of displays) if (d.status === 'connected' && !d.sure) warnings.push(`${d.name}: identical displays were renumbered or moved. SanctuaryCue follows it by position for audience screens, but private outputs wait until you confirm it (Identify, then “It is display …”).`);
   const onDisplay = {};
   for (const o of outputs) if (o.state === 'display' && !o.auto) for (const n of o.on) (onDisplay[n] ||= []).push(o.name);
   for (const [n, list] of Object.entries(onDisplay)) if (list.length > 1) warnings.push(`${list.join(' and ')} are both chosen for ${n}: only one can be seen.`);
-  const open = outputs.filter(o => o.open);
-  const load = plan.estimateLoad(open.map(o => { const r = res[o.id], d = r && r.displays[0], c = custom(o.id);
-    return { w: d ? Math.round(d.bounds.width * d.scaleFactor) : c && c.size ? c.size.w : 960, h: d ? Math.round(d.bounds.height * d.scaleFactor) : c && c.size ? c.size.h : 540,
-      video: c ? c.video : o.id === 'main' || o.id === 'alt', own: !!c }; }));
+  // the load: every window that draws, copies on a group's other displays and the Stream and Production windows included
+  const wins = windowInfo().map(w => { const c = custom(w.id);
+    return { ...w, video: w.extra ? w.video !== false : c ? c.video : w.id === 'main' || w.id === 'alt', camera: w.extra ? !!w.camera : c ? c.camera : w.id === 'main' || w.id === 'alt',
+      name: w.extra ? w.name : nameOf(w.id) }; });
+  const load = plan.estimateLoad(wins);
+  for (const o of outputs) o.load = load.perOutput[o.id] || null;
   if (load.level !== 'ok') warnings.push(`The open screens may be ${load.level === 'over' ? 'more than' : 'close to what'} this computer can draw smoothly (${load.reasons.join(', ')}). Watch Diagnostics for dropped frames.`);
   return { displays, groups: data.groups.map(g => ({ ...g })), outputs, warnings, load, primary: String(primaryId()) };
 }
@@ -159,9 +180,17 @@ function register() {
     const t = store.parseTarget(text);
     if (!t || (t.identity && !data.identities.some(i => i.key === t.identity)) || (t.group && !data.groups.some(g => g.id === t.group)))
       return { ok: false, error: 'That display or group is not known on this computer.' };
-    data.assignments[id] = t; delete data.autoPicks[id];
+    let target = t;
+    const { match } = refresh();
+    // a display number (the Displays dialog) becomes the identity of that display, chosen by the operator now
+    if (t.display != null) { const k = Object.keys(match.byKey).find(x => match.byKey[x] === String(t.display)); if (k) target = { identity: k }; }
+    // choosing a display for an output is the operator vouching for it, unless it is an identical monitor SanctuaryCue
+    // is not sure of: then which physical display it is must be confirmed (Identify) first
+    if (target.identity) vouch(target.identity, match);
+    data.assignments[id] = target; delete data.autoPicks[id];
     if (b && typeof legacy === 'string') data.legacy[b.role] = str(legacy, 40);
-    saveNow(); log('info', `displays: ${nameOf(id)} → ${describeTarget(t)}`);
+    saveNow(); log('info', `displays: ${nameOf(id)} → ${describeTarget(target)}`);
+    changed('an output was assigned');
     return { ok: true };
   });
   ipc.handle('display-rename', 'main', (_e, key, name) => {
@@ -175,15 +204,16 @@ function register() {
     if (!data.identities.some(i => i.key === key) || match.status[key] === 'connected') return { ok: false, error: 'Only a display that is not connected can be forgotten.' };
     data.identities = data.identities.filter(i => i.key !== key);
     for (const g of data.groups) g.members = g.members.filter(k => k !== key);
-    for (const [o, t] of Object.entries(data.assignments)) if (t && t.identity === key) data.assignments[o] = 'auto';
+    for (const [o, t] of Object.entries(data.assignments)) if (t && t.identity === key) data.assignments[o] = fallback(o);
     for (const [o, k] of Object.entries(data.autoPicks)) if (k === key) delete data.autoPicks[o];
-    saveNow(); return { ok: true };
+    saveNow(); changed('a display was forgotten'); return { ok: true };
   });
   // the operator says which connected display a saved one is (after Identify): see display-registry.js confirm
   ipc.handle('display-confirm', 'main', (_e, key, displayId) => {
     const next = registry.confirm(data.identities, displaysNow(), key, displayId);
     if (!next) return { ok: false };
     data.identities = next; saveNow(); log('info', `displays: the operator confirmed which display ${(next.find(i => i.key === key) || {}).name} is`);
+    changed('a display was confirmed');
     return { ok: true };
   });
   ipc.handle('display-group', 'main', (_e, g) => {
@@ -196,15 +226,27 @@ function register() {
       let n = 1; while (data.groups.some(x => x.id === 'g' + n)) n++;
       grp = { id: 'g' + n, name, members: [] }; data.groups.push(grp);
     }
-    grp.name = name; grp.members = members; saveNow();
+    grp.name = name; grp.members = members;
+    { const { match } = refresh(); for (const k of members) vouch(k, match); }
+    saveNow(); changed('a group was changed');
     return { ok: true, id: grp.id };
   });
   ipc.handle('display-group-delete', 'main', (_e, id) => {
     if (!data.groups.some(g => g.id === id)) return { ok: false };
     data.groups = data.groups.filter(g => g.id !== id);
-    for (const [o, t] of Object.entries(data.assignments)) if (t && t.group === id) data.assignments[o] = 'auto';
-    saveNow(); return { ok: true };
+    for (const [o, t] of Object.entries(data.assignments)) if (t && t.group === id) data.assignments[o] = fallback(o);
+    saveNow(); changed('a group was deleted'); return { ok: true };
   });
+}
+// Where an output goes when the display or group chosen for it is taken away during a service: Auto for an audience
+// output (as 1.37.0), a window on the operator's monitor for a private one, so it is never moved onto another display.
+const fallback = id => sensitive(id) ? 'window' : 'auto';
+// The operator chose this display (for an output or a group): it counts as confirmed, if SanctuaryCue is sure which
+// connected display it is. Its current Electron id is remembered for the identical-monitor check.
+function vouch(key, match) {
+  const i = data.identities.find(x => x.key === key);
+  if (!i || match.status[key] !== 'connected' || !match.sure[key]) return false;
+  i.confirmed = true; i.lastId = String(match.byKey[key]); return true;
 }
 function describeTarget(t) {
   if (typeof t === 'string') return { auto: 'Auto', window: 'a window', none: 'not shown' }[t] || t;
@@ -219,5 +261,5 @@ function displayNames() {
   return out;
 }
 
-module.exports = { init, register, setOpenIds, resolveAll, setScreens, setOutputs, state, displayNames, nameOf, custom, BUILTIN, OUT_ID_RE,
+module.exports = { init, register, setOpenIds, setWindowInfo, onChanged, resolveAll, setScreens, setOutputs, state, displayNames, nameOf, custom, sensitive, fallback, BUILTIN, OUT_ID_RE,
   outputs: () => outputsCfg, flush: saveNow, _data: () => data };

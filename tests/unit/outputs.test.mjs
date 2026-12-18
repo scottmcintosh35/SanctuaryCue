@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const ctx = vm.createContext({ structuredClone, ASPECTS: { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3 }, layUsesSlide: () => false });
 const src = f => fs.readFileSync(new URL('../../app/js/' + f, import.meta.url), 'utf8');
 vm.runInContext(src('output/outputs.js') + '\n' + src('output/receivers.js') + `
-;globalThis.O = {OUT_BUILTIN, OUT_PRESETS, OUT_MAX, outNormalize, outFromPreset, outDuplicate, outDelete, outClean, outRender, outSensitive, outUniqueName, outAspectOk, screenState};`, ctx);
+;globalThis.O = {OUT_BUILTIN, OUT_PRESETS, OUT_MAX, outNormalize, outFromPreset, outDuplicate, outDelete, outClean, outRender, outSensitive, outUniqueName, outAspectOk, screenState, outPublicLive, outPrivatePayload, sameVideo};`, ctx);
 const O = ctx.O;
 const plain = v => JSON.parse(JSON.stringify(v));
 const screens = { output: { aspect: '4:3' }, alt: { aspect: '16:9', themeId: 'blue', showBg: false, showAlerts: true, showLogo: true, showTimer: false },
@@ -120,4 +120,106 @@ test('audience and livestream outputs never carry sermon notes or stage messages
   const r = O.outRender(O.outClean({ id: 'o5', name: 'Choir', kind: 'confidence', fb: { notes: false, stageMsg: false } }));
   assert.deepEqual([r.fb.notes, r.fb.stageMsg], [false, false]);
   assert.equal(O.outRender(O.outClean({ id: 'o6', name: 'Hall', kind: 'audience' })).fb, null, 'an audience output has no confidence settings at all');
+});
+
+/* ---- 1.37.1: public payloads, and the documented precedence of each output's own settings ---- */
+const PRIVATE = ['Point 1: private', 'Wrap up', 'Speaker: thank the band'];
+const leaks = v => PRIVATE.filter(t => JSON.stringify(v).includes(t));
+const P = (o = {}) => L({ slide: { text: '', notes: 'Speaker: thank the band', media: { id: 'm1' } }, next: { text: 'Verse 2', notes: 'Speaker: thank the band' }, pk: 'i1:3', ...o });
+
+test('the live state every screen is sent carries no sermon notes, stage messages or speaker notes', () => {
+  const pub = O.outPublicLive(P());
+  assert.deepEqual(leaks(pub), [], 'nothing private in the public payload');
+  assert.deepEqual([pub.notes, pub.stageMsg], [null, '']);
+  assert.equal(pub.slide.media.id, 'm1', 'the rest of the slide is kept'); assert.equal(pub.next.text, 'Verse 2');
+  // and what each kind of screen draws from it (the Output, Alternate, Stream, OBS, and the church's own outputs)
+  for (const v of ['main', 'alt', 'stream', 'obs']) assert.deepEqual(leaks(O.screenState(pub, v)), [], v);
+  for (const k of ['audience', 'stream']) assert.deepEqual(leaks(O.screenState(pub, 'custom', oc(k, { camera: 'main' }))), [], k);
+  assert.deepEqual(leaks(O.screenState(O.outPublicLive(P({ privacy: { text: 'Back soon', bg: {}, theme: {} } })), 'custom', oc('stream'))), [], 'privacy screen');
+  assert.deepEqual(leaks(O.outPublicLive(P({ slide: null, next: null }))), [], 'no slide');
+});
+
+test('the private part goes only to confidence outputs, and only what each one\'s switches allow', () => {
+  const lib = [...O.outNormalize([]),
+    O.outClean({ id: 'pastor1', name: 'Pastor', kind: 'confidence', fb: { notes: true } }),
+    O.outClean({ id: 'choir1', name: 'Choir', kind: 'confidence', fb: { notes: false, stageMsg: false } }),
+    O.outClean({ id: 'band1', name: 'Band', kind: 'confidence' }),
+    O.outClean({ id: 'live1', name: 'Livestream', kind: 'stream' }), O.outClean({ id: 'hall1', name: 'Hall', kind: 'audience' }),
+    O.outClean({ id: 'off1', name: 'Off', kind: 'confidence', enabled: false, fb: { notes: true } })];
+  const r = plain(O.outPrivatePayload(P(), { foldback: {}, foldback2: { notes: false } }, lib));
+  assert.deepEqual(Object.keys(r).sort(), ['band1', 'choir1', 'fb1', 'fb2', 'pastor1'], 'no entry for audience, livestream or switched-off outputs');
+  assert.deepEqual([r.fb1.notes.text, r.fb1.stageMsg], ['Point 1: private', 'Wrap up'], 'the Foldback shows both, as before');
+  assert.deepEqual([r.fb2.notes, r.fb2.stageMsg], [null, 'Wrap up'], 'Foldback 2 with notes switched off');
+  assert.deepEqual([r.pastor1.notes.text, r.pastor1.stageMsg], ['Point 1: private', 'Wrap up']);
+  assert.deepEqual([r.choir1.notes, r.choir1.stageMsg], [null, ''], 'the choir: neither');
+  assert.deepEqual([r.band1.notes, r.band1.stageMsg], [null, 'Wrap up'], 'a confidence monitor: no sermon notes unless switched on');
+  assert.deepEqual([r.pastor1.slideNotes, r.pastor1.pk], ['Speaker: thank the band', 'i1:3'], 'speaker notes for the slide they belong to');
+});
+
+test('precedence: custom size > output aspect > own item > live item; output theme > own item theme > live theme', () => {
+  const own = { slide: { text: 'Lobby' }, theme: { id: 'ownTheme' }, bg: { kind: 'image' }, aspect: '4:3' };
+  const lv = L({ aspect: '16:10' });
+  const cases = [
+    [{}, '16:10', 'main'], [{ aspect: '21:9' }, '21:9', 'main'], [{ aspect: '21:9', size: { w: 1280, h: 1024 } }, '1280:1024', 'main'],
+    [{ themeId: 'blue', theme: { id: 'blue' } }, '16:10', 'blue'],
+    [{ source: 'own', own }, '4:3', 'ownTheme'], [{ source: 'own', own, aspect: '16:9' }, '16:9', 'ownTheme'],
+    [{ source: 'own', own, themeId: 'blue', theme: { id: 'blue' }, size: { w: 800, h: 600 } }, '800:600', 'blue'],
+  ];
+  for (const [x, aspect, theme] of cases) {
+    const S = O.screenState(lv, 'custom', oc('audience', x));
+    assert.deepEqual([S.aspect, S.theme.id], [aspect, theme], JSON.stringify(x));
+  }
+  // the built-in Alternate output keeps 1.36's rule (its own item's aspect wins)
+  assert.equal(O.screenState(L({ screens: { alt: { aspect: '16:9' } }, altOwn: own }), 'alt').aspect, '4:3');
+  // a livestream output: 16:9 unless it has its own shape, the Stream theme unless it has its own, and its privacy
+  // screen at its own shape
+  assert.deepEqual([O.screenState(lv, 'custom', oc('stream')).aspect, O.screenState(lv, 'custom', oc('stream')).theme.id], ['16:9', 'lower']);
+  assert.equal(O.screenState(lv, 'custom', oc('stream', { size: { w: 1080, h: 1920 }, themeId: 't', theme: { id: 't' } })).theme.id, 't');
+  const priv = { bg: { kind: 'color', color: '#000' }, text: 'Back soon', theme: { id: 'p' } };
+  assert.equal(O.screenState(L({ privacy: priv }), 'custom', oc('stream', { size: { w: 1080, h: 1920 } })).aspect, '1080:1920', 'a portrait stream output keeps its shape under Privacy Lock');
+  assert.equal(O.screenState(L({ privacy: priv }), 'custom', oc('stream')).aspect, '16:9');
+});
+
+test('layers: words, backgrounds, logo, alerts, timer and camera, each combination', () => {
+  const layerKeys = ['slide', 'bg', 'logo', 'alerts', 'timer'];
+  for (let mask = 0; mask < 32; mask++) for (const camera of ['none', 'main']) {
+    const layers = Object.fromEntries(layerKeys.map((k, i) => [k, !!(mask & (1 << i))]));
+    const S = O.screenState(L(), 'custom', oc('audience', { layers, camera }));
+    const what = JSON.stringify({ layers, camera });
+    assert.equal(!!S.clearText, !layers.slide, 'words ' + what);
+    if (camera === 'main') assert.equal(S.bg.kind, 'camera', 'the camera layer is not turned off by Backgrounds off ' + what);
+    else assert.equal(!!S.clearBg, !layers.bg, 'backgrounds ' + what);
+    assert.equal(!!(S.logo && S.logo.show), layers.logo, 'logo ' + what);
+    assert.equal(S.message, layers.alerts ? 'Car lights on' : '', 'alerts ' + what);
+    assert.equal(S.timer.showOnOutput, layers.timer, 'timer ' + what);
+    assert.equal(O.screenState(L({ black: true }), 'custom', oc('audience', { layers, camera })).black, true, 'black wins ' + what);
+    assert.equal(O.screenState(L({ outputOff: true }), 'custom', oc('audience', { layers, camera })).black, true, 'Output off wins ' + what);
+  }
+  // an output theme's own background replaces the live background, unless Backgrounds is off
+  const tb = { id: 'tb', bg: { kind: 'image', mediaId: 'themeBg' } };
+  assert.equal(O.screenState(L(), 'custom', oc('audience', { themeId: 'tb', theme: tb })).bg.mediaId, 'themeBg');
+  assert.equal(O.screenState(L(), 'custom', oc('audience', { themeId: 'tb', theme: tb, layers: { bg: false } })).clearBg, true);
+});
+
+test('words off also keeps the words out of a camera layout\'s slide box', () => {
+  const keep = O.screenState; ctx.layUsesSlide = bg => bg && bg.kind === 'layout';
+  try {
+    const cams = { main: { layout: { id: 'lay1', boxes: [{ k: 'slide' }] } } };
+    const on = keep(L({ cams }), 'custom', oc('audience', { camera: 'main' }));
+    assert.equal(on.bg.slide.slide.text, 'Amazing grace', 'words on: in the layout box');
+    const off = keep(L({ cams }), 'custom', oc('audience', { camera: 'main', layers: { slide: false } }));
+    assert.equal(off.bg.slide.slide, null, 'words off: not in the layout box either');
+  } finally { ctx.layUsesSlide = () => false; }
+});
+
+test('independent media: the Output\'s video controls reach an output only while it shows the same video', () => {
+  const vid = { kind: 'video', mediaId: 'v' }, nc = (o = {}) => L({ cams: {}, ...o });
+  assert.equal(O.sameVideo(O.screenState(nc(), 'main').bg, vid), true, 'the Output follows');
+  assert.equal(O.sameVideo(O.screenState(nc(), 'custom', oc('audience')).bg, vid), true, 'an output showing the service\'s video follows');
+  const tv = { id: 'tv', bg: { kind: 'video', mediaId: 'themeVideo' } };
+  assert.equal(O.sameVideo(O.screenState(nc({ slide: { text: 'x' } }), 'custom', oc('audience', { themeId: 'tv', theme: tv })).bg, vid), false, 'its theme\'s own video plays on its own');
+  const own = { slide: { text: 'Lobby' }, theme: {}, bg: { kind: 'video', mediaId: 'v' }, aspect: '' };
+  // an own output is never driven by the Output's controls, even with the same file (receivers.js: !ownNow)
+  assert.equal(!!O.screenState(L(), 'custom', oc('audience', { source: 'own', own, camera: 'none' })).slide, true);
+  assert.equal(O.sameVideo(O.screenState(L(), 'custom', oc('audience', { camera: 'main' })).bg, vid), false, 'a camera layer is not a video');
 });

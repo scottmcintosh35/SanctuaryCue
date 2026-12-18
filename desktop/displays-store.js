@@ -4,7 +4,8 @@
 // No Electron here: the file is read and written by path, so it is unit tested (tests/unit/displays-store.test.mjs).
 //
 // { format: 'sanctuarycue-displays', v: 1,
-//   identities: [{ key, name, label, size: [w, h], scale, pos: [x, y], lastSeen }],   (display-registry.js)
+//   identities: [{ key, name, label, size: [w, h], scale, pos: [x, y], lastSeen, lastId, confirmed }],   (display-registry.js)
+//   trust: 1   (1.37.1) the identities carry `confirmed`; a 1.37.0 file is migrated once (see migrateTrust)
 //   assignments: { outputId: target },   target: 'auto' | 'window' | 'none' | { identity } | { group } | { display }
 //   groups: [{ id, name, members: [identity key] }],   one output shown on several displays
 //   autoPicks: { outputId: identity key },              the display Auto chose, kept across renumbering
@@ -19,7 +20,7 @@ const ID_RE = /^[a-z0-9]{1,24}$/i;
 const ROLE_OUT = { output: 'main', alt: 'alt', foldback: 'fb1', foldback2: 'fb2' };
 const LIMITS = { identities: 64, groups: 32, members: 16, assignments: 256, name: 40, label: 120 };
 
-const empty = () => ({ format: FORMAT, v: 1, identities: [], assignments: {}, groups: [], autoPicks: {}, legacy: {} });
+const empty = () => ({ format: FORMAT, v: 1, trust: 1, identities: [], assignments: {}, groups: [], autoPicks: {}, legacy: {} });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 // text from the file, with control characters (line breaks, escape codes) made spaces, and cut to a length
 const str = (v, max) => (typeof v === 'string' ? [...v].map(ch => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, max) : '');
@@ -58,7 +59,9 @@ function validate(raw) {
     ids.add(i.key); return true;
   }).map(i => ({ key: i.key, name: str(i.name, LIMITS.name) || 'Display', label: str(i.label, LIMITS.label),
     size: pair(i.size, 1, 32768), scale: Number.isFinite(i.scale) && i.scale >= 0.25 && i.scale <= 8 ? i.scale : 1,
-    pos: pair(i.pos, -200000, 200000), lastSeen: Number.isFinite(i.lastSeen) ? i.lastSeen : 0 }));
+    pos: pair(i.pos, -200000, 200000), lastSeen: Number.isFinite(i.lastSeen) ? i.lastSeen : 0,
+    lastId: (typeof i.lastId === 'string' || typeof i.lastId === 'number') && /^-?\d{1,20}$/.test(String(i.lastId)) ? String(i.lastId) : '',
+    confirmed: i.confirmed === true }));
   const gids = new Set();
   data.groups = (Array.isArray(raw.groups) ? raw.groups : []).slice(0, LIMITS.groups).filter(g => {
     if (!isObj(g) || typeof g.id !== 'string' || !ID_RE.test(g.id) || gids.has(g.id)) { problems.push('a group without a usable id'); return false; }
@@ -74,7 +77,21 @@ function validate(raw) {
   for (const [k, v] of Object.entries(isObj(raw.autoPicks) ? raw.autoPicks : {})) if (ID_RE.test(k) && typeof v === 'string' && ids.has(v)) data.autoPicks[k] = v;
   data.legacy = {};
   for (const r of Object.keys(ROLE_OUT)) if (isObj(raw.legacy) && typeof raw.legacy[r] === 'string') data.legacy[r] = str(raw.legacy[r], 40);
+  migrateTrust(data);
   return { data, problems };
+}
+// 1.37.0 → 1.37.1: a display the operator already used (chosen for an output, a member of a group, or kept by Auto)
+// counts as confirmed, so a church's confidence monitors keep working after the update. Displays that were only seen
+// are not: a private output is never put on them until the operator chooses or confirms them. Runs once (trust: 1).
+function migrateTrust(data) {
+  if (data.trust === 1) return false;
+  const used = new Set();
+  for (const t of Object.values(data.assignments)) if (t && t.identity) used.add(t.identity);
+  for (const g of data.groups) for (const k of g.members) used.add(k);
+  for (const k of Object.values(data.autoPicks)) used.add(k);
+  for (const i of data.identities) if (used.has(i.key)) i.confirmed = true;
+  data.trust = 1;
+  return true;
 }
 
 // Reads the file. A missing file is a fresh start; a damaged one is kept aside (displays.json.damaged) and reported,
@@ -127,4 +144,4 @@ function adoptScreens(data, screens, displays) {
   return changed;
 }
 
-module.exports = { FORMAT, ROLE_OUT, LIMITS, empty, validate, load, save, cleanTarget, parseTarget, targetText, adoptScreens, ID_RE };
+module.exports = { FORMAT, ROLE_OUT, LIMITS, empty, validate, load, save, cleanTarget, parseTarget, targetText, adoptScreens, migrateTrust, ID_RE };

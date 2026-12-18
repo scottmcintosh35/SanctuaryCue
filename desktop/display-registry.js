@@ -14,7 +14,17 @@
 // number or connector, so nothing better is possible, and guessing could put a confidence monitor's notes or the
 // livestream on the room's projector.
 //
-// identity: { key, name, label, size: [w, h] (pixels), scale, pos: [x, y], lastSeen }
+// identity: { key, name, label, size: [w, h] (pixels), scale, pos: [x, y], lastSeen, lastId, confirmed }
+//   lastId (1.37.1): the Electron id the display had when SanctuaryCue was last sure of it
+//   confirmed (1.37.1): the operator vouched for this display (chose it for an output, confirmed it after Identify,
+//              put it in a group, or the 1.37.0 file already used it). Confidence, pastor and livestream outputs go
+//              automatically only to confirmed displays.
+//
+// Trust (1.37.1): a connected identity is "sure" when nothing about it could be another display: no other saved or
+// connected display has the same name and resolution, or (for identical monitors) both its Electron id and its
+// position are the ones it had when SanctuaryCue was last sure of it. Identical monitors that were renumbered, swapped
+// positions or were rearranged are matched (audience outputs follow them by position, as 1.37.0 did) but are not sure:
+// private outputs wait for the operator to confirm them.
 // display (normalised from Electron): { id, label, w, h, scale, x, y, primary }
 
 const KEY_RE = /^[a-z0-9]{1,24}$/i;
@@ -75,7 +85,24 @@ function match(identities, displays) {
   }
   const held = new Set(Object.values(candidates).flat());
   const unknown = ds.filter(d => freeD.has(d.id) && !held.has(d.id)).map(d => d.id);
-  return { byKey, status, candidates, unknown };
+  // trust: is each matched identity certainly that display? (see the top of this file)
+  const sure = {}, twin = {}, confirmed = {};
+  for (const i of ids) {
+    if (i.confirmed === true) confirmed[i.key] = true;
+    if (status[i.key] !== 'connected') continue;
+    const d = ds.find(x => x.id === byKey[i.key]);
+    const t = ids.some(o => o.key !== i.key && String(o.label || '') === String(i.label || '') && Array.isArray(o.size) && Array.isArray(i.size) && o.size[0] === i.size[0] && o.size[1] === i.size[1])
+      || ds.some(o => o.id !== d.id && o.label === d.label && o.w === d.w && o.h === d.h);
+    twin[i.key] = t;
+    sure[i.key] = !t || (String(i.lastId || '') === d.id && samePos(i, d));
+  }
+  return { byKey, status, candidates, unknown, sure, twin, confirmed };
+}
+// Is this connected display one a private output may be put on without asking? Its identity is matched, sure and
+// confirmed. Returns the identity key, or ''.
+function trustedKey(m, displayId) {
+  const k = Object.keys(m.byKey || {}).find(x => m.byKey[x] === String(displayId));
+  return k && m.sure && m.sure[k] && m.confirmed && m.confirmed[k] ? k : '';
 }
 
 // A short key no other identity has.
@@ -102,11 +129,14 @@ function learn(identities, displays, now = Date.now()) {
   for (const i of out) {
     const id = m.byKey[i.key]; if (!id) continue;
     const d = ds.find(x => x.id === id);
-    Object.assign(i, { label: d.label, size: [d.w, d.h], scale: d.scale, pos: [d.x, d.y], lastSeen: now });
+    // an identical monitor that is not sure keeps the id and position it was last sure of: only the operator's
+    // confirmation makes it sure again (otherwise the next look would trust a guess)
+    if (m.sure[i.key]) Object.assign(i, { label: d.label, size: [d.w, d.h], scale: d.scale, pos: [d.x, d.y], lastSeen: now, lastId: d.id });
+    else i.lastSeen = now;
   }
   for (const id of m.unknown) {
     const d = ds.find(x => x.id === id);
-    out.push({ key: newKey(out), name: defaultName(d, out), label: d.label, size: [d.w, d.h], scale: d.scale, pos: [d.x, d.y], lastSeen: now });
+    out.push({ key: newKey(out), name: defaultName(d, out), label: d.label, size: [d.w, d.h], scale: d.scale, pos: [d.x, d.y], lastSeen: now, lastId: d.id, confirmed: false });
   }
   return { identities: out, match: match(out, ds) };
 }
@@ -121,9 +151,11 @@ function confirm(identities, displays, key, displayId) {
   const i = out.find(x => x.key === key);
   if (!d || !i) return null;
   const before = match(out, ds);
-  for (const o of out) if (o !== i && before.byKey[o.key] === d.id) o.pos = null;
-  Object.assign(i, { label: d.label, size: [d.w, d.h], scale: d.scale, pos: [d.x, d.y], lastSeen: Date.now() });
+  for (const o of out) if (o !== i && before.byKey[o.key] === d.id) { o.pos = null; o.lastId = ''; }
+  // another identity that was last sure of this display's id gives it up (the operator says it is this one)
+  for (const o of out) if (o !== i && String(o.lastId || '') === d.id) o.lastId = '';
+  Object.assign(i, { label: d.label, size: [d.w, d.h], scale: d.scale, pos: [d.x, d.y], lastSeen: Date.now(), lastId: d.id, confirmed: true });
   return out;
 }
 
-module.exports = { match, learn, confirm, norm, newKey, defaultName, KEY_RE };
+module.exports = { match, learn, confirm, trustedKey, norm, newKey, defaultName, KEY_RE };

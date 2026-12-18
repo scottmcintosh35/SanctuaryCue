@@ -76,7 +76,8 @@ test('groups: one output on several displays; a member unplugged leaves the othe
   assert.deepEqual(where(one, 'main'), [3]);
   const none = resolve(outs, [main], 1, { byKey: {}, status: {} }, groups);
   assert.equal(none.main.state, 'missing');
-  assert.equal(resolve([{ id: 'x', target: { group: 'gone' } }], [main], 1, {}, groups).x.reason, 'its group has no displays');
+  assert.equal(resolve([{ id: 'x', target: { group: 'gone' } }], [main], 1, {}, groups).x.reason, 'its group no longer exists');
+  assert.equal(resolve([{ id: 'x', target: { group: 'empty' } }], [main], 1, {}, { empty: [] }).x.reason, 'its group has no displays');
 });
 
 test('switched off, not shown and in a window', () => {
@@ -96,7 +97,7 @@ test('load estimate: a warning well before the computer is overloaded', () => {
   const two = estimateLoad([fourK, fourK]);
   assert.equal(two.level, 'high', 'two 4K screens with video: check it'); assert.equal(two.videoHd, 8);
   const three = estimateLoad([fourK, fourK, { w: 1920, h: 1080, video: true }]);
-  assert.equal(three.level, 'over'); assert.match(three.reasons[0], /video on about 9 full-HD screens/);
+  assert.equal(three.level, 'over'); assert.match(three.reasons[0], /moving pictures on about 9 full-HD screens/);
   assert.equal(estimateLoad(Array.from({ length: 10 }, () => ({ w: 1280, h: 720 }))).level, 'high');
   assert.equal(estimateLoad([fourK]).memMB, 120);
   assert.equal(estimateLoad(null).level, 'ok');
