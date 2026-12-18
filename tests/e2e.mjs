@@ -921,7 +921,7 @@ test('outputs 1.37.1: each output keeps its own theme, aspect ratio and size, an
     const r = await page.run(`await importStock(); const vid = db.media.find(x => x.type === 'video');
       const t = db.themes.find(x => x.id !== db.settings.defaultThemeId);
       const a = outFromPreset('overflow', db.outputs); a.themeId = t.id; a.aspect = '4:3'; db.outputs.push(a);
-      const b = outFromPreset('fellowship', db.outputs); b.size = {w: 1024, h: 768}; db.outputs.push(b);
+      const b = outFromPreset('fellowship', db.outputs); b.size = {w: 800, h: 600}; db.outputs.push(b);
       const lob = outFromPreset('lobby', db.outputs); lob.ownItem = svc().items.find(i => i.type === 'text').id; db.outputs.push(lob);
       save(); syncScreens(); for (const o of [a, b, lob]) { await host.displayAssign(o.id, 'window'); await openOutputWin(o.id); }
       const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 0);
@@ -929,8 +929,8 @@ test('outputs 1.37.1: each output keeps its own theme, aspect ratio and size, an
     const ca = await connect(u => u.includes('id=' + r.a)), cb = await connect(u => u.includes('id=' + r.b)), cl = await connect(u => u.includes('id=' + r.lob));
     const shape = c => c.run(`const s = document.querySelector('.stage'); return s ? Math.round(s.offsetWidth / s.offsetHeight * 100) / 100 : 0;`);
     eq(await shape(ca), 1.33, 'the overflow at its own 4:3');
-    eq(await shape(cb), 1.33, 'the fellowship hall at its custom 1024×768');
-    eq((await outWinsInfo()).find(w => w.url.includes(r.b)).content, [1024, 768], 'drawn at exactly that size');
+    eq(await shape(cb), 1.33, 'the fellowship hall at its custom 800×600');
+    eq((await outWinsInfo()).find(w => w.url.includes(r.b)).content, [800, 600], 'drawn at exactly that size');
     // the Output's video controls: pause reaches the overflow (it shows the same video), not the lobby (its own item)
     const playing = c => c.run(`const v = [...document.querySelectorAll('video')].find(v => v.src && v.closest('.stage')); return v ? !v.paused : null;`);
     await page.run(`vidCmd('pause'); ${W(800)} return 1;`);
