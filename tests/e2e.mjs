@@ -626,9 +626,13 @@ test('outputs 1.37: several outputs of the church\'s own at once, each in its ow
   ok(wins.every(w => w.pid && w.pid !== w.mainPid), 'each output runs in a process of its own, not the console\'s: ' + JSON.stringify(wins.map(w => [w.pid, w.mainPid])));
   ok(new Set(wins.map(w => w.pid)).size === 3, 'and not in each other\'s');
   const lobWin = wins.find(w => w.url.includes(ids.lob));
-  // exactly that size inside, unless the monitor is smaller (Windows keeps a window within the work area)
-  const work = await inMain(`(() => process.mainModule.require('electron').screen.getPrimaryDisplay().workAreaSize.height)()`);
-  ok(lobWin.content[0] === 1280 && (lobWin.content[1] === 1024 || (work < 1060 && lobWin.content[1] >= work - 60)), 'a custom size gives a window that size inside: ' + lobWin.content);
+  // exactly that size inside, unless the monitor is smaller: Windows keeps a window within the work area (the CI
+  // runner's screen is smaller than 1280 x 1024), and the output is then drawn at its shape in what it gets
+  const work = await inMain(`(() => process.mainModule.require('electron').screen.getPrimaryDisplay().workAreaSize)()`);
+  const [cw, ch] = lobWin.content, fits = 1280 <= work.width && 1024 + 60 <= work.height;
+  ok(fits ? cw === 1280 && ch === 1024
+    : cw <= 1280 && ch <= 1024 && cw <= work.width && ch <= work.height && (cw === 1280 || cw >= work.width - 60) && (ch === 1024 || ch >= work.height - 60),
+  `a custom size gives a window that size inside (or as much of it as the work area ${work.width}x${work.height} allows): ${lobWin.content}`);
   const over = await connect(u => u.includes('id=' + ids.over)), nur = await connect(u => u.includes('id=' + ids.nur)), lob = await connect(u => u.includes('id=' + ids.lob));
   const o = await over.run(`return {t: document.title, txt: document.querySelector('.layer.txt').innerText, theme: JSON.stringify(document.querySelector('.stage').className)};`);
   ok(/Overflow Room/.test(o.t) && o.txt.toLowerCase().includes(ids.song.toLowerCase()), 'Overflow Room shows the live song: ' + JSON.stringify(o));
