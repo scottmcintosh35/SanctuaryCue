@@ -67,7 +67,24 @@ no physical monitor, projector, dock or camera was used. The hardware checks sti
   again sets them once more from how the displays are used (a *May show* chosen by hand in between is lost).
 
 ### Tests
-TESTS_PLACEHOLDER
+All of these ran on one Windows 11 PC with **simulated** displays (Windows' list of displays replaced by made-up ones,
+full screen and window positions pretended), simulated cameras and a simulated low disk. They show the logic does the
+right thing; they cannot show what a graphics driver, a dock or Windows' own window placement does with real monitors.
+
+- ESLint: 0 errors (2 old warnings in `tests/stress.mjs`).
+- Unit tests: 145 passed (133 in 1.37.1). New: `display-auth` (8: a private Auto output losing its display while a
+  confirmed public display is free; another authorized display not taken; confirmed is not authorized; audience Auto;
+  a window on a public display; a window spanning the operator's and a public display, the border tolerance, a
+  full-screen window larger than its display; operator displays; the migration, its downgrade path), `outputs` (nested
+  presentation payloads; Choir Monitor), `frame-gate` (the 1.37.1 e2e race reproduced; 50 randomized sequences).
+- End-to-end tests: 74 (73 in 1.37.1). Full run: 73 passed, 1 failed: the library migration test compared each output
+  exactly, and 1.37.2 adds the `pv: 2` marker; the test now expects it and passes. New: "displays 1.37.2…" (a private
+  Auto output losing its display while a confirmed public display is free; dragged onto, and spanning, a public
+  display; a delayed show while the output is set to stay hidden, and while it closes; this test fails without the
+  delayed-show fix). The 1.37.1 display tests now space the simulated displays apart (a real window made full screen
+  on a simulated display takes the real monitor's size) and set *May show*. The camera back-pressure test passed.
+- QR, release-file and security tests (9 passed): all passed.
+- Local build, SBOM, checksums and `verify-release`, and the stress tests (60 minutes and four hours, six outputs): running; their results are added here before release. The eight-hour `npm run test:endurance` was added but not run.
 
 ## 1.37.1: reliability and privacy hardening for the Display Manager (18 December 2026)
 
