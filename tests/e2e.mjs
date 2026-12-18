@@ -775,6 +775,10 @@ const fakeDisplays = list => inMain(`(() => { const s = ${SCR}; globalThis.__rea
 const realDisplays = () => inMain(`(() => { const s = ${SCR}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; return 1; })()`);
 // in the main process: the window of an output (by id), and (to simulate Windows putting it full screen somewhere)
 // its reported bounds and full-screen state replaced until `unfake`
+// A value as a JavaScript literal inside code run in the main process: JSON, with the characters that could end a string
+// or a script escaped (CodeQL js/bad-code-sanitization).
+const CHARS = { '<': '\\u003C', '>': '\\u003E', '/': '\\u002F', '\u2028': '\\u2028', '\u2029': '\\u2029' };
+const lit = v => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, c => CHARS[c]);
 const winOf = id => `require('electron').BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('id=${id}') && !x.webContents.getURL().includes('copy=1'))`;
 const pretendFullScreenOn = (id, x) => inMain(`(() => { const require = process.mainModule.require, w = ${winOf(id)}, p = require('electron').screen.getPrimaryDisplay();
   w.getBounds = () => ({x: p.bounds.x + p.bounds.width + ${x}, y: p.bounds.y, width: 1280, height: 720}); w.isFullScreen = () => true; return w.isVisible(); })()`);
@@ -830,7 +834,7 @@ test('displays 1.37.1: a private Auto output meets identical displays that are n
     eq(outOf(st, ids.stream).state, 'unconfirmed', 'the livestream output on Auto is not put on either');
     eq(outOf(st, ids.over).state, 'display', 'the overflow (an audience output) on Auto is placed as before');
     ok(st.warnings.some(w => /Livestream is private to the platform or the livestream/.test(w)), 'the Display Manager says why');
-    await page.run(`await openOutputWin(${JSON.stringify(ids.stream)}); ${W(2500)} return 1;`);
+    await page.run(`await openOutputWin(${lit(ids.stream)}); ${W(2500)} return 1;`);
     let ws = await winState(ids.stream);
     eq([ws.full, ws.onPrimary], [false, true], 'opened as a window on the operator\'s monitor, not full screen');
     // the operator confirms one. 1.37.2: knowing which display it is does not let the livestream onto it
@@ -893,11 +897,11 @@ test('displays 1.37.2: a private Auto output losing its display is never moved t
     const A = st.displays.find(d => d.id === '971'), B = st.displays.find(d => d.id === '972');
     // B: the overflow room (chosen for an audience output: confirmed, and set for audience screens). A: set for the livestream.
     await page.run(`await host.displayAssign(${JSON.stringify(ids.over)}, 'id:${B.key}'); await host.displayConfirm(${JSON.stringify(A.key)}, '971');
-      await host.displayUse(${JSON.stringify(A.key)}, 'stream'); await host.displayAssign(${JSON.stringify(ids.stream)}, 'auto'); return 1;`);
+      await host.displayUse(${JSON.stringify(A.key)}, 'stream'); await host.displayAssign(${lit(ids.stream)}, 'auto'); return 1;`);
     st = await dmState();
     eq([st.displays.find(d => d.key === B.key).use, st.displays.find(d => d.key === B.key).confirmed, st.displays.find(d => d.key === A.key).use], ['audience', true, 'stream'], 'B is a confirmed public display, A is for the livestream');
     eq(outOf(st, ids.stream).on, [A.name], 'the livestream on Auto takes the display set for it');
-    await page.run(`await openOutputWin(${JSON.stringify(ids.stream)}); ${W(2500)} return 1;`);
+    await page.run(`await openOutputWin(${lit(ids.stream)}); ${W(2500)} return 1;`);
     ok(await pretendFullScreenOn(ids.stream, 0), 'showing full screen on A');
     // A unplugged while B (confirmed, public) stays: hidden at once, then a window on the operator's monitor, never on B
     const at = await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(), require = process.mainModule.require; s.getAllDisplays = () => [p, ${fakeD(972, GAP, 'TEST AUTH B')}];
@@ -925,13 +929,13 @@ test('displays 1.37.2: a private Auto output losing its display is never moved t
     // must not show the window afterwards
     const held = await inMain(`(async () => { const require = process.mainModule.require, w = ${winOf(ids.stream)}, win = ${WIN}, dm = ${DM};
       w.hide(); win.placeScreens('test: a placement with a show pending');
-      dm.setOutputs(dm.outputs().map(o => o.id === ${JSON.stringify(ids.stream)} ? {...o, onMissing: 'hide'} : o));
+      dm.setOutputs(dm.outputs().map(o => o.id === ${lit(ids.stream)} ? {...o, onMissing: 'hide'} : o));
       let seen = false; for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 50)); if (w.isVisible()) seen = true; } return seen; })()`);
     eq(held, false, 'set to stay hidden during recovery: the pending show did not bring it back');
     // and a window closing while a show is pending is never shown again
-    await inMain(`(() => { const dm = ${DM}; dm.setOutputs(dm.outputs().map(o => o.id === ${JSON.stringify(ids.stream)} ? {...o, onMissing: 'window'} : o)); return 1; })()`);
+    await inMain(`(() => { const dm = ${DM}; dm.setOutputs(dm.outputs().map(o => o.id === ${lit(ids.stream)} ? {...o, onMissing: 'window'} : o)); return 1; })()`);
     const closing = await inMain(`(async () => { const require = process.mainModule.require, w = ${winOf(ids.stream)}, win = ${WIN};
-      w.hide(); win.placeScreens('test: a placement with a show pending'); win.closeOutput(${JSON.stringify(ids.stream)});
+      w.hide(); win.placeScreens('test: a placement with a show pending'); win.closeOutput(${lit(ids.stream)});
       let seen = false; for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 50)); if (!w.isDestroyed() && w.isVisible()) seen = true; } return seen; })()`);
     eq(closing, false, 'closed during recovery: never shown again while it closed');
   } finally {
