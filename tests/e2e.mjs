@@ -1854,7 +1854,7 @@ test('credentials: no PIN, key or camera password in the logs of the whole run',
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
   const i = await page.run(`return await host.remoteInfo();`);
   const found = [['PIN', i.pin], ['control-link key', i.apiKey], ['OBS key', i.obsKey], ['camera password', 'wrong-pass-123'], ...SECRETS_USED.map(s => ['camera password', s])]
-    .filter(([, v]) => v && v.length >= 4 && new RegExp(`(^|[^\\d\\w])${v.replace(/[-]/g, '\\-')}([^\\d\\w]|$)`).test(logs)).map(([k]) => k);
+    .filter(([, v]) => v && v.length >= 4 && new RegExp(`(^|[^\\d\\w])${v.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}([^\\d\\w]|$)`).test(logs)).map(([k]) => k);
   eq(found, [], 'none in the logs');
   ok(!/[?&](pin|key)=(?!\*\*\*)[^&\s]/.test(logs), 'addresses in the log have their pin= and key= hidden');
 });
@@ -1881,7 +1881,7 @@ test('closing the app saves a backup of the latest changes, and finishes a recor
   let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
   ok(gone, 'the app closed after the backup');
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
-  ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.()]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
+  ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
   const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete');
 });
 

@@ -1,6 +1,6 @@
 "use strict";
 /* --- OBS Studio: switch scenes through OBS's own WebSocket server (Tools → WebSocket Server Settings) --- */
-const OBSC = {ws: null, ok: false, scenes: [], err: '', last: '', reqs: {}, n: 0, retry: null};
+const OBSC = {ws: null, ok: false, scenes: [], err: '', last: '', reqs: new Map(), n: 0, retry: null};
 const obsCfg = () => db.settings.obs || {};
 const obsPw = () => localStorage.getItem('sanctuary-obs-pw') || '';
 async function sha256b64(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return btoa(String.fromCharCode(...new Uint8Array(b))); }
@@ -16,7 +16,7 @@ function obsConnect(){
       ws.send(JSON.stringify({op: 1, d: id})); }
     else if (m.op === 2) { OBSC.ok = true; OBSC.err = ''; host && host.log && host.log('info', 'OBS connected'); await obsLoadScenes(); renderObsState(); }
     else if (m.op === 5 && /^Scene(Created|Removed|NameChanged)$/.test(m.d.eventType)) obsLoadScenes();
-    else if (m.op === 7) { const r = OBSC.reqs[m.d.requestId]; if (r) { delete OBSC.reqs[m.d.requestId]; m.d.requestStatus.result ? r.ok(m.d.responseData || {}) : r.no(new Error(m.d.requestStatus.comment || 'OBS said no')); } }
+    else if (m.op === 7) { const r = OBSC.reqs.get(m.d.requestId); if (r) { OBSC.reqs.delete(m.d.requestId); m.d.requestStatus.result ? r.ok(m.d.responseData || {}) : r.no(new Error(m.d.requestStatus.comment || 'OBS said no')); } }
   };
   ws.onclose = e => { const was = OBSC.ok; OBSC.ok = false; OBSC.ws = null;
     if (e.code === 4009) OBSC.err = 'Wrong OBS password'; else if (!OBSC.err || was || OBSC.err === 'Connecting…') OBSC.err = 'OBS isn’t running, or its WebSocket server is off';
@@ -25,8 +25,8 @@ function obsConnect(){
 }
 function obsReq(type, data){
   return new Promise((ok, no) => { if (!OBSC.ok) return no(new Error('OBS isn’t connected')); const id = 'r' + (++OBSC.n);
-    OBSC.reqs[id] = {ok, no}; OBSC.ws.send(JSON.stringify({op: 6, d: {requestType: type, requestId: id, ...(data ? {requestData: data} : {})}}));
-    setTimeout(() => { if (OBSC.reqs[id]) { delete OBSC.reqs[id]; no(new Error('OBS did not answer')); } }, 4000); });
+    OBSC.reqs.set(id, {ok, no}); OBSC.ws.send(JSON.stringify({op: 6, d: {requestType: type, requestId: id, ...(data ? {requestData: data} : {})}}));
+    setTimeout(() => { if (OBSC.reqs.has(id)) { OBSC.reqs.delete(id); no(new Error('OBS did not answer')); } }, 4000); });
 }
 async function obsLoadScenes(){ try { const r = await obsReq('GetSceneList'); OBSC.scenes = (r.scenes || []).map(s => s.sceneName).reverse(); OBSC.last = r.currentProgramSceneName || ''; } catch {} renderObsState(); }
 function obsScene(name){

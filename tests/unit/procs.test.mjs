@@ -16,9 +16,9 @@ test('a program that does not exist ends once, with the error', async () => {
 });
 
 test('a file that is not a program ends once, with the error', async () => {
-  const f = path.join(os.tmpdir(), 'not-a-program-' + Date.now() + '.exe'); fs.writeFileSync(f, 'just text');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-procs-')), f = path.join(dir, 'not-a-program.exe'); fs.writeFileSync(f, 'just text');
   try { const r = await ending(f, []); assert.equal(r.n, 1); assert.ok(r.calls[0][0], 'an error'); assert.equal(procs.count(), 0); }
-  finally { fs.rmSync(f, { force: true }); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a program that runs and stops ends once, with its exit code', async () => {
