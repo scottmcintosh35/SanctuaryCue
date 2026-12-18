@@ -1,7 +1,7 @@
 # Professional Display Manager: implementation plan for the next release
 
 **Status: implemented in 1.37.0**, with the differences listed in section 8 (what was built, and why it differs
-where it does). The rest of this document is the plan as it was written before the work started. It turns `DISPLAY_MANAGER_PLAN.md` (the architecture and
+where it does), and hardened in 1.37.1 (section 9). The rest of this document is the plan as it was written before the work started. It turns `DISPLAY_MANAGER_PLAN.md` (the architecture and
 its review against 1.35.3, section 10) into work items, data models, migrations and tests for the release after
 1.36. It was written after reading the code as of 1.36: `desktop/display-plan.js`, `desktop/windows.js`,
 `app/js/output/*` (screens, receivers, stage, alternate, foldback layout, stream overlay), the Production and Stream
@@ -175,3 +175,30 @@ Not done, and why:
   kept, so they can be added later without a migration.
 - **Hardware checks** (DISPLAY_MANAGER_PLAN.md section 9): not run for this change. Everything above is tested with
   simulated displays; see the release checklist.
+
+## 9. 1.37.1: reliability and privacy hardening
+
+What changed after 1.37.0, and why. Everything below is tested with **simulated** displays (unit tests, and e2e tests
+that replace Electron's display list and a window's reported bounds inside the test's own app). None of it was checked
+on physical monitors: see RELEASE_CHECKLIST.md §5 for the hardware checks that remain.
+
+| Concern found in 1.37.0 | 1.37.1 | Where |
+|---|---|---|
+| A sensitive output on Auto took "the next free display", including one only just seen | Auto gives a sensitive output only a **trusted** display (matched, sure, confirmed by the operator); otherwise `unconfirmed` (a window on the operator's monitor, or hidden) | `display-plan.js` `resolve`; `display-registry.js` `match` (`sure`, `confirmed`), `trustedKey` |
+| Identical monitors matched by position only: renumbered or swapped, the pastor's notes could follow the wrong one | A twin is sure only if both its Electron id and its position are the ones last confirmed; otherwise audience outputs follow by position and private ones wait for *It is display N* | `display-registry.js` (`lastId`, `learn` never makes a guess sure) |
+| `planTo` kept a full-screen window where it was when it had no target but sat on some display | Sensitive windows: never full screen anywhere but a trusted display or the operator's monitor (`exposed`, `planAway`) | `display-plan.js`, `windows.js` `place` |
+| Placement waited 0.8–1.5 s after a display change: a window Windows moved stayed visible meanwhile | `guardSensitive` hides exposed sensitive windows synchronously on every topology event, suspend/resume, Display Manager change, and on the window's own `move` / `enter-full-screen` | `windows.js` |
+| Windows were moved while visible; copies closed after their page stopped (up to 0.8 s) | Sensitive windows are moved only while hidden and shown after a delayed check; every window is hidden before it closes | `windows.js` `showChecked`, `showWhenSafe`, `closeGently` |
+| Deleting a group or forgetting a display sent its outputs to Auto | Sensitive outputs go to a window; audience outputs to Auto; windows re-placed at once | `display-manager.js` `fallback`, `onChanged` |
+| A 1.36 display number for a Foldback was trusted as it was | Used only when that display's identity is trusted | `resolve` |
+| Every window got the whole live state; "notes removed" happened only when drawing | Public payload without notes, stage messages or speaker notes; the private part routed by the main process to confidence windows only (§5's "per-output projection", for the private fields) | `outputs.js` `outPublicLive`, `outPrivatePayload`; `private-state.js`; `windows.js` `routePrivate` |
+| The OBS page's payload carried the live slide's PowerPoint speaker notes | Built from the public payload | `live.js` `pushObs` |
+| A custom stream output's privacy screen was always 16:9; an "own" output's item aspect and theme beat the output's own | Documented precedence (USER-GUIDE "Output settings: which wins"), applied in `screenState` | `receivers.js` |
+| The Output's video controls paused and sought an own output's video, or an output theme's own video | Applied only while the screen shows the same video as the Output | `receivers.js` `runOutput`, `sameVideo` |
+| *Words* off still showed words inside a camera layout's slide box | Emptied too | `receivers.js` |
+| The load estimate counted one window per output (no group copies, no Stream or Production window, no cameras) | Counts every physical window by its real pixels and process, camera layers, Stream and Production windows; per-output figures in the Display Manager | `display-plan.js` `estimateLoad`, `windows.js` `windowInfo` |
+
+Still not done: a per-output frame counter in Diagnostics (it still lists each window's process by name); projecting
+the rest of the live state per output (only the private fields are split; the public state is the same for every
+screen). Electron on Windows reports no monitor serial number or connector, so identical monitors whose cables are
+swapped while Windows keeps both ids and positions cannot be detected by any software check (RELEASE_CHECKLIST §5).

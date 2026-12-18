@@ -32,6 +32,10 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Displays renumbered, identical displays, a display unplugged and rearranged, groups (1.37) | unit `display-registry`, `display-outputs`, `displays-store`; e2e "displays 1.37…" (**simulated** displays) | real identical monitors, a dock, a DisplayLink display (§5) |
 | Outputs of the church's own: presets, themes, layers, sizes, own items, the Display Manager window, a 1.36 library (1.37) | unit `outputs`; e2e "outputs 1.37…", "Display Manager window…", "library migrations" | |
 | A frozen output reloaded on its own, the console unaffected, Privacy Lock back first (1.37) | e2e "outputs 1.37: a frozen output…"; stress `--outputs` | |
+| Private outputs fail closed (1.37.1): a sensitive output losing its display, a sensitive Auto output meeting unconfirmed or ambiguous displays, a full-screen window losing its trusted display, identical monitors renumbered or swapping places, groups changed or deleted, a 1.37.0 `displays.json` migrated | unit `display-failclosed`; e2e "displays 1.37.1…" (**simulated** displays, and a window's reported bounds replaced to stand for Windows putting it full screen) | real monitors, a real unplug, a dock, swapped cables (§5 "Private outputs") |
+| Public outputs never sent sermon notes, stage messages or speaker notes; confidence monitors still get theirs; the OBS page (1.37.1) | unit `outputs` (payload, every screen variant), `display-failclosed` (main-process routing); e2e "live state 1.37.1…" (records everything each window receives) | |
+| Each output's own theme, aspect ratio, size, layers and video controls (1.37.1) | unit `outputs` (precedence table, all 64 layer and camera combinations, camera layout words, video follow); e2e "outputs 1.37.1: each output keeps…" | how it looks on a real projector |
+| Load estimate counts group copies, the Stream and Production windows, cameras and processes (1.37.1) | unit `display-failclosed`; e2e group test (`load.windows`) | the estimate against a real weak and strong PC |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
@@ -96,6 +100,22 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
 - [ ] **A slow renderer:** run a 4K motion background on the Output while the Stream window records; Diagnostics shows the windows' frames a second.
 - [ ] **FFmpeg missing or failing to start:** rename ffmpeg.exe while a network camera is set up; the camera says so, and works again when it is back.
 - [ ] **Display Manager (1.37), on real displays:** name every display; restart the PC: the names are on the right displays. With two **identical** monitors: swap their cables (or rearrange them in Windows' display settings) and restart SanctuaryCue: it asks which is which (⚠ Identical displays), no confidence or livestream output appears on either until confirmed, and after **It is display N** each output is back on its own display. A group of two projectors shows the Output on both. An output set to *hide* while its display is unplugged stays hidden and comes back on it. Six outputs open for an hour: Diagnostics shows each by name with steady memory.
+- [ ] **Private outputs (1.37.1), on real displays** (write down the monitors, cables, dock and graphics driver used):
+  - [ ] A pastor monitor full screen on its confirmed display: pull its cable during a song. It disappears at once
+    (not seen on the projector or any other display, not even for a moment; watch every display, or film them), then
+    appears as a window on the operator's monitor. Plug it back: it returns full screen on its own display.
+  - [ ] The same with the Foldback set to *Hide it until it comes back*: it never appears anywhere until its display is back.
+  - [ ] Two **identical** monitors, a confidence monitor on one, an audience output on the other: (a) swap them in
+    Windows' display settings (drag the arrangement); (b) swap their cables; (c) unplug and replug the dock; (d) sleep
+    and wake the PC. Each time: the confidence monitor never shows on the audience monitor; either it is on its own
+    display or the Display Manager asks (⚠ Identical displays were renumbered or moved) and it waits as a window. Note
+    for (b) whether Windows reported anything different: if it kept both ids and positions, SanctuaryCue cannot tell
+    (write that down; it is the known limit).
+  - [ ] A brand-new monitor plugged in while a Livestream output is on Auto: the livestream does not move onto it.
+  - [ ] A group of two stage monitors showing a choir monitor: take one out of the group, then delete the group, during
+    a song. The removed monitor goes dark at once; after the delete the choir monitor is a window on the operator's monitor.
+  - [ ] With an Output, an overflow output and the OBS page open, sermon notes on and a stage message shown: none of
+    them shows any of it; the pastor monitor does.
 - [ ] **A display disconnected:** unplug the projector during a song; the Output becomes a window on the console monitor (not covering the console); plug it in and the Output is back full screen on it within a few seconds.
 - [ ] **Resolution change / sleep:** change the projector's resolution while live; put the PC to sleep and wake it; the screens are back on their displays.
 - [ ] **Audio interruption:** unplug the USB audio interface the stream sound uses, then plug it back; the mixer says so and recovers.

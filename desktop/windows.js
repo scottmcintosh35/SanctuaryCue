@@ -35,15 +35,19 @@ const geom = w => ({ bounds: w.getBounds(), fullScreen: w.isFullScreen(), visibl
 // is moved only while hidden, and shown again only after checking it landed where it is allowed to be. Windows can
 // finish leaving full screen after setBounds returns, so the check runs a moment later, up to three times; if the
 // window still is not where it belongs it stays hidden and the log says so.
-function showChecked(w, name, ok, tries = 3) {
+// If it is still not in place after about 1.5 s (a slow full-screen change), the whole placement runs again, up to
+// three rounds; after that it stays hidden until the next display change, and the log says so.
+function showChecked(w, name, ok, tries = 6) {
   setTimeout(() => {
     if (!alive(w)) return;
-    if (ok()) { if (!w.isVisible()) w.showInactive(); return; }
-    if (tries > 1) { const again = relocateAway.get(w); if (again) again(); showChecked(w, name, ok, tries - 1); }
-    else log('warn', `displays: ${name} is kept hidden: it could not be put safely on the operator's monitor`);
+    if (ok()) { rounds.delete(w); if (!w.isVisible()) w.showInactive(); return; }
+    if (tries > 1) { const again = relocateAway.get(w); if (again) again(); showChecked(w, name, ok, tries - 1); return; }
+    const n = (rounds.get(w) || 0) + 1; rounds.set(w, n);
+    if (n <= 3) placeSoon(`checked again (${name} was not yet in place)`, 500);
+    else { rounds.delete(w); log('warn', `displays: ${name} is kept hidden: it could not be placed safely (it is shown again after the next display change or Display Manager change)`); }
   }, 250);
 }
-const relocateAway = new WeakMap();
+const relocateAway = new WeakMap(), rounds = new WeakMap();
 // A display was connected, unplugged or changed resolution, or the computer woke up: each screen goes to the display
 // it belongs on now, full screen; one whose display is gone becomes a window instead of covering the console.
 // Returns what moved, for the log and the operator.
