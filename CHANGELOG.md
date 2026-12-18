@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.37.1: reliability and privacy hardening for the Display Manager (not released yet)
+## 1.37.1: reliability and privacy hardening for the Display Manager (18 December 2026)
 
 A hardening release: no new features. Everything below was tested with **simulated** displays and cameras only; no
 physical monitor, projector, dock or camera was used. The hardware checks still to do are in
