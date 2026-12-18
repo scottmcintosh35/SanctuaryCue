@@ -77,7 +77,13 @@ does when a cable is pulled. Section 5 of `docs/RELEASE_CHECKLIST.md` is the che
   notes; each output keeping its own theme, aspect ratio and size and its own video controls.
 - QR, release-file unit tests and the security tests (9 passed): all passed.
 - A local build of the installer and portable app, SBOM and checksums: `scripts/verify-release.mjs` passed.
-- Stress tests: running (a 30-minute run with six outputs, then the four-hour run); their results are added here before release.
+- Stress tests (simulated cameras, remotes and low disk; outputs as windows): **30 minutes with six outputs of the
+  church's own: PASS** (27 of 27 measures; the six stayed open, their memory 107 → 108 MB, the console answered in at
+  most 281 ms while an output was blocked). **Four hours: PASS** (23 of 23 measures; memory 95.6 MB an hour after
+  warm-up, under the 200 MB limit and lower than the about 250 MB an hour seen with 1.36.0 and 1.37.0 in 60-minute
+  runs; main process p99 at most 3.9 ms; at most one FFmpeg per network camera this time, none left over; no errors).
+  The rise in memory comes from Chromium's renderer and GPU processes and is not fixed; one run passing the FFmpeg
+  check does not mean the occasional trip during low-disk MKV → MP4 conversion is gone.
 
 ## 1.37.0: Professional Display Manager (17 December 2026)
 
