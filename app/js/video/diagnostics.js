@@ -4,7 +4,7 @@
    frames a second and, for each camera picture, the frames decoded and dropped. The main process adds each process's
    CPU and memory, the network cameras' connections and the recording. The control window shows it all and can save it
    as a text report (no passwords or addresses with passwords in them). --- */
-const diag = {perf: {}, meters: null};
+const diag = {perf: new Map(), meters: null};
 if (VIEW !== 'control' && VIEW !== 'obs') {
   let frames = 0; const tick = () => { frames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   // video -> {decoded, dropped, t}; weak (1.36): a Map kept every camera picture a screen had ever shown, with its
@@ -28,7 +28,7 @@ if (VIEW !== 'control' && VIEW !== 'obs') {
   }, 2000);
 }
 function diagMsg(d){
-  if (d.type === 'perf') diag.perf[d.title || d.view] = {...d, at: Date.now()};
+  if (d.type === 'perf') diag.perf.set(String(d.title || d.view), {...d, at: Date.now()});
   else if (d.type === 'meters') diag.meters = {...d, at: Date.now()};
 }
 const diagCamName = key => { const c = db.cameras.find(x => camKey(camDev(x)) === key); return c ? c.name : key.startsWith('net:') ? 'network camera' : 'camera'; };
@@ -54,7 +54,7 @@ async function diagSnapshot(){
   const sec = (title, rows) => S.push({title, rows});
   // one line for a long service (1.36): what is running now
   if (m) { const live = (m.netcams || []).filter(n => n.state === 'live').length, ffs = (m.children || []).filter(c => /ffmpeg/i.test(c.name)).length,
-      shown = Object.values(diag.perf).filter(p => now - p.at < 6000).length, dropped = Object.values(diag.perf).filter(p => now - p.at < 6000).reduce((a, p) => a + Object.values(p.cams || {}).reduce((b, c) => b + (c.dropped || 0), 0), 0);
+      shown = [...diag.perf.values()].filter(p => now - p.at < 6000).length, dropped = [...diag.perf.values()].filter(p => now - p.at < 6000).reduce((a, p) => a + Object.values(p.cams || {}).reduce((b, c) => b + (c.dropped || 0), 0), 0);
     sec('Now', [['Service', `running ${fmtUp(m.uptime || 0)} · ${m.windows} window${m.windows === 1 ? '' : 's'} (${shown} showing pictures) · ${db.cameras.length} camera${db.cameras.length === 1 ? '' : 's'} (${live} network live, ${ffs} FFmpeg running)${dropped ? ` · ${dropped} frames dropped in 2 s ⚠` : ''} · ${m.rec.on ? `recording ${recClock(m.rec.since)}` : 'not recording'} · remote ${m.remote && m.remote.running ? 'on' : 'off'}`]]); }
   sec('This computer', m ? [['SanctuaryCue', m.summary], ['Graphics', m.gpu || '—'],
     ['Processor', `${m.cpus} cores · SanctuaryCue uses ${m.cpu.toFixed(0)} % of one core in all (${(m.cpu / m.cpus).toFixed(1)} % of the computer)${m.cpu / m.cpus > diagLimit('cpuPct') ? ' ⚠' : ''}`],
@@ -68,7 +68,7 @@ async function diagSnapshot(){
     ...(m.displays ? [['Displays', m.displays.map((d, i) => `${i + 1}: ${d.w} × ${d.h}${d.hz ? ' ' + Math.round(d.hz) + ' Hz' : ''}${d.primary ? ' (main)' : ''}`).join(' · ')]] : []),
     ...(m.windows != null ? [['Windows', `${m.windows} open, ${m.registered} with SanctuaryCue's permissions`]] : []),
     ...(m.dataFree ? [['Disk (app data)', `${mb(m.dataFree)} free${m.dataFree < 1073741824 ? ' ⚠ under 1 GB' : ''}`]] : [])] : [['', 'Only in the SanctuaryCue app']]);
-  const wins = Object.values(diag.perf).filter(p => now - p.at < 6000);
+  const wins = [...diag.perf.values()].filter(p => now - p.at < 6000);
   sec('Screens and windows', wins.length ? wins.map(p => [p.title, `${p.fps} frames a second${p.fps < diagLimit('fps') && !p.hidden ? ' ⚠ (60 expected: the computer may be too busy)' : ''}${p.hidden ? ' · minimised or hidden' : ''} · ${p.mem} MB`])
     : [['', 'No Output, Stream or Production window is open.']]);
   const camRows = [];

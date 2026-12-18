@@ -48,7 +48,7 @@ function checkArgs(channel, args) {
   const s = SCHEMAS[channel];
   if (!s) return 'no schema for this channel';
   if (args.length > s.length) return `${args.length} arguments, expected at most ${s.length}`;
-  for (let i = 0; i < s.length; i++) if (!fits(s[i], args[i])) return `argument ${i + 1} is not ${s[i].replace(/\?$/, '').replace('|', ' or ')}`;
+  for (let i = 0; i < s.length; i++) if (!fits(s[i], args[i])) return `argument ${i + 1} is not ${s[i].replace(/\?$/, '').replaceAll('|', ' or ')}`;
   return '';
 }
 module.exports = { SCHEMAS, checkArgs };

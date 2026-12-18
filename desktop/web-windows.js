@@ -13,6 +13,17 @@ const { ICON } = require('./windows');
    lyrics file (.txt / .usr) it is handed to the console page and added to the library;
    any other download (PDF chord sheets…) is saved normally with a Save dialog. */
 const SS_HOME = 'https://songselect.ccli.com/';
+// A lyrics file, read through one open handle so its size and kind are checked on the file that is read (it can't be
+// swapped or grow in between). { st, text }, text null when it isn't a regular file under maxBytes; throws if it can't be opened.
+function readSmallFile(file, maxBytes) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size >= maxBytes) return { st, text: null };
+    const buf = Buffer.alloc(st.size), n = st.size ? fs.readSync(fd, buf, 0, st.size, 0) : 0;
+    return { st, text: buf.toString('utf8', 0, n) };
+  } finally { fs.closeSync(fd); }
+}
 let ssSessionReady = false;
 function songselectSession() {
   const ses = session.fromPartition('persist:songselect');
@@ -29,7 +40,7 @@ function songselectSession() {
     item.setSavePath(file);
     item.once('done', (_ev, state) => {
       let text = null;
-      try { if (state === 'completed' && fs.statSync(file).size < 1e6) text = fs.readFileSync(file, 'utf8'); } catch {}
+      try { if (state === 'completed') text = readSmallFile(file, 1e6).text; } catch {}
       try { fs.unlinkSync(file); } catch {}
       ctx.toMain('songselect-file', text == null ? { name, error: state === 'completed' ? 'file too large' : 'download ' + state } : { name, text });
     });
@@ -81,9 +92,8 @@ function watchDownloads(hours = 3) {
     timers.set(name, setTimeout(() => {
       timers.delete(name);
       const f = path.join(dir, name);
-      let st; try { st = fs.statSync(f); } catch { return; }
-      if (!st.isFile() || st.size > 1e6 || st.mtimeMs < since || seen.get(name) === st.mtimeMs) return;
-      let text; try { text = fs.readFileSync(f, 'utf8'); } catch { return; }
+      let st, text; try { ({ st, text } = readSmallFile(f, 1e6 + 1)); } catch { return; }
+      if (text == null || st.mtimeMs < since || seen.get(name) === st.mtimeMs) return;
       if (!/CCLI/i.test(text)) return;                               // only SongSelect lyrics files
       seen.set(name, st.mtimeMs);
       ctx.toMain('songselect-file', { name, text, fromBrowser: true });
