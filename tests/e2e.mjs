@@ -184,7 +184,7 @@ test('library migrations: libraries from earlier versions load, keep everything,
         net: (d.cameras || []).filter(c => c.net).map(c => c.url), priv: d.settings.privacy && d.settings.privacy.text, scrTheme: d.settings.scriptureThemeId,
         types: [...new Set(d.services.flatMap(s => s.items.map(i => i.type)))].sort(),
         outs: d.outputs.map(o => [o.id, o.name, !!o.builtin]), outs0: (d0.outputs || []).map(o => [o.id, o.name, !!o.builtin]), sc: d.settings.screens, sc0: d0.settings.screens || {},
-        own: d.outputs.filter(o => !o.builtin).map(o => JSON.stringify(o)), own0: (d0.outputs || []).filter(o => !o.builtin).map(o => JSON.stringify(o))};`);
+        own: d.outputs.filter(o => !o.builtin).map(o => JSON.stringify(o)), own0: (d0.outputs || []).filter(o => !o.builtin).map(o => JSON.stringify({...o, pv: 2}))};`);   // (1.37.2 marks each output pv: 2, the one-time Choir Monitor correction; nothing else changes)
     eq(r.problems, [], f + ': problems after migrating'); eq(r.arrays, [], f + ': lists that should exist'); eq(r.dbv, 1, f + ': format version');
     ok(r.same, f + ': migrating twice changes it');
     eq(r.songs.map(s => s.slice(0, 3)), r.songs0, f + ': songs kept'); ok(r.songs.every(s => s[3]), f + ': songs have arrangements');
@@ -767,6 +767,9 @@ test('displays 1.37: named displays survive renumbering; identical monitors are 
    decisions, not what real monitors, drivers or Windows do (RELEASE_CHECKLIST.md, the hardware checklist). ---- */
 const SCR = `process.mainModule.require('electron').screen`;
 // Electron-like display objects at the right of the real main display; label TEST TWIN = identical monitors
+// (1.37.2) simulated displays are GAP pixels apart: a real window put full screen on one takes the size of the real
+// monitor, which is often larger, and the whole-window check must not see it reach the next simulated display
+const GAP = 8000;
 const fakeD = (id, x, label = 'TEST TWIN') => `{id: ${id}, label: '${label}', bounds: {x: p.bounds.x + p.bounds.width + ${x}, y: p.bounds.y, width: 1280, height: 720}, workArea: {x: p.bounds.x + p.bounds.width + ${x}, y: p.bounds.y, width: 1280, height: 720}, size: {width: 1280, height: 720}, scaleFactor: 1, rotation: 0, internal: false}`;
 const fakeDisplays = list => inMain(`(() => { const s = ${SCR}; globalThis.__realAll ||= s.getAllDisplays; const p = s.getPrimaryDisplay(); s.getAllDisplays = () => [p, ${list.join(', ')}]; return 1; })()`);
 const realDisplays = () => inMain(`(() => { const s = ${SCR}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; return 1; })()`);
@@ -784,7 +787,7 @@ const outOf = (st, id) => st.outputs.find(o => o.id === id);
 
 test('displays 1.37.1: a full-screen pastor monitor whose display is unplugged is hidden at once, then shown only as a window on the operator\'s monitor', async () => {
   try {
-    await fakeDisplays([fakeD(951, 0), fakeD(952, 1280)]);
+    await fakeDisplays([fakeD(951, 0), fakeD(952, GAP)]);
     const id = await page.run(`const a = outFromPreset('pastor', db.outputs, structuredClone(FB_PRESETS.preacher.boxes)); db.outputs.push(a); save(); syncScreens(); ${W(300)} return a.id;`);
     let st = await dmState();
     const twin = st.displays.find(d => d.id === '951');
@@ -795,7 +798,7 @@ test('displays 1.37.1: a full-screen pastor monitor whose display is unplugged i
     // Windows has it full screen on that display
     ok(await pretendFullScreenOn(id, 0), 'its window is showing');
     // the display is unplugged: in the same moment the event arrives (no waiting for the displays to settle) it is hidden
-    const at = await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(), require = process.mainModule.require; s.getAllDisplays = () => [p, ${fakeD(952, 1280)}];
+    const at = await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(), require = process.mainModule.require; s.getAllDisplays = () => [p, ${fakeD(952, GAP)}];
       s.emit('display-removed', {}, p); return ${winOf(id)}.isVisible(); })()`);
     eq(at, false, 'hidden immediately');
     ok(/Pastor Monitor hidden at once \(not on a display it is trusted on\)/.test(logText()), 'and the log says so');
@@ -804,7 +807,7 @@ test('displays 1.37.1: a full-screen pastor monitor whose display is unplugged i
     eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'then shown again only as a window on the operator\'s monitor');
     ok(/Pastor Monitor shown as a window on the operator's monitor \(its display is not connected\)/.test(logText()), 'placed as a window: ' + logText().split('\n').filter(l => /Pastor Monitor/.test(l)).slice(-2).join(' | '));
     // plugged in again: back on its display (the window logic is simulated; real full screen needs real monitors)
-    await fakeDisplays([fakeD(951, 0), fakeD(952, 1280)]);
+    await fakeDisplays([fakeD(951, 0), fakeD(952, GAP)]);
     await inMain(`(() => { const s = ${SCR}; s.emit('display-added', {}, s.getPrimaryDisplay()); return 1; })()`); await sleep(2500);
     eq(outOf(await dmState(), id).state, 'display', 'back on its display when it comes back');
   } finally {
@@ -816,7 +819,7 @@ test('displays 1.37.1: a full-screen pastor monitor whose display is unplugged i
 test('displays 1.37.1: a private Auto output meets identical displays that are not confirmed; identical monitors swap places; a group changed and deleted during a service', async () => {
   try {
     // four identical displays: the built-in screens on Auto (the Output, and the Alternate output if it is on) take the first
-    await fakeDisplays([961, 962, 963, 964].map((d, i) => fakeD(d, i * 1280, 'TEST QUAD')));
+    await fakeDisplays([961, 962, 963, 964].map((d, i) => fakeD(d, i * GAP, 'TEST QUAD')));
     const ids = await page.run(`const s = outFromPreset('livestream', db.outputs); db.outputs.push(s); const o = outFromPreset('overflow', db.outputs); db.outputs.push(o);
       const c = outFromPreset('choir', db.outputs); db.outputs.push(c); save(); syncScreens(); ${W(300)}
       await host.displayAssign(s.id, 'auto'); await host.displayAssign(o.id, 'auto'); return {stream: s.id, over: o.id, choir: c.id};`);
@@ -830,14 +833,18 @@ test('displays 1.37.1: a private Auto output meets identical displays that are n
     await page.run(`await openOutputWin(${JSON.stringify(ids.stream)}); ${W(2500)} return 1;`);
     let ws = await winState(ids.stream);
     eq([ws.full, ws.onPrimary], [false, true], 'opened as a window on the operator\'s monitor, not full screen');
-    // the operator confirms one: the livestream goes there
+    // the operator confirms one. 1.37.2: knowing which display it is does not let the livestream onto it
     await page.run(`await host.displayConfirm(${JSON.stringify(R.key)}, '964'); return 1;`);
     st = await dmState();
-    eq(outOf(st, ids.stream).on, [R.name], 'confirmed: placed');
+    ok(['window', 'unconfirmed'].includes(outOf(st, ids.stream).state) && !outOf(st, ids.stream).on.length, 'confirmed but not set for the livestream: not placed (' + outOf(st, ids.stream).state + ')');
+    // the operator sets it for the livestream: it goes there
+    await page.run(`await host.displayUse(${JSON.stringify(R.key)}, 'stream'); return 1;`);
+    st = await dmState();
+    eq(outOf(st, ids.stream).on, [R.name], 'set for the livestream: placed');
     // Windows puts it full screen there; then two identical monitors exchange places (same ids, positions swapped)
-    await pretendFullScreenOn(ids.stream, 3840);
+    await pretendFullScreenOn(ids.stream, 3 * GAP);
     const vis = await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(), require = process.mainModule.require;
-      s.getAllDisplays = () => [p, ${fakeD(961, 0, 'TEST QUAD')}, ${fakeD(962, 1280, 'TEST QUAD')}, ${fakeD(964, 2560, 'TEST QUAD')}, ${fakeD(963, 3840, 'TEST QUAD')}];
+      s.getAllDisplays = () => [p, ${fakeD(961, 0, 'TEST QUAD')}, ${fakeD(962, GAP, 'TEST QUAD')}, ${fakeD(964, 2 * GAP, 'TEST QUAD')}, ${fakeD(963, 3 * GAP, 'TEST QUAD')}];
       s.emit('display-metrics-changed', {}, p, ['bounds']); return ${winOf(ids.stream)}.isVisible(); })()`);
     eq(vis, false, 'swapped: hidden at once');
     await unfake(ids.stream); await sleep(2500);
@@ -848,10 +855,14 @@ test('displays 1.37.1: a private Auto output meets identical displays that are n
     eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'meanwhile a window on the operator\'s monitor');
     // confirm both again (Identify, "It is display …")
     await page.run(`await host.displayConfirm(${JSON.stringify(Q.key)}, '963'); await host.displayConfirm(${JSON.stringify(R.key)}, '964'); return 1;`);
-    // a group of both for the choir monitor (a private output on two displays: one window and one copy)
+    // a group of both for the choir monitor (a private output on two displays: one window and one copy); choosing the
+    // group for it sets both displays for confidence monitors (1.37.2). The overflow gets a group of its own: a display
+    // can't be both a public screen and a confidence monitor.
     const g = await page.run(`return await host.displayGroup({name: 'Choir loft', members: [${JSON.stringify(Q.key)}, ${JSON.stringify(R.key)}]});`);
-    await page.run(`await host.displayAssign(${JSON.stringify(ids.choir)}, 'group:' + ${JSON.stringify(g.id)}); await host.displayAssign(${JSON.stringify(ids.over)}, 'group:' + ${JSON.stringify(g.id)});
+    const g2 = await page.run(`return await host.displayGroup({name: 'Overflow room', members: [${JSON.stringify(quad[1].key)}]});`);
+    await page.run(`await host.displayAssign(${JSON.stringify(ids.choir)}, 'group:' + ${JSON.stringify(g.id)}); await host.displayAssign(${JSON.stringify(ids.over)}, 'group:' + ${JSON.stringify(g2.id)});
       await openOutputWin(${JSON.stringify(ids.choir)}); ${W(3000)} return 1;`);
+    eq((await dmState()).displays.filter(d => [Q.key, R.key].includes(d.key)).map(d => d.use), ['confidence', 'confidence'], 'both displays of the group are now for confidence monitors');
     const copies = async id => (await outWinsInfo()).filter(w => w.url.includes('id=' + id)).length;
     eq(await copies(ids.choir), 2, 'the choir monitor on both displays of its group: a window and a copy');
     eq(outOf(await dmState(), ids.choir).load.windows, 2, 'and the load counts both windows');
@@ -859,11 +870,70 @@ test('displays 1.37.1: a private Auto output meets identical displays that are n
     await page.run(`await host.displayGroup({id: ${JSON.stringify(g.id)}, name: 'Choir loft', members: [${JSON.stringify(Q.key)}]}); ${W(2000)} return 1;`);
     eq(await copies(ids.choir), 1, 'one display left: the copy is closed');
     // the group deleted: the choir monitor goes to a window on the operator's monitor, the overflow back to Auto
-    await page.run(`await host.displayGroupDelete(${JSON.stringify(g.id)}); ${W(2000)} return 1;`);
+    await page.run(`await host.displayGroupDelete(${JSON.stringify(g.id)}); await host.displayGroupDelete(${JSON.stringify(g2.id)}); ${W(2000)} return 1;`);
     st = await dmState();
     eq([outOf(st, ids.choir).target, outOf(st, ids.choir).state, outOf(st, ids.over).target], ['window', 'window', 'auto'], 'deleted: private → a window, audience → Auto');
     ws = await winState(ids.choir);
     eq([ws.full, ws.onPrimary], [false, true], 'the choir monitor is a window on the operator\'s monitor');
+  } finally {
+    await realDisplays();
+    await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
+  }
+});
+
+test('displays 1.37.2: a private Auto output losing its display is never moved to a confirmed public one; private windows dragged onto, or spanning, a public display are hidden; delayed shows respect "hide" and closing', async () => {
+  const WIN = `process.mainModule.require('./desktop/windows')`, DM = `process.mainModule.require('./desktop/display-manager')`;
+  const pretendAt = (id, b, full = false) => inMain(`(() => { const require = process.mainModule.require, w = ${winOf(id)}, p = require('electron').screen.getPrimaryDisplay();
+    w.getBounds = () => (${b}); w.isFullScreen = () => ${full}; w.emit('move'); return w.isVisible(); })()`);
+  try {
+    await fakeDisplays([fakeD(971, 0, 'TEST AUTH A'), fakeD(972, GAP, 'TEST AUTH B')]);
+    const ids = await page.run(`const s = outFromPreset('livestream', db.outputs); db.outputs.push(s); const o = outFromPreset('overflow', db.outputs); db.outputs.push(o);
+      save(); syncScreens(); ${W(300)} return {stream: s.id, over: o.id};`);
+    let st = await dmState();
+    const A = st.displays.find(d => d.id === '971'), B = st.displays.find(d => d.id === '972');
+    // B: the overflow room (chosen for an audience output: confirmed, and set for audience screens). A: set for the livestream.
+    await page.run(`await host.displayAssign(${JSON.stringify(ids.over)}, 'id:${B.key}'); await host.displayConfirm(${JSON.stringify(A.key)}, '971');
+      await host.displayUse(${JSON.stringify(A.key)}, 'stream'); await host.displayAssign(${JSON.stringify(ids.stream)}, 'auto'); return 1;`);
+    st = await dmState();
+    eq([st.displays.find(d => d.key === B.key).use, st.displays.find(d => d.key === B.key).confirmed, st.displays.find(d => d.key === A.key).use], ['audience', true, 'stream'], 'B is a confirmed public display, A is for the livestream');
+    eq(outOf(st, ids.stream).on, [A.name], 'the livestream on Auto takes the display set for it');
+    await page.run(`await openOutputWin(${JSON.stringify(ids.stream)}); ${W(2500)} return 1;`);
+    ok(await pretendFullScreenOn(ids.stream, 0), 'showing full screen on A');
+    // A unplugged while B (confirmed, public) stays: hidden at once, then a window on the operator's monitor, never on B
+    const at = await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(), require = process.mainModule.require; s.getAllDisplays = () => [p, ${fakeD(972, GAP, 'TEST AUTH B')}];
+      s.emit('display-removed', {}, p); return ${winOf(ids.stream)}.isVisible(); })()`);
+    eq(at, false, 'hidden the moment A goes');
+    await unfake(ids.stream); await sleep(2500);
+    st = await dmState();
+    eq([outOf(st, ids.stream).state, outOf(st, ids.stream).on], ['missing', []], 'its display is missing: not moved to B, the confirmed public display that is free');
+    let ws = await winState(ids.stream);
+    eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'a window on the operator\'s monitor meanwhile');
+    // dragged wholly onto the public display B: hidden at once, then put back on the operator's monitor
+    eq(await pretendAt(ids.stream, `{x: p.bounds.x + p.bounds.width + ${GAP} + 100, y: p.bounds.y + 50, width: 960, height: 540}`), false, 'dragged onto a public display: hidden at once');
+    ok(/Livestream moved where it may not be/.test(logText()), 'and the log says so');
+    await unfake(ids.stream); await sleep(2000);
+    ws = await winState(ids.stream);
+    eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'then back on the operator\'s monitor');
+    // a public display right beside the operator's monitor; the window spans both (most of it on the operator's): hidden
+    await fakeDisplays([fakeD(972, GAP, 'TEST AUTH B'), fakeD(973, 0, 'TEST AUTH C')]);
+    eq(await pretendAt(ids.stream, `{x: p.bounds.x + p.bounds.width - 966, y: p.bounds.y + 50, width: 960 + 12, height: 540}`) === false ? 'hidden' : 'kept', 'kept', 'a few pixels of invisible border over the edge do not count');
+    eq(await pretendAt(ids.stream, `{x: p.bounds.x + p.bounds.width - 800, y: p.bounds.y + 50, width: 960, height: 540}`), false, 'spanning the operator\'s monitor and a public display: hidden');
+    await unfake(ids.stream); await sleep(2000);
+    ws = await winState(ids.stream);
+    eq([ws.visible, ws.onPrimary], [true, true], 'and back on the operator\'s monitor');
+    // a delayed show is pending (placement in progress) when the operator chooses "hide while its display is missing": it
+    // must not show the window afterwards
+    const held = await inMain(`(async () => { const require = process.mainModule.require, w = ${winOf(ids.stream)}, win = ${WIN}, dm = ${DM};
+      w.hide(); win.placeScreens('test: a placement with a show pending');
+      dm.setOutputs(dm.outputs().map(o => o.id === ${JSON.stringify(ids.stream)} ? {...o, onMissing: 'hide'} : o));
+      let seen = false; for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 50)); if (w.isVisible()) seen = true; } return seen; })()`);
+    eq(held, false, 'set to stay hidden during recovery: the pending show did not bring it back');
+    // and a window closing while a show is pending is never shown again
+    await inMain(`(() => { const dm = ${DM}; dm.setOutputs(dm.outputs().map(o => o.id === ${JSON.stringify(ids.stream)} ? {...o, onMissing: 'window'} : o)); return 1; })()`);
+    const closing = await inMain(`(async () => { const require = process.mainModule.require, w = ${winOf(ids.stream)}, win = ${WIN};
+      w.hide(); win.placeScreens('test: a placement with a show pending'); win.closeOutput(${JSON.stringify(ids.stream)});
+      let seen = false; for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 50)); if (!w.isDestroyed() && w.isVisible()) seen = true; } return seen; })()`);
+    eq(closing, false, 'closed during recovery: never shown again while it closed');
   } finally {
     await realDisplays();
     await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
@@ -1743,11 +1813,16 @@ test('network cameras: a window that stops answering is suspended with a bounded
     ok(g.suspendedNow === 0 && drawn > 20, `answering again: resumed, ${drawn} pictures drawn in 1.5 s`);
     // 1.35.3: a stalled page that keeps subscribing again (here: 60 times in 6 s, answering nothing) can't get more
     // pictures sent to it by doing so: at most 2 + 3 for every round together
+    // (1.37.2: measured as the gate's own peak of unanswered pictures, and as pictures sent minus pictures answered.
+    // Counting every picture sent from the moment h0 is read was timing-sensitive: one picture can still go, and be
+    // answered normally, between reading h0 and the page's busy loop starting; 1.37.1 saw "6 sent, 1 on their way".)
+    await inMain(`process.mainModule.require('./desktop/netcams').resetPeaks('g1')`);
     const h0 = await inMain(S);
     await page.run(`const t = Date.now(); let n = 0; while (Date.now() - t < 6000) { const u = Date.now(); while (Date.now() - u < 100) {} host.netcamSub('g1', true); n++; } return n;`);
     const h1 = await inMain(S);
     ok(h1.resubscribes - h0.resubscribes >= 50, `it subscribed again ${h1.resubscribes - h0.resubscribes} times`);
-    ok(h1.sent - h0.sent <= 5 && h1.onTheirWay <= 5, `and at most 5 pictures went to it: ${h1.sent - h0.sent} sent, ${h1.onTheirWay} on their way`);
+    const unanswered = (h1.sent - h0.sent) - ((h1.acked + h1.staleAcks) - (h0.acked + h0.staleAcks));
+    ok(h1.peakInFlight <= 5 && unanswered <= 5 && h1.onTheirWay <= 5, `and never more than 5 pictures unanswered: at most ${h1.peakInFlight} at once, ${unanswered} sent and not answered (${h1.sent - h0.sent} sent in all), ${h1.onTheirWay} on their way`);
     await sleep(1500);
     const h2 = await inMain(S), drawn2 = await page.run(`const a = netFeeds.get('g1').frames; ${W(1500)} return netFeeds.get('g1').frames - a;`);
     ok(drawn2 > 20 && h2.onTheirWay <= 2 && h2.staleAcks >= 1, `then it draws again (${drawn2} in 1.5 s), its late answers counted as stale (${h2.staleAcks}), ${h2.onTheirWay} on their way`);

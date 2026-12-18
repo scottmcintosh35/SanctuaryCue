@@ -52,6 +52,7 @@ async function preflight(full){
       const hides = (dmOut(o.id) || {}).onMissing === 'hide';
       if (o.state === 'missing') { scrBad = true; add('bad', `The display chosen for ${o.name} isn't connected, so ${o.name} will ${hides ? 'stay hidden until it comes back' : 'open as a window'}. Check the cable, or choose again in 🖥 Displays → Display Manager.`); }
       else if (o.state === 'ambiguous') { scrBad = true; add('bad', `${o.name} won't be shown on a display: SanctuaryCue can't tell which of two identical displays is its display. Open 🖥 Displays → Display Manager, click Identify and confirm it.`); }
+      else if (o.state === 'unauthorized') { scrBad = true; add('bad', `${o.name} is private (notes, stage messages or the livestream) and won't be shown full screen: ${o.reason}. Open 🖥 Displays → Display Manager and set what its display may show, or choose its display again.`); }
       else if (o.state === 'unconfirmed') { scrBad = true; add('bad', `${o.name} is private (notes, stage messages or the livestream) and won't be shown full screen until its display is confirmed: ${o.reason}. Open 🖥 Displays → Display Manager, click Identify, then Confirm or choose its display.`); }
     }
     const nowin = want.filter(o => o.state === 'window' && o.reason === 'no free display');

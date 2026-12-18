@@ -106,3 +106,37 @@ test('a reloaded window answering nothing from before still gets pictures straig
   const s = g.offer('c'); assert.equal(s.seq, 3, 'sent at once'); c.t += 20; assert.equal(g.ack(3).ok, true);
   assert.equal(g.inFlight(), 0, 'its answer shows the old pictures are gone');
 });
+
+// 1.37.2: the e2e back-pressure test once counted 6 pictures sent where the bound is 5. That run had one picture still
+// sent, and answered normally, just before the page froze; the gate's bound is on pictures *unanswered* at once. This
+// reproduces that order of events and checks both: one answered picture before the storm, then a stalled window that
+// subscribes again and again: 6 sent in all, but never more than 5 unanswered (peakInFlight), as the gate promises.
+test('a picture answered just before a stall is not one of the stall\'s pictures: the bound is on unanswered pictures', () => {
+  const c = clock(), g = new FrameGate({ now: c.now, ackMs: 2000, maxOutstanding: 2, suspendMs: 10000, probeMs: 15000, maxProbes: 3 });
+  const first = g.offer('before'); c.t += 30; assert.equal(g.ack(first.seq).ok, true, 'answered normally');
+  g.resetPeak();
+  let sent = 1;
+  for (let i = 0; i < 600; i++) { c.t += 100; if (g.offer(i)) sent++; if (i % 10 === 0) { g.reset(); const r = g.tick(); if (r.send) sent++; } }
+  assert.equal(sent, 6, 'six pictures went out in all: one answered before the stall, five during it');
+  assert.equal(g.stats.peakInFlight, 5, 'never more than maxOutstanding + maxProbes unanswered at once');
+  assert.ok(g.inFlight() <= g.cap());
+});
+
+test('the peak of unanswered pictures never passes the cap, whatever order offers, answers, ticks and resets come in', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let run = 0; run < 50; run++) {
+    const c = clock(), g = new FrameGate({ now: c.now, ackMs: 300, maxOutstanding: 2, suspendMs: 1500, probeMs: 700, maxProbes: 3 });
+    const sentSeqs = [];
+    for (let i = 0; i < 2000; i++) {
+      c.t += Math.floor(rnd() * 80);
+      const x = rnd();
+      if (x < 0.5) { const s = g.offer(i); if (s) sentSeqs.push(s.seq); }
+      else if (x < 0.7 && sentSeqs.length) g.ack(sentSeqs.splice(Math.floor(rnd() * sentSeqs.length), 1)[0]);
+      else if (x < 0.9) { const r = g.tick(); if (r.send) sentSeqs.push(r.send.seq); }
+      else if (x < 0.95) g.reset();
+      else g.ack(Math.floor(rnd() * 3000));
+      assert.ok(g.inFlight() <= g.cap(), `run ${run}, step ${i}: ${g.inFlight()} unanswered`);
+    }
+    assert.ok(g.stats.peakInFlight <= g.cap(), `run ${run}: peak ${g.stats.peakInFlight}`);
+  }
+});

@@ -30,7 +30,7 @@ const outFbDefaults = () => ({layout: 'current-next', scale: 100, clock: true, t
 const OUT_PRESETS = {
   sanctuary: {name: 'Main Sanctuary', kind: 'audience', camera: 'main', blurb: 'The room’s main screens: words, backgrounds, logo and alerts, like the Output.'},
   altAudience: {name: 'Alternate Audience', kind: 'audience', camera: 'alt', blurb: 'Side or balcony screens with their own theme or aspect ratio.'},
-  choir: {name: 'Choir Monitor', kind: 'confidence', fb: {layout: 'current-next', scale: 130, chords: true, notes: false, timer: false, plan: false}, blurb: 'Big words and the next slide for the choir. No sermon notes.'},
+  choir: {name: 'Choir Monitor', kind: 'confidence', fb: {layout: 'current-next', scale: 130, chords: true, notes: false, stageMsg: false, timer: false, plan: false}, blurb: 'Big words and the next slide for the choir. No sermon notes and no stage messages.'},
   pastor: {name: 'Pastor Monitor', kind: 'confidence', fb: {layout: 'custom', preset: 'preacher', notes: true}, blurb: 'Sermon notes, clock, timer and stage messages for the preacher.'},
   confidence: {name: 'Confidence Monitor', kind: 'confidence', fb: {layout: 'current-next', notes: false}, blurb: 'Current and next slide, clock and timer for the platform. No sermon notes.'},
   livestream: {name: 'Livestream', kind: 'stream', camera: 'stream', blurb: 'The stream’s look (lower thirds over the key colour); Privacy Lock covers it.'},
@@ -68,6 +68,9 @@ function outClean(o){
   for (const k of Object.keys(layers)) layers[k] = outBool(L[k], true);
   const F = o.fb && typeof o.fb === 'object' ? o.fb : {}, fb = outFbDefaults();
   for (const k of ['clock', 'timer', 'labels', 'chords', 'keyInfo', 'plan', 'notes', 'stageMsg']) fb[k] = outBool(F[k], fb[k]);
+  // 1.37.2: the Choir Monitor preset shows neither sermon notes nor stage messages, as documented; 1.37.0 and 1.37.1
+  // made it with stage messages on. Corrected once for a Choir Monitor saved before (pv marks it done).
+  if (o.preset === 'choir' && o.pv !== 2) { fb.stageMsg = false; fb.notes = false; }
   fb.layout = OUT_FB_LAYOUTS[F.layout] ? F.layout : 'current-next';
   fb.scale = Number.isFinite(+F.scale) ? Math.max(50, Math.min(200, Math.round(+F.scale))) : 100;
   fb.boxes = (Array.isArray(F.boxes) ? F.boxes : []).slice(0, 20).filter(b => b && typeof b === 'object' && typeof b.k === 'string' && /^[a-z]{2,12}$/.test(b.k))
@@ -78,7 +81,7 @@ function outClean(o){
     enabled: outBool(o.enabled, true), source: o.source === 'own' ? 'own' : 'live', ownItem: typeof o.ownItem === 'string' ? o.ownItem.slice(0, 40) : '',
     ownSecs: Number.isFinite(+o.ownSecs) ? Math.max(3, Math.min(600, Math.round(+o.ownSecs))) : 10,
     aspect: outAspectOk(o.aspect) ? String(o.aspect) : '', size, themeId: typeof o.themeId === 'string' ? o.themeId.slice(0, 40) : '', layers,
-    camera: OUT_CAMERAS[o.camera] ? o.camera : 'none', fb, onMissing: o.onMissing === 'hide' ? 'hide' : 'window', v: 1};
+    camera: OUT_CAMERAS[o.camera] ? o.camera : 'none', fb, onMissing: o.onMissing === 'hide' ? 'hide' : 'window', v: 1, pv: 2};
 }
 function outPct(v, min = 0){ v = +v; return Number.isFinite(v) ? Math.max(min, Math.min(100, Math.round(v))) : min; }
 // The whole list: the four built-in outputs first (always there, once each, with the name the church gave them), then
@@ -130,8 +133,38 @@ function outDelete(list, id){
 const outSensitive = o => !!o && (o.kind === 'confidence' || o.kind === 'stream' || o.id === 'fb1' || o.id === 'fb2');
 // 1.37.1: the live state every screen is sent (BroadcastChannel and postMessage), without the platform's private parts:
 // sermon notes, stage messages, and the speaker notes of the live and next slide (PowerPoint).
-const outNoNotes = s => s && typeof s === 'object' && 'notes' in s ? (({notes: _n, ...x}) => x)(s) : s;
-function outPublicLive(p){ return {...p, notes: null, stageMsg: '', slide: outNoNotes(p.slide), next: outNoNotes(p.next)}; }
+/* 1.37.2: what every screen is sent is built from explicit public shapes, not by deleting known private fields.
+   - A slide (the live one, the next one, the Alternate output's own item, an output's own item) is copied field by
+     field from OUT_SLIDE_KEYS, the fields the screens draw. Anything else on a slide (PowerPoint speaker notes, and
+     whatever a later version adds) is not sent unless it is added here.
+   - Then the whole payload is scrubbed: any field named in OUT_PRIVATE_KEYS whose value is text or an object is
+     removed, however deep (a camera layout, the production state, a plan entry). A switch (true/false) of that name,
+     such as an output's "show sermon notes" setting, is kept: it is a setting, not content.
+   The confidence monitors get their private part separately (outPrivatePayload, through the main process). */
+const OUT_SLIDE_KEYS = ['label', 'text', 'text2', 'tr1', 'tr2', 'ref', 'foot', 'chords', 'blank', 'media', 'yt', 'ytTitle', 'cd', 'adv'];
+const OUT_PRIVATE_KEYS = new Set(['notes', 'slideNotes', 'nextNotes', 'speakerNotes', 'stageMsg', 'sermonNotes', 'privateNotes']);
+function outPublicSlide(s){
+  if (!s || typeof s !== 'object') return s == null ? null : s;
+  const r = {}; for (const k of OUT_SLIDE_KEYS) if (s[k] !== undefined) r[k] = s[k];
+  return r;
+}
+function outScrub(v, depth = 0){
+  if (!v || typeof v !== 'object' || depth > 12) return v;
+  if (Array.isArray(v)) return v.map(x => outScrub(x, depth + 1));
+  const r = {};
+  for (const [k, x] of Object.entries(v)) { if (OUT_PRIVATE_KEYS.has(k) && typeof x !== 'boolean') continue; r[k] = outScrub(x, depth + 1); }
+  return r;
+}
+const outNoNotes = outPublicSlide;   // (1.37.1 name)
+function outPublicLive(p){
+  const q = {...p, slide: outPublicSlide(p.slide), next: outPublicSlide(p.next)};
+  if (p.altOwn && typeof p.altOwn === 'object') q.altOwn = {...p.altOwn, slide: outPublicSlide(p.altOwn.slide)};
+  if (p.outs && typeof p.outs === 'object') q.outs = Object.fromEntries(Object.entries(p.outs).map(([id, o]) =>
+    [id, o && typeof o === 'object' && o.own && typeof o.own === 'object' ? {...o, own: {...o.own, slide: outPublicSlide(o.own.slide)}} : o]));
+  const r = outScrub(q);
+  r.notes = null; r.stageMsg = '';
+  return r;
+}
 // The private part, one entry per confidence output, following its own switches: the two Foldbacks show sermon notes
 // and stage messages unless switched off in the Display Manager; the church's own confidence outputs show sermon notes
 // only when "Sermon notes" is on, and stage messages unless switched off. Every confidence output gets the speaker notes

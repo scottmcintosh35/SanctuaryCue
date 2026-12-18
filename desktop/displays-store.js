@@ -6,6 +6,8 @@
 // { format: 'sanctuarycue-displays', v: 1,
 //   identities: [{ key, name, label, size: [w, h], scale, pos: [x, y], lastSeen, lastId, confirmed }],   (display-registry.js)
 //   trust: 1   (1.37.1) the identities carry `confirmed`; a 1.37.0 file is migrated once (see migrateTrust)
+//   auth: 1    (1.37.2) the identities carry `use` ('operator' | 'audience' | 'confidence' | 'stream', or none): what
+//              the display may show. Set once from how the displays were used (migrateAuth), then by the operator.
 //   assignments: { outputId: target },   target: 'auto' | 'window' | 'none' | { identity } | { group } | { display }
 //   groups: [{ id, name, members: [identity key] }],   one output shown on several displays
 //   autoPicks: { outputId: identity key },              the display Auto chose, kept across renumbering
@@ -18,9 +20,10 @@ const registry = require('./display-registry');
 const FORMAT = 'sanctuarycue-displays';
 const ID_RE = /^[a-z0-9]{1,24}$/i;
 const ROLE_OUT = { output: 'main', alt: 'alt', foldback: 'fb1', foldback2: 'fb2' };
+const USES = ['operator', 'audience', 'confidence', 'stream'];
 const LIMITS = { identities: 64, groups: 32, members: 16, assignments: 256, name: 40, label: 120 };
 
-const empty = () => ({ format: FORMAT, v: 1, trust: 1, identities: [], assignments: {}, groups: [], autoPicks: {}, legacy: {} });
+const empty = () => ({ format: FORMAT, v: 1, trust: 1, auth: 1, identities: [], assignments: {}, groups: [], autoPicks: {}, legacy: {} });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 // text from the file, with control characters (line breaks, escape codes) made spaces, and cut to a length
 const str = (v, max) => (typeof v === 'string' ? [...v].map(ch => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, max) : '');
@@ -61,7 +64,7 @@ function validate(raw) {
     size: pair(i.size, 1, 32768), scale: Number.isFinite(i.scale) && i.scale >= 0.25 && i.scale <= 8 ? i.scale : 1,
     pos: pair(i.pos, -200000, 200000), lastSeen: Number.isFinite(i.lastSeen) ? i.lastSeen : 0,
     lastId: (typeof i.lastId === 'string' || typeof i.lastId === 'number') && /^-?\d{1,20}$/.test(String(i.lastId)) ? String(i.lastId) : '',
-    confirmed: i.confirmed === true }));
+    confirmed: i.confirmed === true, ...(USES.includes(i.use) ? { use: i.use } : {}) }));
   const gids = new Set();
   data.groups = (Array.isArray(raw.groups) ? raw.groups : []).slice(0, LIMITS.groups).filter(g => {
     if (!isObj(g) || typeof g.id !== 'string' || !ID_RE.test(g.id) || gids.has(g.id)) { problems.push('a group without a usable id'); return false; }
@@ -78,6 +81,12 @@ function validate(raw) {
   data.legacy = {};
   for (const r of Object.keys(ROLE_OUT)) if (isObj(raw.legacy) && typeof raw.legacy[r] === 'string') data.legacy[r] = str(raw.legacy[r], 40);
   migrateTrust(data);
+  // auth is kept only with the uses it stands for. authUses: how many identities had a use when 1.37.2 saved the file.
+  // 1.37.1 keeps unknown top-level fields but drops unknown identity fields, so a file 1.37.1 saved after 1.37.2 has
+  // auth: 1 and no uses at all: it is migrated again, instead of leaving every private output without its display.
+  const uses = data.identities.filter(i => i.use).length;
+  if (raw.auth !== 1 || (Number.isInteger(raw.authUses) && raw.authUses > 0 && uses === 0)) delete data.auth;
+  delete data.authUses;
   return { data, problems };
 }
 // 1.37.0 → 1.37.1: a display the operator already used (chosen for an output, a member of a group, or kept by Auto)
@@ -115,7 +124,8 @@ function load(file) {
 function save(file, data) {
   const tmp = file + '.tmp';
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 1));
+  const out = data && data.auth === 1 ? { ...data, authUses: data.identities.filter(i => i.use).length } : data;
+  fs.writeFileSync(tmp, JSON.stringify(out, null, 1));
   fs.renameSync(tmp, file);
 }
 
@@ -144,4 +154,30 @@ function adoptScreens(data, screens, displays) {
   return changed;
 }
 
-module.exports = { FORMAT, ROLE_OUT, LIMITS, empty, validate, load, save, cleanTarget, parseTarget, targetText, adoptScreens, migrateTrust, ID_RE };
+// 1.37.1 → 1.37.2: what each display may show, from how it was used, so a church's displays keep working after the
+// update. kindOf(output id) → 'audience' | 'confidence' | 'stream' | null (an output not known yet: left alone).
+// - a display chosen for a private output, a member of a group chosen for one, or the display a private output on Auto
+//   kept (all confirmed displays in 1.37.1) gets that output's kind: it keeps showing what it showed
+// - a display only audience outputs used gets 'audience'
+// - a display used by two kinds of private output, or by a private and an audience output, gets no use: the private
+//   outputs on it wait (a window on the operator's monitor) until the operator sets its use in the Display Manager
+// - displays only seen get no use. Runs once (auth: 1); identities that already have a use keep it.
+function migrateAuth(data, kindOf) {
+  if (data.auth === 1) return false;
+  const kinds = {};   // identity key -> Set of kinds
+  const add = (k, kind) => { if (k && kind) (kinds[k] ||= new Set()).add(kind); };
+  const members = id => ((data.groups.find(g => g.id === id) || {}).members) || [];
+  for (const [o, t] of Object.entries(data.assignments)) {
+    const kind = kindOf(o); if (!kind || !t || typeof t !== 'object') continue;
+    if (t.identity) add(t.identity, kind); else if (t.group) for (const k of members(t.group)) add(k, kind);
+  }
+  for (const [o, k] of Object.entries(data.autoPicks)) add(k, kindOf(o));
+  for (const i of data.identities) {
+    if (i.use || !kinds[i.key]) continue;
+    const ks = [...kinds[i.key]];
+    if (ks.length === 1 && (ks[0] === 'audience' || i.confirmed)) i.use = ks[0];
+  }
+  data.auth = 1;
+  return true;
+}
+module.exports = { USES, migrateAuth, FORMAT, ROLE_OUT, LIMITS, empty, validate, load, save, cleanTarget, parseTarget, targetText, adoptScreens, migrateTrust, ID_RE };

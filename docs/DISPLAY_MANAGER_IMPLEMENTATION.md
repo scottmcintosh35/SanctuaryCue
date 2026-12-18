@@ -202,3 +202,15 @@ Still not done: a per-output frame counter in Diagnostics (it still lists each w
 the rest of the live state per output (only the private fields are split; the public state is the same for every
 screen). Electron on Windows reports no monitor serial number or connector, so identical monitors whose cables are
 swapped while Windows keeps both ids and positions cannot be detected by any software check (RELEASE_CHECKLIST §5).
+
+## 10. 1.37.2: display authorization, whole-window checks, delayed recovery
+
+| Finding | What changed | Where | Tested |
+|---|---|---|---|
+| A private Auto output whose display was unplugged could take another *confirmed* display, a public one included | Each display has a use (operator / audience / confidence / livestream); a private output goes only on a trusted display set for its kind, and on Auto keeps its display, never moving to another by itself | `display-plan.js` `resolve`; `displays-store.js` `use`, `migrateAuth`; `display-manager.js` `setUse`, `display-use` | unit `display-auth`; e2e "displays 1.37.2…" |
+| Exposure was judged by the window's centre: a window half over a projector was "on the operator's monitor" | The whole rectangle is compared with every display (8-pixel tolerance for Windows' invisible border); also on `resize` and `leave-full-screen` | `display-plan.js` `exposed`, `planAway`; `windows.js` | unit `display-auth`; e2e (simulated moves) |
+| A pending delayed show could show a window that had been set to stay hidden, or was closing | Generation counter per private window; `mayShow` re-checks at the moment of showing; `held` windows | `windows.js` | e2e "displays 1.37.2…" (fails without the fix) |
+| Nested slides (Alternate output's own item, own-item outputs) carried PowerPoint speaker notes to public windows | Explicit public slide fields, then a deep scrub of private fields | `outputs.js` `outPublicLive`, `outPublicSlide`, `outScrub` | unit `outputs` |
+| The Choir Monitor preset let stage messages through, unlike its description | Preset fixed; saved Choir Monitors corrected once (`pv: 2`) | `outputs.js` | unit `outputs` |
+
+All of it was tested with simulated displays only; section 5 of the release checklist lists the checks on real hardware.

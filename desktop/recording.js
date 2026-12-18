@@ -62,9 +62,17 @@ function startMonitor(){
 }
 // With FFmpeg on this computer, the finished MKV is copied into an MP4 (no re-encoding: seconds, not minutes), which
 // every editing program opens with its length known. The MKV is removed only once the MP4 is complete.
-function recToMp4(file){
+// 1.37.2: the copy needs about as much free space again as the MKV. On a nearly full disk (a recording stopped because
+// the disk was nearly full, for one) it is not started: the MKV is kept, and the log says why. Started, it could fill the
+// disk the library and the logs are written to, and fail anyway.
+const canConvert = (size, free) => free == null || free >= size * 1.05 + LIMITS.minFreeMB * MB;
+async function recToMp4(file){
   const ff = findFfmpeg(); if (!ff || !/\.mkv$/i.test(file)) return;
   const mp4 = file.replace(/\.mkv$/i, '.mp4');
+  let size = 0; try { size = fs.statSync(file).size; } catch { return; }
+  const free = await freeBytes(path.dirname(file));
+  if (!canConvert(size, free)) { log('warn', `recording kept as MKV: copying it to MP4 needs about ${gb(size * 1.05 + LIMITS.minFreeMB * MB)} GB free, and ${gb(free)} GB is`); return; }
+  if (quitting) return;
   const child = procs.execFile(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-c', 'copy', '-movflags', '+faststart', mp4], { windowsHide: true, timeout: 30 * 60000 }, err => {
     converting.delete(mp4);
     if (quitting) return;
@@ -137,4 +145,4 @@ function register() {
   ipc.handle('rec-state', 'main', () => recState());
   ipc.handle('rec-folder', 'main', () => { fs.mkdirSync(recFolder(), { recursive: true }); shell.openPath(recFolder()); });
 }
-module.exports = { register, recClose, recState, recFolder, LIMITS };
+module.exports = { register, recClose, recState, recFolder, LIMITS, canConvert, converting: () => converting.size };

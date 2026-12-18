@@ -4,6 +4,71 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.37.2: private displays by permission, whole-window checks (not released yet)
+
+A hardening release: no new features. Everything below was tested with **simulated** displays, cameras and disks only;
+no physical monitor, projector, dock or camera was used. The hardware checks still to do are in
+[the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Private outputs (1.37.2)").
+
+### Fixed: a private output could move to another confirmed display
+- In 1.37.1, a confidence, pastor or livestream output on **Auto** whose display was unplugged could be put on another
+  display the operator had confirmed, **a public projector included**: confirming a display (saying which one it is)
+  counted as permission to show private content on it.
+- Now each display says **what it may show** (Display Manager → *May show*): audience screens only, confidence
+  monitors, the livestream, or the operator. A private output goes full screen only on a confirmed display set for its
+  kind. Choosing a display or group for an output sets it, so most churches don't need to touch it.
+- **A private output on Auto keeps its display and is never moved to another one by itself.** Its display unplugged, it
+  is a window on the operator's monitor (or hidden), whatever else is free. Audience outputs on Auto leave private
+  displays alone.
+
+### Fixed: private windows checked as a whole
+- 1.37.1 judged a private window by its centre, so a window half over a projector counted as on the operator's monitor,
+  and a window (not full screen) could be dragged onto any display. Now the whole window is checked: if more than a few
+  pixels of it are on a display it may not be on (dragged, resized, left full screen at a size reaching another display,
+  or moved by Windows), it is hidden at once and put back on the operator's monitor. Displays set for the operator
+  count as the operator's own.
+- A private output with its own size larger than the operator's monitor opens scaled down to fit it, instead of
+  reaching the next display.
+- **Delayed checks no longer show a window that should stay hidden.** In 1.37.1, if a private output was set to *Hide
+  it until it comes back*, or was closing, while a show-again check was pending, the check could show it. Each check now
+  belongs to one placement and re-checks everything at the moment it shows the window.
+
+### Fixed: speaker notes in nested slides
+- The Alternate output showing its own item, and outputs showing their own item (Lobby Announcements), were sent the
+  whole slide, **PowerPoint speaker notes included** (not drawn, but in what the window received). What public screens
+  are sent is now built from an explicit list of the slide fields screens draw, and then scrubbed of sermon notes, stage
+  messages and speaker notes at any depth. Confidence monitors still get theirs, from the main process.
+- **Choir Monitor** now shows no stage messages, as its description always said (it showed them). A Choir Monitor made
+  in 1.37.0 or 1.37.1 is corrected once; switch stage messages back on in its settings if you want them.
+
+### Investigated
+- **The network camera back-pressure test that failed once in 1.37.1 (6 pictures counted against 5).** Not a defect:
+  the gate never had more than 2 + 3 pictures unanswered; the test counted every picture *sent*, including one sent
+  and answered normally just before the page froze. The gate now records its peak of unanswered pictures, the test
+  checks that peak and "sent minus answered" (the limit is unchanged), and a unit test reproduces the race and runs
+  50 randomized sequences.
+- **FFmpeg during a low-disk recording stop.** The check "at most one FFmpeg per network camera" counted every program
+  SanctuaryCue runs, so the FFmpeg copying the stopped recording to MP4 looked like a fourth camera. The stress test
+  now counts camera FFmpeg by their own process ids, and the MP4 copies apart. A real problem was next to it: that copy
+  needs as much free space again as the recording, on a disk just found nearly full. It is no longer started without
+  room for it (the MKV is kept, and the log says why).
+- **Memory growth in long runs.** In the 1.37.1 four-hour test, memory grew 164 MB an hour in the first half after
+  warm-up and **fell** 38 MB an hour in the second (graphics process +55 → −79, the windows' renderer +74 → +18): caches
+  filling, then levelling off. The main process's memory outside JavaScript kept growing (about 38 → 26 MB an hour, its
+  JavaScript heap flat at 7 MB); the cause is not found yet. The stress report now shows each half separately and the
+  main process's Buffer memory, to narrow it down.
+- `npm run test:endurance`: an optional eight-hour run with six outputs.
+
+### Upgrading
+- From 1.37.1: each display gets the use it had (set once, logged). A display used by both a public and a private
+  output gets none: its private output opens as a window until you set *May show*.
+- Libraries, backups, schedules, remotes, control links, OBS, Stream Deck and Companion are unchanged. `displays.json`
+  gains `use`, `auth` and `authUses`. 1.37.1 can read it; it drops the uses when it saves, and going forward to 1.37.2
+  again sets them once more from how the displays are used (a *May show* chosen by hand in between is lost).
+
+### Tests
+TESTS_PLACEHOLDER
+
 ## 1.37.1: reliability and privacy hardening for the Display Manager (18 December 2026)
 
 A hardening release: no new features. Everything below was tested with **simulated** displays and cameras only; no

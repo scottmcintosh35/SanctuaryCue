@@ -36,6 +36,12 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Public outputs never sent sermon notes, stage messages or speaker notes; confidence monitors still get theirs; the OBS page (1.37.1) | unit `outputs` (payload, every screen variant), `display-failclosed` (main-process routing); e2e "live state 1.37.1…" (records everything each window receives) | |
 | Each output's own theme, aspect ratio, size, layers and video controls (1.37.1) | unit `outputs` (precedence table, all 64 layer and camera combinations, camera layout words, video follow); e2e "outputs 1.37.1: each output keeps…" | how it looks on a real projector |
 | Load estimate counts group copies, the Stream and Production windows, cameras and processes (1.37.1) | unit `display-failclosed`; e2e group test (`load.windows`) | the estimate against a real weak and strong PC |
+| Display authorization (1.37.2): a private Auto output losing its display while a confirmed public display is free; confirmed is not authorized; uses set once from how displays were used | unit `display-auth` (resolve, migrateAuth); e2e "displays 1.37.2…" and the updated "displays 1.37.1…" | real displays (§5, *Private outputs 1.37.2*) |
+| Whole-window checks (1.37.2): a private window on a public display, spanning the operator's monitor and a public display, a full-screen window larger than its display; Windows' invisible border | unit `display-auth` (exposed, planAway); e2e "displays 1.37.2…" (simulated `move` events) | real dragging, resizing and DPI scaling on real displays (§5) |
+| Delayed recovery (1.37.2): a pending show after the output was set to stay hidden, or while it closes | e2e "displays 1.37.2…" (fails without the fix) | sleep / wake and cable pulls on real displays (§5) |
+| Public payloads (1.37.2): nested presentation content (the Alternate output's own item, own-item outputs, camera layouts, production state); Choir Monitor defaults | unit `outputs` (nested payload, Choir Monitor) | |
+| Network camera back-pressure (1.37.2): never more than 2 + 3 pictures unanswered, measured as the gate's own peak | unit `frame-gate` (the e2e race reproduced; 50 randomized runs); e2e "network cameras: a window that stops answering…" | real cameras over a congested network |
+| Recording MP4 copy on a nearly full disk (1.37.2): not started without room for it | stress test (low-disk stop, counted apart from camera FFmpeg) | a really full disk (§5 *Low disk*) |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
@@ -116,6 +122,24 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
     a song. The removed monitor goes dark at once; after the delete the choir monitor is a window on the operator's monitor.
   - [ ] With an Output, an overflow output and the OBS page open, sermon notes on and a stage message shown: none of
     them shows any of it; the pastor monitor does.
+- [ ] **Private outputs (1.37.2), on real displays** (write down the monitors, cables, dock, graphics driver and each
+  display's Windows scaling):
+  - [ ] Set *May show* on every display. A livestream output on Auto on its display; a projector (audience) and a
+    stage monitor (confidence) also connected. Pull the livestream display's cable: the livestream never appears on
+    the projector or the stage monitor, only as a window on the operator's monitor.
+  - [ ] A Foldback on a display set for *Audience screens only*: it does not go full screen there (Display Manager:
+    ⚠ not set for it); set the display for confidence monitors: it goes there.
+  - [ ] A private output's window on the operator's monitor: drag it slowly onto the projector beside it. It disappears
+    as soon as a strip of it is over the projector (not when half of it is), and comes back on the operator's monitor.
+    The same by resizing its edge across, and with the projector at a different Windows scaling (100 % / 150 %).
+  - [ ] Windows key + Shift + arrow (move to the next monitor) on a private output's window: hidden, then back.
+  - [ ] A private output set to *Hide it until it comes back*: pull its display's cable, sleep and wake the PC, plug the
+    display back: it never appears anywhere until its own display is back.
+  - [ ] After updating a church's real 1.37.1 setup: each display's *May show* matches what it was used for.
+  - [ ] A Choir Monitor made in 1.37.1: after the update it shows no stage messages.
+- [ ] **Low disk with a recording (1.37.2):** record onto a drive with less free space than the recording plus 2 GB,
+  stop it: it is kept as MKV and the log says copying it to MP4 needs more free space; nothing else fails for lack of
+  space.
 - [ ] **A display disconnected:** unplug the projector during a song; the Output becomes a window on the console monitor (not covering the console); plug it in and the Output is back full screen on it within a few seconds.
 - [ ] **Resolution change / sleep:** change the projector's resolution while live; put the PC to sleep and wake it; the screens are back on their displays.
 - [ ] **Audio interruption:** unplug the USB audio interface the stream sound uses, then plug it back; the mixer says so and recovers.

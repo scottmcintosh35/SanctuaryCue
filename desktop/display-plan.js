@@ -72,8 +72,26 @@ function windowBounds(displays, primaryId) {
 // - Auto: the display it had (autoPick) if trusted, else the next free trusted display; never a display that is only
 //   seen, never a display an ambiguous identity could be. With no trusted display free it is 'unconfirmed' (when an
 //   untrusted one was free) or 'window'.
+//
+// Display authorization (1.37.2). Knowing which display is which (confirmed) is not permission to show private content
+// on it. Each display identity has a use (ident.use[key]): 'operator', 'audience', 'confidence' or 'stream' (USES), set
+// by the operator in the Display Manager or by choosing the display for an output. An output's kind ('audience',
+// 'confidence', 'stream'; the Foldbacks are 'confidence') must match the use of every display it is put on:
+// - a private output goes only on displays that are trusted AND whose use is its kind; a trusted display with another
+//   use (or none) makes it 'unauthorized' (shown as a window on the operator's monitor, or hidden)
+// - a private output on Auto keeps the display it had (autoPick) and is NEVER moved to another display by itself: when
+//   that display is unplugged it is 'missing' (a window, or hidden), even if another confirmed or authorized display
+//   is free. Only an Auto output that never had a display takes the next free display authorized for its kind.
+// - an audience output on Auto skips displays set for the operator, a confidence monitor or the livestream.
+// Without ident.use (a displays file from before 1.37.2 until its one-time migration, and older callers) the 1.37.1
+// rules above apply unchanged.
+const USES = ['operator', 'audience', 'confidence', 'stream'];
+const PRIVATE_USES = ['operator', 'confidence', 'stream'];
+const kindOf = o => (o && ['audience', 'confidence', 'stream'].includes(o.kind)) ? o.kind : (o && o.sensitive ? 'confidence' : 'audience');
+const USE_TEXT = { confidence: 'a confidence monitor', stream: 'the livestream' };
 function resolve(outputs, displays, primaryId, ident = {}, groups = {}) {
   const byKey = ident.byKey || {}, status = ident.status || {}, sure = ident.sure || null, confirmed = ident.confirmed || null;
+  const use = ident.use && typeof ident.use === 'object' ? ident.use : null;
   const dById = new Map((displays || []).map(d => [String(d.id), d]));
   const res = {}, taken = new Set();
   const isPrimary = id => String(id) === String(primaryId);
@@ -82,22 +100,29 @@ function resolve(outputs, displays, primaryId, ident = {}, groups = {}) {
   const trustedK = k => keyState(k) === 'connected' && (!sure || !!sure[k]) && (!confirmed || !!confirmed[k]);
   const keyOf = id => Object.keys(byKey).find(k => byKey[k] === String(id)) || '';
   const trustedD = d => { const k = keyOf(d.id); return !!k && trustedK(k); };
+  // authorized: trusted, and set for this kind of output (with no use information: trusted is enough, as in 1.37.1)
+  const authK = (k, kind) => trustedK(k) && (!use || use[k] === kind);
+  const authD = (d, kind) => { const k = keyOf(d.id); return !!k && authK(k, kind); };
+  const publicD = d => { if (!use) return true; const k = keyOf(d.id); return !k || !PRIVATE_USES.includes(use[k]); };
+  const NOT_AUTH = kind => `its display is not set for ${USE_TEXT[kind] || 'private content'}: set its use in the Display Manager`;
   const used = (outputs || []).filter(o => o && o.enabled !== false);
   for (const o of outputs || []) if (o && o.enabled === false) res[o.id] = { state: 'none', displays: [], reason: 'switched off' };
   const UNSURE = 'its display is connected but not confirmed: confirm it in the Display Manager';
   // 1. explicit choices
   for (const o of used) {
-    const t = o.target || 'auto', sens = !!o.sensitive;
+    const t = o.target || 'auto', sens = !!o.sensitive, kind = kindOf(o);
     if (t === 'window') res[o.id] = { state: 'window', displays: [], reason: 'chosen: in a window' };
     else if (t === 'none') res[o.id] = { state: 'none', displays: [], reason: 'chosen: not shown' };
     else if (t.display != null) {
       const d = dById.get(String(t.display));
       if (d && sens && !trustedD(d)) res[o.id] = { state: 'unconfirmed', displays: [], reason: UNSURE };
+      else if (d && sens && !authD(d, kind)) res[o.id] = { state: 'unauthorized', displays: [], reason: NOT_AUTH(kind) };
       else res[o.id] = d ? { state: 'display', displays: [d] } : { state: 'missing', displays: [], reason: 'its display is not connected' };
       if (d) taken.add(String(d.id));
     } else if (t.identity) {
       const k = t.identity, s = keyState(k), d = s === 'connected' && dById.get(String(byKey[k]));
       if (d && sens && !trustedK(k)) res[o.id] = { state: 'unconfirmed', displays: [], keys: [k], reason: UNSURE };
+      else if (d && sens && !authK(k, kind)) res[o.id] = { state: 'unauthorized', displays: [], keys: [k], reason: NOT_AUTH(kind) };
       else res[o.id] = d ? { state: 'display', displays: [d], keys: [k] }
         : { state: s === 'ambiguous' ? 'ambiguous' : 'missing', displays: [], keys: [k], reason: s === 'ambiguous' ? 'which display is its display is not certain' : 'its display is not connected' };
       if (d) taken.add(String(d.id));
@@ -105,31 +130,38 @@ function resolve(outputs, displays, primaryId, ident = {}, groups = {}) {
       const known = Object.prototype.hasOwnProperty.call(groups, t.group);
       const keys = (known ? groups[t.group] : []).slice();
       const conn = keys.filter(k => keyState(k) === 'connected');
-      const okKeys = sens ? conn.filter(trustedK) : conn;
+      const okKeys = sens ? conn.filter(k => authK(k, kind)) : conn;
       const on = okKeys.map(k => dById.get(String(byKey[k]))).filter(Boolean);
-      const amb = keys.some(k => keyState(k) === 'ambiguous'), unsure = conn.length > okKeys.length;
-      if (on.length) res[o.id] = { state: 'display', displays: on, keys, ...(amb || unsure ? { reason: 'a display of its group is not certain, and is left out' } : {}) };
-      else res[o.id] = { state: unsure ? 'unconfirmed' : amb ? 'ambiguous' : 'missing', displays: [], keys,
-        reason: !known ? 'its group no longer exists' : !keys.length ? 'its group has no displays' : unsure ? 'the displays of its group are not confirmed' : amb ? 'which displays are its group is not certain' : 'no display of its group is connected' };
+      const amb = keys.some(k => keyState(k) === 'ambiguous'), unsure = sens && conn.some(k => !trustedK(k)), unauth = sens && conn.some(k => trustedK(k) && !authK(k, kind));
+      if (on.length) res[o.id] = { state: 'display', displays: on, keys, ...(amb || unsure || unauth ? { reason: unauth ? 'a display of its group is not set for this kind of output, and is left out' : 'a display of its group is not certain, and is left out' } : {}) };
+      else res[o.id] = { state: unsure ? 'unconfirmed' : unauth ? 'unauthorized' : amb ? 'ambiguous' : 'missing', displays: [], keys,
+        reason: !known ? 'its group no longer exists' : !keys.length ? 'its group has no displays' : unsure ? 'the displays of its group are not confirmed' : unauth ? NOT_AUTH(kind) : amb ? 'which displays are its group is not certain' : 'no display of its group is connected' };
       for (const k of conn) { const d = dById.get(String(byKey[k])); if (d) taken.add(String(d.id)); }
     }
   }
   const autos = used.filter(o => !res[o.id]);
-  // 2. Auto outputs keep the display they had, while it is connected and free (and trusted, for a sensitive one)
+  // 2. Auto outputs keep the display they had, while it is connected and free (and authorized, for a sensitive one)
   for (const o of autos) {
     const k = o.autoPick; if (!k) continue;
-    const s = keyState(k), d = s === 'connected' && dById.get(String(byKey[k]));
-    if (d && !isPrimary(d.id) && !taken.has(String(d.id)) && (!o.sensitive || trustedK(k))) { res[o.id] = { state: 'display', displays: [d], keys: [k], auto: true }; taken.add(String(d.id)); }
+    const s = keyState(k), d = s === 'connected' && dById.get(String(byKey[k])), kind = kindOf(o);
+    const ok = o.sensitive ? authK(k, kind) : (!use || !PRIVATE_USES.includes(use[k]));
+    if (d && !isPrimary(d.id) && !taken.has(String(d.id)) && ok) { res[o.id] = { state: 'display', displays: [d], keys: [k], auto: true }; taken.add(String(d.id)); }
     else if (s === 'ambiguous' && o.sensitive) res[o.id] = { state: 'ambiguous', displays: [], keys: [k], reason: 'which display is its display is not certain' };
+    // 1.37.2: a private output that had a display never moves to another one by itself, whatever else is free
+    else if (o.sensitive && use) res[o.id] = d && trustedK(k) && !authK(k, kind) ? { state: 'unauthorized', displays: [], keys: [k], reason: NOT_AUTH(kind), auto: true }
+      : { state: d && !trustedK(k) ? 'unconfirmed' : 'missing', displays: [], keys: [k], auto: true,
+        reason: d ? (trustedK(k) ? 'its display is in use by another output' : UNSURE) : 'its display is not connected (a private output is never moved to another display by itself)' };
   }
   // 3. the rest of Auto: the next free display that isn't the operator's (a trusted one, for a sensitive output)
   const free = (displays || []).filter(d => !isPrimary(d.id) && !taken.has(String(d.id)));
   for (const o of autos) {
     if (res[o.id]) continue;
-    const i = o.sensitive ? free.findIndex(trustedD) : 0;
+    const kind = kindOf(o);
+    const i = o.sensitive ? free.findIndex(d => authD(d, kind)) : free.findIndex(publicD);
     const d = i >= 0 ? free.splice(i, 1)[0] : null;
     if (d) res[o.id] = { state: 'display', displays: [d], auto: true };
-    else if (o.sensitive && free.length) res[o.id] = { state: 'unconfirmed', displays: [], reason: 'no confirmed display is free: choose or confirm its display in the Display Manager', auto: true };
+    else if (o.sensitive && free.some(d => !trustedD(d))) res[o.id] = { state: 'unconfirmed', displays: [], reason: 'no confirmed display is free: choose or confirm its display in the Display Manager', auto: true };
+    else if (o.sensitive && use && free.length) res[o.id] = { state: 'window', displays: [], reason: `no free display is set for ${USE_TEXT[kind] || 'it'}`, auto: true };
     else res[o.id] = { state: 'window', displays: [], reason: 'no free display', auto: true };
   }
   return res;
@@ -146,29 +178,42 @@ function planTo(now, target, displays, primaryId) {
   return { action: 'keep' };
 }
 
-// 1.37.1: where a sensitive output's window goes when it has no trusted display: a window on the operator's monitor,
-// never full screen, never left on another display. `now`: {bounds, fullScreen}. {action: 'keep'} when it already is
-// such a window, else {action: 'window', reason}.
-const centre = b => b && { x: b.x + Math.floor(b.width / 2), y: b.y + Math.floor(b.height / 2) };
-function planAway(now, displays, primaryId) {
-  const primary = (displays || []).find(x => String(x.id) === String(primaryId));
-  if (!now.fullScreen && primary && inside(centre(now.bounds), primary.bounds)) return { action: 'keep' };
-  return { action: 'window', reason: now.fullScreen ? 'it may not stay full screen on a display that is not its own' : 'it is moved to the operator\'s monitor' };
+// 1.37.2: where a private window may be, and whether it is anywhere else. The whole window is checked, not its centre:
+// a window counts as on a display when more than EDGE pixels of it overlap that display both ways (so the invisible
+// resize border Windows adds, and rounding at mixed scales, never count, but a strip of a window does).
+// `safe`: the displays private content may be on whatever its assignment (the operator's monitor, primaryId, and any
+// display whose use is 'operator': ids in opts.operator).
+const EDGE = 8;
+const overlaps = (a, b) => !!(a && b) && Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > EDGE && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > EDGE;
+const safeIds = (displays, primaryId, opts) => new Set([...(primaryId != null ? [String(primaryId)] : []), ...((opts && opts.operator) || []).map(String)]
+  .filter(id => (displays || []).some(d => String(d.id) === id)));
+// Where a sensitive output's window goes when it has no display it may be on: a window on the operator's monitor, never
+// full screen, never even partly on another display. `now`: {bounds, fullScreen}. {action: 'keep'} when it already is
+// such a window (wholly on the operator's displays), else {action: 'window', reason}.
+function planAway(now, displays, primaryId, opts) {
+  const safe = safeIds(displays, primaryId, opts), b = now && now.bounds;
+  const onSafe = b && (displays || []).some(d => safe.has(String(d.id)) && overlaps(b, d.bounds));
+  const onOther = b && (displays || []).some(d => !safe.has(String(d.id)) && overlaps(b, d.bounds));
+  if (now && !now.fullScreen && onSafe && !onOther) return { action: 'keep' };
+  return { action: 'window', reason: now && now.fullScreen ? 'it may not stay full screen on a display that is not its own' : 'it is moved to the operator\'s monitor' };
 }
-// Is a window of a sensitive output showing where it must not, right now? A visible window that is full screen
-// anywhere but on one of the displays it is trusted on (r: its resolve() result) or the operator's monitor, or that
-// sits on no display at all.
-// The centre of the window is used, not exact bounds, so a pixel's difference at a mixed scale never makes it flicker.
-// Full screen on the operator's own monitor (primaryId) is allowed: the operator can see it there and nobody else can.
-function exposed(now, r, displays, primaryId) {
+// Is a window of a sensitive output showing where it must not, right now? r: its resolve() result. Allowed: the
+// displays it was resolved to (state 'display') and the operator's (safeIds). Exposed when it is visible and
+// - any part of it (more than EDGE pixels) is on a display that is not allowed, full screen or not (a window dragged
+//   or resized onto a public display, or spanning the operator's monitor and a projector), or
+// - it is full screen and not on an allowed display, or
+// - it is on no display at all (Windows left it off screen: it is placed again).
+function exposed(now, r, displays, primaryId, opts) {
   if (!now || now.visible === false) return false;
-  const c = centre(now.bounds);
-  const allowed = r && r.state === 'display' ? (r.displays || []).slice() : [];
-  const primary = primaryId != null && (displays || []).find(x => String(x.id) === String(primaryId));
-  if (primary) allowed.push(primary);
-  if (now.fullScreen) return !allowed.some(d => inside(c, d.bounds));
-  // a window (not full screen) is the operator's to move; only one Windows left outside every display is hidden
-  return !!displays && displays.length > 0 && !displays.some(d => inside(c, d.bounds));
+  const b = now.bounds; if (!b) return true;
+  const allowed = safeIds(displays, primaryId, opts);
+  if (r && r.state === 'display') for (const d of r.displays || []) allowed.add(String(d.id));
+  const ds = displays || [];
+  if (!ds.length) return false;
+  if (ds.some(d => !allowed.has(String(d.id)) && overlaps(b, d.bounds))) return true;
+  if (!ds.some(d => overlaps(b, d.bounds))) return true;
+  if (now.fullScreen) return !ds.some(d => allowed.has(String(d.id)) && overlaps(b, d.bounds));
+  return false;
 }
 
 // An estimate of what the open windows ask of the computer, for a warning before it is overloaded (1.37.1: every
@@ -207,4 +252,4 @@ function estimateLoad(list) {
   return { level, screens, windows: screens, hd, videoHd, drawHd, processes: procs, cameras: cams, memMB, reasons, perOutput };
 }
 
-module.exports = { targetFor, planScreen, windowBounds, ROLES, resolve, planTo, planAway, exposed, estimateLoad };
+module.exports = { targetFor, planScreen, windowBounds, ROLES, USES, PRIVATE_USES, kindOf, resolve, planTo, planAway, exposed, overlaps, estimateLoad, EDGE };

@@ -109,6 +109,39 @@ Display Manager writes the 1.36 value back to `db.settings.screens`, so a librar
   full screen elsewhere. New windows of sensitive outputs open on the operator's monitor and are shown only if still
   safe when ready (`showWhenSafe`); `closeGently` hides a window before its page stops.
 
+### Display authorization and whole-window checks (1.37.2)
+
+1.37.1 made *confirmed* (the operator vouched for which display is which) the condition for private content. That is
+identity, not permission: a private output on Auto whose display was unplugged could take another confirmed display,
+including a public one. 1.37.2 separates them.
+
+- **Use** (`displays-store.js`, identity field `use`, file flag `auth: 1`): `operator`, `audience`, `confidence`,
+  `stream`, or none. Set by the operator (Display Manager → *May show*, IPC `display-use`), and by choosing a display or
+  a group for an output (`display-assign` sets the use of the display, or of every member, to that output's kind:
+  `display-manager.js` `setUse`, logged). A 1.37.1 file is migrated once, after the console has sent the outputs (their
+  kinds are known only then: `setOutputs` → `migrateAuth`): a display chosen for, grouped for, or kept by Auto for one
+  kind of output gets that kind; a display used by two kinds gets none (its private outputs wait for the operator);
+  displays only seen get none. Until the migration runs, `resolve` gets no use information and applies the 1.37.1 rules,
+  so nothing moves while the app starts.
+- **Placement** (`display-plan.js` `resolve`, with `ident.use`): a private output goes only on a trusted display whose
+  use is its kind (Foldbacks: `confidence`). A trusted display with another use makes it `unauthorized` (handled like
+  `unconfirmed`: a window on the operator's monitor, or hidden). On Auto it keeps its `autoPick` and is **never moved to
+  another display by itself**: if that display is gone it is `missing`, whatever else is free. Only an Auto output that
+  never had a display takes the first free display set for its kind. Audience outputs on Auto skip displays set for
+  `operator`, `confidence` or `stream`.
+- **Whole-window exposure** (`exposed`, `planAway`): the window's rectangle is compared with every display, not its
+  centre. Exposed when more than `EDGE` (8) pixels of it overlap, both ways, a display it may not be on (full screen or
+  not), when it is full screen and not on an allowed display, or when it is on no display. Allowed: the displays it was
+  resolved to, the operator's monitor, and displays whose use is `operator` (`dm.operatorIds`). `planAway` keeps a
+  window only when it is wholly on those. `windows.js` checks on `move`, `resize`, `enter-full-screen` and
+  `leave-full-screen`; a private window with a custom size larger than the operator's monitor opens scaled to fit it.
+- **Delayed callbacks** (`windows.js`): every decision about a private window (a guard hiding it, a placement, a move)
+  bumps its generation (`gen`). `showChecked` and its retries carry the generation they were made for and do nothing
+  once it changed; before showing, `mayShow` checks again, at that moment, that the output is open, not switched off,
+  not held, not set to stay hidden while its display is missing, and not exposed. Windows hidden on purpose (closing, or
+  *hide while its display is missing*) are `held`. 1.37.1 could show a window set to stay hidden, if the setting changed
+  while a show was pending (e2e "displays 1.37.2…" fails without this).
+
 ### Live state: public and private parts (1.37.1)
 
 The console's `livePayload()` is unchanged, and stays the console's (its preview, the Display Manager preview, the
@@ -126,6 +159,11 @@ phone remote). What leaves the console is split (`outputs.js` `outPublicLive`, `
   `webContents.send('private-state')` only to that output's windows (its copies included); a window that (re)loads is
   sent its entry again. `receivers.js` keeps the private part from the moment the page starts (`PRIV`) and merges it
   into the live state in `runStageDisplay`; speaker notes are used only for the slide they belong to (`pk`).
+- **1.37.2: explicit public shape.** `outPublicLive` no longer deletes known fields from a copy. Every slide it sends
+  (live, next, the Alternate output's own item `altOwn.slide`, each own-item output's `outs[id].own.slide`) is built
+  field by field from `OUT_SLIDE_KEYS`, the fields screens draw; then `outScrub` removes, at any depth, any field named
+  in `OUT_PRIVATE_KEYS` whose value is text or an object (a true/false switch of that name is a setting and is kept).
+  1.37.1 sent the Alternate output's own item and own-item outputs the whole slide, PowerPoint speaker notes included.
 - Privacy Lock, remotes, control links, scenes, OBS, Stream Deck and Companion are unchanged: none of them read notes
   or stage messages (the phone remote shows the notes' page number, as before).
 
