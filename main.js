@@ -5,6 +5,7 @@
 //   updates.js        automatic updates                   diagnostics.js    the Diagnostics window and log
 //   media-tools.js    fonts, audio, PowerPoint            web-windows.js    SongSelect, YouTube
 //   ipc.js            IPC registration and sender checks  log.js, settings.js, secrets.js, ffmpeg.js, context.js
+//   display-manager.js  named displays, outputs and groups (with display-registry.js, displays-store.js, display-plan.js)
 const { app, screen, session, Menu } = require('electron');
 const ctx = require('./desktop/context');
 const { log, systemSummary, gpuStatus } = require('./desktop/log');
@@ -28,7 +29,7 @@ process.on('unhandledRejection', err => log('error', 'main (promise): ' + (err &
 
 // Programs SanctuaryCue started (FFmpeg, PowerShell) never outlive it.
 app.on('will-quit', () => { const n = procs.killAll(); if (n) log('info', `closing: stopped ${n} program${n === 1 ? '' : 's'} still running`); });
-for (const m of [windows, remote, files, webWindows, require('./desktop/ffmpeg'), require('./desktop/media-tools'), require('./desktop/netcams'),
+for (const m of [windows, require('./desktop/display-manager'), remote, files, webWindows, require('./desktop/ffmpeg'), require('./desktop/media-tools'), require('./desktop/netcams'),
   require('./desktop/recording'), require('./desktop/backups'), require('./desktop/updates'), require('./desktop/diagnostics')]) m.register();
 
 if (!app.requestSingleInstanceLock()) {

@@ -13,6 +13,7 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 2. **🖥 Displays** chooses where each screen goes: **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor for the platform and band). Each one can use Auto, a specific display, or a window. **Identify displays** shows a number on every monitor. **▶ Screens** opens them all. If a projector is unplugged or switched off during a service, its screen becomes a window on your monitor (instead of covering the main window); when it comes back, changes resolution, or the computer wakes from sleep, the screens go back to their displays by themselves and a message says what moved.
    - Alternate output can use its own theme, its own aspect ratio, and hide backgrounds, alerts, the logo or the timer. It can also show **its own item**: select it and click **➜ Alternate** (middle panel). It runs with the item's slide timer and loops; the purple **Alternate** bar under the Live preview has ◀ ▶ and **Copy the Output**.
    - **Foldback 2** is a second foldback with its own display, layout and options.
+   - More screens than these four (a choir monitor, a livestream feed, the nursery, an overflow room, the lobby…), names for your displays, or one output on two projectors: **Display Manager…** in 🖥 Displays (see [Display Manager](#display-manager)).
    - Foldback layouts: current + next, current only (large), what the audience sees + next, or **My own layout**: **Design…** lets you drag and resize each part (current and next slide, clock, timer, stage message, sermon notes, audience view, key & tempo), or start from the Preacher, Band or Audience layouts. You can set the text size and turn the clock, timer, and song & section names on or off.
 3. Build the **Schedule** (left) by dragging items up from the library along the bottom: **Songs, Scriptures, Media, Presentations, Themes**. Drag the bar above the library to resize it.
    - **Output: ON / OFF** (top of the Live panel) switches the projector off: it shows black while you keep working, and the console preview dims. Alternate output goes black too; Foldback keeps running and shows an OUTPUT OFF badge.
@@ -31,6 +32,27 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 | B | Fade to black |
 | T | Start / pause the timer |
 | Ctrl+K | Find anything |
+
+## Display Manager
+**🖥 Displays → Display Manager…** shows three columns:
+
+- **Displays on this computer.** Each display Windows reports, with a name you can change ("Main projector", "Pastor screen", "Lobby TV"), its resolution, scaling, position, and what is on it. **Identify** shows each display's number and name on it for a few seconds. Displays you have used before but that are not connected now are listed under *Not connected now*; **Forget** removes one you will not use again. Names belong to this computer: they are not in your library, backups or exports.
+- **Outputs.** The four screens (Output, Alternate output, Foldback, Foldback 2) and any outputs you add. **+ Add output…** offers ten ready-made ones: Main Sanctuary, Alternate Audience, Choir Monitor, Pastor Monitor, Confidence Monitor, Livestream, Nursery, Overflow Room, Fellowship Hall and Lobby Announcements. A green dot means it is open now. **▶ Open screens** opens every output that is switched on; **■ Close** closes them all.
+- **The selected output.** Its name; its kind (*Audience screen*, *Confidence monitor* or *Livestream*); **Show it on** (Auto, a named display, a group, a window, or not shown); what to do when its display is not connected (a window on your monitor, or stay hidden until it comes back); its theme, aspect ratio or its own resolution; what it shows (words, backgrounds, logo, alerts, timer); a live camera behind the words; and, for an audience screen, **its own item on a loop** instead of the service (lobby announcements, a welcome loop). A confidence monitor has the foldback layouts, **Design my own layout…**, and switches for sermon notes and stage messages. **Duplicate** copies an output; **Delete** removes one of yours (the four screens can't be deleted). The small picture at the bottom is what it shows now.
+
+**Groups** show one output on several displays at once: **+ Group**, name it ("Side screens"), tick the displays, then choose the group in **Show it on**.
+
+**Things it will never do.** When two identical displays (same model and size) have both moved or been reconnected and SanctuaryCue can't tell which is which, it **asks**: the display shows "⚠ Identical displays: which one is …?", and no confidence monitor, pastor monitor or livestream output is put on either of them until you click **Identify** and **It is display N**. Sermon notes and stage messages never appear on an audience or livestream output. **Privacy Lock** covers every livestream output, as it covers the Stream window.
+
+The **warnings** at the top say what needs a look: a display that isn't connected, two outputs on the same display, an output that can't be placed, or more outputs open than this computer is likely to manage. Each output you add runs in its own process (about 120 MB of memory), so a stuck output is restarted by itself after 15 s while the main window keeps working. ⚙ Settings → Diagnostics lists each output by name, with its memory and CPU.
+
+**Examples**
+
+- **A small church with one projector.** Nothing to do: the Output goes on the projector (Auto), as before. The Display Manager is only for naming the projector if you want to.
+- **Two projectors showing the same thing.** Make a group *Both projectors* with both, and set the Output's **Show it on** to the group.
+- **Confidence monitors.** Add **Pastor Monitor** (sermon notes on, large current slide) and **Choir Monitor** (words and chords, no notes, no stage messages for the choir if you untick them), and choose each one's display by name. Until you choose, they open as windows on your monitor: a confidence monitor is never put on a display by guesswork.
+- **Livestream.** Add **Livestream** and capture its window (or set its own resolution, for example 1920 × 1080, in **Its own resolution**; a window can't be larger than your monitor, so on a smaller monitor it opens as large as fits and keeps its shape). It shows the words as lower thirds over the key colour; Privacy Lock replaces it with the privacy screen. The Stream window and the OBS page carry on as before.
+- **Overflow and other rooms.** Add **Overflow Room** (the service, with alerts), **Nursery** (alerts and the timer only, no words) or **Fellowship Hall**, and choose each one's TV. **Lobby Announcements** shows an item of your schedule on a loop (choose the item and the seconds per slide), independent of the service.
 
 ## Schedules by date, templates and last week
 - **＋ Schedule** asks for a name, the **date of the service** (it suggests the next free Sunday) and what to **start with**: an empty schedule, a copy of the one that's open, a copy of **last week's service**, one of your **templates**, or a copy of any other schedule. A copy keeps the headers, songs (with arrangements and keys), Scripture, media, notes and timings.
@@ -217,7 +239,7 @@ References: `jn 3:16-18`, `rom 8:28,31`, `ps 23`, `jn 3:35-4:2`, `ruth 1-2`.
 
 ## Before the service: ✓ Check
 **✓ Check** (next to Run sheet) looks over the schedule and the computer and lists what to fix:
-- **✕ problems:** a missing song, picture, video, audio file, PowerPoint slide or background; a display chosen in 🖥 Displays that isn't connected; no internet for a YouTube video, or a YouTube video that can no longer play.
+- **✕ problems:** a missing song, picture, video, audio file, PowerPoint slide or background; a display chosen in 🖥 Displays or the Display Manager that isn't connected, or identical displays SanctuaryCue needs you to confirm; no internet for a YouTube video, or a YouTube video that can no longer play.
 - **! things to look at:** a song with no words, a countdown to a time that has passed, a font that isn't installed, more screens switched on than displays, a sound output that isn't plugged in, a failed or week-old backup.
 
 Click a line to jump to that schedule item. The check also runs by itself at start-up, when you switch schedules and when you open the screens; a red number on **✓ Check** means it found something.

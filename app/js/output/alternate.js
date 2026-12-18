@@ -13,8 +13,8 @@ function altShow(itemId, index = 0){
 }
 function altStep(d){ const a = live.altOwn; if (a) altShow(a.itemId, a.index + d); }
 function altMirror(){ clearTimeout(altT); if (!live.altOwn) return; live.altOwn = null; broadcast(); renderSlides(); }
-function altPayload(){
-  const a = live.altOwn, it = a && findItem(a.itemId); if (!it) return null;
+function altPayload(a = live.altOwn){
+  const it = a && findItem(a.itemId); if (!it) return null;
   const slides = slidesFor(it), sl = slides[Math.min(a.index, slides.length - 1)]; if (!sl) return null;
   let bg = {kind: 'none'};
   if (sl.yt) bg = {kind: 'youtube', ...sl.yt, n: a.n};
@@ -32,3 +32,25 @@ function renderAltBar(){
   if ($('#altP')) $('#altP').onclick = () => altStep(-1); if ($('#altN')) $('#altN').onclick = () => altStep(1); $('#altM').onclick = altMirror;
 }
 
+
+/* --- 1.37: the church's own outputs that show their own item (Lobby Announcements): one item from the schedule on a
+   loop, each slide for its own slide timer or the output's "seconds a slide", whatever the service is showing. --- */
+const OUT_OWN = {};   // output id -> {itemId, index, n, at}
+function outOwnPayload(o){
+  if (!o || o.source !== 'own' || !o.ownItem) return null;
+  const it = findItem(o.ownItem); if (!it || !slidesFor(it).length) return null;
+  let s = OUT_OWN[o.id]; if (!s || s.itemId !== o.ownItem) s = OUT_OWN[o.id] = {itemId: o.ownItem, index: 0, n: Date.now(), at: Date.now()};
+  s.index %= slidesFor(it).length;
+  return altPayload(s);
+}
+function outOwnTick(){
+  let changed = false; const now = Date.now();
+  for (const o of db.outputs || []) {
+    const s = OUT_OWN[o.id]; if (!s || o.builtin || !o.enabled || o.source !== 'own' || s.itemId !== o.ownItem) continue;
+    const it = findItem(s.itemId); if (!it) continue; const n = slidesFor(it).length; if (n < 2) continue;
+    const plan = autoPlan(it, s.index), secs = plan && plan.secs ? plan.secs : o.ownSecs || 10;
+    if (now - s.at >= secs * 1000) { s.index = (s.index + 1) % n; s.at = now; s.n = now; changed = true; }
+  }
+  if (changed) broadcast();
+}
+if (VIEW === 'control') setInterval(outOwnTick, 1000);

@@ -27,29 +27,41 @@ function listen(fn){
 
 // What one screen shows, from the live state: the Output ('main'), Alternate ('alt'), Stream window ('stream') or OBS page ('obs').
 // The Production window's monitors use it too, so they show exactly what the screens show.
-function screenState(L, variant){
-  const obs = variant === 'obs', stream = variant === 'stream' || obs, alt = variant === 'alt';
+// 1.37: 'custom' is one of the church's own outputs, drawn from its settings `oc` (outRender in outputs.js, sent in
+// L.outs): an audience output is drawn the way the Alternate output is (with its own theme, aspect ratio, layers and
+// camera), a livestream output the way the Stream window is (so Privacy Lock covers it). The four screens are unchanged.
+function screenState(L, variant, oc){
+  const custom = variant === 'custom';
+  if (custom && !oc) return {transition: 0, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
+  const obs = variant === 'obs', stream = variant === 'stream' || obs || (custom && oc.kind === 'stream'), alt = variant === 'alt' || (custom && !stream);
   // stream privacy: the livestream shows the privacy screen (the OBS page shows nothing); the room's screens carry on
   if (L.privacy && stream) return obs ? {transition: L.transition, bg: {kind: 'color', color: 'transparent'}, slide: null, timer: {showOnOutput: false}, logo: {}, bug: {}}
     : {aspect: '16:9', transition: L.transition, bg: L.privacy.bg, clearBg: false, slide: {text: L.privacy.text}, theme: L.privacy.theme, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
-  let S = L; const a = (S.screens && S.screens.alt) || {};
-  const aspect = alt ? a.aspect : S.aspect;
+  let S = L; const ly = custom ? oc.layers || {} : null;
+  const a = custom ? {showBg: ly.bg !== false, showAlerts: ly.alerts !== false, showLogo: ly.logo !== false, showTimer: ly.timer !== false} : (S.screens && S.screens.alt) || {};
+  const own = custom ? oc.own : S.altOwn, altTheme = custom ? oc.theme : S.altTheme;
+  const aspect = custom ? oc.aspect || (stream ? '16:9' : S.aspect) : alt ? a.aspect : S.aspect;
   const key = obs ? 'transparent' : S.stream.key;
   if (S.outputOff) S = stream
     ? {transition: S.transition, bg: {kind:'color', color: key}, timer: {showOnOutput: false}, logo: {}, bug: {}}
     : {transition: S.transition, aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
-  else if (stream) S = {...S, aspect: '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
-    slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: S.stream.theme, timer: {...S.timer, showOnOutput:false}};
-  else if (alt && S.altOwn) { const o = S.altOwn;
+  else if (stream) S = {...S, aspect: custom ? aspect : '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
+    slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: (custom && oc.theme) || S.stream.theme, timer: {...S.timer, showOnOutput:false}};
+  else if (alt && own) { const o = own;
     S = {...S, aspect: o.aspect || aspect, slide: o.slide, theme: o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
       message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
-  else if (alt) { const atb = S.altTheme && S.altTheme.bg && S.altTheme.bg.kind && S.altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? S.altTheme.bg : null;
-    S = {...S, aspect, theme: S.altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
+  else if (alt) { const atb = altTheme && altTheme.bg && altTheme.bg.kind && altTheme.bg.kind !== 'none' && !(S.slide && S.slide.media) ? altTheme.bg : null;
+    S = {...S, aspect, theme: altTheme || S.theme, bg: atb || S.bg, clearBg: S.clearBg || a.showBg === false,
       message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, logo: a.showLogo === false ? {} : S.logo, bug: a.showLogo === false ? {} : S.bug,
       timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }
   // A live camera chosen for this screen goes behind the words. Black and Output off still win; the OBS page can't open cameras.
   // From the Production window: its transition (tr), a T-bar mix to the next camera, freeze, hold the last picture, and fade to black.
-  const cv = obs ? null : L.cams && L.cams[alt ? 'alt' : stream ? 'stream' : 'main'];
+  // an output without words (a nursery screen: alerts over the background) keeps everything else
+  if (custom && ly.slide === false && !L.outputOff) S = {...S, clearText: true};
+  // the platform's private parts never reach an audience or livestream output's picture, not even as unused data
+  if (custom) S = {...S, notes: null, stageMsg: ''};
+  const camKey = custom ? oc.camera : alt ? 'alt' : stream ? 'stream' : 'main';
+  const cv = obs || camKey === 'none' ? null : L.cams && L.cams[camKey];
   if (cv && !L.outputOff) {
     if (cv.black) S = stream ? {...S, bg: {kind: 'color', color: '#000000'}, clearBg: false, slide: null, lt: null, message: '', ticker: null, bgTr: cv.tr || null}
       : {...S, black: true};
@@ -69,41 +81,67 @@ function screenState(L, variant){
   }
   return S;
 }
-function runOutput(variant){
+// A window the main process opened for one output (1.37): index.html?view=out&id=… One of the church's own outputs, or
+// a copy of a built-in one on another display of its group (&copy=1: never plays sound, never reports to the console).
+function runOutputById(id){
+  const copy = new URLSearchParams(location.search).get('copy') === '1';
+  if (id === 'main' || id === 'alt') return runOutput(id === 'main' ? 'main' : 'alt', '', copy);
+  if (id === 'fb1' || id === 'fb2') return runStageDisplay('', id === 'fb2' ? 'foldback2' : 'foldback', copy);
+  // the church's own: which renderer depends on its kind, known when the first live state arrives
+  let started = false;
+  const first = d => { if (started || !d || d.type !== 'live') return; started = true; bc && bc.removeEventListener('message', firstMsg);
+    const oc = d.live.outs && d.live.outs[id];
+    if (oc && oc.kind === 'confidence') runStageDisplay(id, '', copy, d); else runOutput('custom', id, copy, d); };
+  const firstMsg = e => first(e.data);
+  document.body.className = 'out'; document.title = 'SanctuaryCue — Output';
+  bc && bc.addEventListener('message', firstMsg); rsend({type: 'hello'});
+}
+function runOutput(variant, outId = '', copy = false, firstLive = null){
+  const custom = variant === 'custom';
   const obs = variant === 'obs', stream = variant === 'stream' || obs, alt = variant === 'alt';
-  document.title = stream ? 'SanctuaryCue — Stream Overlay' : alt ? 'SanctuaryCue — Alternate Output' : 'SanctuaryCue — Output';
+  document.title = custom ? 'SanctuaryCue — Output' : stream ? 'SanctuaryCue — Stream Overlay' : alt ? 'SanctuaryCue — Alternate Output' : 'SanctuaryCue — Output';
   document.body.className = obs ? 'out obs' : 'out';
   const hostEl = document.createElement('div'); document.body.appendChild(hostEl);
   const hint = document.createElement('div'); hint.className='outhint';
-  hint.textContent = stream ? 'Stream overlay — capture this window in OBS / vMix and chroma-key the green' : 'Double-click (or press F) for full screen';
+  hint.textContent = stream && !custom ? 'Stream overlay — capture this window in OBS / vMix and chroma-key the green' : 'Double-click (or press F) for full screen';
   document.body.appendChild(hint); setTimeout(() => hint.style.opacity = 0, 5000);
   const m = obs ? {mediaURL: () => Promise.resolve(null), onMedia(){}, forget(){}} : receiverMedia();
   let ytLast = 0, ytLastState;   // only the main Output plays YouTube sound and reports progress
-  const onYt = variant === 'main' ? info => { const now = Date.now();
+  const onYt = variant === 'main' && !copy ? info => { const now = Date.now();
     if (info.playerState === ytLastState && !info.error && now - ytLast < 900) return; ytLast = now; ytLastState = info.playerState;
     rsend({type: 'ytInfo', info: {state: info.playerState ?? null, t: info.currentTime ?? null, d: info.duration ?? null, muted: info.muted ?? null, error: info.error ?? null}}); } : null;
-  const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' ? 'play' : 'mute', onYt}); let ownNow = false;
-  listen(d => {
+  const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' && !copy ? 'play' : 'mute', onYt}); let ownNow = false, kindNow = '';
+  const onMsg = d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
     if (d.type === 'forget') return m.forget(d.id);
     if (d.type === 'yt') return st.yt(d.func, d.args);
     if (d.type === 'vid') return alt && ownNow ? undefined : st.vid(d.cmd, d.val);   // the Output's video controls don't touch the Alternate output's own video
     if (d.type !== 'live') return;
-    ownNow = !!(alt && d.live.altOwn);
-    const S = screenState(d.live, variant);
+    const oc = custom ? (d.live.outs && d.live.outs[outId]) || null : null;
+    if (custom) {   // the church's own output: its name in the title; changed into a confidence monitor, it starts again as one
+      if (oc && oc.kind === 'confidence') return location.reload();
+      if (oc && kindNow !== oc.kind + oc.name) { kindNow = oc.kind + oc.name; document.title = 'SanctuaryCue — ' + oc.name; }
+    }
+    ownNow = !!(alt && (custom ? oc && oc.own : d.live.altOwn));
+    const S = screenState(d.live, variant, oc);
     if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here
     SND.recSize = d.live.recSize || '1080';   // the Output can be recorded too (picture only)   // the stream's sound mix plays and records here
     st.render(S);
-  });
+  };
+  listen(onMsg);
+  if (firstLive) onMsg(firstLive);
   const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});
   document.addEventListener('dblclick', fs);
   document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') fs(); else rsend({type:'key', key:e.key}); });
   rsend({type:'hello'});
 }
 
-function runStageDisplay(){
-  const FB = new URLSearchParams(location.search).get('fb') === '2' ? 'foldback2' : 'foldback';
-  document.title = FB === 'foldback2' ? 'SanctuaryCue — Foldback 2' : 'SanctuaryCue — Foldback';
+// A confidence screen: Foldback, Foldback 2, or (1.37) one of the church's own confidence outputs (outId), whose
+// settings come in the live state (L.outs[outId].fb). Sermon notes and stage messages each have a switch (notes,
+// stageMsg): a choir monitor can leave the preacher's notes off. The two Foldbacks keep showing both, as before.
+function runStageDisplay(outId = '', role = '', copy = false, firstLive = null){
+  const FB = outId ? 'out' : role || (new URLSearchParams(location.search).get('fb') === '2' ? 'foldback2' : 'foldback');
+  document.title = outId ? 'SanctuaryCue — Output' : FB === 'foldback2' ? 'SanctuaryCue — Foldback 2' : 'SanctuaryCue — Foldback';
   document.body.className = 'sd';
   const STD = `<div class="sdgrid">
     <div class="sdtop"><span class="clk"></span><span class="sdoff" hidden>OUTPUT OFF</span><span class="sdkey"></span><span class="sdplan"></span><span class="tl" style="font-size:2.6vh;color:#888"></span><span class="tm"></span></div>
@@ -121,12 +159,12 @@ function runStageDisplay(){
   build({}); let layoutSig = 'std';
   let S = null, mir = null, notesKey = '', pagesSent = -1, curF = null; const md = receiverMedia();
   // sermon notes: shown a page at a time; the page count goes back to the control window
-  const drawNotes = () => { const n = S && S.notes, box = $('.sdnin'); document.body.classList.toggle('notes', !!n); if (!n) return;
+  const drawNotes = () => { const n = S && curF && curF.notes !== false && S.notes, box = $('.sdnin'); document.body.classList.toggle('notes', !!n); if (!n) return;
     const key = n.text + '|' + n.size; if (key !== notesKey) { notesKey = key; document.body.style.setProperty('--ns', (+n.size || 100) / 100);
       box.innerHTML = n.text.split('\n').map(l => /^#+\s/.test(l) ? `<h4>${esc(l.replace(/^#+\s*/, ''))}</h4>` : esc(l) + '\n').join(''); }
     const ph = Math.max(1, box.clientHeight * 0.88), pages = Math.max(1, Math.ceil((box.scrollHeight - box.clientHeight) / ph) + 1), pg = Math.min(n.page || 0, pages - 1);
     box.scrollTop = pg * ph; $('.sdnpg').textContent = pages > 1 ? `${pg + 1} / ${pages}${pg < pages - 1 ? '  ▼ more' : ''}` : '';
-    if (pages !== pagesSent && FB === 'foldback') { pagesSent = pages; rsend({type: 'notesPages', n: pages}); } };
+    if (pages !== pagesSent && FB === 'foldback' && !copy) { pagesSent = pages; rsend({type: 'notesPages', n: pages}); } };
   window.addEventListener('resize', () => { notesKey = ''; drawNotes(); });
   const tick = () => { $('.clk').textContent = clockStr();
     if (S && S.timer) { const r = timerRemaining(S.timer); $('.tm').textContent = fmtTime(r); $('.tm').classList.toggle('neg', r < 0); $('.tl').textContent = S.timer.label || ''; }
@@ -136,8 +174,15 @@ function runStageDisplay(){
       pe.innerHTML = `<b>${leftText(ps.left)}</b>${ps.drift != null ? `<span>${driftText(ps.drift)}</span>` : ''}`; } };
   const sdText = sl => sl.cd ? [sl.text, cdText(sl.cd)].filter(Boolean).join('\n') : sl.text2 ? `${sl.tr1}: ${sl.text}\n\n${sl.tr2}: ${sl.text2}` : sl.text || sl.notes || '[' + (sl.yt ? 'YouTube: ' + (sl.ytTitle || '') : sl.label || 'Media') + ']';
   setInterval(tick, 250); tick();
-  listen(d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'forget') return md.forget(d.id); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type === 'vid') return mir && mir.vid(d.cmd, d.val); if (d.type !== 'live') return; S = d.live;
-    const f = {layout:'current-next', clock:true, timer:true, labels:true, chords:true, keyInfo:true, scale:100, ...((S.screens && S.screens[FB]) || {})};
+  let named = '';
+  const onMsg = d => { if (d.type === 'media') return md.onMedia(d.id, d.blob); if (d.type === 'forget') return md.forget(d.id); if (d.type === 'yt') return mir && mir.yt(d.func, d.args); if (d.type === 'vid') return mir && mir.vid(d.cmd, d.val); if (d.type !== 'live') return; S = d.live;
+    const oc = outId ? (S.outs && S.outs[outId]) || null : null;
+    if (outId) {   // the church's own: hidden while switched off; changed into another kind, it starts again as that
+      if (oc && oc.kind !== 'confidence') return location.reload();
+      document.body.style.visibility = oc ? '' : 'hidden'; if (!oc) return;
+      if (named !== oc.name) { named = oc.name; document.title = 'SanctuaryCue — ' + oc.name; }
+    }
+    const f = {layout:'current-next', clock:true, timer:true, labels:true, chords:true, keyInfo:true, scale:100, ...((outId ? oc.fb : S.screens && S.screens[FB]) || {})};
     curF = f; const sig = f.layout === 'custom' ? JSON.stringify(f.boxes || []) : 'std';
     if (sig !== layoutSig) { layoutSig = sig; build(f); mir = null; notesKey = ''; document.body.classList.toggle('custom', sig !== 'std'); }
     $('.sdkey').textContent = f.keyInfo && S.songInfo ? S.songInfo : '';
@@ -152,7 +197,10 @@ function runStageDisplay(){
     else { $('.cur').classList.remove('chd'); $('.cur').textContent = S.slide ? sdText(S.slide) : '—'; }
     if (f.chords && S.next && S.next.chords) { $('.nxt').innerHTML = chordHTML(S.next.chords); $('.nxt').classList.add('chd'); }
     else { $('.nxt').classList.remove('chd'); $('.nxt').textContent = S.next ? (S.next.cd ? sdText(S.next) : S.next.text || '[' + (S.next.label||'') + ']') : '— end —'; }
-    const m = $('.sdmsg'); m.style.display = S.stageMsg ? '' : 'none'; m.textContent = S.stageMsg || ''; drawNotes(); tick(); });
+    const sm = f.stageMsg !== false ? S.stageMsg : '';
+    const m = $('.sdmsg'); m.style.display = sm ? '' : 'none'; m.textContent = sm || ''; drawNotes(); tick(); };
+  listen(onMsg);
+  if (firstLive) onMsg(firstLive);
   document.addEventListener('dblclick', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}));
   rsend({type:'hello'});
 }

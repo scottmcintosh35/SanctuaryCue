@@ -49,6 +49,8 @@ function chordHTML(text){
 const SECTION_RE = /^(verse|chorus|pre-?chorus|bridge|tag|intro|outro|ending|refrain|interlude|instrumental|vamp|misc|turnaround)(\s*\d+)?\s*:?$/i;
 
 const ASPECTS = {'16:9': 16/9, '16:10': 1.6, '4:3': 4/3};
+// width / height of an aspect ratio: one of ASPECTS, or W:H (an output's own ratio or custom size, 1.37), else 16:9
+function aspectRatio(a){ if (ASPECTS[a]) return ASPECTS[a]; const m = /^(\d{1,5}):(\d{1,5})$/.exec(String(a || '')); const r = m && +m[2] ? +m[1] / +m[2] : 0; return r >= 0.2 && r <= 6 ? r : 16/9; }
 function fmtTime(ms){ const neg=ms<0; let s=Math.round(Math.abs(ms)/1000); const h=Math.floor(s/3600); s%=3600; const m=Math.floor(s/60); s%=60;
   return (neg?'-':'')+(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0'); }
 function timerRemaining(t){ return t.running ? t.endAt - Date.now() : t.remaining*1000; }

@@ -22,11 +22,16 @@ Mark each line, or write down why it was skipped. A skipped hardware check goes 
   `stress-results/` (`stress-report-<time>.md` and the samples as JSON); keep it with the release notes. It drives the
   real app with **simulated** cameras, remotes, network loss and low disk: it measures memory, CPU, timers, event
   listeners, camera pictures, remote response times and what is left over after closing, not real hardware.
+- [ ] Outputs stress (1.37): `npm run test:stress -- --minutes 60 --outputs 6`. The outputs' lines (stayed open, memory
+  and elements steady, the console answers while an output is busy) say PASS.
 
 What the automated tests cover, so it isn't repeated by hand (and what they can't):
 
 | Scenario | Automated (test) | Still needs a person or hardware |
 |---|---|---|
+| Displays renumbered, identical displays, a display unplugged and rearranged, groups (1.37) | unit `display-registry`, `display-outputs`, `displays-store`; e2e "displays 1.37…" (**simulated** displays) | real identical monitors, a dock, a DisplayLink display (§5) |
+| Outputs of the church's own: presets, themes, layers, sizes, own items, the Display Manager window, a 1.36 library (1.37) | unit `outputs`; e2e "outputs 1.37…", "Display Manager window…", "library migrations" | |
+| A frozen output reloaded on its own, the console unaffected, Privacy Lock back first (1.37) | e2e "outputs 1.37: a frozen output…"; stress `--outputs` | |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
@@ -90,6 +95,7 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
 - [ ] **A camera that freezes and comes back:** unplug a USB camera and a network camera's cable for a minute each; the backup camera takes over and the camera returns by itself.
 - [ ] **A slow renderer:** run a 4K motion background on the Output while the Stream window records; Diagnostics shows the windows' frames a second.
 - [ ] **FFmpeg missing or failing to start:** rename ffmpeg.exe while a network camera is set up; the camera says so, and works again when it is back.
+- [ ] **Display Manager (1.37), on real displays:** name every display; restart the PC: the names are on the right displays. With two **identical** monitors: swap their cables (or rearrange them in Windows' display settings) and restart SanctuaryCue: it asks which is which (⚠ Identical displays), no confidence or livestream output appears on either until confirmed, and after **It is display N** each output is back on its own display. A group of two projectors shows the Output on both. An output set to *hide* while its display is unplugged stays hidden and comes back on it. Six outputs open for an hour: Diagnostics shows each by name with steady memory.
 - [ ] **A display disconnected:** unplug the projector during a song; the Output becomes a window on the console monitor (not covering the console); plug it in and the Output is back full screen on it within a few seconds.
 - [ ] **Resolution change / sleep:** change the projector's resolution while live; put the PC to sleep and wake it; the screens are back on their displays.
 - [ ] **Audio interruption:** unplug the USB audio interface the stream sound uses, then plug it back; the mixer says so and recovers.

@@ -1,0 +1,130 @@
+// displays.json (1.37): this computer's displays and which output goes on which. It lives in the app data folder
+// beside remote.json and is never in a backup or an export: display identities and assignments belong to this
+// computer, while what each output shows belongs to the church's library (db.outputs) and travels with backups.
+// No Electron here: the file is read and written by path, so it is unit tested (tests/unit/displays-store.test.mjs).
+//
+// { format: 'sanctuarycue-displays', v: 1,
+//   identities: [{ key, name, label, size: [w, h], scale, pos: [x, y], lastSeen }],   (display-registry.js)
+//   assignments: { outputId: target },   target: 'auto' | 'window' | 'none' | { identity } | { group } | { display }
+//   groups: [{ id, name, members: [identity key] }],   one output shown on several displays
+//   autoPicks: { outputId: identity key },              the display Auto chose, kept across renumbering
+//   legacy: { output | alt | foldback | foldback2: value }   the 1.36 Displays setting last taken over (see adoptScreens)
+//   ...fields a later version added are kept as they are }
+const fs = require('fs');
+const path = require('path');
+const registry = require('./display-registry');
+
+const FORMAT = 'sanctuarycue-displays';
+const ID_RE = /^[a-z0-9]{1,24}$/i;
+const ROLE_OUT = { output: 'main', alt: 'alt', foldback: 'fb1', foldback2: 'fb2' };
+const LIMITS = { identities: 64, groups: 32, members: 16, assignments: 256, name: 40, label: 120 };
+
+const empty = () => ({ format: FORMAT, v: 1, identities: [], assignments: {}, groups: [], autoPicks: {}, legacy: {} });
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+// text from the file, with control characters (line breaks, escape codes) made spaces, and cut to a length
+const str = (v, max) => (typeof v === 'string' ? [...v].map(ch => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, max) : '');
+const int = (v, lo, hi) => (Number.isFinite(v) && Math.round(v) === v && v >= lo && v <= hi ? v : null);
+const pair = (v, lo, hi) => (Array.isArray(v) && v.length === 2 && int(v[0], lo, hi) !== null && int(v[1], lo, hi) !== null ? [v[0], v[1]] : null);
+
+// A target from the file or from the console, checked; anything else is null (and the output goes back to Auto).
+function cleanTarget(t) {
+  if (t === 'auto' || t === 'window' || t === 'none') return t;
+  if (!isObj(t)) return null;
+  if (typeof t.identity === 'string' && ID_RE.test(t.identity)) return { identity: t.identity };
+  if (typeof t.group === 'string' && ID_RE.test(t.group)) return { group: t.group };
+  if ((typeof t.display === 'string' || typeof t.display === 'number') && /^-?\d{1,20}$/.test(String(t.display))) return { display: String(t.display) };
+  return null;
+}
+// The console sends targets as text: 'auto', 'window', 'none', 'id:<key>', 'group:<id>', or a display number.
+function parseTarget(s) {
+  s = String(s || '');
+  if (s === 'auto' || s === 'window' || s === 'none') return s;
+  let m;
+  if ((m = /^id:([a-z0-9]{1,24})$/i.exec(s))) return { identity: m[1] };
+  if ((m = /^group:([a-z0-9]{1,24})$/i.exec(s))) return { group: m[1] };
+  if (/^-?\d{1,20}$/.test(s)) return { display: s };
+  return null;
+}
+const targetText = t => (typeof t === 'string' ? t : t && t.identity ? 'id:' + t.identity : t && t.group ? 'group:' + t.group : t && t.display != null ? String(t.display) : 'auto');
+
+// Checks everything read from the file. Returns { data, problems } where problems lists what was dropped (for the log).
+function validate(raw) {
+  const problems = [];
+  if (!isObj(raw) || raw.format !== FORMAT) return { data: empty(), problems: ['not a SanctuaryCue displays file'] };
+  const data = { ...raw, format: FORMAT, v: 1 };
+  const ids = new Set();
+  data.identities = (Array.isArray(raw.identities) ? raw.identities : []).slice(0, LIMITS.identities).filter(i => {
+    if (!isObj(i) || typeof i.key !== 'string' || !ID_RE.test(i.key) || ids.has(i.key)) { problems.push('a display entry without a usable key'); return false; }
+    ids.add(i.key); return true;
+  }).map(i => ({ key: i.key, name: str(i.name, LIMITS.name) || 'Display', label: str(i.label, LIMITS.label),
+    size: pair(i.size, 1, 32768), scale: Number.isFinite(i.scale) && i.scale >= 0.25 && i.scale <= 8 ? i.scale : 1,
+    pos: pair(i.pos, -200000, 200000), lastSeen: Number.isFinite(i.lastSeen) ? i.lastSeen : 0 }));
+  const gids = new Set();
+  data.groups = (Array.isArray(raw.groups) ? raw.groups : []).slice(0, LIMITS.groups).filter(g => {
+    if (!isObj(g) || typeof g.id !== 'string' || !ID_RE.test(g.id) || gids.has(g.id)) { problems.push('a group without a usable id'); return false; }
+    gids.add(g.id); return true;
+  }).map(g => ({ id: g.id, name: str(g.name, LIMITS.name) || 'Group',
+    members: [...new Set((Array.isArray(g.members) ? g.members : []).filter(k => typeof k === 'string' && ids.has(k)))].slice(0, LIMITS.members) }));
+  data.assignments = {};
+  for (const [k, t] of Object.entries(isObj(raw.assignments) ? raw.assignments : {}).slice(0, LIMITS.assignments)) {
+    const c = ID_RE.test(k) ? cleanTarget(t) : null;
+    if (c) data.assignments[k] = c; else problems.push(`the display chosen for output ${str(k, 24)}`);
+  }
+  data.autoPicks = {};
+  for (const [k, v] of Object.entries(isObj(raw.autoPicks) ? raw.autoPicks : {})) if (ID_RE.test(k) && typeof v === 'string' && ids.has(v)) data.autoPicks[k] = v;
+  data.legacy = {};
+  for (const r of Object.keys(ROLE_OUT)) if (isObj(raw.legacy) && typeof raw.legacy[r] === 'string') data.legacy[r] = str(raw.legacy[r], 40);
+  return { data, problems };
+}
+
+// Reads the file. A missing file is a fresh start; a damaged one is kept aside (displays.json.damaged) and reported,
+// and SanctuaryCue starts as if new (every output on Auto): it never stops starting because of this file.
+function load(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return { data: empty(), error: e.code === 'ENOENT' ? '' : `could not be read (${e.code || e.message})`, fresh: true }; }
+  let raw;
+  try { raw = JSON.parse(text); } catch {
+    try { fs.renameSync(file, file + '.damaged'); } catch {}
+    return { data: empty(), error: 'was damaged and was kept aside as displays.json.damaged; every output is on Auto until displays are chosen again', fresh: true };
+  }
+  const { data, problems } = validate(raw);
+  if (problems.length && problems[0] === 'not a SanctuaryCue displays file') {
+    try { fs.renameSync(file, file + '.damaged'); } catch {}
+    return { data, error: 'was not a SanctuaryCue displays file and was kept aside as displays.json.damaged', fresh: true };
+  }
+  return { data, error: problems.length ? `had ${problems.length} entr${problems.length === 1 ? 'y' : 'ies'} that could not be used (${problems.slice(0, 3).join('; ')})` : '' };
+}
+// Writes the file in one step (a temporary file, then renamed over it), as settings.js writes remote.json.
+function save(file, data) {
+  const tmp = file + '.tmp';
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 1));
+  fs.renameSync(tmp, file);
+}
+
+// Takes over the four screens' display choices from the library's Displays settings (db.settings.screens), the way
+// 1.36 kept them. Run whenever the console sends its settings. A role is taken over only when its value differs from
+// the one taken over last time: the first start of 1.37 (the migration), a library restored from a backup or opened
+// in 1.36 and back, or a script that changed the setting. Choices made in the Display Manager record the value they
+// write to the library, so they are not taken over again. An Electron display id becomes the identity of that display
+// when it is connected; one that is not connected is kept as it is (it behaves as in 1.36 until it comes back).
+// Running it twice with the same settings changes nothing. Returns the outputs whose choice changed.
+function adoptScreens(data, screens, displays) {
+  const changed = [];
+  if (!isObj(screens)) return changed;
+  const learned = registry.learn(data.identities, displays);
+  for (const [role, out] of Object.entries(ROLE_OUT)) {
+    const v = str(String((isObj(screens[role]) && screens[role].display) || 'auto'), 40);
+    if (data.legacy[role] === v) continue;
+    data.legacy[role] = v;
+    let t = parseTarget(v) || 'auto';
+    if (t.display != null) {
+      const key = Object.keys(learned.match.byKey).find(k => learned.match.byKey[k] === t.display);
+      if (key) { data.identities = learned.identities; t = { identity: key }; }
+    }
+    data.assignments[out] = t; delete data.autoPicks[out]; changed.push(out);
+  }
+  return changed;
+}
+
+module.exports = { FORMAT, ROLE_OUT, LIMITS, empty, validate, load, save, cleanTarget, parseTarget, targetText, adoptScreens, ID_RE };

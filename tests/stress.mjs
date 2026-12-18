@@ -3,6 +3,7 @@
 //   npm run test:stress                      10 minutes (the default)
 //   npm run test:stress -- --minutes 240     a four-hour service
 //   npm run test:stress -- --minutes 30 --cameras 4 --clients 8 --out C:\somewhere
+//   npm run test:stress -- --minutes 20 --outputs 6   six of the church's own outputs open as well (1.37)
 //
 // Needs FFmpeg (network cameras go through it), as SanctuaryCue does.
 // Everything here is simulated: cameras are HTTP picture streams made by this script (plus Chromium's fake camera and
@@ -37,11 +38,15 @@ const require = createRequire(import.meta.url);
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
 const MINUTES = +arg('minutes', process.env.SANCTUARYCUE_STRESS_MINUTES || 10);
 const NCAMS = Math.max(1, Math.min(8, +arg('cameras', 3))), NCLIENTS = Math.max(1, Math.min(20, +arg('clients', 5)));
+// --outputs N (1.37): N of the church's own outputs (Display Manager), each in its own process, shown as windows on the
+// main display (never put on the computer's other displays); one of them is blocked for 2 s now and then, and the
+// console's answer time is measured meanwhile
+const NOUTS = Math.max(0, Math.min(32, Math.round(+arg('outputs', 0)) || 0));
 const SAMPLE_MS = MINUTES >= 60 ? 60e3 : 15e3;
 // --only slides,cams,remote,reopen,unplug,block,lowdisk: just those actions (to find which one a measure follows)
 // --snapshots: heap snapshots of the windows at the end, in the results folder (large files)
 const SNAPSHOTS = process.argv.includes('--snapshots');
-const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk'];
+const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs'];
 const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
 if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -139,7 +144,7 @@ async function remoteClient(n) {
 }
 
 /* ---------- start ---------- */
-log(`SanctuaryCue stress test: ${MINUTES} min, ${NCAMS} network cameras + 1 local, ${NCLIENTS} remote clients (all simulated)`);
+log(`SanctuaryCue stress test: ${MINUTES} min, ${NCAMS} network cameras + 1 local, ${NCLIENTS} remote clients${NOUTS ? `, ${NOUTS} outputs of the church's own` : ''} (all simulated)`);
 const app = spawn(ELECTRON, [ROOT, `--remote-debugging-port=${PORT}`, `--inspect=${IPORT}`, `--user-data-dir=${PROFILE}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   { stdio: 'ignore', env: { ...process.env, SANCTUARYCUE_REC_DIR: RECDIR } });
 function stopApp() { try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); else app.kill('SIGKILL'); } catch {} }
@@ -187,6 +192,24 @@ await page.run(`const d = (await camDevices())[0];
   save(); live.prod = null; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'settings', tr: {mode: 'mix', ms: 400}, fallback: {mode: 'backup', backup: 'Local'}});
   openScreens(); ${W(2500)} openProduction(); ${W(1500)} openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(4000)}
   live.bg = {kind: 'video', mediaId: '${setup.video}', loop: true}; live.clearBg = false; broadcast(); return 1;`, 60000);
+// the church's own outputs (1.37): a mix of the presets, each a window on the main display, in its own process
+let outIds = [];
+if (NOUTS) {
+  outIds = await page.run(`const keys = ['overflow', 'choir', 'livestream', 'nursery', 'lobby', 'pastor', 'fellowship', 'altAudience', 'confidence', 'sanctuary'], ids = [];
+    const own = svc().items.find(i => i.type === 'song');
+    for (let i = 0; i < ${NOUTS}; i++) { const o = outFromPreset(keys[i % keys.length], db.outputs, structuredClone(FB_PRESETS.preacher.boxes));
+      if (o.source === 'own') o.ownItem = own.id; if (o.kind === 'audience' && i % 3 === 0) o.camera = 'main'; o.size = o.kind === 'audience' ? {w: 640, h: 360} : null; db.outputs.push(o); ids.push(o.id); }
+    save(); syncScreens(); ${W(300)}
+    for (const id of ids) { await host.displayAssign(id, 'window'); }
+    for (const id of ids) { await openOutputWin(id); ${W(400)} }
+    ${W(3000)} return ids;`, 120000);
+  log(`outputs: ${outIds.length} opened`);
+}
+const outsOpen = () => inMain(`(() => process.mainModule.require('electron').BrowserWindow.getAllWindows().filter(w => !w.isDestroyed() && w.webContents.getURL().includes('view=out&id=')).length)()`);
+const outWin = {};   // DevTools connections to the outputs, made as needed
+// how long the console takes to answer, in ms
+const ping = async () => { const t0 = performance.now(); await page.run('return 1;', 10000).catch(() => {}); return Math.round(performance.now() - t0); };
+const blockPings = [];
 // offline: Chromium's network switched off for every window (cameras and remotes go through the main process)
 await inMain(`(() => { process.mainModule.require('electron').session.defaultSession.enableNetworkEmulation({offline: true}); return 1; })()`);
 const rec0 = await page.run(`return await host.recStart();`);
@@ -218,9 +241,14 @@ async function sample() {
   const top = `const c = {}; for (const e of document.getElementsByTagName('*')) c[e.tagName] = (c[e.tagName] || 0) + 1; return {top: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5)};`;
   const sw = await win(stream, top);
   for (const [w, m] of [[page, ctl], [output, out], [prod, pr], [stream, sw]]) if (w && m) try { m.detached = await w.detached(); } catch {}
+  // the church's own outputs: how many are open, and each one's JavaScript memory and elements
+  let outs = null;
+  if (NOUTS) { outs = { open: await outsOpen(), heap: 0, dom: 0, measured: 0 };
+    for (const id of outIds) { if (!outWin[id] || outWin[id].closed) outWin[id] = await windowOf(u => u.includes('id=' + id));
+      const m = await win(outWin[id]); if (m) { outs.heap += m.heap; outs.dom += m.dom; outs.measured++; } } }
   const rt = remoteTimes.splice(0), ms = rt.map(x => x.ms).sort((a, b) => a - b), q = p => ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.floor(ms.length * p))]) : null;
   const s = { t, cpu: d && d.cpu, cpus: d && d.cpus, mem: d && d.mem, windows: d && d.windows, loop: d && d.main && d.main.loop, rec: d && d.rec && { on: d.rec.on, bytes: d.rec.bytes },
-    main, ctl, out, prod: pr, stream: sw, remote: { n: ms.length, p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null },
+    main, ctl, out, prod: pr, stream: sw, outs, remote: { n: ms.length, p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null },
     camSent: Object.fromEntries(cams.map(c => [c.id, c.sent])), procs: d && d.procs && d.procs.map(p => ({ name: p.name, cpu: Math.round(p.cpu * 10) / 10, mb: Math.round(p.mem / 1048576) })) };
   samples.push(s);
   try { fs.writeFileSync(path.join(OUT, 'stress-samples-running.json'), JSON.stringify({ minutes: MINUTES, samples, events })); } catch {}
@@ -246,6 +274,11 @@ try {
     if (ONLY.has('unplug') && cycle % 15 === 0) { const c = cams[cycle % cams.length]; event(`camera ${c.id} disconnected for 8 s`); unplug(c, 8000); }
     // a window too busy to draw for 2 s (the Output, then the Production window)
     if (ONLY.has('block') && cycle % 9 === 0) { const w = cycle % 18 === 0 ? prod : output; if (w && !w.closed) { event(`${w === prod ? 'Production' : 'Output'} window blocked for 2 s`); await w.run(`const t = Date.now(); while (Date.now() - t < 2000) {} return 1;`).catch(() => {}); } }
+    // one of the church's own outputs too busy to draw for 2 s, while the console's answer time is measured
+    if (NOUTS && ONLY.has('outputs') && cycle % 9 === 4) { const id = outIds[cycle % outIds.length];
+      if (!outWin[id] || outWin[id].closed) outWin[id] = await windowOf(u => u.includes('id=' + id));
+      if (outWin[id]) { event(`output ${id} blocked for 2 s`); const busy = outWin[id].run(`const t = Date.now(); while (Date.now() - t < 2000) {} return 1;`, 10000).catch(() => {});
+        await sleep(300); const p = [await ping(), (await sleep(500), await ping()), (await sleep(500), await ping())]; await busy; blockPings.push(Math.max(...p)); } }
     // near the end, once: the recording drive running low (the recording's own limits), then recording again
     if (ONLY.has('lowdisk') && !lowDiskDone && Date.now() > end - Math.min(4, MINUTES / 3) * 60e3) {
       lowDiskDone = true; event('recording drive low (simulated)');
@@ -326,6 +359,13 @@ check('FFmpeg: at most one per network camera, none left over', max(s => s.main.
 check('motion background kept playing', bgTimes.length >= 2 && bgTimes.filter(v => v >= 0).length >= bgTimes.length * 0.8, `${bgTimes.filter(v => v >= 0).length} of ${bgTimes.length} samples had it playing`);
 check('recording written throughout', S.filter(s => s.rec && s.rec.on).length >= S.length * 0.7 && recFiles.length >= 1, `${recFiles.length} file(s): ${recFiles.map(x => `${x.f} ${x.mb} MB`).join(', ')}; stopped at the end: ${recEnd && recEnd.ok !== false ? 'ok' : JSON.stringify(recEnd)}`);
 check('low disk stopped the recording cleanly', !ONLY.has('lowdisk') ? null : events.some(e => /recording after low disk: stopped/.test(e.what)), events.filter(e => /low disk|recording again/.test(e.what)).map(e => e.what).join('; ') || 'not reached');
+if (NOUTS) {
+  const os = S.filter(s => s.outs);
+  check(`the ${NOUTS} outputs of the church's own stayed open`, os.length && os.every(s => s.outs.open === NOUTS), `open in each sample: ${[...new Set(os.map(s => s.outs.open))].join(', ')}`);
+  check('outputs\' memory steady', steady(s => s.outs && s.outs.heap / MB, 30 * NOUTS), `${r1(perHour(s => s.outs && s.outs.heap / MB))} MB an hour after warm-up, all ${NOUTS} together (from ${Math.round((os[0]?.outs.heap || 0) / MB)} to ${Math.round((os.at(-1)?.outs.heap || 0) / MB)} MB)`);
+  check('outputs\' elements do not pile up', steady(s => s.outs && s.outs.dom, 500 * NOUTS), `${Math.round(perHour(s => s.outs && s.outs.dom))} an hour (from ${os[0]?.outs.dom} to ${os.at(-1)?.outs.dom}, all together)`);
+  check('the console answers while an output is busy', !ONLY.has('outputs') ? null : blockPings.length > 0 && Math.max(...blockPings) < 500, `${blockPings.length} times an output was blocked for 2 s: console answered in at most ${blockPings.length ? Math.max(...blockPings) : '–'} ms (each: ${blockPings.join(', ')})`);
+}
 check('windows closed again at the end', left.windows === 1, `${left.windows} window(s) left (the console only expected)`);
 check('cameras released at the end', left.nc.every(n => !n.pid && !n.shownIn), `after ${left.releasedIn} s: ${JSON.stringify(left.nc)}`);
 check('timers and connections back down at the end', left.res.timers <= (S[0]?.main.res.timers ?? 0) + 5, `timers ${left.res.timers} (at the first sample ${S[0]?.main.res.timers}), connections ${left.res.sockets}, in all ${left.res.total}`);

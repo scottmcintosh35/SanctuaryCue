@@ -14,7 +14,9 @@ function camConstraints(d){
   return {video: Object.keys(v).length ? v : true, audio: false};   // camera sound comes later (audio mixer); the soundboard feed is used meanwhile
 }
 // one shared feed per camera and settings; resolves to a MediaStream, or null when the camera can't be opened right now
+let camReleased = false;
 function camFeed(d){
+  if (camReleased) return Promise.resolve(null);
   if (/^net:/.test(d.deviceId || '')) return Promise.resolve(netFeed(d));
   const key = camKey(d); let f = camFeeds.get(key);
   if (f && f.stream && f.stream.getVideoTracks().some(t => t.readyState === 'live')) return Promise.resolve(f.stream);
@@ -166,4 +168,12 @@ function camPicture(d, {frame, label = true, hold = false, onInfo} = {}){
   // resolves once the picture shows a frame (or after ms), so a cut never shows black while the camera starts
   box.ready = (ms = 1200) => new Promise(r => { if (v.readyState >= 2) return r(); const t = setTimeout(r, ms); v.addEventListener('loadeddata', () => { clearTimeout(t); r(); }, {once: true}); });
   return box;
+}
+// The page is about to close (an output in its own process, 1.37): its cameras are stopped first and none opened again.
+// Called by the main process just before it closes the window (windows.js closeGently).
+function camReleaseAll(){
+  camReleased = true;
+  for (const f of camFeeds.values()) if (f.stream) f.stream.getTracks().forEach(t => t.stop());
+  camFeeds.clear();
+  return true;
 }

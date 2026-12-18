@@ -5,5 +5,6 @@ else if (VIEW === 'alt') runOutput('alt');
 else if (VIEW === 'stream') runOutput('stream');
 else if (VIEW === 'obs') runOutput('obs');
 else if (VIEW === 'stage') runStageDisplay();
+else if (VIEW === 'out') runOutputById(new URLSearchParams(location.search).get('id') || '');
 else if (VIEW === 'prod') runProduction();
 else buildControl();

@@ -4,6 +4,59 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.37.0: Professional Display Manager (not released yet)
+
+### Added
+- **Display Manager** (🖥 Displays → *Display Manager…*): the displays on this computer with names you give them
+  ("Main projector", "Pastor screen"), their resolution, scaling, position and whether they are connected; the outputs;
+  and the selected output's settings with a live preview. Names and assignments belong to the computer
+  (`displays.json` in SanctuaryCue's settings folder) and are never in the library, backups or exports.
+- **Outputs of your own**, as many as the computer can carry, from ten ready-made ones: Main Sanctuary, Alternate
+  Audience, Choir Monitor, Pastor Monitor, Confidence Monitor, Livestream, Nursery, Overflow Room, Fellowship Hall and
+  Lobby Announcements. Each has its own name, kind (audience screen, confidence monitor, livestream), theme, aspect
+  ratio or its own resolution, layers (words, backgrounds, logo, alerts, timer), camera behind the words, and can be
+  switched on or off, duplicated and deleted. An audience output can run its own item on a loop (lobby
+  announcements) instead of the service. Confidence outputs have the foldback layouts and designer, with sermon notes
+  and stage messages each switchable (off for a choir monitor).
+- **Displays are recognised again** after Windows renumbers them (by name, size and position), and outputs follow
+  them. **Identical monitors**: when two of the same model have both moved and SanctuaryCue can't tell them apart, it
+  asks (Identify, then *It is display N*) and **never puts a confidence, pastor or livestream output on either until
+  you confirm**.
+- **Groups**: one output on several displays (two side projectors).
+- **When a display is unplugged**, an output shows as a window on your monitor (as before) or, if you choose, stays
+  hidden until its display is back.
+- **Warnings** in the Display Manager and the Sunday check: a display that isn't connected (by the output's name),
+  identical displays to confirm, two outputs on one display, and an estimate of when the computer may be at its limit.
+- Each output of your own runs **in its own process**: a stuck one is reloaded after 15 s by itself while the main
+  window keeps working, and comes back with the live slide (and the privacy screen first, under Privacy Lock).
+  Diagnostics lists each by name with its memory and CPU.
+
+### Fixed
+- **Every camera could stop at once on Intel graphics.** Chromium's camera service crashed now and then inside the
+  Intel graphics driver (about once in 200 camera starts in testing), and every camera picture stopped with it. The
+  camera service no longer uses the graphics card for camera frames (a little more processor time per camera).
+  Output windows of the church's own also stop their cameras before they close.
+
+### Unchanged
+- A church that never opens the Display Manager sees the same four screens, on the same displays, opened the same
+  way. The Displays dialog works as before and shows display names. Remotes, control links (Stream Deck / Companion),
+  scenes, recordings, the Stream window and the OBS page are unchanged.
+- **Privacy Lock** covers every livestream output; sermon notes and stage messages never reach an audience or
+  livestream output.
+- A 1.36 library keeps its screen settings; a library saved by 1.37 still opens in 1.36 with its four screens.
+
+### Tests
+- Unit: 83 → 119 (display registry: renumbering, identical displays, replaced and moved displays; placement of many
+  outputs, groups, sticky Auto, ambiguous displays and the load estimate; `displays.json`; outputs: migration twice,
+  presets, validation and limits, layers, themes, sizes, own items, privacy).
+- End to end: 63 → 69, with **simulated** displays (Electron's display list replaced inside the test's own app):
+  several outputs in their own processes; a frozen output reloaded with Privacy Lock back first; displays renumbered,
+  identical, unplugged, rearranged and confirmed, and a group; the Display Manager window; control links and the
+  Sunday check with outputs open; a camera layer released with its output. Library fixtures from 1.36 and 1.37.
+- `TRACEPROCS=1 node tests/e2e.mjs` names any of Chromium's helper processes that stopped during each test.
+- Stress: `npm run test:stress -- --outputs N`. No physical displays were used for these tests; the hardware checks
+  are in the release checklist.
+
 ## 1.36.0: production validation and performance (17 December 2026)
 
 ### Fixed

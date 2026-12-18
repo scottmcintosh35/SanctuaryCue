@@ -2,7 +2,20 @@
 /* --- screens: Output, Alternate output, Foldback --- */
 const SCREEN_WIN = {output: ['output', 'sanctuary-output'], alt: ['alt', 'sanctuary-alt'], foldback: ['stage', 'sanctuary-stage'], foldback2: ['stage&fb=2', 'sanctuary-stage2']};
 const screenOpen = r => { const w = winByName[SCREEN_WIN[r][1]]; return !!(w && !w.closed); };
-function syncScreens(){ if (host && host.screensConfig) host.screensConfig(JSON.parse(JSON.stringify(db.settings.screens))); }
+// The four screens' settings, and (1.37) the church's own outputs, for the main process: it places their windows.
+function syncScreens(){
+  if (host && host.screensConfig) host.screensConfig(JSON.parse(JSON.stringify(db.settings.screens)));
+  if (host && host.outputsConfig) host.outputsConfig((db.outputs || []).map(o => o.builtin ? {id: o.id, name: o.name}
+    : {id: o.id, name: o.name, enabled: o.enabled, kind: o.kind, onMissing: o.onMissing, size: o.size, video: o.kind !== 'confidence' && (o.layers.bg || o.camera !== 'none')}));
+}
+/* --- the church's own outputs (1.37): windows the main process opens, each in its own process --- */
+const OUT_OPEN = new Set();   // which are open, as the main process last said
+const ownOutputs = () => (db.outputs || []).filter(o => !o.builtin);
+const outputOpenNow = id => OUT_OPEN.has(id);
+async function openOutputWin(id, reopen){ syncScreens(); if (!host || !host.outputOpen) return toast('Outputs open in the SanctuaryCue desktop app');
+  const ok = await host.outputOpen(id, !!reopen); if (ok) { OUT_OPEN.add(id); setTimeout(renderScreensBtn, 300); } return ok; }
+function closeOutputWin(id){ host && host.outputClose && host.outputClose(id); }
+if (VIEW === 'control' && host && host.onOutputsState) host.onOutputsState(s => { OUT_OPEN.clear(); for (const id of (s && s.open) || []) OUT_OPEN.add(id); renderScreensBtn(); if (typeof dmRefresh === 'function') dmRefresh(); });
 function closeScreen(r){ const w = winByName[SCREEN_WIN[r][1]]; if (w && !w.closed) w.close(); }
 function openScreen(r, reopen){
   syncScreens(); const [view, name] = SCREEN_WIN[r];
@@ -12,15 +25,17 @@ function openScreen(r, reopen){
   for (const ms of [1500, 3000]) setTimeout(() => { const v = live.bg && live.bg.kind === 'video' && !live.clearBg && previewStage && previewStage.vid('get');
     if (v && v.duration) send({type: 'vid', cmd: 'seek', val: v.currentTime + 0.05}); }, ms);
 }
-function openScreens(){ const sc = db.settings.screens; openScreen('output'); if (sc.alt.enabled) openScreen('alt'); if (sc.foldback.enabled) openScreen('foldback'); if (sc.foldback2.enabled) openScreen('foldback2'); setTimeout(renderScreensBtn, 400); }
-const anyScreenOpen = () => Object.keys(SCREEN_WIN).some(screenOpen);
-function closeScreens(){ Object.keys(SCREEN_WIN).forEach(closeScreen); setTimeout(renderScreensBtn, 300); toast('Screens closed'); }
+function openScreens(){ const sc = db.settings.screens; openScreen('output'); if (sc.alt.enabled) openScreen('alt'); if (sc.foldback.enabled) openScreen('foldback'); if (sc.foldback2.enabled) openScreen('foldback2');
+  for (const o of ownOutputs()) if (o.enabled) openOutputWin(o.id);
+  setTimeout(renderScreensBtn, 400); }
+const anyScreenOpen = () => Object.keys(SCREEN_WIN).some(screenOpen) || OUT_OPEN.size > 0;
+function closeScreens(){ Object.keys(SCREEN_WIN).forEach(closeScreen); for (const id of [...OUT_OPEN]) closeOutputWin(id); setTimeout(renderScreensBtn, 300); toast('Screens closed'); }
 function renderScreensBtn(){ const b = $('#openOut'); if (!b) return; const on = anyScreenOpen(); if (b.dataset.on === String(on)) return;
   b.dataset.on = String(on); b.textContent = on ? '■ Close screens' : '▶ Screens'; b.classList.toggle('acc', !on); b.classList.toggle('closing', on);
   b.title = on ? 'Close the Output, Alternate output and Foldback windows' : 'Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays'; }
 async function openDisplays(){
   const sc = db.settings.screens; const list = host && host.displays ? await host.displays() : [];
-  const dispOpts = cur => [['auto', 'Auto (next free display)'], ...list.map(d => [d.id, `Display ${d.n}${d.primary ? ' (main)' : ''}: ${d.width}×${d.height}${d.label ? ' · ' + d.label : ''}`]), ['window', 'In a window']]
+  const dispOpts = cur => [['auto', 'Auto (next free display)'], ...list.map(d => [d.id, `Display ${d.n}${d.primary ? ' (main)' : ''}: ${d.name ? d.name + ' · ' : ''}${d.width}×${d.height}${d.label && d.label !== d.name ? ' · ' + d.label : ''}`]), ['window', 'In a window']]
     .map(([v, n]) => `<option value="${esc(v)}" ${String(cur) === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const aspOpts = cur => Object.keys(ASPECTS).map(a => `<option ${a === cur ? 'selected' : ''}>${a}</option>`).join('');
   const chk = (path, on, name) => `<label class="chk"><input type="checkbox" data-s="${path}" ${on ? 'checked' : ''}> ${name}</label>`;
@@ -42,7 +57,8 @@ async function openDisplays(){
       <label>Show on this screen</label><div class="row">${chk('alt.showBg', sc.alt.showBg !== false, 'Backgrounds')}${chk('alt.showAlerts', sc.alt.showAlerts !== false, 'Audience alerts')}${chk('alt.showLogo', sc.alt.showLogo !== false, 'Logo &amp; brand mark')}${chk('alt.showTimer', sc.alt.showTimer !== false, 'Timer (when on output)')}</div></div>
     ${fbSec('foldback', '<b>Foldback</b>', 'confidence monitor for the platform and band')}
     ${fbSec('foldback2', '<b>Foldback 2</b>', 'a second monitor with its own layout, e.g. notes for the preacher')}
-    <div class="row" style="margin-top:12px"><button id="dpId" title="Show a big number on every display for a few seconds">Identify displays</button><button id="dpCam" title="Live cameras behind the words: USB cameras, capture cards, the Mevo">📷 Cameras…</button><div class="grow"></div><button class="acc" id="dpAll">▶ Open screens</button></div>`);
+    ${ownOutputs().length ? `<p class="muted" style="margin:10px 0 0">Your own outputs (${ownOutputs().map(o => esc(o.name)).join(', ')}) are set up in the Display Manager.</p>` : ''}
+    <div class="row" style="margin-top:12px"><button id="dpDm" class="acc" title="Name your displays, add outputs (choir and pastor monitors, livestream, nursery, overflow, lobby…), groups of displays">Display Manager…</button><button id="dpId" title="Show a big number on every display for a few seconds">Identify displays</button><button id="dpCam" title="Live cameras behind the words: USB cameras, capture cards, the Mevo">📷 Cameras…</button><div class="grow"></div><button class="acc" id="dpAll">▶ Open screens</button></div>`);
   const status = () => m.querySelectorAll('[data-st]').forEach(el => { const on = screenOpen(el.dataset.st); el.textContent = on ? 'open' : 'closed'; el.classList.toggle('on', on); });
   m.querySelectorAll('[data-s]').forEach(el => el.onchange = () => {
     const [r, k] = el.dataset.s.split('.'); let v = el.type === 'checkbox' ? el.checked : el.value; if (k === 'scale') v = +v;
@@ -57,6 +73,7 @@ async function openDisplays(){
     openScreen(r, true); setTimeout(status, 700); });
   m.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { closeScreen(b.dataset.close); setTimeout(status, 300); });
   $('#dpCam', m).onclick = () => openCameras();
+  $('#dpDm', m).onclick = () => openDisplayManager();
   $('#dpId', m).onclick = () => host && host.identifyDisplays ? host.identifyDisplays() : toast('Identify works in the SanctuaryCue desktop app');
   $('#dpAll', m).onclick = () => { openScreens(); setTimeout(status, 700); };
   status();

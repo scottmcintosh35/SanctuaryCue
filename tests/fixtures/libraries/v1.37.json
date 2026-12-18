@@ -1,0 +1,305 @@
+{
+ "songs": [
+  {
+   "id": "s1",
+   "title": "Be Thou My Vision",
+   "text": "[Verse 1]\nBe Thou my vision",
+   "lines": "",
+   "copyright": "Public domain",
+   "arrangements": []
+  }
+ ],
+ "services": [
+  {
+   "id": "svc1",
+   "name": "Sunday",
+   "items": [
+    {
+     "id": "i1",
+     "type": "song",
+     "songId": "s1",
+     "actions": {
+      "0": [
+       {
+        "a": "msg",
+        "text": "Hi",
+        "secs": 0
+       }
+      ]
+     }
+    },
+    {
+     "id": "i2",
+     "type": "media",
+     "mediaId": "m1"
+    }
+   ]
+  }
+ ],
+ "currentServiceId": "svc1",
+ "themes": [
+  {
+   "id": "classic",
+   "name": "Classic"
+  },
+  {
+   "id": "lower",
+   "name": "Lower third"
+  }
+ ],
+ "media": [
+  {
+   "id": "m1",
+   "name": "Loop.mp4",
+   "type": "video"
+  }
+ ],
+ "audio": [],
+ "designs": [],
+ "presentations": [],
+ "youtube": [],
+ "bibles": [
+  {
+   "id": "web",
+   "abbr": "WEB",
+   "name": "World English Bible"
+  }
+ ],
+ "cameras": [
+  {
+   "id": "c1",
+   "name": "Wide",
+   "deviceId": "abc",
+   "w": 1920,
+   "h": 1080,
+   "fps": 30,
+   "presets": [
+    {
+     "id": "p1",
+     "name": "Full"
+    }
+   ]
+  },
+  {
+   "id": "n1",
+   "net": true,
+   "name": "Balcony",
+   "deviceId": "net:n1",
+   "url": "srt://10.0.0.5:9000",
+   "user": "",
+   "w": 1280,
+   "h": 720,
+   "fps": 30,
+   "presets": []
+  }
+ ],
+ "layouts": [
+  {
+   "id": "l1",
+   "name": "PiP"
+  }
+ ],
+ "scenes": [
+  {
+   "id": "sc1",
+   "name": "Sermon",
+   "src": "c1",
+   "targets": [
+    "stream"
+   ],
+   "privacy": "off"
+  }
+ ],
+ "svcTemplates": [
+  {
+   "id": "t1",
+   "name": "Communion Sunday",
+   "items": []
+  }
+ ],
+ "ccliLog": [
+  {
+   "songId": "s1",
+   "date": "2026-11-30"
+  }
+ ],
+ "songUse": {
+  "s1": [
+   "2026-11-30"
+  ]
+ },
+ "settings": {
+  "churchName": "St Mark's",
+  "camBoxV1": true,
+  "themesV2": true,
+  "recWhat": "both",
+  "prod": {
+   "targets": [
+    "stream"
+   ]
+  },
+  "priv": {
+   "text": "Back soon",
+   "mute": true
+  },
+  "screens": {
+   "output": {
+    "display": "auto",
+    "aspect": "4:3"
+   },
+   "alt": {
+    "enabled": true,
+    "display": "auto",
+    "aspect": "16:9",
+    "themeId": "lower",
+    "showBg": false,
+    "showAlerts": true,
+    "showLogo": false,
+    "showTimer": true
+   },
+   "foldback": {
+    "enabled": true,
+    "display": "window",
+    "layout": "custom",
+    "scale": 115,
+    "clock": true,
+    "timer": true,
+    "labels": true,
+    "boxes": [
+     {
+      "k": "current",
+      "x": 1,
+      "y": 1,
+      "w": 98,
+      "h": 60
+     },
+     {
+      "k": "notes",
+      "x": 1,
+      "y": 62,
+      "w": 60,
+      "h": 37,
+      "fs": 90
+     }
+    ]
+   },
+   "foldback2": {
+    "enabled": false,
+    "display": "auto",
+    "layout": "current",
+    "scale": 100,
+    "clock": true,
+    "timer": false,
+    "labels": true
+   }
+  }
+ },
+ "outputs": [
+  {
+   "id": "main",
+   "builtin": true,
+   "name": "Sanctuary projectors"
+  },
+  {
+   "id": "alt",
+   "builtin": true,
+   "name": "Alternate output"
+  },
+  {
+   "id": "fb1",
+   "builtin": true,
+   "name": "Foldback"
+  },
+  {
+   "id": "fb2",
+   "builtin": true,
+   "name": "Foldback 2"
+  },
+  {
+   "id": "opastor01",
+   "name": "Pastor Monitor",
+   "preset": "pastor",
+   "kind": "confidence",
+   "enabled": true,
+   "source": "live",
+   "ownItem": "",
+   "ownSecs": 10,
+   "aspect": "",
+   "size": null,
+   "themeId": "",
+   "layers": {
+    "slide": true,
+    "bg": true,
+    "logo": true,
+    "alerts": true,
+    "timer": true
+   },
+   "camera": "none",
+   "fb": {
+    "layout": "custom",
+    "scale": 100,
+    "clock": true,
+    "timer": true,
+    "labels": true,
+    "chords": true,
+    "keyInfo": true,
+    "plan": true,
+    "notes": true,
+    "stageMsg": true,
+    "boxes": [
+     {
+      "k": "notes",
+      "x": 1,
+      "y": 1,
+      "w": 60,
+      "h": 98
+     }
+    ]
+   },
+   "onMissing": "hide",
+   "v": 1,
+   "futureField": {
+    "kept": true
+   }
+  },
+  {
+   "id": "olobby01",
+   "name": "Lobby Announcements",
+   "preset": "lobby",
+   "kind": "audience",
+   "enabled": false,
+   "source": "own",
+   "ownItem": "x1",
+   "ownSecs": 12,
+   "aspect": "21:9",
+   "size": {
+    "w": 2560,
+    "h": 1080
+   },
+   "themeId": "classic",
+   "layers": {
+    "slide": true,
+    "bg": true,
+    "logo": true,
+    "alerts": false,
+    "timer": false
+   },
+   "camera": "none",
+   "fb": {
+    "layout": "current-next",
+    "scale": 100,
+    "clock": true,
+    "timer": true,
+    "labels": true,
+    "chords": true,
+    "keyInfo": true,
+    "plan": true,
+    "notes": false,
+    "stageMsg": true,
+    "boxes": []
+   },
+   "onMissing": "window",
+   "v": 1
+  }
+ ]
+}

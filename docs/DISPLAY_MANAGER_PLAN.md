@@ -1,6 +1,8 @@
 # Professional Display Manager: proposed architecture and plan
 
-**Status: a proposal. Nothing in this document is implemented.** It builds on what 1.35.2 has: four fixed screen
+**Status: implemented in 1.37.0.** What was built, and where it differs from this proposal, is in
+`DISPLAY_MANAGER_IMPLEMENTATION.md` section 8; the hardware checks in section 9 below are still to be run on real
+displays. The proposal as written follows. It builds on what 1.35.2 has: four fixed screen
 roles (Output, Alternate output, Foldback, Foldback 2), the Stream and Production windows, and
 `desktop/display-plan.js` (pure placement logic, unit tested), which 1.35.2 added to put screens back after a display
 is unplugged, reconnected, changes resolution or the computer wakes up.

@@ -77,5 +77,18 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   updateState: () => ipcRenderer.invoke('update-state'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
   onDisplaysChanged: cb => ipcRenderer.on('displays-changed', (_e, m) => cb(m)),
+  // the Display Manager (1.37)
+  outputsConfig: list => ipcRenderer.send('outputs-config', list),
+  outputOpen: (id, reopen) => ipcRenderer.invoke('output-open', id, !!reopen),
+  outputClose: id => ipcRenderer.send('output-close', id),
+  outputPlace: () => ipcRenderer.invoke('output-place'),
+  displayState: () => ipcRenderer.invoke('display-state'),
+  displayAssign: (id, target, legacy) => ipcRenderer.invoke('display-assign', id, target, legacy),
+  displayRename: (key, name) => ipcRenderer.invoke('display-rename', key, name),
+  displayForget: key => ipcRenderer.invoke('display-forget', key),
+  displayConfirm: (key, displayId) => ipcRenderer.invoke('display-confirm', key, displayId),
+  displayGroup: g => ipcRenderer.invoke('display-group', g),
+  displayGroupDelete: id => ipcRenderer.invoke('display-group-delete', id),
+  onOutputsState: cb => ipcRenderer.on('outputs-state', (_e, s) => cb(s)),
   onUpdate: cb => ipcRenderer.on('update-state', (_e, s) => cb(s))
 });

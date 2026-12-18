@@ -12,6 +12,13 @@ says what you see, why, and what to do. Details: [DIAGNOSTICS.md](DIAGNOSTICS.md
 | The Output is on the wrong display after waking the computer | Windows renumbered the displays | it is put back automatically; if not, 🖥 Displays → choose the display again, or **Identify displays** |
 | A screen freezes | its page stopped responding | after 15 s a screen with its own process is reloaded and shows the live slide again; otherwise close it and open it again from 🖥 Displays |
 | Diagnostics: a screen at far fewer frames a second than 60 ⚠ | the computer is too busy (a 4K motion background, many cameras) | close other programs; use a lighter background; lower the camera resolution |
+| Display Manager: "⚠ Identical displays: which one is …?" | two displays of the same model and size moved or were reconnected, and SanctuaryCue can't tell them apart (Windows gives no serial number) | click **Identify**, read the number on the display, then **It is display N** under its name. Until then no confidence, pastor or livestream output goes on either display |
+| An output of your own isn't on its display, and isn't on your monitor | its display isn't connected and the output is set to *Hide it until the display comes back* | connect the display; or Display Manager → that output → *When its display isn't connected* → *Show it in a window* |
+| "… are both chosen for …" | two outputs are set to the same display, so one covers the other | Display Manager → choose another display (or a group) for one of them |
+| "This computer may be close to its limit" / "may be more than this computer can show smoothly" | many outputs open, or several 4K outputs with motion backgrounds or cameras | close outputs you don't need, use still backgrounds on the extra ones, or a smaller resolution; 🩺 Diagnostics shows each output's memory and CPU by name |
+| Display names are gone after restoring a backup on another computer | names and assignments belong to the computer they were made on, not the library | name the displays again in the Display Manager; the outputs themselves came back with the library |
+| "The display settings file couldn't be read" | `displays.json` in SanctuaryCue's settings folder was damaged | it was kept aside as `displays.json.damaged` and SanctuaryCue starts with Auto; name and assign the displays again |
+| An output of your own froze | its page stopped responding | it runs in its own process: after 15 s it is reloaded by itself (the main window keeps working), and comes back with the live slide (and the privacy screen, if Privacy Lock is on) |
 
 ## Cameras
 
