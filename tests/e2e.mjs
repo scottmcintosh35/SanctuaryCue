@@ -1895,7 +1895,7 @@ for (const t of tests) {
   // TRACEPROCS=1: name any of Chromium's helper processes that stopped during each test. The simulated camera's video
   // capture service crashes now and then on this suite (also on 1.36.0); the simulated camera is then gone for the
   // rest of the run, and every later camera test fails with it
-  if (process.env.TRACEPROCS) { const g = await inMain(`(() => { const e = process.mainModule.require('electron'); if (!globalThis.__tp) { globalThis.__tp = []; e.app.on('child-process-gone', (_e, d) => globalThis.__tp.push((d.name || d.type) + ':' + d.reason)); } const r = globalThis.__tp.splice(0); return r; })()`).catch(() => []); if (g.length) console.log('    TRACE gone:', g.join(', ')); }
+  if (process.env.TRACEPROCS) { const g = await inMain(`(() => { const e = process.mainModule.require('electron'); if (!globalThis.__tp) { globalThis.__tp = []; e.app.on('child-process-gone', (_e, d) => globalThis.__tp.push((d.name || d.type) + ':' + d.reason)); } const r = globalThis.__tp.splice(0); return r; })()`).catch(() => []); if (Array.isArray(g) && g.length) console.log('    TRACE gone: ' + g.map(x => String(x).replace(/[^\w .:()-]/g, '?').slice(0, 80)).join(', ')); }
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 try { page.close(); } catch {} stopApp(); await sleep(500);
