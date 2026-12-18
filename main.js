@@ -18,7 +18,12 @@ const procs = require('./desktop/procs');
 
 // Windows treats a window that other windows cover completely as hidden, and Chromium then stops drawing it. The screens,
 // the Stream window (captured by OBS and recorded) and the Production window must keep drawing when covered.
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// Cameras: Chromium's camera service (the "Video Capture" process) normally puts each camera's frames into Direct3D 11
+// textures it makes on the graphics card (the feature MediaFoundationD3D11VideoCapture). On Intel graphics the driver
+// (igd10um64xe.dll) now and then crashes in there, about once in 200 camera starts in testing; the camera service stops and
+// with it every camera picture. With the feature off the camera service doesn't load Direct3D at all and the frames come
+// in ordinary memory, at the cost of a little processor time per camera. See docs/LIVE_VIDEO_ARCHITECTURE.md.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,MediaFoundationD3D11VideoCapture');
 process.on('uncaughtExceptionMonitor', err => log('error', 'main: ' + (err && err.stack || err)));
 process.on('unhandledRejection', err => log('error', 'main (promise): ' + (err && err.stack || err)));
 
