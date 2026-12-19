@@ -47,8 +47,12 @@ are in [the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Private outputs
   | 200 child processes started and ended (FFmpeg) | −1 MB | |
   | 30 s idle | −2 MB | |
 
-- None of them keeps growing on its own. The growth in the full app is therefore not one of these leaking; whether it
-  levels off over a long run is what the eight-hour endurance test below is for. No limit was raised.
+- None of them keeps growing on its own, so the growth in the full app is not one of these leaking.
+- **Not solved.** Over eight hours the main process's memory outside JavaScript grew about 32 MB an hour, at the same
+  rate in both halves (33, then 31 MB an hour), from 263 to 460 MB; its JavaScript stayed at 7–8 MB. The console
+  window's memory outside JavaScript grew 37 MB an hour (its JavaScript memory did not). All of SanctuaryCue grew 39 MB an
+  hour, about 160 MB over a four-hour Sunday, within the test's limit. The cause is not found; it is not in what the
+  probe repeats on its own, and is left for a later release. No limit was raised.
 
 ### Upgrading
 - From 1.37.2: the operator's monitor is set once (logged). If it can't be, private outputs that have no display of
@@ -70,7 +74,11 @@ All on one Windows 11 PC with simulated displays, cameras and disks.
   depth. With 1.37.2's rule the projector check fails (the window is shown on the projector); without the copy fix the
   copy check fails.
 - QR, release-file and security tests (9 passed): passed.
-- The eight-hour endurance test (six outputs): running; its result is added here before release.
+- The eight-hour endurance test (`npm run test:endurance`: 480 minutes, six outputs, three network cameras and a local
+  one, five remotes, recording, a low disk): **27 of 27 passed**. 6,161 cycles; every output stayed open; event-loop
+  delay p99 at most 6.9 ms; remotes p95 at most 12 ms with no errors; cameras all delivered; FFmpeg at most one per
+  camera and none left; recording kept and stopped cleanly on a low disk; no errors in the log or the console. Memory:
+  see "Investigated" above.
 
 ## 1.37.2: private displays by permission, whole-window checks (18 December 2026)
 
