@@ -20,7 +20,8 @@ if (VIEW === 'control' && host && host.onOutputsState) host.onOutputsState(s => 
 function closeScreen(r){ const w = winByName[SCREEN_WIN[r][1]]; if (w && !w.closed) w.close(); }
 function openScreen(r, reopen){
   syncScreens(); const [view, name] = SCREEN_WIN[r];
-  if (screenOpen(r)) { if (!reopen) return winByName[name].focus(); closeScreen(r); setTimeout(() => openWin(view, name, 'width=960,height=540'), 300); }
+  // (1.37.4: an open Foldback is never focused from here: focusing a hidden window shows it; the main process places it)
+  if (screenOpen(r)) { if (!reopen) { if (r === 'foldback' || r === 'foldback2') { host && host.outputPlace && host.outputPlace(); return; } return winByName[name].focus(); } closeScreen(r); setTimeout(() => openWin(view, name, 'width=960,height=540'), 300); }
   else openWin(view, name, 'width=960,height=540');
   // a screen opened while a video plays jumps to the same point as the preview
   for (const ms of [1500, 3000]) setTimeout(() => { const v = live.bg && live.bg.kind === 'video' && !live.clearBg && previewStage && previewStage.vid('get');

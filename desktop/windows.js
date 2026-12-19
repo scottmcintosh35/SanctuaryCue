@@ -172,12 +172,14 @@ function windowsOf(id) {
   for (const w of copyWins.get(id) || []) if (alive(w)) list.push(w);
   return list;
 }
+// 1.37.4: only to a window that may be seen where it is now (mayShow: not closing, its display set for it, not on a
+// display it may not be on); a window that may not is sent it when it is shown (hookScreen's 'show')
 function routePrivate(p) {
   privateLast = p && typeof p === 'object' ? p : {};
-  for (const id of priv.allowedIds(dm.outputs())) { const entry = privateFor(id); for (const w of windowsOf(id)) w.webContents.send('private-state', entry); }
+  for (const id of priv.allowedIds(dm.outputs())) { const entry = privateFor(id); for (const w of windowsOf(id)) if (mayShow(w)) w.webContents.send('private-state', entry); }
 }
 // What every window that may show private content is sent when it finishes loading (a reload after a crash too).
-function sendPrivateTo(w) { const id = idOfWin(w); if (id && alive(w) && priv.allowedIds(dm.outputs()).includes(id)) w.webContents.send('private-state', privateFor(id)); }
+function sendPrivateTo(w) { const id = idOfWin(w); if (id && alive(w) && priv.allowedIds(dm.outputs()).includes(id) && mayShow(w)) w.webContents.send('private-state', privateFor(id)); }
 
 /* ---- the church's own outputs (1.37): one window each, created here, each in its own process ---- */
 const outWins = new Map();    // output id -> its window
@@ -322,6 +324,11 @@ function hookScreen(w, name, created) {
     if (exposedNow(w, id)) { bump(w); w.hide(); log('warn', `displays: ${name} moved where it may not be (part of it on a display it is not allowed on): hidden until it is placed again`); placeSoon('checked (a private output was moved)', 300); } };
   w.on('move', moved); w.on('resize', moved); w.on('enter-full-screen', moved); w.on('leave-full-screen', moved);
   w.webContents.on('did-finish-load', () => setTimeout(() => sendPrivateTo(w), 50));
+  // 1.37.4: a private output's window shown (by anything: a console focus() on a Foldback included) where it may not be
+  // seen is hidden again at once and placed; when it is shown where it may be, it is sent its private content then
+  w.on('show', () => { const id = idOfWin(w); if (!id || !dm.sensitive(id)) return;
+    if (!mayShow(w)) { bump(w); w.hide(); log('warn', `displays: ${name} was shown where it may not be: hidden again until it is placed`); placeSoon('checked (a private output was shown)', 100); return; }
+    sendPrivateTo(w); });
   w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
   w.webContents.on('will-navigate', (e, url) => { if (!ctx.isAppPage(url)) e.preventDefault(); });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -339,11 +346,20 @@ function windowOptionsFor(frameName) {
   const target = ROLE[frameName] ? targetFor(ROLE[frameName]) : undefined;
   if (target) {
     const b = target.bounds;
-    return { ...base, x: b.x, y: b.y, width: b.width, height: b.height, frame: false, fullscreen: true };
+    // (1.37.4: a Foldback is hidden first on its own display too, and shown once it is checked there)
+    return { ...base, x: b.x, y: b.y, width: b.width, height: b.height, frame: false, fullscreen: true,
+      ...(dm.sensitive(ROLE_OUT[ROLE[frameName]]) ? { show: false } : {}) };
   }
   // a Foldback with no trusted display opens as a window in the middle of the operator's monitor (1.37.1), not
-  // wherever Windows would put a new window
-  if (ROLE[frameName] && dm.sensitive(ROLE_OUT[ROLE[frameName]])) return { ...base, ...plan.windowBounds(screen.getAllDisplays(), screen.getPrimaryDisplay().id) };
+  // wherever Windows would put a new window.
+  // 1.37.4: on a display set for the operator (connected, sure, confirmed: operatorDisplay), never on whichever display
+  // Windows calls primary; and hidden first (show: false), like the church's own private outputs: did-create-window
+  // shows it once it is ready and only if it may be seen there (showWhenSafe). With no display set for the operator
+  // it is given no position and stays hidden until one is there (placeScreens).
+  if (ROLE[frameName] && dm.sensitive(ROLE_OUT[ROLE[frameName]])) {
+    const opD = plan.operatorDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay().id, opNow());
+    return { ...base, show: false, ...(opD ? plan.windowBounds([opD], opD.id) : { width: 960, height: 540 }) };
+  }
   return { ...base, width: 960, height: 540 };
 }
 
@@ -379,7 +395,11 @@ function createMain() {
     const name = ({ 'sanctuary-output': 'Output', 'sanctuary-alt': 'Alternate output', 'sanctuary-stage': 'Foldback', 'sanctuary-stage2': 'Foldback 2', 'sanctuary-stream': 'Stream overlay', 'sanctuary-prod': 'Production' })[frame] || 'window';
     const role = FRAME_ROLE[frame]; if (role) ctx.registerWindow(w, role);
     if (ROLE[frame]) { const r = ROLE[frame]; screenWins.set(r, w); w.on('closed', () => { if (screenWins.get(r) === w) screenWins.delete(r); closeCopies(ROLE_OUT[r]); });
-      setTimeout(() => { if (!w.isDestroyed()) copiesFor(ROLE_OUT[r], dm.resolveAll().res[ROLE_OUT[r]]); }, 500); }
+      setTimeout(() => { if (!w.isDestroyed()) copiesFor(ROLE_OUT[r], dm.resolveAll().res[ROLE_OUT[r]]); }, 500);
+      // 1.37.4: a Foldback (opened hidden: windowOptionsFor) is shown once its page is ready, only if it may be seen
+      // where it is at that moment; otherwise it is placed (and stays hidden with nowhere safe to go)
+      if (dm.sensitive(ROLE_OUT[r])) { let done = false; const ready = () => { if (done || w.isDestroyed()) return; done = true; showWhenSafe(w, ROLE_OUT[r]); };
+        w.once('ready-to-show', ready); w.webContents.once('did-finish-load', () => setTimeout(ready, 100)); setTimeout(ready, 3000); } }
     hookScreen(w, name, false);
     const rec = () => require('./recording');
     if (frame === 'sanctuary-stream' || frame === 'sanctuary-prod') { const k = frame === 'sanctuary-stream' ? 'stream' : 'prod'; otherWins.set(k, w); w.on('closed', () => { if (otherWins.get(k) === w) otherWins.delete(k); }); }
