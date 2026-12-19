@@ -184,7 +184,7 @@ test('library migrations: libraries from earlier versions load, keep everything,
         net: (d.cameras || []).filter(c => c.net).map(c => c.url), priv: d.settings.privacy && d.settings.privacy.text, scrTheme: d.settings.scriptureThemeId,
         types: [...new Set(d.services.flatMap(s => s.items.map(i => i.type)))].sort(),
         outs: d.outputs.map(o => [o.id, o.name, !!o.builtin]), outs0: (d0.outputs || []).map(o => [o.id, o.name, !!o.builtin]), sc: d.settings.screens, sc0: d0.settings.screens || {},
-        own: d.outputs.filter(o => !o.builtin).map(o => JSON.stringify(o)), own0: (d0.outputs || []).filter(o => !o.builtin).map(o => JSON.stringify({...o, pv: 2}))};`);   // (1.37.2 marks each output pv: 2, the one-time Choir Monitor correction; nothing else changes)
+        own: d.outputs.filter(o => !o.builtin).map(o => JSON.stringify(o)), own0: (d0.outputs || []).filter(o => !o.builtin).map(o => JSON.stringify({...o, pv: 2, layoutId: ''}))};`);   // (1.37.2 marks each output pv: 2, the one-time Choir Monitor correction; 1.38 adds layoutId '' = no screen layout, drawn as before; nothing else changes)
     eq(r.problems, [], f + ': problems after migrating'); eq(r.arrays, [], f + ': lists that should exist'); eq(r.dbv, 1, f + ': format version');
     ok(r.same, f + ': migrating twice changes it');
     eq(r.songs.map(s => s.slice(0, 3)), r.songs0, f + ': songs kept'); ok(r.songs.every(s => s[3]), f + ': songs have arrangements');
