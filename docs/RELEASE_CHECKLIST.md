@@ -46,6 +46,11 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Group copies recover after a guard, never when closing or no longer allowed (1.37.3) | e2e "displays 1.37.3…" (fails without the fix) | sleep / wake and resolution changes on real displays (§5) |
 | Public payloads past the depth limit, and loops, dropped (1.37.3) | unit `outputs`; e2e "displays 1.37.3…" (the live state's depth, nothing dropped) | |
 | Foldback and Foldback 2 open hidden, go only to a display set for the operator, are shown and sent private content only where they may be seen (1.37.4) | e2e "displays 1.37.4…" (fails with 1.37.3: both shown on the projector; fails without the private-content check) | real displays (§5, *Foldback 1.37.4*) |
+| Screen layouts (1.38): schema, limits, migration of a Foldback's boxes, every element type cleaned, z-order, groups, undo / redo, snapping, guides, align, distribute, resize, rotation, bindings, auto-fit, aspect, the 16 templates, export / import, malformed and hostile files | unit `layouts-model`, `layouts-editing` | |
+| The Layout Designer (1.38): opened from the header, the Display Manager and Themes; 1280 × 720, 1366 × 768, 125% scaling; mouse, keys (not in text fields; live keys still work), layers, reload | e2e "layout designer: opens…", "…make a layout…" | real 125% / 150% Windows scaling on a laptop; a touch screen (§5) |
+| Layouts on outputs (1.38): drafts during a service stay off the screens until Apply; several layouts at once; Display Manager preview and revert | e2e "layout designer: layouts on outputs…"; stress `--outputs` (layouts on every other output, applied again every ten cycles) | |
+| Private elements (1.38): sermon notes and stage messages only on a confidence monitor that may show them, even from a malformed layout; Privacy Lock covers a livestream layout; a Foldback with a layout stays hidden without the operator's display | unit `layouts-model` (public copies); e2e "layout designer: sermon notes…", "…a Foldback with a Pastor layout…" | real displays (§5) |
+| An output with a layout through a display change and a crashed page; layouts in backups, restored; layout files | e2e "layout designer: an output showing a layout…", "…in backups and restored…" | |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
@@ -160,6 +165,17 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
   operator's monitor (or close the laptop lid) so the projector becomes the main display, then press **▶ Screens** (and
   each Foldback's *Open / move*). Neither Foldback appears anywhere, not even for a moment (watch the projector, or film
   it). Plug the monitor back: both appear as windows on it, with their notes and stage messages.
+- [ ] **Screen layouts (1.38), on real displays:** put *Classic Worship* on the Output (projector), *Pastor Confidence*
+  on a Pastor Monitor and *Livestream Lower Third* on a Livestream output; run a song, Scripture and the sermon with
+  notes and a stage message. The projector never shows the notes or the message; the pastor's screen does. Edit the
+  Output's layout during the song (move the words): the projector doesn't change until **✓ Apply to Live**, then
+  changes at once. Lock privacy: the livestream output shows the privacy screen, with no camera. Unplug the pastor's
+  monitor and plug it back: it comes back with its layout and notes.
+- [ ] **Layouts at other shapes (1.38):** a portrait TV (*Vertical Display*, Windows display orientation *Portrait*) and
+  an ultra-wide or two side-by-side projectors (*Ultra-Wide Display*): the layout fills the screen, sharp, without
+  bars; a 4K display with a 4K canvas: text and pictures sharp.
+- [ ] **The designer on a laptop (1.38):** at 1366 × 768 with Windows scaling at 125% and 150%: every button, the canvas
+  and the panels in reach; dragging, resizing and rotating with a touchpad, and (if it has one) the touch screen.
 - [ ] **Low disk with a recording (1.37.2):** record onto a drive with less free space than the recording plus 2 GB,
   stop it: it is kept as MKV and the log says copying it to MP4 needs more free space; nothing else fails for lack of
   space.

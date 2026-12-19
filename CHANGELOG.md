@@ -4,6 +4,79 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.38.0: Screen layouts, the Layout Designer (19 December 2026)
+
+A feature release: a visual designer for what each output shows. Outputs that aren't given a layout draw themselves
+exactly as in 1.37.4. Tested with **simulated** displays only; the checks on real monitors are in
+[the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Screen layouts (1.38)").
+
+### Added: screen layouts and the Layout Designer
+- **▦ Layouts** in the header (also **Themes → ▦ Screen layouts…** and each output's **Layout** in the Display Manager)
+  opens the **Layout Designer**: elements, templates and saved layouts on the left with search; the canvas at the
+  layout's exact shape in the middle (select, drag, resize, rotate, zoom and pan, grid, safe area, smart guides);
+  properties and layers on the right. Usable at 1280 × 720 and 1366 × 768 and with Windows scaling.
+- **21 elements:** lyrics, Scripture text, reference and translation, custom text (with `{item}`, `{next}`, `{info}`,
+  `{church}`, `{plan}`, `{date}`), picture, video, live camera, logo, countdown, clock, lower third, shape,
+  announcement, ticker, current slide, next slide, sermon notes, stage messages, chords and QR code. They follow the
+  live service (nothing is copied into the layout), reuse the screens' own drawing, pictures, videos and cameras, and
+  words fit their box between a largest and smallest size.
+- **Editing:** multi-select, copy and paste, duplicate, undo and redo, snapping to the grid and to other elements,
+  align and distribute, exact position and size, keep proportions, groups, nudging by a pixel or a grid step, layers
+  (order, rename, lock, hide). Keys: Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+D, Delete, arrows, Shift+arrows, Ctrl+A,
+  Ctrl+G. They never act in a text field, and with nothing selected the live keys keep running the service.
+- **16 original templates**, all editable copies: Classic Worship, Modern Worship, Scripture Focus, Minimalist
+  Worship, Livestream Lower Third, Sermon Title, Pastor Confidence, Choir Monitor, Band Monitor, Lobby Announcements,
+  Nursery Display, Pre-service Countdown, Side-by-Side Camera and Lyrics, Full Camera Overlay, Vertical Display and
+  Ultra-Wide Display.
+- **Drafts and Apply to Live:** every change is a draft, saved as you go; the screens change only on **✓ Apply to
+  Live**. Discard draft; the last five applied versions can be restored as a draft.
+- **Per output:** each output (Output, Alternate output, Foldback, Foldback 2 and every output of the church's own)
+  draws itself as before or shows a layout; several outputs can share one, and different outputs show different
+  layouts at once. The Display Manager chooses, creates, duplicates, previews (the draft, without changing the
+  screen) and reverts, warns when a layout's shape differs from the output's and makes a copy in its shape.
+- **Files:** `.sclayout` export and import (documented format, checked before anything is added, without display or
+  output assignments); missing pictures, videos and fonts are named. Layouts are part of the library: autosaved, in
+  every backup and restore.
+
+### Privacy: nothing from 1.37.0–1.37.4 changes
+- Only published layouts reach the screens, as a public copy per kind of output that has had sermon notes and stage
+  messages removed for audience and livestream outputs, then through the same public filter (`outScrub`) as the rest
+  of the live state. A layout that names a private element for an audience output, or a malformed layout put straight
+  into the library, still shows nothing private there.
+- Private elements draw only on confidence monitors, from the private part the main process sends a window that may
+  be seen where it is; display authorization, the Foldbacks' hidden start, display recovery and group copies are
+  unchanged (no change in the main process).
+- **Privacy Lock** replaces a livestream output's whole layout, cameras and background included, with the privacy
+  screen. **Black** and **Output: OFF** win over every element. Previews never show private content.
+
+### Not changed
+- Outputs without a layout, the Stream window and the OBS page (no layouts there; use a Livestream output), cameras,
+  recording, the remotes, libraries, backups and display settings.
+- The main process's memory outside JavaScript is still tracked in issue
+  [#13](https://github.com/scottmcintosh35/SanctuaryCue/issues/13).
+
+### Tests
+All on one Windows 11 PC with simulated displays.
+
+- ESLint: 0 errors (2 earlier warnings in `tests/stress.mjs`). Unit tests: **173 passed** (151 in 1.37.4; 22 new in
+  `layouts-model` and `layouts-editing`). QR tests pass. `test:security`: 37 unit and 10 end-to-end passed.
+  `test:release`: passed. Build (`electron-builder --win --dir`): succeeded.
+- End-to-end tests: **83 passed** (76 in 1.37.4). Seven new "layout designer: …" tests: opening it (header, Display
+  Manager, Themes; 1280 × 720, 1366 × 768, 125% scaling); editing with the mouse, keys and layers, kept after a
+  reload; layouts on several outputs, a draft during the service kept off the screens until Apply to Live, preview
+  and revert; private elements and a malformed layout; Privacy Lock; a display change and a crashed output; backup,
+  restore, export and import; a Foldback with a Pastor layout opened without the operator's monitor stays hidden
+  and is sent nothing private. "library migrations" now expects `layoutId: ''` on a 1.37 library's outputs.
+- Stress: `npm run test:stress -- --minutes 60 --outputs 6`: **every check PASS** (27), with screen layouts on three of
+  the six outputs and one layout edited and applied again every ten cycles (about 77 times): the outputs' memory
+  0.2 MB an hour (109 MB, all six), their elements steady (496 → 496), the console answered in at most 184 ms while
+  an output was blocked, no errors.
+
+### Known limitations
+- Resizing a rotated element by its handles can drift a few pixels at large angles (typed sizes are exact).
+- No layouts on the Stream window or the OBS page; cameras show a placeholder while designing.
+- Groups are one level deep; several selected elements are aligned, spaced and sized numerically, not resized together.
+
 ## 1.37.4: Foldback windows follow the operator's monitor rules (19 December 2026)
 
 A small targeted fix: no new features. Tested with **simulated** displays only; the check on real monitors is in

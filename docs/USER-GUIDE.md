@@ -87,6 +87,61 @@ The **warnings** at the top say what needs a look: a display that isn't connecte
 - **Livestream.** Add **Livestream** and capture its window (or set its own resolution, for example 1920 × 1080, in **Its own resolution**; a window can't be larger than your monitor, so on a smaller monitor it opens as large as fits and keeps its shape). It shows the words as lower thirds over the key colour; Privacy Lock replaces it with the privacy screen. The Stream window and the OBS page carry on as before.
 - **Overflow and other rooms.** Add **Overflow Room** (the service, with alerts), **Nursery** (alerts and the timer only, no words) or **Fellowship Hall**, and choose each one's TV. **Lobby Announcements** shows an item of your schedule on a loop (choose the item and the seconds per slide), independent of the service.
 
+## ▦ Screen layouts (Layout Designer, 1.38)
+
+A **screen layout** places what an output shows anywhere on its screen: the words, Scripture and its reference, pictures, videos, a live camera, the logo, a countdown, the clock, a lower third, shapes, announcements, a ticker, the current and next slide, sermon notes, stage messages, chords and a QR code. Each output can keep drawing itself as before (*Standard*), or show a layout of yours.
+
+**Opening it.** **▦ Layouts** in the header, **Themes → ▦ Screen layouts…**, or an output's **Layout** in the Display Manager (**Edit…**, **New…**). Opened from the Display Manager, the Display Manager comes back on the same output when you close the designer. It isn't available in volunteer mode.
+
+**The designer.**
+- **Left:** *Elements* (click one to add it in the middle of the canvas), *Templates* (16 ready-made layouts to start from) and *Saved* (your layouts: open, duplicate, rename, delete, import and export). The search box filters all three.
+- **Middle, the canvas,** at the layout's exact shape. Click to select, Shift- or Ctrl-click to add to the selection, drag on the empty canvas to select with a box. Drag to move (it snaps to the grid and lines up with other elements' edges and centres, shown by guides; hold **Alt** for no snapping); drag a corner or side to resize (**Shift** keeps the proportions); drag the round handle to rotate (**Shift**: 15° steps). **Ctrl + wheel** zooms, the wheel moves around, as does dragging with the middle button or on the grey area. The top bar has *Fit*, *100%*, zoom, and switches for the grid, snapping, guides and the safe area (keep important things inside the dashed line).
+- **Right, the properties:** for one element its name, X, Y, width, height and rotation (typed exactly), *keep ratio*, opacity, hidden, locked, **Shows on** (audience screens, confidence monitors, the livestream), what it shows and how it looks. Font and colour left on *theme* follow the output's theme. With several selected: align, space evenly, group, duplicate, delete. With nothing selected: the layout's description, category, canvas size (1080p, 4K, 4:3, 16:10, portrait, ultra-wide 21:9 and 32:9, 720p, or your own, with *scale the elements*), background (the output's own, a colour, a picture or video, or none), safe area, grid step, **Used on** (which outputs show it) and **Versions**.
+- **Layers** (front at the top): click to select, double-click the name to rename, drag to reorder; ● hides, 🔓 locks (a locked element isn't moved, selected by the box or deleted); *Front*, *Forward*, *Backward*, *Back*, *Group*, *Ungroup*, *Duplicate*, *Delete*.
+- **Preview as** *Audience*, *Confidence* or *Livestream* (elements not shown on that kind are dimmed), with **Sample words** or what is **Live now** (never anything private: sermon notes and stage messages show as a placeholder). Cameras show a placeholder in the designer: no camera is opened while designing.
+
+**Keys** (only while the designer is open and you are not typing in a field; a field keeps its own keys):
+
+| Key | Action |
+|---|---|
+| Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo (up to 80 steps; a drag is one step) |
+| Ctrl+C / Ctrl+V / Ctrl+D | Copy / paste / duplicate |
+| Delete | Delete the selection (not locked elements) |
+| Arrows / Shift+arrows | Move 1 pixel / one grid step |
+| Ctrl+A | Select everything that isn't locked |
+| Ctrl+G / Ctrl+Shift+G | Group / ungroup |
+| Ctrl + / Ctrl − / Ctrl+0 | Zoom in / out / fit |
+| Esc | Select nothing (it never clears the screens from here) |
+
+**The service goes on while you design.** With nothing selected, the live keys work as usual: →, Space, Page Down, ←, F2–F6, B, T, N, [ and ]. Esc only deselects in the designer; use the console's *Clear* buttons to clear the screens.
+
+**Drafts and Apply to Live.** Everything you change is a **draft**, saved as you go (closing and reopening the designer, or SanctuaryCue, keeps it). The screens keep showing the last applied version until you click **✓ Apply to Live**; the top bar says which outputs show which version. **Discard draft** throws the changes away. **Versions** keeps the last five applied versions: *Restore as draft*, then Apply to Live. A new layout, a template you start from, or an imported layout is a draft until you apply it once; only then can an output use it.
+
+**Putting a layout on an output.** In the Display Manager, select the output, then **Layout**: *Standard* (the output draws itself, as before), one of your applied layouts, or *New from a template* (copied, applied and chosen in one step). **Preview draft** shows the draft in the Display Manager's preview without changing the screen; **Revert to standard** puts the output back to drawing itself (the layout stays in your library). In the designer, **Used on** ticks the outputs too. The four built-in screens (Output, Alternate output, Foldback, Foldback 2) and every output you add can each have a layout; several outputs can share one, and different outputs can show different layouts at the same time. The Stream window and the OBS page are unchanged (use a *Livestream* output for a layout on the livestream).
+
+**Templates** (all original, all editable: starting from one makes your own copy): Classic Worship, Modern Worship, Scripture Focus, Minimalist Worship, Livestream Lower Third, Sermon Title, Pastor Confidence, Choir Monitor, Band Monitor, Lobby Announcements, Nursery Display, Pre-service Countdown, Side-by-Side Camera and Lyrics, Full Camera Overlay, Vertical Display (1080 × 1920) and Ultra-Wide Display (3840 × 1080).
+
+**Which wins.**
+1. **Black** and **Output: OFF** win over every element on an audience output; **Privacy Lock** replaces a livestream output's whole layout (its cameras, pictures and background included) with the privacy screen.
+2. The output's own switches still apply inside its layout: *Words* off empties the lyrics, Scripture and current-slide elements; *Audience alerts* off empties announcement, ticker and lower-third elements that follow the live ones; *Backgrounds* off makes an *Output's own* background black. A confidence monitor's *Sermon notes* and *Stage messages* switches empty those elements.
+3. **Shape:** the layout's canvas is scaled to fit the output whole, keeping its shape (bars at the sides or top if the shapes differ). The output's own resolution or aspect ratio decides the window's shape, as before. The Display Manager warns when they differ and offers *Make a copy in this output's shape*.
+4. **Styling:** an element's own font, size and colour win; left on *theme*, they follow the output's theme (then the item's), as the standard rendering does. Words fit their box: as large as *Largest text size*, never smaller than *Smallest text size* (below that, they are cut off rather than shrunk).
+5. **Its own content:** an output that shows its own item (a lobby loop) feeds that item to its layout's lyrics, Scripture and slide elements.
+
+**Privacy.** **Sermon notes** and **stage messages** are private elements: they show only on confidence monitors (Foldback, Foldback 2, and Pastor Monitor, Choir Monitor, Confidence Monitor or any other confidence output you add) whose display may show private content, exactly as before. On an audience or livestream output they are never sent, whatever the layout says, and the designer's *Shows on* can't change that. A confidence monitor that may not be seen where it is (no display set for it, or the operator's monitor unplugged) stays hidden and is sent nothing private, with or without a layout. Previews in the designer and the Display Manager never show private content.
+
+**Files.** **⇩ Export** (one layout) or *Export all* (Saved) writes a `.sclayout` file to move layouts to another computer; **📂 Import…** reads one. A layout file holds the layouts and the names of the pictures and videos they use, never which display or output shows them, nor anything about this computer. On import, pictures and videos are found by file name in Media; missing ones are listed (import them into Media, then import the layout again, or choose others in the designer). Fonts this computer doesn't have are named when the layout opens, and a similar font is used. A file over 2 MB, from a newer SanctuaryCue, or damaged is refused whole, with the reason. Layouts are part of the library, so every backup and restore includes them.
+
+**Limits:** 100 layouts; 150 elements a layout; 2 current-slide, 4 video and 4 camera elements a layout; 40 groups; 2,000 characters of text an element; canvas 160 to 7,680 pixels a side.
+
+**Troubleshooting.**
+- *The output still draws itself:* the layout hasn't been applied yet (it is greyed out in the Display Manager): open it and click **✓ Apply to Live**.
+- *My change isn't on the screen:* it is a draft; click **✓ Apply to Live**.
+- *Sermon notes are empty on the pastor monitor:* the notes are off (**N**), the output's *Sermon notes* switch is off, or its display isn't set to *Confidence monitors (private)*, so it isn't sent them. They never show on audience or livestream outputs.
+- *Bars at the sides:* the layout's shape differs from the output's; use *Make a copy in this output's shape*, or change the canvas size.
+- *"Missing picture"* in the designer: the picture isn't in Media on this computer; choose another or import it.
+- *A slow computer with many outputs:* each output still runs in its own process; keep videos and cameras in layouts to what you need (each video is decoded once per window, however many elements show it).
+
 ## Schedules by date, templates and last week
 - **＋ Schedule** asks for a name, the **date of the service** (it suggests the next free Sunday) and what to **start with**: an empty schedule, a copy of the one that's open, a copy of **last week's service**, one of your **templates**, or a copy of any other schedule. A copy keeps the headers, songs (with arrangements and keys), Scripture, media, notes and timings.
 - The list at the top groups schedules into **Upcoming**, **No date** and **Past**. **✎** renames a schedule or changes its date; **🗑** deletes it.

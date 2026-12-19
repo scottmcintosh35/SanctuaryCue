@@ -22,6 +22,7 @@ const OUT_CAMERAS = {none: 'No camera', main: 'Same camera as the Output', alt: 
 const OUT_FB_LAYOUTS = {'current-next': 'Current + next slide', current: 'Current slide only, large', mirror: 'What the audience sees + next', custom: 'My own layout'};
 const OUT_MAX = 64, OUT_NAME_MAX = 40;
 const OUT_ID_RE = /^[a-z0-9]{2,24}$/;
+const OUT_LAYOUT_RE = /^[a-z][a-z0-9-]{1,30}$/;   // a screen layout's id (1.38, layouts/model.js)
 const OUT_SIZE = {min: 160, max: 7680};
 const outLayersAll = () => ({slide: true, bg: true, logo: true, alerts: true, timer: true});
 const outFbDefaults = () => ({layout: 'current-next', scale: 100, clock: true, timer: true, labels: true, chords: true, keyInfo: true, plan: true, notes: false, stageMsg: true, boxes: []});
@@ -81,7 +82,8 @@ function outClean(o){
     enabled: outBool(o.enabled, true), source: o.source === 'own' ? 'own' : 'live', ownItem: typeof o.ownItem === 'string' ? o.ownItem.slice(0, 40) : '',
     ownSecs: Number.isFinite(+o.ownSecs) ? Math.max(3, Math.min(600, Math.round(+o.ownSecs))) : 10,
     aspect: outAspectOk(o.aspect) ? String(o.aspect) : '', size, themeId: typeof o.themeId === 'string' ? o.themeId.slice(0, 40) : '', layers,
-    camera: OUT_CAMERAS[o.camera] ? o.camera : 'none', fb, onMissing: o.onMissing === 'hide' ? 'hide' : 'window', v: 1, pv: 2};
+    camera: OUT_CAMERAS[o.camera] ? o.camera : 'none', fb, onMissing: o.onMissing === 'hide' ? 'hide' : 'window', v: 1, pv: 2,
+    layoutId: typeof o.layoutId === 'string' && OUT_LAYOUT_RE.test(o.layoutId) ? o.layoutId : ''};   // 1.38: its screen layout ('' = drawn as before)
 }
 function outPct(v, min = 0){ v = +v; return Number.isFinite(v) ? Math.max(min, Math.min(100, Math.round(v))) : min; }
 // The whole list: the four built-in outputs first (always there, once each, with the name the church gave them), then

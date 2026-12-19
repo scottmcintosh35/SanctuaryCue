@@ -124,6 +124,10 @@ function migrate(d){
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
   d.outputs = outNormalize(d.outputs);   // 1.37: the four screens as built-in outputs, and the church's own outputs, checked
+  // 1.38: the church's screen layouts, checked (an unusable one is dropped, not guessed at); a built-in screen's layout
+  // is its layoutId ('' = drawn as before)
+  d.screenLayouts = slNormalize(d.screenLayouts);
+  for (const k of ['output', 'alt', 'foldback', 'foldback2']) { const sc = d.settings.screens[k]; sc.layoutId = typeof sc.layoutId === 'string' && OUT_LAYOUT_RE.test(sc.layoutId) ? sc.layoutId : ''; }
   d.songs.forEach(s => { s.arrangements ||= []; s.lines ??= ''; s.copyright ??= ''; });
   if (!d.services.find(s => s.id === d.currentServiceId)) d.currentServiceId = d.services[0].id;
   d.dbv = Math.max(DB_VERSION, +d.dbv || 0);
