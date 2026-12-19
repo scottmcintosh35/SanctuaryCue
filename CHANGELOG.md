@@ -4,6 +4,82 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.37.3: the operator's monitor, group copies, deep content (19 December 2026)
+
+A targeted reliability update: no new features. Tested with **simulated** displays only; the checks on real monitors
+are in [the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Private outputs (1.37.3)").
+
+### Fixed: private outputs could fall back onto a projector Windows made primary
+- A pastor, confidence or livestream output with no display of its own opens as a window on the operator's monitor.
+  Until now "the operator's monitor" was whichever display Windows called primary. **When the operator's monitor was
+  unplugged (or a laptop lid closed), Windows made another display primary, often the projector, and the private
+  window went onto the projector.** The end-to-end test shows it with the 1.37.2 rule.
+- Now a private window falls back only to a display set for **The operator** (Display Manager → *May show*) that
+  SanctuaryCue is sure of and that is confirmed: an identical monitor that was renumbered or moved does not count until
+  it is confirmed again. With none, private outputs that have no display of their own are **hidden**, and come back as
+  a window when the operator's monitor is back.
+- The first time 1.37.3 starts, the monitor the console is on is set for the operator, only if SanctuaryCue can be
+  sure it is the operator's (it is the primary display, SanctuaryCue is sure which display it is, and no output, group
+  or Auto choice uses it). Otherwise none is set, and the Display Manager and the Sunday check say so.
+
+### Fixed: group copies stayed hidden
+- A private output shown on a group of displays has a copy window on each further display. A copy hidden for safety
+  (the computer slept, a resolution changed) was shown again only if it had to be moved, so a copy whose display came
+  back where it was **stayed dark**. It is now shown again once its display is back, through the same checks as every
+  private window: never a copy that is closing, whose display is no longer set for it, or that would be on another
+  display.
+
+### Fixed: deeply nested content in what public screens are sent
+- The scrub that removes sermon notes, stage messages and speaker notes stopped at 12 levels and passed anything deeper
+  through **unfiltered**. Anything deeper than 16 levels, and anything that contains itself, is now dropped. What the
+  console sends is far shallower, so nothing is dropped in normal use.
+
+### Investigated: the main process's memory outside JavaScript
+- 1.37.1 and 1.37.2's long runs showed it growing 20–40 MB an hour. A new probe (`npx electron tests/memory-probe.cjs`)
+  repeats, one at a time in a bare Electron main process, what the stress test does over and over there, and measures
+  it before and after a full garbage collection:
+
+  | Repeated | Grew | Repeated again |
+  |---|---|---|
+  | 150 windows opened, loaded and closed | +10 MB | about 0, then +2 MB: warm-up |
+  | 4,000 HTTP requests (the phone remote, the OBS page) | +40 MB | +10, +16, +3 MB, then all of it given back (−57 MB) a little later: memory freed late, not kept |
+  | 27,000 camera-sized pictures (250 KB) sent to a window and answered | +21 MB | −8, +7, +2, −2, +3 MB: levels off around the same size |
+  | 200 child processes started and ended (FFmpeg) | −1 MB | |
+  | 30 s idle | −2 MB | |
+
+- None of them keeps growing on its own, so the growth in the full app is not one of these leaking.
+- **Not solved.** Over eight hours the main process's memory outside JavaScript grew about 32 MB an hour, at the same
+  rate in both halves (33, then 31 MB an hour), from 263 to 460 MB; its JavaScript stayed at 7–8 MB. The console
+  window's memory outside JavaScript grew 37 MB an hour (its JavaScript memory did not). All of SanctuaryCue grew 39 MB an
+  hour, about 160 MB over a four-hour Sunday, within the test's limit. The cause is not found; it is not in what the
+  probe repeats on its own, and is left for a later release. No limit was raised.
+
+### Upgrading
+- From 1.37.2: the operator's monitor is set once (logged). If it can't be, private outputs that have no display of
+  their own stay hidden until you set your monitor's *May show* to *The operator*.
+- Libraries, backups, schedules, display settings, OBS, cameras, remotes, Stream Deck and Companion are unchanged.
+  `displays.json` gains `op`; 1.37.2 reads it and ignores it, and keeps the operator setting.
+
+### Tests
+All on one Windows 11 PC with simulated displays, cameras and disks.
+
+- ESLint: 0 errors. Unit tests: 151 passed (145 in 1.37.2). New: `display-operator` (5: Windows makes the projector
+  primary; a second operator display; an identical operator monitor that moved; the operator's monitor set once and
+  when it is not; `op` in displays.json), `outputs` (content past the depth limit and loops dropped; private notes at
+  every depth).
+- End-to-end tests: **75 passed** (74 in 1.37.2). New: "displays 1.37.3…": the operator's monitor unplugged with a
+  projector made primary (hidden at once, still hidden after the displays settle and after placing again, never on the
+  projector, the log and the Display Manager say why, back as a window when the monitor returns); a guard-hidden group
+  copy shown again; a copy whose display is no longer set for it, or that is closing, never shown; the live state's
+  depth. With 1.37.2's rule the projector check fails (the window is shown on the projector); without the copy fix the
+  copy check fails.
+- QR, release-file and security tests (9 passed): passed.
+- The eight-hour endurance test (`npm run test:endurance`: 480 minutes, six outputs, three network cameras and a local
+  one, five remotes, recording, a low disk): **27 of 27 passed**. 6,161 cycles; every output stayed open; event-loop
+  delay p99 at most 6.9 ms; remotes p95 at most 12 ms with no errors; cameras all delivered; FFmpeg at most one per
+  camera and none left; recording kept and stopped cleanly on a low disk; no errors in the log or the console. Memory:
+  see "Investigated" above.
+
 ## 1.37.2: private displays by permission, whole-window checks (18 December 2026)
 
 A hardening release: no new features. Everything below was tested with **simulated** displays, cameras and disks only;

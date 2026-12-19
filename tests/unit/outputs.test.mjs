@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const ctx = vm.createContext({ structuredClone, ASPECTS: { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3 }, layUsesSlide: () => false });
 const src = f => fs.readFileSync(new URL('../../app/js/' + f, import.meta.url), 'utf8');
 vm.runInContext(src('output/outputs.js') + '\n' + src('output/receivers.js') + `
-;globalThis.O = {OUT_BUILTIN, OUT_PRESETS, OUT_MAX, outNormalize, outFromPreset, outDuplicate, outDelete, outClean, outRender, outSensitive, outUniqueName, outAspectOk, screenState, outPublicLive, outPrivatePayload, sameVideo};`, ctx);
+;globalThis.O = {OUT_BUILTIN, OUT_PRESETS, OUT_MAX, outNormalize, outFromPreset, outDuplicate, outDelete, outClean, outRender, outSensitive, outUniqueName, outAspectOk, screenState, outPublicLive, outPrivatePayload, sameVideo, outScrub, OUT_MAX_DEPTH};`, ctx);
 const O = ctx.O;
 const plain = v => JSON.parse(JSON.stringify(v));
 const screens = { output: { aspect: '4:3' }, alt: { aspect: '16:9', themeId: 'blue', showBg: false, showAlerts: true, showLogo: true, showTimer: false },
@@ -267,4 +267,41 @@ test('the Choir Monitor shows neither sermon notes nor stage messages, as docume
   assert.equal(O.outClean({ ...fixed, fb: { ...fixed.fb, stageMsg: true } }).fb.stageMsg, true);
   const priv = O.outPrivatePayload({ stageMsg: 'Wrap up', notes: { doc: 'x' } }, {}, [{ ...c, enabled: true }]);
   assert.deepEqual([priv[c.id].stageMsg, priv[c.id].notes], ['', null], 'nothing private reaches it');
+});
+
+// 1.37.3: outScrub stopped at depth 12 and returned whatever was deeper unfiltered, so a note nested deep enough in a
+// camera layout, a theme or anything a later version adds reached public screens. Deeper content is now dropped.
+test('content nested too deep for the scrub, or containing itself, is dropped from public payloads', () => {
+  const SECRET = 'SECRET-DEEP-NOTE';
+  const nest = (n, leaf) => { let v = leaf; for (let i = 0; i < n; i++) v = { box: v }; return v; };
+  // a private note far deeper than the limit: gone, and so is everything at that depth
+  const deep = nest(40, { notes: SECRET, text: 'deep words' });
+  const before = O.outScrub.dropped;
+  const pub = O.outPublicLive({ slide: { text: 'Amazing grace' }, cams: { layout: deep } });
+  const j = JSON.stringify(pub);
+  assert.ok(!j.includes(SECRET), 'the deep note is not sent');
+  assert.ok(!j.includes('deep words'), 'nothing past the limit is sent, private or not');
+  assert.ok(O.outScrub.dropped > before, 'and it is counted');
+  assert.equal(pub.slide.text, 'Amazing grace', 'the rest of the payload is kept');
+  // just within the limit: scrubbed as usual and kept
+  const ok = O.outScrub(nest(O.OUT_MAX_DEPTH - 1, { notes: SECRET, text: 'kept words' }));
+  const k = JSON.stringify(ok);
+  assert.ok(k.includes('kept words') && !k.includes(SECRET), 'within the limit: kept, its note removed');
+  // a private note at every depth from 0 to past the limit: never sent
+  for (let n = 0; n <= O.OUT_MAX_DEPTH + 4; n++) assert.ok(!JSON.stringify(O.outScrub(nest(n, { stageMsg: SECRET }))).includes(SECRET), 'depth ' + n);
+  // arrays: what is too deep inside an entry is dropped (its shallow part stays), the other entries are kept
+  const arr = O.outScrub({ list: [{ a: 1 }, nest(30, { notes: SECRET }), { b: 2 }] });
+  assert.ok(!JSON.stringify(arr).includes(SECRET)); assert.deepEqual(plain(arr.list[0]), { a: 1 }); assert.deepEqual(plain(arr.list[2]), { b: 2 });
+  // and an entry that is itself past the limit is left out of its list
+  const inList = O.outScrub(nest(O.OUT_MAX_DEPTH - 1, { list: [{ c: 1 }, 'text'] }));
+  assert.ok(!JSON.stringify(inList).includes('"c"') && JSON.stringify(inList).includes('"text"'), JSON.stringify(inList).slice(-60));
+  // content that contains itself (a JSON payload never does; structured clone allows it): the loop is dropped
+  const loop = { name: 'x', notes: SECRET }; loop.self = loop; loop.kids = [loop, { ok: true }];
+  const l = O.outScrub(loop);
+  assert.deepEqual(plain(l), { name: 'x', kids: [{ ok: true }] });
+  // the same object twice side by side is not a loop: kept both times
+  const shared = { text: 'shared' };
+  assert.deepEqual(plain(O.outScrub({ a: shared, b: shared })), { a: { text: 'shared' }, b: { text: 'shared' } });
+  // switches named like private fields stay at any kept depth
+  assert.deepEqual(plain(O.outScrub(nest(5, { notes: true }))), plain(nest(5, { notes: true })));
 });

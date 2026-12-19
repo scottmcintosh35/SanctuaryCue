@@ -148,13 +148,27 @@ function outPublicSlide(s){
   const r = {}; for (const k of OUT_SLIDE_KEYS) if (s[k] !== undefined) r[k] = s[k];
   return r;
 }
-function outScrub(v, depth = 0){
-  if (!v || typeof v !== 'object' || depth > 12) return v;
-  if (Array.isArray(v)) return v.map(x => outScrub(x, depth + 1));
-  const r = {};
-  for (const [k, x] of Object.entries(v)) { if (OUT_PRIVATE_KEYS.has(k) && typeof x !== 'boolean') continue; r[k] = outScrub(x, depth + 1); }
+// 1.37.3: content nested deeper than OUT_MAX_DEPTH, and content that contains itself, is dropped (1.37.2 returned it
+// unfiltered past its depth limit). The live state is about 8 levels deep; nothing a screen draws is deeper than 12.
+// outScrub.dropped counts what was dropped (the tests read it).
+const OUT_MAX_DEPTH = 16;
+function outScrub(v, depth = 0, seen = new WeakSet()){
+  if (!v || typeof v !== 'object') return v;
+  if (depth > OUT_MAX_DEPTH || seen.has(v)) { outScrub.dropped++; return undefined; }
+  seen.add(v);
+  let r;
+  if (Array.isArray(v)) r = v.map(x => outScrub(x, depth + 1, seen)).filter(x => x !== undefined);
+  else {
+    r = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (OUT_PRIVATE_KEYS.has(k) && typeof x !== 'boolean') continue;
+      const y = outScrub(x, depth + 1, seen); if (y !== undefined) r[k] = y;
+    }
+  }
+  seen.delete(v);   // the same object twice side by side is fine; only an object inside itself is a cycle
   return r;
 }
+outScrub.dropped = 0;
 const outNoNotes = outPublicSlide;   // (1.37.1 name)
 function outPublicLive(p){
   const q = {...p, slide: outPublicSlide(p.slide), next: outPublicSlide(p.next)};

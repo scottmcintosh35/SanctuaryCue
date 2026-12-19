@@ -99,7 +99,12 @@ function resolveAll() {
 // The kind of an output ('audience' | 'confidence' | 'stream'), or null for one not known.
 const kindOf = id => { const b = BUILTIN.find(x => x.id === id); if (b) return b.sensitive ? 'confidence' : 'audience'; const c = custom(id); return c ? c.kind : null; };
 // The connected displays whose use is 'operator' (Electron ids): private windows may be there, as on the main monitor.
-function operatorIds() { const { match } = refresh(); return data.identities.filter(i => i.use === 'operator' && match.status[i.key] === 'connected').map(i => String(match.byKey[i.key])); }
+// 1.37.3: only a display SanctuaryCue is sure of (not an identical monitor that was renumbered or moved) and that is
+// confirmed; Windows' primary display is not one by itself (display-plan.js safeIds).
+function operatorIds() { const { match } = refresh(); return data.identities.filter(i => i.use === 'operator' && match.status[i.key] === 'connected' && registry.trustedKey(match, match.byKey[i.key]) === i.key).map(i => String(match.byKey[i.key])); }
+// the display the console is on now (windows.js says), for migrateOperator
+let consoleDisplay = () => null;
+const setConsoleDisplay = fn => { consoleDisplay = fn; };
 const sensitive = id => { const b = BUILTIN.find(x => x.id === id); return b ? !!b.sensitive : !!(custom(id) && custom(id).sensitive); };
 const nameOf = id => names[id] || (BUILTIN.find(b => b.id === id) || {}).name || (outputsCfg.find(o => o.id === id) || {}).name || id;
 const custom = id => outputsCfg.find(o => o.id === id) || null;
@@ -136,6 +141,16 @@ function setOutputs(list) {
     log('info', `displays: set what each display may show from how it was used (${data.identities.filter(i => i.use).map(i => `${i.name}: ${i.use}`).join(', ') || 'none in use'})`);
     saveNow(); changed('display uses were set');
   }
+  // 1.37.3, once: which display is the operator's own (private windows fall back only to it)
+  if (data.auth === 1 && data.op !== 1) {
+    const { match } = refresh(); let cid = null; try { cid = consoleDisplay(); } catch {}
+    const r = store.migrateOperator(data, match, String(primaryId()), cid);
+    if (r) {
+      if (r.key) log('info', `displays: ${r.name} is set for the operator (the console is on it): private outputs with no display of their own are shown there as a window`);
+      else if (!r.kept) log('warn', `displays: no display was set for the operator (${r.none}): private outputs with no display of their own stay hidden until one is set (Display Manager → May show → The operator)`);
+      saveNow(); changed('the operator\'s display was looked for');
+    }
+  }
   return out;
 }
 
@@ -168,6 +183,8 @@ function state(openIds = []) {
     if (o.state === 'unauthorized') warnings.push(`${o.name} is private and is not shown full screen: ${o.reason}.`);
     if (o.state === 'unconfirmed') warnings.push(`${o.name} is private to the platform or the livestream and is not shown full screen on a display that is not confirmed (${o.reason}).`);
   }
+  // 1.37.3: without a display for the operator, private outputs that have no display of their own are hidden
+  if (data.auth === 1 && data.op === 1 && !operatorIds().length && outputsList().some(o => o.enabled && o.sensitive)) warnings.push('No connected, confirmed display is set for the operator (May show → The operator). Private outputs that have no display of their own are hidden instead of shown as a window.');
   for (const d of displays) if (d.status === 'connected' && !d.sure) warnings.push(`${d.name}: identical displays were renumbered or moved. SanctuaryCue follows it by position for audience screens, but private outputs wait until you confirm it (Identify, then “It is display …”).`);
   const onDisplay = {};
   for (const o of outputs) if (o.state === 'display' && !o.auto) for (const n of o.on) (onDisplay[n] ||= []).push(o.name);
@@ -179,7 +196,7 @@ function state(openIds = []) {
   const load = plan.estimateLoad(wins);
   for (const o of outputs) o.load = load.perOutput[o.id] || null;
   if (load.level !== 'ok') warnings.push(`The open screens may be ${load.level === 'over' ? 'more than' : 'close to what'} this computer can draw smoothly (${load.reasons.join(', ')}). Watch Diagnostics for dropped frames.`);
-  return { displays, groups: data.groups.map(g => ({ ...g })), outputs, warnings, load, primary: String(primaryId()), auth: data.auth === 1 };
+  return { displays, groups: data.groups.map(g => ({ ...g })), outputs, warnings, load, primary: String(primaryId()), auth: data.auth === 1, operator: operatorIds() };
 }
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -228,6 +245,9 @@ function register() {
   ipc.handle('display-use', 'main', (_e, key, use) => {
     const v = String(use || '');
     if (!data.identities.some(i => i.key === key) || (v && !store.USES.includes(v))) return { ok: false, error: 'That display or use is not known.' };
+    // 1.37.3: setting a display for the operator is the operator vouching for which display it is (as choosing it for an
+    // output is), unless it is an identical monitor SanctuaryCue is not sure of: that must be confirmed first (Identify)
+    if (v === 'operator') { const { match } = refresh(); vouch(key, match); }
     setUse(key, v, 'the operator set it'); saveNow(); changed('a display use was changed'); return { ok: true };
   });
   // the operator says which connected display a saved one is (after Identify): see display-registry.js confirm
@@ -289,5 +309,5 @@ function displayNames() {
   return out;
 }
 
-module.exports = { kindOf, operatorIds, setUse, init, register, setOpenIds, setWindowInfo, onChanged, resolveAll, setScreens, setOutputs, state, displayNames, nameOf, custom, sensitive, fallback, BUILTIN, OUT_ID_RE,
+module.exports = { setConsoleDisplay, kindOf, operatorIds, setUse, init, register, setOpenIds, setWindowInfo, onChanged, resolveAll, setScreens, setOutputs, state, displayNames, nameOf, custom, sensitive, fallback, BUILTIN, OUT_ID_RE,
   outputs: () => outputsCfg, flush: saveNow, _data: () => data };

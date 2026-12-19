@@ -142,6 +142,35 @@ including a public one. 1.37.2 separates them.
   *hide while its display is missing*) are `held`. 1.37.1 could show a window set to stay hidden, if the setting changed
   while a show was pending (e2e "displays 1.37.2…" fails without this).
 
+### The operator's display (1.37.3)
+
+Until 1.37.2, `safeIds` counted the display Windows calls primary as the operator's monitor, always. When the
+operator's monitor is unplugged, Windows makes another display primary, often the projector; a private output with no
+display of its own then fell back to a window on the projector (e2e "displays 1.37.3…" shows it with the old rule).
+
+- `display-plan.js` `safeIds` holds only the ids in `opts.operator`; `operatorDisplay` / `operatorBounds` choose the
+  display for a private window with nowhere else to go (the primary if it is one of them, else the first), or none;
+  `planAway` returns `{action: 'hide'}` when there is none, and `exposed` then finds a visible private window exposed
+  wherever it is.
+- `display-manager.js` `operatorIds`: connected identities whose use is `operator` and that are sure and confirmed
+  (`display-registry.js` `trustedKey`): an identical monitor that was renumbered or moved does not count until it is
+  confirmed again. Setting a display's use to `operator` vouches for it, as choosing it for an output does.
+- `displays-store.js` `migrateOperator` (`op: 1`), run once after the uses (`auth: 1`): if no display is set for the
+  operator, the primary display is set for it, and confirmed, only when the console is on it (`setConsoleDisplay`,
+  from `windows.js`), SanctuaryCue is sure of it, it has no use, and no output, group or Auto choice uses it. Otherwise
+  none is set; the Display Manager and the Sunday check say so, and private outputs with no display of their own stay
+  hidden until the operator sets one.
+- `windows.js` `placeScreens`: a private output with no display goes to `operatorBounds`, or is hidden ("kept hidden (no
+  display is set for the operator)"); `outputWindow` opens a new private window there, or where Windows puts it and does
+  not show it (`mayShow`).
+
+### Group copies after a guard (1.37.3)
+
+`copiesFor` showed a copy window again only when it had to be moved. A private copy hidden by `guardSensitive` (a
+resolution change, sleep) whose display came back where it was stayed hidden. Now any copy that is not visible and not
+`held` is shown again through `showChecked` (generation, `mayShow`, whole-window check), so a copy closing, a copy
+whose display is no longer set for it, or one that would be exposed, is not.
+
 ### Live state: public and private parts (1.37.1)
 
 The console's `livePayload()` is unchanged, and stays the console's (its preview, the Display Manager preview, the
@@ -164,6 +193,10 @@ phone remote). What leaves the console is split (`outputs.js` `outPublicLive`, `
   field by field from `OUT_SLIDE_KEYS`, the fields screens draw; then `outScrub` removes, at any depth, any field named
   in `OUT_PRIVATE_KEYS` whose value is text or an object (a true/false switch of that name is a setting and is kept).
   1.37.1 sent the Alternate output's own item and own-item outputs the whole slide, PowerPoint speaker notes included.
+- **1.37.3: nothing past the depth limit.** `outScrub` returned content deeper than its limit unfiltered. Now anything
+  deeper than `OUT_MAX_DEPTH` (16), and any object inside itself, is dropped (counted in `outScrub.dropped`); the live
+  state is well within it, so nothing is dropped in normal use (e2e "displays 1.37.3…" checks a margin of 4 levels and
+  that nothing is dropped).
 - Privacy Lock, remotes, control links, scenes, OBS, Stream Deck and Companion are unchanged: none of them read notes
   or stage messages (the phone remote shows the notes' page number, as before).
 

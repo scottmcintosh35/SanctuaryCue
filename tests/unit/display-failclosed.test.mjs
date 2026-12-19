@@ -9,6 +9,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { match, learn, confirm, trustedKey } = require('../../desktop/display-registry.js');
 const { resolve, exposed, planAway, estimateLoad } = require('../../desktop/display-plan.js');
+// 1.37.3: display 1 (the primary) is the operator's only because it is set for the operator; the primary alone is not
+const OP = { operator: ['1'] };
 const store = require('../../desktop/displays-store.js');
 const priv = require('../../desktop/private-state.js');
 
@@ -34,13 +36,13 @@ test('a sensitive output losing its assigned monitor: missing, never moved to an
   const r = place(outs, ids, gone);
   assert.equal(r.pastor.state, 'missing'); assert.deepEqual(where(r, 'main'), ['2'], 'the projector keeps the audience output');
   // its window, left full screen where the monitor was (or moved by Windows onto the projector), is exposed: hidden
-  assert.equal(exposed({ bounds: pj(2, 1920).bounds, fullScreen: true, visible: true }, r.pastor, gone, 1), true, 'moved onto the projector: hide');
-  assert.equal(exposed({ bounds: dell(3, 3840).bounds, fullScreen: true, visible: true }, r.pastor, gone, 1), true, 'on no display at all: hide');
-  assert.equal(exposed({ bounds: op.bounds, fullScreen: true, visible: true }, r.pastor, gone, 1), false, 'on the operator\'s own monitor: allowed');
-  assert.equal(exposed({ bounds: pj(2, 1920).bounds, fullScreen: true, visible: false }, r.pastor, gone, 1), false, 'already hidden');
+  assert.equal(exposed({ bounds: pj(2, 1920).bounds, fullScreen: true, visible: true }, r.pastor, gone, 1, OP), true, 'moved onto the projector: hide');
+  assert.equal(exposed({ bounds: dell(3, 3840).bounds, fullScreen: true, visible: true }, r.pastor, gone, 1, OP), true, 'on no display at all: hide');
+  assert.equal(exposed({ bounds: op.bounds, fullScreen: true, visible: true }, r.pastor, gone, 1, OP), false, 'on the operator\'s own monitor: allowed');
+  assert.equal(exposed({ bounds: pj(2, 1920).bounds, fullScreen: true, visible: false }, r.pastor, gone, 1, OP), false, 'already hidden');
   // where it goes instead: a window in the middle of the operator's monitor
-  assert.equal(planAway({ bounds: pj(2, 1920).bounds, fullScreen: true }, gone, 1).action, 'window');
-  assert.equal(planAway({ bounds: { x: 480, y: 270, width: 960, height: 540 }, fullScreen: false }, gone, 1).action, 'keep');
+  assert.equal(planAway({ bounds: pj(2, 1920).bounds, fullScreen: true }, gone, 1, OP).action, 'window');
+  assert.equal(planAway({ bounds: { x: 480, y: 270, width: 960, height: 540 }, fullScreen: false }, gone, 1, OP).action, 'keep');
   // the monitor comes back: placed again
   assert.deepEqual(where(place(outs, ids, ds), 'pastor'), ['3']);
 });
@@ -70,13 +72,13 @@ test('an existing full-screen output losing its trusted assignment is hidden at 
   const outs = [{ id: 'pastor', sensitive: true, target: { identity: 'd2' } }];
   const before = place(outs, ids, ds);
   const fs = { bounds: before.pastor.displays[0].bounds, fullScreen: true, visible: true };
-  assert.equal(exposed(fs, before.pastor, ds, 1), false, 'on its trusted display: stays');
+  assert.equal(exposed(fs, before.pastor, ds, 1, OP), false, 'on its trusted display: stays');
   // Windows renumbers the identical monitors (a dock reconnects): same positions, new ids. Matched by position, but
   // no longer sure which physical monitor is which: the pastor's notes must not stay full screen on it
   const renum = [op, dell(30, 1920), dell(40, 3840)];
   const after = place(outs, ids, renum);
   assert.equal(after.pastor.state, 'unconfirmed');
-  assert.equal(exposed({ bounds: renum[1].bounds, fullScreen: true, visible: true }, after.pastor, renum, 1), true);
+  assert.equal(exposed({ bounds: renum[1].bounds, fullScreen: true, visible: true }, after.pastor, renum, 1, OP), true);
   // the operator confirms (Identify, "It is display 2"): placed again
   const re = confirm(learn(ids, renum, 2).identities, renum, 'd2', '40');
   assert.deepEqual(where(place(outs, re, renum), 'pastor'), ['40']);
