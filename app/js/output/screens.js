@@ -6,8 +6,8 @@ const screenOpen = r => { const w = winByName[SCREEN_WIN[r][1]]; return !!(w && 
 function syncScreens(){
   if (host && host.screensConfig) host.screensConfig(JSON.parse(JSON.stringify(db.settings.screens)));
   if (host && host.outputsConfig) host.outputsConfig((db.outputs || []).map(o => o.builtin ? {id: o.id, name: o.name}
-    : {id: o.id, name: o.name, enabled: o.enabled, kind: o.kind, onMissing: o.onMissing, size: o.size, video: o.kind !== 'confidence' && (o.layers.bg || o.camera !== 'none'),
-      camera: o.kind !== 'confidence' && o.camera !== 'none', notes: o.kind === 'confidence' && !!(o.fb && o.fb.notes === true), stageMsg: o.kind === 'confidence' && !(o.fb && o.fb.stageMsg === false)}));
+    : {id: o.id, name: o.name, enabled: o.enabled, kind: o.kind, onMissing: o.onMissing, size: o.size, video: (o.kind !== 'confidence' && (o.layers.bg || o.camera !== 'none')) || slOutputNeeds(o).video,
+      camera: (o.kind !== 'confidence' && o.camera !== 'none') || slOutputNeeds(o).camera, notes: o.kind === 'confidence' && !!(o.fb && o.fb.notes === true), stageMsg: o.kind === 'confidence' && !(o.fb && o.fb.stageMsg === false)}));
 }
 /* --- the church's own outputs (1.37): windows the main process opens, each in its own process --- */
 const OUT_OPEN = new Set();   // which are open, as the main process last said
@@ -97,6 +97,7 @@ function buildControl(){
       <button id="sunBtn" title="Sunday check: open the screens, show a test slide, play a test sound and check everything, step by step">☀ Sunday check</button>
       <button class="acc" id="openOut" title="Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays">▶ Screens</button>
       <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback">🖥 Displays</button>
+      <button id="layoutsBtn" title="Layout Designer: design what each screen shows (words, Scripture, cameras, clock, notes…)">▦ Layouts</button>
       <button id="openStream" title="Lyrics for your livestream: a see-through OBS Browser Source or a green-screen window, and OBS scene switching">Stream Overlay</button>
       <button id="remoteBtn">📱 Phone Remote</button>
       <button id="settingsBtn">⚙ Settings</button>
@@ -188,6 +189,7 @@ function buildControl(){
   // header
   $('#openOut').onclick = () => { if (anyScreenOpen()) return closeScreens(); openScreens(); setTimeout(() => preflightBadge(true), 1800); };
   $('#displaysBtn').onclick = openDisplays;
+  $('#layoutsBtn').onclick = () => openLayoutDesigner();
   syncScreens();
   $('#openStream').onclick = () => openStreamOverlay();
   $('#remoteBtn').onclick = openRemote;

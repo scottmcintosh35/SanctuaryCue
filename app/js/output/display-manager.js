@@ -150,11 +150,13 @@ function dmEditor(st){
       ${so.sensitive && so.target === 'auto' ? ' On Auto, a confidence or livestream output only goes to a confirmed display set for it (May show), keeps that display, and is never moved to another one by itself; choosing its display is clearer.' : so.target === 'auto' ? ' ' + DM_TARGET_NOTE : ''}</div>
     ${so.load ? `<div class="muted dmm" title="An estimate: Diagnostics shows what each window really uses">Load: ${so.load.windows} window${so.load.windows === 1 ? '' : 's'}${so.load.copies ? ` (${so.load.copies} cop${so.load.copies === 1 ? 'y' : 'ies'} on its group)` : ''} · ${esc(so.load.sizes.join(', '))}${so.load.video ? ' · video' : ''}${so.load.camera ? ' · camera' : ''} · ${so.load.processes ? `${so.load.processes} own process${so.load.processes === 1 ? '' : 'es'}` : 'the console’s process'} · about ${so.load.memMB} MB</div>` : ''}
     ${b ? '' : `<label>When its display isn’t connected</label>${sel('onMissing', o.onMissing, [['window', 'Show it in a window on this monitor'], ['hide', 'Hide it until the display comes back']])}`}
+    ${dmLayoutBlock(id, kind)}
     ${body}
     <div class="dmpv" id="dmPv"></div>
     <div class="row" style="margin-top:8px"><button class="sm acc" id="dmOpen">${dmIsOpen(id) ? 'Move / reopen' : '▶ Open'}</button><button class="sm" id="dmClose">Close</button><div class="grow"></div>
       <button class="sm" id="dmDup" title="A new output with the same settings">Duplicate</button>${b ? '' : '<button class="sm" id="dmDel">Delete</button>'}</div>`;
   ed.querySelectorAll('[data-o]').forEach(x => x.onchange = () => dmSet(id, x.dataset.o, x.type === 'checkbox' ? x.checked : x.value));
+  dmLayoutWire(ed, id, kind);
   const so2 = $('#dmSizeOn', ed); if (so2) so2.onchange = () => { o.size = so2.checked ? {w: 1920, h: 1080} : null; if (o.size) o.aspect = ''; dmChanged(); };
   const ds = $('#dmDesign', ed); if (ds) ds.onclick = () => b ? openFoldbackDesigner(b.role) : openFoldbackDesigner('', o);
   $('#dmOpen', ed).onclick = async () => { if (b) { if (b.role !== 'output' && !sc.enabled) { sc.enabled = true; save(); } openScreen(b.role, true); } else { if (!o.enabled) { o.enabled = true; save(); } await openOutputWin(id, true); } setTimeout(dmRefresh, 1200); };
@@ -198,14 +200,67 @@ async function dmSet(id, key, v){
 }
 // A small live picture of the selected output, as its screen draws it (a confidence monitor shows its words).
 function dmPreview(){
-  if (!dmOpen()) { if (DM && DM.pvTimer) clearInterval(DM.pvTimer); return; }
+  if (!dmOpen()) { if (DM && DM.pvTimer) clearInterval(DM.pvTimer); if (DM && DM.pv && DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; } return; }
   const box = $('#dmPv', DM.m); if (!box) return;
   const id = DM.sel, o = dmOut(id), b = dmBuiltin(id), kind = b ? b.kind : o && o.kind; if (!o) return;
   const L = livePayload();
-  if (kind === 'confidence') { DM.pv = null; const cur = L.slide ? (L.slide.text || L.slide.label || '') : '—', nx = L.next ? L.next.text || L.next.label || '' : '— end —';
+  if (kind === 'confidence' && !dmPreviewLayout(id)) { if (DM.pv && DM.pv.lv) DM.pv.lv.destroy(); DM.pv = null; const cur = L.slide ? (L.slide.text || L.slide.label || '') : '—', nx = L.next ? L.next.text || L.next.label || '' : '— end —';
     box.className = 'dmpv conf'; box.innerHTML = `<div class="c">${esc(cur.split('\n').slice(0, 3).join(' / '))}</div><div class="n">Next: ${esc(nx.split('\n')[0])}</div>`; return; }
   box.className = 'dmpv';
-  if (!DM.pv || DM.pv.id !== id || !box.firstChild) { box.innerHTML = ''; DM.pv = {id, stage: createStage(box, opMediaURL, {yt: 'thumb'})}; }
+  if (!DM.pv || DM.pv.id !== id || !box.firstChild) { if (DM.pv && DM.pv.lv) DM.pv.lv.destroy(); box.innerHTML = ''; DM.pv = {id, stage: createStage(box, opMediaURL, {yt: 'thumb'})}; }
   const variant = b ? (id === 'main' ? 'main' : 'alt') : 'custom';
-  DM.pv.stage.render(screenState(L, variant, b ? null : L.outs && L.outs[id]));
+  const S = screenState(L, variant, b ? null : L.outs && L.outs[id]);
+  // 1.38: an output with a screen layout: the published layout over what its own stage draws under it. The preview
+  // is drawn here in the console from the public live state (nothing private: notes and messages show a placeholder).
+  const lay = dmPreviewLayout(id);
+  DM.pv.stage.render(lay ? slUnderLayout(S, lay, kind === 'stream') : S);
+  if (lay) { if (!DM.pv.lv || DM.pv.lv.kindNow !== kind) { DM.pv.lv && DM.pv.lv.destroy(); DM.pv.lv = createLayoutView(box, {mediaURL: opMediaURL, kind: kind || 'audience', preview: true, plan: slPlanText}); DM.pv.lv.kindNow = kind; }
+    DM.pv.lv.render(lay, {...outPublicLive(S), notes: null, stageMsg: ''}); }
+  else if (DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; }
+}
+/* --- 1.38: an output's screen layout --- */
+// The layout the preview shows: the one being previewed (Preview), else the output's published layout.
+function dmPreviewLayout(id){
+  const o = dmOut(id); if (!o) return null;
+  const pid = DM && DM.layPreview && DM.layPreview.id === id ? DM.layPreview.layoutId : slAssigned(id), l = pid && slGet(pid);
+  if (!l) return null;
+  const draft = DM && DM.layPreview && DM.layPreview.id === id && DM.layPreview.draft;
+  return draft ? {...slPublic({...l, ...slWorking(l)}, slOutputKind(o)), rev: -1} : l.rev ? slPublic(l, slOutputKind(o)) : null;
+}
+function dmLayoutBlock(id, kind){
+  const cur = slAssigned(id), l = cur && slGet(cur), o = dmOut(id), oc = o && !o.builtin ? o : null;
+  const outAspect = oc && oc.size ? oc.size.w / oc.size.h : aspectRatio(oc ? oc.aspect || '16:9' : id === 'alt' ? (dmScreen(id).aspect || '16:9') : id === 'main' ? db.settings.screens.output.aspect || '16:9' : '16:9');
+  const mismatch = l && Math.abs(l.canvas.w / l.canvas.h - outAspect) > 0.02;
+  const pv = DM.layPreview && DM.layPreview.id === id;
+  return `<div class="dmlay"><label style="margin-top:0">Layout</label>
+    <select id="dmLay" title="What this output shows: its own rendering (as before), or a screen layout from the Layout Designer">
+      <option value="">Standard (the output draws itself, as before)</option>
+      ${slList().map(x => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''} ${x.rev ? '' : 'disabled'}>${esc(x.name)}${x.rev ? '' : ' (not applied yet)'}${x.draft ? ' · draft pending' : ''}</option>`).join('')}
+      <optgroup label="New from a template">${SL_TEMPLATES.map(t => `<option value="tpl:${t.id}">${esc(t.name)}</option>`).join('')}</optgroup></select>
+    <div class="row" style="margin-top:6px"><button class="sm" id="dmLayEdit" ${l ? '' : 'disabled'} title="Open this layout in the Layout Designer (changes are a draft until Apply to Live)">Edit…</button>
+      <button class="sm" id="dmLayNew" title="A new blank layout for this output">New…</button><button class="sm" id="dmLayDup" ${l ? '' : 'disabled'} title="A copy of this layout, to change without touching the one in use">Duplicate</button>
+      <button class="sm ${pv ? 'acc' : ''}" id="dmLayPv" ${l ? '' : 'disabled'} title="Show the layout's draft in the preview below (the screens don't change)">${pv ? 'Previewing draft' : 'Preview draft'}</button>
+      <button class="sm" id="dmLayOff" ${l ? '' : 'disabled'} title="Back to the standard rendering (the layout stays in the library)">Revert to standard</button></div>
+    ${l && l.draft ? '<div class="muted dmm">This layout has a draft that is not on the screens yet.</div>' : ''}
+    ${mismatch ? `<div class="muted dmm warn">⚠ The layout is ${l.canvas.w} × ${l.canvas.h}, a different shape from this output: it is shown whole, with bars at the sides or top. <a href="#" id="dmLayMatch">Make a copy in this output's shape</a></div>` : ''}
+    ${l && kind !== 'confidence' && (slWorking(l).elements || []).some(e => e && slPrivateType(e.type)) ? '<div class="muted dmm">Its sermon notes and stage messages never show here: only on confidence monitors.</div>' : ''}</div>`;
+}
+function dmLayoutWire(ed, id, kind){
+  const sel = $('#dmLay', ed); if (!sel) return; const o = dmOut(id);
+  sel.onchange = () => { const v = sel.value; DM.layPreview = null;
+    if (v.startsWith('tpl:')) { const l = slAdd(slTemplate(v.slice(4))); if (!l) return dmDraw(); slApply(l); slAssign(id, l.id); toast(`${o.name} now shows “${l.name}”: change it with Edit…`); return dmChanged(); }
+    slAssign(id, v); toast(v ? `${o.name} now shows “${slGet(v).name}”` : `${o.name} draws itself as before`); dmChanged(); };
+  const cur = () => slGet(slAssigned(id));
+  $('#dmLayEdit', ed).onclick = () => openLayoutDesigner(slAssigned(id), {forOutput: id});
+  $('#dmLayNew', ed).onclick = () => { const l = slAdd(null, `${o.name} layout`); if (!l) return; openLayoutDesigner(l.id, {forOutput: id}); };
+  $('#dmLayDup', ed).onclick = () => { const l = slAdd(cur()); if (l) { toast(`“${l.name}” made: open it with Edit… after choosing it, or in ▦ Layouts`); dmDraw(); } };
+  $('#dmLayPv', ed).onclick = () => { DM.layPreview = DM.layPreview && DM.layPreview.id === id ? null : {id, layoutId: slAssigned(id), draft: true}; if (DM.pv && DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; } dmDraw(); };
+  $('#dmLayOff', ed).onclick = () => { DM.layPreview = null; slAssign(id, ''); toast(`${o.name} draws itself as before`); dmChanged(); };
+  const m = $('#dmLayMatch', ed); if (m) m.onclick = e => { e.preventDefault(); const l = slAdd(cur()); if (!l) return;
+    const oc = !o.builtin ? o : null, r = oc && oc.size ? oc.size.w / oc.size.h : aspectRatio(oc ? oc.aspect || '16:9' : '16:9');
+    const w = r >= 1 ? Math.round(1080 * r) : 1080, h = r >= 1 ? 1080 : Math.round(1080 / r);
+    const d = slEnsureDraft(l), kx = w / d.canvas.w, ky = h / d.canvas.h, k = Math.min(kx, ky);
+    for (const e2 of d.elements) { const cx = (e2.x + e2.w / 2) * kx, cy = (e2.y + e2.h / 2) * ky; e2.w = Math.round(e2.w * k); e2.h = Math.round(e2.h * k); e2.x = Math.round(cx - e2.w / 2); e2.y = Math.round(cy - e2.h / 2); }
+    d.canvas = {w: Math.max(SL_LIMITS.canvasMin, w), h: Math.max(SL_LIMITS.canvasMin, h)}; save();
+    openLayoutDesigner(l.id, {forOutput: id}); toast(`“${l.name}” is ${d.canvas.w} × ${d.canvas.h}: Apply to Live, then choose it for ${o.name}`); };
 }

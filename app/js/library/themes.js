@@ -21,10 +21,12 @@ function updateThemeSel(){
 function renderThemes(){
   $('#libSide').innerHTML = `<button class="acc" id="thNewL" style="width:100%">＋ New theme</button>
     <button id="thScL" style="width:100%;margin-top:6px" title="Ready-made looks for Bible passages">📖 Scripture themes…</button>
+    <button id="thLayL" style="width:100%;margin-top:6px" title="Place the words, Scripture, cameras, clock and more anywhere on a screen, per output">▦ Screen layouts…</button>
     <p class="muted" style="margin:4px 0 8px">Scripture uses <b>${esc(theme(scriptureThemeId()).name)}</b>.</p>
     <p class="muted">Click a theme to apply it to the selected item. ★ makes it the default for everything without its own theme. Themes set the font, layout and background.</p>
     <div class="side-h">Selected item</div><div id="thSelInfo" class="muted"></div>`;
   $('#thScL').onclick = openScriptureThemes;
+  $('#thLayL').onclick = () => openLayoutDesigner();
   $('#thNewL').onclick = () => { const t = {...structuredClone(DEFAULT_THEMES[0]), id: uid(), name: 'New theme'}; db.themes.push(t); save(); openSettings(t.id); };
   $('#libCount').textContent = `${db.themes.length} themes`;
   const M = $('#libMain');

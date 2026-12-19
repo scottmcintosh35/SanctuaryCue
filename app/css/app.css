@@ -88,7 +88,7 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .plth video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.plth span{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;background:#000a;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plth.on{border-color:var(--acc)}.plth b{position:absolute;top:3px;left:3px;z-index:1;background:var(--acc);color:#000;border-radius:10px;padding:0 7px;font-size:12px}#ltShow.on{background:var(--live);color:#fff}
 #volExit{display:none}body.vol #volExit{display:inline-block;background:#2d4a7a;color:#fff;border-color:#4a6fae}
-body.vol #svcNew,body.vol #svcRen,body.vol #svcDel,body.vol #svcSave,body.vol #svcOpen,body.vol #undoB,body.vol #redoB,body.vol #qsBtn,body.vol #displaysBtn,body.vol #openStream,body.vol #remoteBtn,body.vol #settingsBtn,body.vol #exportBtn,body.vol #importBtn,body.vol #updBtn{display:none!important}
+body.vol #svcNew,body.vol #svcRen,body.vol #svcDel,body.vol #svcSave,body.vol #svcOpen,body.vol #undoB,body.vol #redoB,body.vol #qsBtn,body.vol #displaysBtn,body.vol #layoutsBtn,body.vol #openStream,body.vol #remoteBtn,body.vol #settingsBtn,body.vol #exportBtn,body.vol #importBtn,body.vol #updBtn{display:none!important}
 body.vol .novol{display:none}body.vol main{grid-template-rows:minmax(0,1fr) 0 0}body.vol #lib,body.vol #split{display:none}
 body.vol #svcPane>.row:first-child,body.vol #svcPane [data-del],body.vol #svcPane .nt.add,body.vol #svcPane .bgb,body.vol #panelsBtn,body.vol #msgSave,body.vol #ltSave,body.vol #ltStyleBtn{display:none!important}
 body.vol #centerHead select,body.vol #centerHead label,body.vol #centerHead .bgchip,body.vol #centerHead button:not(#itAlt){display:none!important}
