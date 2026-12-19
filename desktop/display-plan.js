@@ -181,17 +181,33 @@ function planTo(now, target, displays, primaryId) {
 // 1.37.2: where a private window may be, and whether it is anywhere else. The whole window is checked, not its centre:
 // a window counts as on a display when more than EDGE pixels of it overlap that display both ways (so the invisible
 // resize border Windows adds, and rounding at mixed scales, never count, but a strip of a window does).
-// `safe`: the displays private content may be on whatever its assignment (the operator's monitor, primaryId, and any
-// display whose use is 'operator': ids in opts.operator).
+// `safe`: the displays private content may be on whatever its assignment: the displays set for the operator (use
+// 'operator') that are connected, sure and confirmed (ids in opts.operator; display-manager.js operatorIds).
+// 1.37.3: Windows' primary display is no longer safe by itself. When the operator's monitor is unplugged Windows makes
+// another display primary, often the projector; a private output falling back "to the operator's monitor" then went to
+// the projector. Without a safe display a private output with nowhere to go is hidden (planAway: 'hide').
 const EDGE = 8;
 const overlaps = (a, b) => !!(a && b) && Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > EDGE && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > EDGE;
-const safeIds = (displays, primaryId, opts) => new Set([...(primaryId != null ? [String(primaryId)] : []), ...((opts && opts.operator) || []).map(String)]
+const safeIds = (displays, _primaryId, opts) => new Set(((opts && opts.operator) || []).map(String)
   .filter(id => (displays || []).some(d => String(d.id) === id)));
+// The operator's display a private window goes to when it has no display of its own: the primary if it is set for the
+// operator, else the first display set for the operator; null when there is none (the window is then hidden).
+function operatorDisplay(displays, primaryId, opts) {
+  const safe = safeIds(displays, primaryId, opts), ds = displays || [];
+  return ds.find(d => String(d.id) === String(primaryId) && safe.has(String(d.id))) || ds.find(d => safe.has(String(d.id))) || null;
+}
+// A window in the middle of that display (as windowBounds does for the primary), or null.
+function operatorBounds(displays, primaryId, opts) {
+  const d = operatorDisplay(displays, primaryId, opts); if (!d) return null;
+  return windowBounds([d], d.id);
+}
 // Where a sensitive output's window goes when it has no display it may be on: a window on the operator's monitor, never
 // full screen, never even partly on another display. `now`: {bounds, fullScreen}. {action: 'keep'} when it already is
-// such a window (wholly on the operator's displays), else {action: 'window', reason}.
+// such a window (wholly on the operator's displays), {action: 'hide', reason} when no display is set for the operator
+// (1.37.3), else {action: 'window', reason}.
 function planAway(now, displays, primaryId, opts) {
   const safe = safeIds(displays, primaryId, opts), b = now && now.bounds;
+  if (!safe.size) return { action: 'hide', reason: 'no connected, confirmed display is set for the operator, so it is kept hidden' };
   const onSafe = b && (displays || []).some(d => safe.has(String(d.id)) && overlaps(b, d.bounds));
   const onOther = b && (displays || []).some(d => !safe.has(String(d.id)) && overlaps(b, d.bounds));
   if (now && !now.fullScreen && onSafe && !onOther) return { action: 'keep' };
@@ -252,4 +268,4 @@ function estimateLoad(list) {
   return { level, screens, windows: screens, hd, videoHd, drawHd, processes: procs, cameras: cams, memMB, reasons, perOutput };
 }
 
-module.exports = { targetFor, planScreen, windowBounds, ROLES, USES, PRIVATE_USES, kindOf, resolve, planTo, planAway, exposed, overlaps, estimateLoad, EDGE };
+module.exports = { operatorDisplay, operatorBounds, safeIds, targetFor, planScreen, windowBounds, ROLES, USES, PRIVATE_USES, kindOf, resolve, planTo, planAway, exposed, overlaps, estimateLoad, EDGE };

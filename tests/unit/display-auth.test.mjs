@@ -10,6 +10,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { match, learn, confirm } = require('../../desktop/display-registry.js');
 const { resolve, exposed, planAway, EDGE } = require('../../desktop/display-plan.js');
+// 1.37.3: display 1 (the primary) is the operator's only because it is set for the operator; the primary alone is not
+const OP = { operator: ['1'] };
 const store = require('../../desktop/displays-store.js');
 
 const E = (id, label, x, w = 1920, h = 1080) => ({ id, label, bounds: { x, y: 0, width: w, height: h }, scaleFactor: 1 });
@@ -73,33 +75,33 @@ const D = [op, E(2, 'PJ', 1920), E(3, 'Stage', -1920)];   // the stage display t
 const at = (x, y, width, height) => ({ x, y, width, height });
 test('a private window wholly on a public display is exposed, full screen or not', () => {
   const r = { state: 'window', displays: [] };
-  assert.equal(exposed({ bounds: at(2200, 100, 960, 540), fullScreen: false }, r, D, 1), true, 'a window dragged onto the projector');
-  assert.equal(exposed({ bounds: at(1920, 0, 1920, 1080), fullScreen: true }, r, D, 1), true);
-  assert.equal(exposed({ bounds: at(400, 100, 960, 540), fullScreen: false }, r, D, 1), false, 'on the operator\'s monitor: fine');
-  assert.equal(exposed({ bounds: at(2200, 100, 960, 540), fullScreen: false, visible: false }, r, D, 1), false, 'hidden: nothing to see');
+  assert.equal(exposed({ bounds: at(2200, 100, 960, 540), fullScreen: false }, r, D, 1, OP), true, 'a window dragged onto the projector');
+  assert.equal(exposed({ bounds: at(1920, 0, 1920, 1080), fullScreen: true }, r, D, 1, OP), true);
+  assert.equal(exposed({ bounds: at(400, 100, 960, 540), fullScreen: false }, r, D, 1, OP), false, 'on the operator\'s monitor: fine');
+  assert.equal(exposed({ bounds: at(2200, 100, 960, 540), fullScreen: false, visible: false }, r, D, 1, OP), false, 'hidden: nothing to see');
 });
 
 test('a private window spanning the operator\'s monitor and a public display is exposed (1.37.1 looked at its centre only)', () => {
   const r = { state: 'window', displays: [] };
   const span = { bounds: at(1920 - 800, 100, 960, 540), fullScreen: false };   // centre on the operator's monitor
-  assert.equal(exposed(span, r, D, 1), true);
-  assert.equal(planAway(span, D, 1).action, 'window', 'and it is moved back');
+  assert.equal(exposed(span, r, D, 1, OP), true);
+  assert.equal(planAway(span, D, 1, OP).action, 'window', 'and it is moved back');
   const left = { bounds: at(-100, 100, 960, 540), fullScreen: false };          // a strip over the stage display on the left
-  assert.equal(exposed(left, r, D, 1), true);
+  assert.equal(exposed(left, r, D, 1, OP), true);
   // the invisible resize border Windows adds (a few pixels) does not count
   const border = { bounds: at(-EDGE + 1, 100, 960, 540), fullScreen: false };
-  assert.equal(exposed(border, r, D, 1), false); assert.equal(planAway(border, D, 1).action, 'keep');
+  assert.equal(exposed(border, r, D, 1, OP), false); assert.equal(planAway(border, D, 1, OP).action, 'keep');
   // full screen on its own display, with that display's neighbours untouched: fine
-  assert.equal(exposed({ bounds: at(-1920, 0, 1920, 1080), fullScreen: true }, { state: 'display', displays: [D[2]] }, D, 1), false);
+  assert.equal(exposed({ bounds: at(-1920, 0, 1920, 1080), fullScreen: true }, { state: 'display', displays: [D[2]] }, D, 1, OP), false);
   // a full-screen window bigger than its display, reaching another display: exposed (reaching the operator's own is not)
-  assert.equal(exposed({ bounds: at(-100, 0, 4000, 1080), fullScreen: true }, { state: 'display', displays: [D[1]] }, D, 1), true);
-  assert.equal(exposed({ bounds: at(-1920, 0, 2400, 1080), fullScreen: true }, { state: 'display', displays: [D[2]] }, D, 1), false);
+  assert.equal(exposed({ bounds: at(-100, 0, 4000, 1080), fullScreen: true }, { state: 'display', displays: [D[1]] }, D, 1, OP), true);
+  assert.equal(exposed({ bounds: at(-1920, 0, 2400, 1080), fullScreen: true }, { state: 'display', displays: [D[2]] }, D, 1, OP), false);
 });
 
 test('displays set for the operator are as safe as the operator\'s own monitor', () => {
   const r = { state: 'window', displays: [] };
   const onLeft = { bounds: at(-1500, 100, 960, 540), fullScreen: false };
-  assert.equal(exposed(onLeft, r, D, 1), true);
+  assert.equal(exposed(onLeft, r, D, 1, OP), true);
   assert.equal(exposed(onLeft, r, D, 1, { operator: ['3'] }), false);
   assert.equal(planAway(onLeft, D, 1, { operator: ['3'] }).action, 'keep');
   assert.equal(planAway({ ...onLeft, fullScreen: true }, D, 1, { operator: ['3'] }).action, 'window', 'never full screen away from its display');

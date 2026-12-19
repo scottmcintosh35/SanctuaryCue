@@ -944,6 +944,87 @@ test('displays 1.37.2: a private Auto output losing its display is never moved t
   }
 });
 
+test('displays 1.37.3: when Windows makes a projector primary, private outputs are hidden, not moved onto it; hidden group copies recover; public payloads stay shallow', async () => {
+  const WIN = `process.mainModule.require('./desktop/windows')`;
+  const copyOf = id => `require('electron').BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('id=${id}') && x.webContents.getURL().includes('copy=1'))`;
+  const restore = () => inMain(`(() => { const s = ${SCR}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; if (globalThis.__realPrim) s.getPrimaryDisplay = globalThis.__realPrim; return 1; })()`);
+  try {
+    // the console's own monitor was set for the operator when 1.37.3 first started (migrateOperator)
+    let st = await dmState();
+    const me = st.displays.find(d => d.id === st.primary);
+    eq([me && me.use, me && me.confirmed], ['operator', true], 'the monitor the console is on is set for the operator, confirmed');
+    // a pastor monitor with no display of its own: a window on the operator's monitor
+    const ids = await page.run(`const a = outFromPreset('pastor', db.outputs, structuredClone(FB_PRESETS.preacher.boxes)); db.outputs.push(a);
+      const c = outFromPreset('choir', db.outputs); db.outputs.push(c); save(); syncScreens(); ${W(300)} return {pastor: a.id, choir: c.id};`);
+    await page.run(`await host.displayAssign(${lit(ids.pastor)}, 'window'); await openOutputWin(${lit(ids.pastor)}); ${W(2500)} return 1;`);
+    let ws = await winState(ids.pastor);
+    eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'a window on the operator\'s monitor');
+    // the operator's monitor is unplugged and Windows makes the projector primary (the case 1.37.2 got wrong: the
+    // primary counted as the operator's monitor, so the window went onto the projector)
+    const hid = await inMain(`(() => { const s = ${SCR}, require = process.mainModule.require, p = s.getPrimaryDisplay();
+      globalThis.__realAll ||= s.getAllDisplays; globalThis.__realPrim ||= s.getPrimaryDisplay;
+      const pj = {id: 981, label: 'TEST PROJECTOR', bounds: {x: p.bounds.x + p.bounds.width + ${GAP}, y: p.bounds.y, width: 1280, height: 720}, workArea: {x: p.bounds.x + p.bounds.width + ${GAP}, y: p.bounds.y, width: 1280, height: 720}, size: {width: 1280, height: 720}, scaleFactor: 1, rotation: 0, internal: false};
+      s.getAllDisplays = () => [pj]; s.getPrimaryDisplay = () => pj; s.emit('display-removed', {}, p);
+      return ${winOf(ids.pastor)}.isVisible(); })()`);
+    eq(hid, false, 'hidden the moment the operator\'s monitor goes');
+    await sleep(2500);
+    const after = await inMain(`(() => { const s = ${SCR}, require = process.mainModule.require, w = ${winOf(ids.pastor)}, b = w.getBounds(), pj = s.getPrimaryDisplay().bounds;
+      return {visible: w.isVisible(), onProjector: b.x < pj.x + pj.width && b.x + b.width > pj.x && b.y < pj.y + pj.height && b.y + b.height > pj.y}; })()`);
+    eq(after, {visible: false, onProjector: false}, 'still hidden after the displays settled, and not moved onto the projector');
+    ok(/kept hidden \(no display is set for the operator\)/.test(logText()), 'the log says why');
+    st = await dmState();
+    ok(st.warnings.some(w => /No connected, confirmed display is set for the operator/.test(w)), 'the Display Manager says so: ' + st.warnings.join(' | '));
+    // a delayed placement while there is still no operator display never shows it
+    await inMain(`(() => { ${WIN}.placeScreens('test: placed again without an operator display'); return 1; })()`);
+    await sleep(1800);
+    eq((await winState(ids.pastor)).visible, false, 'placing again does not show it');
+    // the operator's monitor is back: shown again as a window there
+    await inMain(`(() => { const s = ${SCR}; s.getAllDisplays = globalThis.__realAll; s.getPrimaryDisplay = globalThis.__realPrim; s.emit('display-added', {}, s.getPrimaryDisplay()); return 1; })()`);
+    await sleep(3000);
+    ws = await winState(ids.pastor);
+    eq([ws.visible, ws.full, ws.onPrimary], [true, false, true], 'the operator\'s monitor back: shown again as a window there');
+
+    // group copies: a choir monitor on a group of two stage displays; the copy on the second one is hidden by a guard
+    // (a resolution change, sleep) while its display stays where it was. 1.37.2 left it hidden for good.
+    await fakeDisplays([fakeD(982, 0, 'TEST STAGE L'), fakeD(983, GAP, 'TEST STAGE R')]);
+    st = await dmState();
+    const L = st.displays.find(d => d.id === '982'), R = st.displays.find(d => d.id === '983');
+    const g = await page.run(`return await host.displayGroup({name: 'Stage', members: [${lit(L.key)}, ${lit(R.key)}]});`);
+    await page.run(`await host.displayAssign(${lit(ids.choir)}, 'group:' + ${lit(g.id)}); await openOutputWin(${lit(ids.choir)}); ${W(3000)} return 1;`);
+    st = await dmState();
+    eq(outOf(st, ids.choir).state, 'display', 'the choir monitor is on its group');
+    const fakeCopy = `const s = ${SCR}, require = process.mainModule.require, c = ${copyOf(ids.choir)}, d = s.getAllDisplays().find(x => x.id === 983); if (!c) return 'no copy';
+      c.getBounds = () => ({...d.bounds}); c.isFullScreen = () => true;`;
+    // (the copy's real window stands where the simulated display is, which no real monitor shows, so it was never shown:
+    // from here Windows is made to report it full screen on that display, as it would on a real one)
+    eq(await inMain(`(() => { ${fakeCopy} return 'copy'; })()`), 'copy', 'a copy window was made for the second stage display');
+    const recovered = await inMain(`(async () => { ${fakeCopy}
+      c.hide();   // as guardSensitive hides it
+      ${WIN}.placeScreens('test: the displays settled');
+      for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 100)); if (c.isVisible()) return true; } return false; })()`);
+    eq(recovered, true, 'a copy hidden while its display was away is shown again once it is back');
+    // the second stage display is set for audience screens during the recovery: the copy is never shown on it
+    const unauth = await inMain(`(async () => { ${fakeCopy} c.hide(); ${WIN}.placeScreens('test: a pending show');
+      let seen = false; const dmm = process.mainModule.require('./desktop/display-manager'); dmm.setUse(${lit(R.key)}, 'audience', 'test');
+      ${WIN}.placeScreens('test: the display is not set for it any more');
+      for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 100)); if (!c.isDestroyed() && c.isVisible()) seen = true; } return seen; })()`);
+    eq(unauth, false, 'a copy whose display is no longer set for it is never shown during recovery');
+    // a copy closed on purpose is never shown again by a pending recovery
+    await page.run(`await host.displayUse(${lit(R.key)}, 'confidence'); ${W(2500)} return 1;`);
+    const closed = await inMain(`(async () => { ${fakeCopy} c.hide(); ${WIN}.placeScreens('test: a pending show'); ${WIN}.closeOutput(${lit(ids.choir)});
+      let seen = false; for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 100)); if (!c.isDestroyed() && c.isVisible()) seen = true; } return seen; })()`);
+    eq(closed, false, 'a copy closing is never shown again');
+    // what the console sends public screens is well within the scrub's depth: nothing is dropped in normal use
+    const depth = await page.run(`const d = (v, n = 0) => v && typeof v === 'object' ? Math.max(n, ...Object.values(v).map(x => d(x, n + 1))) : n;
+      outScrub.dropped = 0; for (let i = 0; i < 5; i++) { sendLive(livePayload()); ${W(100)} } return {depth: d(livePayload()), max: OUT_MAX_DEPTH, dropped: outScrub.dropped};`);
+    ok(depth.depth < depth.max - 4 && depth.dropped === 0, 'the live state is ' + depth.depth + ' levels deep (limit ' + depth.max + '), nothing dropped: ' + JSON.stringify(depth));
+    await page.run(`await host.displayGroupDelete(${lit(g.id)}); return 1;`);
+  } finally {
+    await restore();
+    await page.run(`for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); save(); syncScreens(); ${W(800)} return 1;`);
+  }
+});
+
 test('live state 1.37.1: public outputs are never sent sermon notes, stage messages or speaker notes; confidence monitors still show what they may', async () => {
   const NOTE = 'Sermon point: PRIVATE-NOTE-7731', MSG = 'PRIVATE-STAGE-4410', SPK = 'PRIVATE-SPEAKER-9924';
   try {

@@ -214,3 +214,13 @@ swapped while Windows keeps both ids and positions cannot be detected by any sof
 | The Choir Monitor preset let stage messages through, unlike its description | Preset fixed; saved Choir Monitors corrected once (`pv: 2`) | `outputs.js` | unit `outputs` |
 
 All of it was tested with simulated displays only; section 5 of the release checklist lists the checks on real hardware.
+
+## 11. 1.37.3: the operator's display, group copy recovery, the scrub's depth limit
+
+| Finding | What changed | Where | Tested |
+|---|---|---|---|
+| Windows' primary display was always safe for private windows: with the operator's monitor unplugged and the projector made primary, a private window fell back onto the projector | Only a connected, sure, confirmed display set for the operator is safe; with none, private windows with nowhere to go are hidden; the operator's monitor is set once when SanctuaryCue can be sure | `display-plan.js` `safeIds`, `operatorDisplay`, `planAway`; `display-manager.js` `operatorIds`; `displays-store.js` `migrateOperator`; `windows.js` | unit `display-operator`; e2e "displays 1.37.3…" (shows the window on the projector with the 1.37.2 rule) |
+| A group copy hidden by a guard stayed hidden when its display came back unchanged | Hidden copies are shown again through the checked, generation-bound path | `windows.js` `copiesFor` | e2e "displays 1.37.3…" (fails without the fix) |
+| `outScrub` passed content deeper than its limit unfiltered | Dropped past `OUT_MAX_DEPTH`, loops dropped | `outputs.js` | unit `outputs` |
+
+All with simulated displays; the checks on real monitors are in the release checklist, §5.

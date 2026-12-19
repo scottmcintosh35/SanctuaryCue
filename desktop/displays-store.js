@@ -8,6 +8,8 @@
 //   trust: 1   (1.37.1) the identities carry `confirmed`; a 1.37.0 file is migrated once (see migrateTrust)
 //   auth: 1    (1.37.2) the identities carry `use` ('operator' | 'audience' | 'confidence' | 'stream', or none): what
 //              the display may show. Set once from how the displays were used (migrateAuth), then by the operator.
+//   op: 1      (1.37.3) the operator's monitor has been looked for once (migrateOperator). Private windows fall back
+//              only to a display whose use is 'operator', no longer to whatever display Windows calls primary.
 //   assignments: { outputId: target },   target: 'auto' | 'window' | 'none' | { identity } | { group } | { display }
 //   groups: [{ id, name, members: [identity key] }],   one output shown on several displays
 //   autoPicks: { outputId: identity key },              the display Auto chose, kept across renumbering
@@ -87,6 +89,8 @@ function validate(raw) {
   const uses = data.identities.filter(i => i.use).length;
   if (raw.auth !== 1 || (Number.isInteger(raw.authUses) && raw.authUses > 0 && uses === 0)) delete data.auth;
   delete data.authUses;
+  // op is kept only while the uses it was looked for with are there
+  if (raw.op !== 1 || data.auth !== 1) delete data.op;
   return { data, problems };
 }
 // 1.37.0 → 1.37.1: a display the operator already used (chosen for an output, a member of a group, or kept by Auto)
@@ -180,4 +184,30 @@ function migrateAuth(data, kindOf) {
   data.auth = 1;
   return true;
 }
-module.exports = { USES, migrateAuth, FORMAT, ROLE_OUT, LIMITS, empty, validate, load, save, cleanTarget, parseTarget, targetText, adoptScreens, migrateTrust, ID_RE };
+// 1.37.2 → 1.37.3, and on a new computer: which display is the operator's own. Until 1.37.3 a private window with no
+// display of its own went to the display Windows calls primary, whichever that was at the moment. Now it goes only to a
+// display set for the operator, so one is set once, here, if SanctuaryCue can be sure which it is:
+// the primary display at this moment is also the display the console is on (consoleId), it is connected and sure (not
+// an identical monitor that moved), no use is set for it, and no output, group or Auto choice uses it. It is then set
+// for the operator and confirmed. Otherwise none is set (a projector that Windows made primary because the operator's
+// monitor was unplugged is used by an output, so it is never taken), and private outputs with no display of their
+// own are hidden until the operator sets one (Display Manager → May show → The operator). Runs once (op: 1).
+// match: display-registry.js match(); returns { key, name } of the display set, { kept: true } when one already was
+// set, or { none: reason }.
+function migrateOperator(data, match, primaryId, consoleId) {
+  if (data.op === 1) return null;
+  data.op = 1;
+  if (data.identities.some(i => i.use === 'operator')) return { kept: true };
+  const key = Object.keys(match.byKey || {}).find(k => match.byKey[k] === String(primaryId));
+  const i = key && data.identities.find(x => x.key === key);
+  if (!i) return { none: 'the primary display is not known yet' };
+  if (consoleId == null || String(consoleId) !== String(primaryId)) return { none: 'the console is not on the primary display' };
+  if (match.status[key] !== 'connected' || !match.sure[key]) return { none: 'SanctuaryCue is not sure which display the primary display is' };
+  if (i.use) return { none: `the primary display is set for ${i.use}` };
+  const used = Object.values(data.assignments).some(t => t && typeof t === 'object' && (t.identity === key || (t.group && ((data.groups.find(g => g.id === t.group) || {}).members || []).includes(key))))
+    || data.groups.some(g => g.members.includes(key)) || Object.values(data.autoPicks).includes(key);
+  if (used) return { none: 'the primary display is used by an output' };
+  i.use = 'operator'; i.confirmed = true; i.lastId = String(primaryId);
+  return { key, name: i.name };
+}
+module.exports = { USES, migrateAuth, migrateOperator, FORMAT, ROLE_OUT, LIMITS, empty, validate, load, save, cleanTarget, parseTarget, targetText, adoptScreens, migrateTrust, ID_RE };

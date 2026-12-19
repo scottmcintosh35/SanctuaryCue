@@ -42,6 +42,9 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Public payloads (1.37.2): nested presentation content (the Alternate output's own item, own-item outputs, camera layouts, production state); Choir Monitor defaults | unit `outputs` (nested payload, Choir Monitor) | |
 | Network camera back-pressure (1.37.2): never more than 2 + 3 pictures unanswered, measured as the gate's own peak | unit `frame-gate` (the e2e race reproduced; 50 randomized runs); e2e "network cameras: a window that stops answering…" | real cameras over a congested network |
 | Recording MP4 copy on a nearly full disk (1.37.2): not started without room for it | stress test (low-disk stop, counted apart from camera FFmpeg) | a really full disk (§5 *Low disk*) |
+| The operator's display (1.37.3): Windows makes a projector primary; no display set for the operator; an identical operator monitor that moved; the operator's monitor set once | unit `display-operator`; e2e "displays 1.37.3…" (fails with the 1.37.2 rule) | real displays (§5, *Private outputs 1.37.3*) |
+| Group copies recover after a guard, never when closing or no longer allowed (1.37.3) | e2e "displays 1.37.3…" (fails without the fix) | sleep / wake and resolution changes on real displays (§5) |
+| Public payloads past the depth limit, and loops, dropped (1.37.3) | unit `outputs`; e2e "displays 1.37.3…" (the live state's depth, nothing dropped) | |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
@@ -137,6 +140,21 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
     display back: it never appears anywhere until its own display is back.
   - [ ] After updating a church's real 1.37.1 setup: each display's *May show* matches what it was used for.
   - [ ] A Choir Monitor made in 1.37.1: after the update it shows no stage messages.
+- [ ] **Private outputs (1.37.3), on real displays** (write down the monitors, cables, dock, graphics driver and each
+  display's Windows scaling):
+  - [ ] After updating, the Display Manager shows the operator's own monitor as *May show: The operator* (or says that no
+    display is set for the operator). The log has "is set for the operator" or why none was set.
+  - [ ] A pastor monitor set to *Shown in a window* (or its display unplugged) is a window on the operator's monitor.
+    Unplug the **operator's monitor** (laptop lid closed, or the cable) so Windows makes the projector the main display:
+    the pastor window disappears at once and never appears on the projector (watch it, or film it). Plug the monitor
+    back: the window returns on it.
+  - [ ] In Windows' display settings, make the projector the main display while the operator's monitor stays connected:
+    private windows stay on the operator's monitor, never move to the projector.
+  - [ ] Set a second monitor of the operator's to *The operator*; unplug the main one: private windows go to the second.
+    With two **identical** operator monitors, swap their cables: private windows wait (hidden) until confirmed.
+  - [ ] A choir monitor on a group of two stage monitors: sleep and wake the PC, and change one stage monitor's
+    resolution and back. Both stage monitors show it again afterwards (the copy too); set one of them to *Audience
+    screens only*: the copy there goes dark and stays dark.
 - [ ] **Low disk with a recording (1.37.2):** record onto a drive with less free space than the recording plus 2 GB,
   stop it: it is kept as MKV and the log says copying it to MP4 needs more free space; nothing else fails for lack of
   space.

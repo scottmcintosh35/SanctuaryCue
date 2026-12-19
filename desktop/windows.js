@@ -81,10 +81,14 @@ function placeScreens(why) {
     if (away && hideWhenMissing) { held.add(w); if (w.isVisible()) { w.hide(); moved.push(`${name} hidden (${r.reason})`); } return; }
     held.delete(w);
     if (sensitive && !target) {
-      // never full screen, never on another display: a window on the operator's monitor, shown once it is there
-      const toWindow = () => { if (!alive(w)) return; if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(plan.windowBounds(displays, primary)); };
+      // never full screen, never on another display: a window on the operator's monitor, shown once it is there.
+      // 1.37.3: the operator's monitor is a display set for the operator (connected, sure, confirmed), not whichever
+      // display Windows calls primary; with none, the window is hidden until one is there (it is placed again then)
+      const op = opNow(), ob = plan.operatorBounds(displays, primary, op);
+      if (!ob) { relocateAway.delete(w); if (w.isVisible()) w.hide(); moved.push(`${name} kept hidden (no display is set for the operator)`); return; }
+      const toWindow = () => { if (!alive(w)) return; if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(plan.operatorBounds(screen.getAllDisplays(), screen.getPrimaryDisplay().id, opNow()) || ob); };
       relocateAway.set(w, toWindow);
-      const p = plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, displays, primary, opNow());
+      const p = plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, displays, primary, op);
       if (p.action === 'window') { if (w.isVisible()) w.hide(); toWindow(); moved.push(`${name} shown as a window on the operator's monitor (${(r && r.reason) || p.reason})`); }
       showChecked(w, name, () => awayNow(w).action === 'keep');
       return;
@@ -191,7 +195,9 @@ function outputWindow(id, display, copy) {
   // a private output with no trusted display opens in the middle of the operator's monitor (1.37.1)
   // (1.37.2: a custom size larger than the operator's monitor is scaled down to fit it, keeping its shape, so no part
   // of the window reaches another display)
-  if (!display && dm.sensitive(id)) { const wb = plan.windowBounds(screen.getAllDisplays(), screen.getPrimaryDisplay().id), p = screen.getPrimaryDisplay().workArea || screen.getPrimaryDisplay().bounds;
+  // (1.37.3: on the display set for the operator; with none, where Windows puts it, and it is not shown: mayShow)
+  const opD = !display && dm.sensitive(id) ? plan.operatorDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay().id, opNow()) : null;
+  if (opD) { const wb = plan.windowBounds([opD], opD.id), p = opD.workArea || opD.bounds;
     const fit = size ? Math.min(1, (p.width - 40) / size.w, (p.height - 60) / size.h) : 1;
     const ww = size ? Math.floor(size.w * fit) : wb.width, hh = size ? Math.floor(size.h * fit) : wb.height;
     if (size && fit < 1) Object.assign(opts, { width: ww, height: hh });
@@ -248,8 +254,14 @@ function copiesFor(id, r) {
     let w = have[i];
     if (!w) { const nw = outputWindow(id, d, true); w = have[i] = nw; nw.once('ready-to-show', () => { if (!nw.isDestroyed()) showWhenSafe(nw, id); }); }
     else { const p = plan.planTo({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, d, screen.getAllDisplays(), screen.getPrimaryDisplay().id);
-      if (p.action === 'fullscreen') { const sens = dm.sensitive(id), vis = w.isVisible(); if (sens) bump(w); if (sens && vis) w.hide();
-        if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(d.bounds); w.setFullScreen(true); if (sens && vis) showWhenSafe(w, id); } }
+      const sens = dm.sensitive(id);
+      if (p.action === 'fullscreen') { if (sens) bump(w); if (sens && w.isVisible()) w.hide();
+        if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(d.bounds); w.setFullScreen(true); }
+      // 1.37.3: a copy hidden while its display was away (a guard on unplugging or sleep) is shown again once its display
+      // is back and it is in place, checked a moment later like any private window; never one held (closing) or one
+      // that may not be seen where it is (mayShow). 1.37.2 showed a copy again only if it had to be moved, so a copy
+      // whose display came back where it was stayed hidden.
+      if (!w.isVisible() && !held.has(w)) { if (sens) showChecked(w, dm.nameOf(id) + ' (copy)', () => !exposedNow(w, id)); else w.showInactive(); } }
   });
   if (have.length) copyWins.set(id, have); else copyWins.delete(id);
 }
@@ -416,6 +428,7 @@ function register() {
     if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.moveTop(); w.focus(); }
   });
   dm.setOpenIds(openOutputIds);
+  dm.setConsoleDisplay(() => alive(ctx.mainWin) ? screen.getDisplayMatching(ctx.mainWin.getBounds()).id : null);
   dm.setWindowInfo(windowInfo);
   // a change in the Display Manager: private outputs checked at once, then everything placed
   dm.onChanged(why => { guardSensitive(why); placeScreens(why); });

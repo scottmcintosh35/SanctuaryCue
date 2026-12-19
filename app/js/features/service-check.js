@@ -55,6 +55,8 @@ async function preflight(full){
       else if (o.state === 'unauthorized') { scrBad = true; add('bad', `${o.name} is private (notes, stage messages or the livestream) and won't be shown full screen: ${o.reason}. Open 🖥 Displays → Display Manager and set what its display may show, or choose its display again.`); }
       else if (o.state === 'unconfirmed') { scrBad = true; add('bad', `${o.name} is private (notes, stage messages or the livestream) and won't be shown full screen until its display is confirmed: ${o.reason}. Open 🖥 Displays → Display Manager, click Identify, then Confirm or choose its display.`); }
     }
+    // 1.37.3: a private output with no display of its own is a window only on a display set for the operator
+    if (Array.isArray(dst.operator) && !dst.operator.length && want.some(o => o.sensitive && o.state !== 'display')) { scrBad = true; add('bad', `No display is set for the operator, so ${want.filter(o => o.sensitive && o.state !== 'display').map(o => o.name).join(', ')} will stay hidden instead of opening as a window. Open 🖥 Displays → Display Manager and set your own monitor's May show to “The operator”.`); }
     const nowin = want.filter(o => o.state === 'window' && o.reason === 'no free display');
     if (nowin.length) add('warn', !ext ? 'Only one display is connected: the screens will open as windows on this monitor. Is the projector plugged in and switched on?' : `${ext} extra display${ext === 1 ? ' is' : 's are'} connected but ${want.length} screens are switched on, so ${nowin.length} will open as a window.`);
     else if (ds.length && !scrBad) add('ok', `Screens: ${want.map(o => o.name).join(', ')}; ${ds.length} display${ds.length === 1 ? '' : 's'} connected.`);
