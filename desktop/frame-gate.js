@@ -27,7 +27,7 @@ class FrameGate {
     this.pending = null;          // the newest picture not sent yet
     this.suspended = false; this.suspendedAt = 0; this.probes = 0; this.lastProbe = 0;
     this.stats = { sent: 0, acked: 0, skipped: 0, timeouts: 0, suspensions: 0, resumes: 0, probes: 0, badAcks: 0, droppedWhileSuspended: 0,
-      latencyMs: 0, latencyMaxMs: 0, staleAcks: 0, resubscribes: 0 };
+      latencyMs: 0, latencyMaxMs: 0, staleAcks: 0, resubscribes: 0, peakInFlight: 0 };
   }
   // A new picture: returns {seq, frame} to send now, or null (it waits in the slot, replacing an older one).
   offer(frame) {
@@ -77,6 +77,8 @@ class FrameGate {
   // Unanswered pictures of this round; inFlight(): of every round (what the window may still be holding).
   outstanding() { return this.out.size; }
   inFlight() { return this.out.size + this.earlier.size; }
+  // Starts measuring the peak again from what is unanswered now (for a test or diagnostics measuring one period).
+  resetPeak() { this.stats.peakInFlight = this.inFlight(); }
   cap() { return this.o.maxOutstanding + this.o.maxProbes; }
   oldest() { for (const at of this.out.values()) return at; return this.now(); }
   // internals
@@ -95,6 +97,8 @@ class FrameGate {
   send() {
     const frame = this.pending; this.pending = null;
     const seq = ++this.seq; this.out.set(seq, this.now()); this.stats.sent++;
+    // 1.37.2: the most pictures ever unanswered at once (the bound the gate keeps: never above cap())
+    if (this.inFlight() > this.stats.peakInFlight) this.stats.peakInFlight = this.inFlight();
     return { seq, frame };
   }
 }

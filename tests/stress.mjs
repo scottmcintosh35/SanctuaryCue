@@ -4,6 +4,7 @@
 //   npm run test:stress -- --minutes 240     a four-hour service
 //   npm run test:stress -- --minutes 30 --cameras 4 --clients 8 --out C:\somewhere
 //   npm run test:stress -- --minutes 20 --outputs 6   six of the church's own outputs open as well (1.37)
+//   npm run test:endurance                   (1.37.2, optional) eight hours with six outputs: a long day of services
 //
 // Needs FFmpeg (network cameras go through it), as SanctuaryCue does.
 // Everything here is simulated: cameras are HTTP picture streams made by this script (plus Chromium's fake camera and
@@ -224,7 +225,8 @@ const windowOf = async (match) => { try { return await connect(match, 8000); } c
 async function sample() {
   const t = Math.round((Date.now() - start) / 1000);
   const d = await page.run(`return await host.diagInfo();`, 20000).catch(e => ({ error: e.message }));
-  const main = await inMain(`(() => { const r = ${M('diagnostics')}.resources(), mu = process.memoryUsage(); return {heap: mu.heapUsed, rss: mu.rss, res: r, procs: ${M('procs')}.count(),
+  const main = await inMain(`(() => { const r = ${M('diagnostics')}.resources(), mu = process.memoryUsage(); return {heap: mu.heapUsed, rss: mu.rss, ext: mu.external, ab: mu.arrayBuffers, res: r, procs: ${M('procs')}.count(),
+    camProcs: ${M('netcams')}.summary().filter(n => n.pid).length, convs: ${M('recording')}.converting ? ${M('recording')}.converting() : 0,
     nc: ${M('netcams')}.summary().map(n => ({id: n.id, state: n.state, fps: n.fps, ackMs: n.ackMs, ackMaxMs: n.ackMaxMs, skipped: n.skipped, timeouts: n.timeouts, restarts: n.restarts, waiting: n.waiting, staleAcks: n.staleAcks, gates: n.gates}))}; })()`).catch(() => null);
   if (!output || output.closed) output = await windowOf(u => u.includes('view=output'));
   if (!prod || prod.closed) prod = await windowOf(u => u.includes('view=prod'));
@@ -355,7 +357,11 @@ check('main process answers quickly', max(s => s.loop ? s.loop.p99Ms : NaN) < 20
 check('remote clients answered', !S.some(s => s.remote.n) ? (remoteErrors.length ? false : null) : !remoteErrors.length && max(s => s.remote.p95 ?? NaN) < 500, `p95 at most ${max(s => s.remote.p95 ?? NaN)} ms, slowest ${max(s => s.remote.max ?? NaN)} ms, ${remoteErrors.length} errors${remoteErrors.length ? ': ' + [...new Set(remoteErrors)].slice(0, 3).join('; ') : ''}`);
 for (const c of cams) { const f = feedDelta(c.id), n = ncLast.find(x => x.id === c.id);
   check(`camera ${c.id}: pictures delivered`, f && f.shown > f.sent * 0.5, f ? `${f.shown} drawn of ${f.sent} sent (${Math.round(100 * f.shown / Math.max(1, f.sent))} %); ${n ? `${n.skipped || 0} skipped for a busy window, ${n.timeouts || 0} answers late, ${n.restarts || 0} reconnects, answers in ${n.ackMs ?? '?'} ms (slowest ${n.ackMaxMs ?? '?'} ms)` : ''}` : 'no data'); }
-check('FFmpeg: at most one per network camera, none left over', max(s => s.main.procs) <= NCAMS && left.procs === 0, `at most ${max(s => s.main.procs)} programs running at once for ${NCAMS} cameras, ${left.procs} left after closing`);
+// (1.37.2: camera FFmpeg processes are counted by the cameras' own process ids; the FFmpeg that copies a finished
+// recording to MP4 is a different program run, counted on its own. 1.37.1 counted every child process here, so a
+// recording stopped for low disk, whose MP4 copy was running at that sample, made it look like a fourth camera FFmpeg.)
+check('FFmpeg: at most one per network camera, none left over', max(s => s.main ? s.main.camProcs ?? s.main.procs : NaN) <= NCAMS && !(max(s => s.main ? s.main.procs - (s.main.camProcs ?? s.main.procs) - (s.main.convs || 0) : NaN) > 0) && left.procs === 0,
+  `at most ${max(s => s.main ? s.main.camProcs ?? s.main.procs : NaN)} camera FFmpeg at once for ${NCAMS} cameras; recording MP4 copies seen running in ${S.filter(s => s.main && s.main.convs).length} sample(s); no other program; ${left.procs} left after closing`);
 check('motion background kept playing', bgTimes.length >= 2 && bgTimes.filter(v => v >= 0).length >= bgTimes.length * 0.8, `${bgTimes.filter(v => v >= 0).length} of ${bgTimes.length} samples had it playing`);
 check('recording written throughout', S.filter(s => s.rec && s.rec.on).length >= S.length * 0.7 && recFiles.length >= 1, `${recFiles.length} file(s): ${recFiles.map(x => `${x.f} ${x.mb} MB`).join(', ')}; stopped at the end: ${recEnd && recEnd.ok !== false ? 'ok' : JSON.stringify(recEnd)}`);
 check('low disk stopped the recording cleanly', !ONLY.has('lowdisk') ? null : events.some(e => /recording after low disk: stopped/.test(e.what)), events.filter(e => /low disk|recording again/.test(e.what)).map(e => e.what).join('; ') || 'not reached');
@@ -376,6 +382,14 @@ check('no errors in the console window', !page.errors.length, page.errors.slice(
 const procNames = [...new Set(S.flatMap(s => (s.procs || []).map(p => p.name)))];
 const growth = procNames.map(n => { const pts = warm.map(s => [s.t / 3600, ((s.procs || []).find(p => p.name === n) || {}).mb]).filter(p => p[1] != null);
   return { n, first: pts[0]?.[1], last: pts.at(-1)?.[1], perHour: Math.round(slope(pts)), samples: pts.length }; }).filter(g => g.samples >= 3).sort((a, b) => b.perHour - a.perHour);
+// 1.37.2: the growth of each half of the time after warm-up, and of the main process's memory outside JavaScript
+// (native, Buffers): which part grows, and whether it keeps growing or levels off
+const halfRates = get => { const pts = warm.map(s => [s.t / 3600, get(s)]).filter(p => p[1] != null && Number.isFinite(p[1])), m = Math.floor(pts.length / 2);
+  return pts.length >= 8 ? [Math.round(slope(pts.slice(0, m))), Math.round(slope(pts.slice(m)))] : ['–', '–']; };
+const procMb = n => s => ((s.procs || []).find(p => p.name === n) || {}).mb;
+const halves = [['all of SanctuaryCue', s => s.mem / MB], ['main process, outside JavaScript (native)', s => s.main && (s.main.rss - s.main.heap) / MB],
+  ['main process, Buffers (camera pictures, recording)', s => s.main && s.main.ab != null ? s.main.ab / MB : null], ...procNames.map(n => [n, procMb(n)])]
+  .map(([n, get]) => { const [a, b] = halfRates(get); return { n, a, b }; });
 const cpuAvg = avg(s => s.cpu / (s.cpus || 1)), cpuMax = max(s => s.cpu / (s.cpus || 1));
 const md = `# SanctuaryCue stress test: ${MINUTES} minutes
 
@@ -403,6 +417,13 @@ ${checks.map(c => `| ${c.pass === null ? 'not run' : c.pass ? 'PASS' : '**CHECK*
 - Main process JavaScript: ${Math.round(S[0]?.main.heap / MB)} → ${Math.round(S.at(-1)?.main.heap / MB)} MB; after closing everything ${Math.round(left.heap / MB)} MB.
 - By process at the last sample: ${(S.at(-1)?.procs || []).map(p => `${p.name} ${p.cpu} % ${p.mb} MB`).join(' · ')}
 
+Growth in the first and the second half of the time after warm-up (1.37.2), in MB an hour. Memory that grows while
+caches fill and then levels off shows a smaller second half; a leak grows as fast in both halves.
+
+| What | first half | second half |
+|---|---|---|
+${halves.map(h => `| ${h.n} | ${h.a} | ${h.b} |`).join('\n')}
+
 | Process | MB after warm-up | MB at the end | MB an hour |
 |---|---|---|---|
 ${growth.map(g => `| ${g.n} | ${g.first} | ${g.last} | ${g.perHour} |`).join('\n')}
@@ -422,6 +443,7 @@ fs.writeFileSync(path.join(OUT, `stress-report-${stamp}.md`), md);
 fs.writeFileSync(path.join(OUT, `stress-samples-${stamp}.json`), JSON.stringify({ minutes: MINUTES, cameras: NCAMS, clients: NCLIENTS, setup, samples, events, left, checks, recFiles }, null, 1));
 log(`report: ${path.join(OUT, `stress-report-${stamp}.md`)}`);
 for (const c of checks) say(`  ${c.pass === null ? 'SKIP ' : c.pass ? 'PASS ' : 'CHECK'} ${c.name}: ${c.detail}`);
+say('  growth by half (MB an hour, first → second half): ' + halves.map(h => `${h.n} ${h.a} → ${h.b}`).join(' · '));
 say('  memory by process (MB after warm-up → end, MB an hour): ' + growth.map(g => `${g.n} ${g.first}→${g.last} (${g.perHour}/h)`).join(' · '));
 page.close(); output?.close(); prod?.close();
 process.exit(checks.every(c => c.pass !== false) ? 0 : 1);

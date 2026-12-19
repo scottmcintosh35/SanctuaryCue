@@ -29,19 +29,38 @@ const targetFor = role => { const r = dm.resolveAll().res[ROLE_OUT[role]]; retur
 
 // Open screen windows by role, so they can be put back where they belong when displays change.
 const screenWins = new Map();
-const AWAY = ['missing', 'ambiguous', 'unconfirmed'];
+const AWAY = ['missing', 'ambiguous', 'unconfirmed', 'unauthorized'];
 const geom = w => ({ bounds: w.getBounds(), fullScreen: w.isFullScreen(), visible: w.isVisible() });
+// 1.37.2: the displays private windows may always be on (the operator's monitor and displays set for the operator)
+const opNow = () => { try { return { operator: dm.operatorIds() }; } catch { return { operator: [] }; } };
+const exposedNow = (w, id, r) => plan.exposed({ ...geom(w), visible: true }, r === undefined ? dm.resolveAll().res[id] : r, screen.getAllDisplays(), screen.getPrimaryDisplay().id, opNow());
+const awayNow = w => plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, screen.getAllDisplays(), screen.getPrimaryDisplay().id, opNow());
+// 1.37.2: every decision about a private window (hidden by a guard, placed, moved) bumps its generation. A delayed
+// show (showChecked, showWhenSafe) remembers the generation it was made for and does nothing once a newer decision was
+// taken, and it checks again, at that moment, that the window may be seen at all (mayShow). Windows hidden on purpose
+// (closing, or "hide while its display is missing") are held and never shown by a delayed callback.
+const gen = new WeakMap(), held = new WeakSet();
+const bump = w => { const n = (gen.get(w) || 0) + 1; gen.set(w, n); return n; };
+function mayShow(w) {
+  if (!alive(w) || held.has(w)) return false;
+  const id = idOfWin(w); if (!id) return false;
+  if (!dm.sensitive(id)) return true;
+  const r = dm.resolveAll().res[id], c = dm.custom(id);
+  if (!r || r.state === 'none') return false;
+  if (AWAY.includes(r.state) && c && c.onMissing === 'hide') return false;
+  return !exposedNow(w, id, r);
+}
 // 1.37.1: a sensitive output's window (Foldback, Foldback 2, the church's confidence, pastor and livestream outputs)
 // is moved only while hidden, and shown again only after checking it landed where it is allowed to be. Windows can
 // finish leaving full screen after setBounds returns, so the check runs a moment later, up to three times; if the
 // window still is not where it belongs it stays hidden and the log says so.
 // If it is still not in place after about 1.5 s (a slow full-screen change), the whole placement runs again, up to
 // three rounds; after that it stays hidden until the next display change, and the log says so.
-function showChecked(w, name, ok, tries = 6) {
+function showChecked(w, name, ok, tries = 6, g = gen.get(w) || 0) {
   setTimeout(() => {
-    if (!alive(w)) return;
-    if (ok()) { rounds.delete(w); if (!w.isVisible()) w.showInactive(); return; }
-    if (tries > 1) { const again = relocateAway.get(w); if (again) again(); showChecked(w, name, ok, tries - 1); return; }
+    if (!alive(w) || (gen.get(w) || 0) !== g || held.has(w)) return;   // a newer decision owns this window now
+    if (ok() && mayShow(w)) { rounds.delete(w); if (!w.isVisible()) w.showInactive(); return; }
+    if (tries > 1) { const again = relocateAway.get(w); if (again) again(); showChecked(w, name, ok, tries - 1, g); return; }
     const n = (rounds.get(w) || 0) + 1; rounds.set(w, n);
     if (n <= 3) placeSoon(`checked again (${name} was not yet in place)`, 500);
     else { rounds.delete(w); log('warn', `displays: ${name} is kept hidden: it could not be placed safely (it is shown again after the next display change or Display Manager change)`); }
@@ -58,21 +77,23 @@ function placeScreens(why) {
   const place = (w, name, r, hideWhenMissing, sensitive) => {
     const target = r && r.state === 'display' ? r.displays[0] : null;
     const away = !!(r && AWAY.includes(r.state));
-    if (away && hideWhenMissing) { if (w.isVisible()) { w.hide(); moved.push(`${name} hidden (${r.reason})`); } return; }
+    if (sensitive || (away && hideWhenMissing)) bump(w);
+    if (away && hideWhenMissing) { held.add(w); if (w.isVisible()) { w.hide(); moved.push(`${name} hidden (${r.reason})`); } return; }
+    held.delete(w);
     if (sensitive && !target) {
       // never full screen, never on another display: a window on the operator's monitor, shown once it is there
       const toWindow = () => { if (!alive(w)) return; if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(plan.windowBounds(displays, primary)); };
       relocateAway.set(w, toWindow);
-      const p = plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, displays, primary);
+      const p = plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, displays, primary, opNow());
       if (p.action === 'window') { if (w.isVisible()) w.hide(); toWindow(); moved.push(`${name} shown as a window on the operator's monitor (${(r && r.reason) || p.reason})`); }
-      showChecked(w, name, () => plan.planAway({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, screen.getAllDisplays(), screen.getPrimaryDisplay().id).action === 'keep');
+      showChecked(w, name, () => awayNow(w).action === 'keep');
       return;
     }
     relocateAway.delete(w);
     const p = plan.planTo({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, target, displays, primary);
     if (p.action === 'fullscreen') { if (sensitive && w.isVisible()) w.hide(); if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(p.display.bounds); w.setFullScreen(true); moved.push(`${name} back on its display`); }
     else if (p.action === 'window') { w.setFullScreen(false); w.setBounds(plan.windowBounds(displays, primary)); moved.push(`${name} shown as a window (${p.reason})`); }
-    if (sensitive) { if (!w.isVisible()) showChecked(w, name, () => !plan.exposed({ ...geom(w), visible: true }, dm.resolveAll().res[idOfWin(w)], screen.getAllDisplays(), screen.getPrimaryDisplay().id)); }
+    if (sensitive) { if (!w.isVisible()) showChecked(w, name, () => !exposedNow(w, idOfWin(w))); }
     else if (!w.isVisible()) { w.showInactive(); if (p.action === 'keep') moved.push(`${name} shown again`); }
   };
   for (const [role, w] of screenWins) {
@@ -82,6 +103,7 @@ function placeScreens(why) {
     copiesFor(id, r);
     if (r && r.state === 'ambiguous') notes.push(`${dm.nameOf(id)}: not sure which display is its display (Display Manager → confirm)`);
     if (r && r.state === 'unconfirmed') notes.push(`${dm.nameOf(id)}: its display is not confirmed (Display Manager → confirm)`);
+    if (r && r.state === 'unauthorized') notes.push(`${dm.nameOf(id)}: its display is not set for it (Display Manager → the display's use)`);
   }
   for (const [id, w] of outWins) {
     if (!w || w.isDestroyed()) { outWins.delete(id); continue; }
@@ -91,6 +113,7 @@ function placeScreens(why) {
     copiesFor(id, r);
     if (r && r.state === 'ambiguous') notes.push(`${name}: not sure which display is its display (Display Manager → confirm)`);
     if (r && r.state === 'unconfirmed') notes.push(`${name}: its display is not confirmed (Display Manager → confirm)`);
+    if (r && r.state === 'unauthorized') notes.push(`${name}: its display is not set for it (Display Manager → the display's use)`);
   }
   log('info', `displays ${why}: ${displays.length} connected${moved.length ? '; ' + moved.join('; ') : ''}`);
   if (moved.length || notes.length) ctx.toMain('displays-changed', [...moved, ...notes].join(' · '));
@@ -122,7 +145,7 @@ function guardSensitive(why) {
   const displays = screen.getAllDisplays(), hid = [];
   for (const { id, w, name } of list) {
     if (!w.isVisible()) continue;
-    if (plan.exposed(geom(w), res[id], displays, screen.getPrimaryDisplay().id)) { w.hide(); hid.push(name); }
+    if (plan.exposed(geom(w), res[id], displays, screen.getPrimaryDisplay().id, opNow())) { bump(w); w.hide(); hid.push(name); }
   }
   if (hid.length) log('warn', `displays ${why}: ${hid.join(', ')} hidden at once (not on a display it is trusted on) until it is placed again`);
   return hid;
@@ -166,8 +189,12 @@ function outputWindow(id, display, copy) {
   if (display) Object.assign(opts, { x: display.bounds.x, y: display.bounds.y, width: display.bounds.width, height: display.bounds.height, frame: false, fullscreen: true });
   else if (size) Object.assign(opts, { width: size.w, height: size.h, useContentSize: true });   // a custom size: exactly that inside, for capturing it
   // a private output with no trusted display opens in the middle of the operator's monitor (1.37.1)
-  if (!display && dm.sensitive(id)) { const wb = plan.windowBounds(screen.getAllDisplays(), screen.getPrimaryDisplay().id);
-    const ww = size ? size.w : wb.width, hh = size ? size.h : wb.height, p = screen.getPrimaryDisplay().bounds;
+  // (1.37.2: a custom size larger than the operator's monitor is scaled down to fit it, keeping its shape, so no part
+  // of the window reaches another display)
+  if (!display && dm.sensitive(id)) { const wb = plan.windowBounds(screen.getAllDisplays(), screen.getPrimaryDisplay().id), p = screen.getPrimaryDisplay().workArea || screen.getPrimaryDisplay().bounds;
+    const fit = size ? Math.min(1, (p.width - 40) / size.w, (p.height - 60) / size.h) : 1;
+    const ww = size ? Math.floor(size.w * fit) : wb.width, hh = size ? Math.floor(size.h * fit) : wb.height;
+    if (size && fit < 1) Object.assign(opts, { width: ww, height: hh });
     Object.assign(opts, { x: Math.round(p.x + Math.max(0, (p.width - ww) / 2)), y: Math.round(p.y + Math.max(0, (p.height - hh) / 2)) }); }
   const w = new BrowserWindow(opts);
   ctx.registerWindow(w, 'screen');
@@ -186,8 +213,9 @@ function openOutput(id, reopen) {
   const d = r && r.state === 'display' ? r.displays[0] : null;
   const w = outputWindow(id, d, false);
   outWins.set(id, w);
-  const away = r && AWAY.includes(r.state) && c.onMissing === 'hide';
-  w.once('ready-to-show', () => { if (!w.isDestroyed() && !away) showWhenSafe(w, id); });
+  // (1.37.2: whether it may be shown is decided when it is ready, not when it was opened: the displays may have changed)
+  if (r && AWAY.includes(r.state) && c.onMissing === 'hide') held.add(w);
+  w.once('ready-to-show', () => { if (!w.isDestroyed()) showWhenSafe(w, id); });
   // (a window closed after it was replaced by a new one leaves the new one's copies alone)
   w.on('closed', () => { if (outWins.get(id) === w) { outWins.delete(id); closeCopies(id); } outputsChanged(); });
   copiesFor(id, r);
@@ -202,7 +230,9 @@ function closeCopies(id) { for (const w of copyWins.get(id) || []) closeGently(w
 // crash stops every window's cameras.) A page that doesn't answer is closed after 0.8 s anyway.
 function closeGently(w) {
   if (!alive(w)) return;
-  // out of sight at once (1.37.1): a copy taken off a display, or a private output, is never seen while its page stops
+  // out of sight at once (1.37.1): a copy taken off a display, or a private output, is never seen while its page stops;
+  // held (1.37.2), so no delayed show can bring it back while it closes
+  held.add(w); bump(w);
   try { w.hide(); } catch {}
   let done = false; const go = () => { if (done) return; done = true; if (alive(w)) w.close(); };
   w.webContents.executeJavaScript('typeof camReleaseAll === "function" && camReleaseAll()', true).then(() => setTimeout(go, 250), go);
@@ -218,7 +248,7 @@ function copiesFor(id, r) {
     let w = have[i];
     if (!w) { const nw = outputWindow(id, d, true); w = have[i] = nw; nw.once('ready-to-show', () => { if (!nw.isDestroyed()) showWhenSafe(nw, id); }); }
     else { const p = plan.planTo({ bounds: w.getBounds(), fullScreen: w.isFullScreen() }, d, screen.getAllDisplays(), screen.getPrimaryDisplay().id);
-      if (p.action === 'fullscreen') { const sens = dm.sensitive(id), vis = w.isVisible(); if (sens && vis) w.hide();
+      if (p.action === 'fullscreen') { const sens = dm.sensitive(id), vis = w.isVisible(); if (sens) bump(w); if (sens && vis) w.hide();
         if (w.isFullScreen()) w.setFullScreen(false); w.setBounds(d.bounds); w.setFullScreen(true); if (sens && vis) showWhenSafe(w, id); } }
   });
   if (have.length) copyWins.set(id, have); else copyWins.delete(id);
@@ -226,9 +256,9 @@ function copiesFor(id, r) {
 // Shows a newly made window once it is ready, if it may be seen where it is now: a sensitive output's window is
 // checked against where it belongs at that moment (the displays may have changed while its page loaded).
 function showWhenSafe(w, id) {
-  if (!alive(w)) return;
-  if (dm.sensitive(id) && plan.exposed({ ...geom(w), visible: true }, dm.resolveAll().res[id], screen.getAllDisplays(), screen.getPrimaryDisplay().id)) {
-    log('warn', `displays: ${dm.nameOf(id)} was not shown: where it opened is no longer a display it is trusted on`); placeSoon('checked (a private output opened)', 50); return;
+  if (!alive(w) || held.has(w)) return;
+  if (dm.sensitive(id) && !mayShow(w)) {
+    log('warn', `displays: ${dm.nameOf(id)} was not shown: where it is now is not a display it may be on (or it is to stay hidden)`); placeSoon('checked (a private output opened)', 50); return;
   }
   w.showInactive();
 }
@@ -274,9 +304,11 @@ function hookScreen(w, name, created) {
   w.on('closed', () => { clearTimeout(stuck); log('info', `${name} closed`); });
   // 1.37.1: Windows may move a window itself (a display unplugged, a dock reconnected): a private output's window that
   // ends up full screen where it is not trusted is hidden at once, then placed again
+  // 1.37.2: the whole window is checked (a window dragged or resized so that part of it is on a public display, or
+  // left full screen at a size that reaches one), on every move and resize, not only full screen
   const moved = () => { if (!alive(w) || !w.isVisible()) return; const id = idOfWin(w); if (!id || !dm.sensitive(id)) return;
-    if (plan.exposed(geom(w), dm.resolveAll().res[id], screen.getAllDisplays(), screen.getPrimaryDisplay().id)) { w.hide(); log('warn', `displays: ${name} moved where it is not trusted: hidden until it is placed again`); placeSoon('checked (a private output was moved)', 300); } };
-  w.on('move', moved); w.on('enter-full-screen', moved);
+    if (exposedNow(w, id)) { bump(w); w.hide(); log('warn', `displays: ${name} moved where it may not be (part of it on a display it is not allowed on): hidden until it is placed again`); placeSoon('checked (a private output was moved)', 300); } };
+  w.on('move', moved); w.on('resize', moved); w.on('enter-full-screen', moved); w.on('leave-full-screen', moved);
   w.webContents.on('did-finish-load', () => setTimeout(() => sendPrivateTo(w), 50));
   w.webContents.on('console-message', e => { if (e.level === 'error') log('error', `${name}: ${e.message} (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})`); });
   w.webContents.on('will-navigate', (e, url) => { if (!ctx.isAppPage(url)) e.preventDefault(); });
@@ -420,4 +452,4 @@ function register() {
   // The console has made its last backup: it may close now.
   ipc.on('close-ready', 'main', () => { ctx.closeOk = true; if (ctx.mainWin) ctx.mainWin.close(); });
 }
-module.exports = { createMain, register, watchDisplays, placeScreens, guardSensitive, openOutput, closeOutput, openOutputIds, sensitiveWindows, windowInfo, privateFor, ICON, ROOT };
+module.exports = { mayShow, _gen: w => gen.get(w) || 0, _held: w => held.has(w), createMain, register, watchDisplays, placeScreens, guardSensitive, openOutput, closeOutput, openOutputIds, sensitiveWindows, windowInfo, privateFor, ICON, ROOT };

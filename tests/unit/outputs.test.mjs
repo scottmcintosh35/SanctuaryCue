@@ -223,3 +223,48 @@ test('independent media: the Output\'s video controls reach an output only while
   assert.equal(!!O.screenState(L(), 'custom', oc('audience', { source: 'own', own, camera: 'none' })).slide, true);
   assert.equal(O.sameVideo(O.screenState(L(), 'custom', oc('audience', { camera: 'main' })).bg, vid), false, 'a camera layer is not a video');
 });
+
+// 1.37.2: nested presentation content. 1.37.1 filtered the live and next slide only; the Alternate output's own item
+// and an output's own item (Lobby Announcements) carried the whole slide, PowerPoint speaker notes included.
+test('public payloads never carry private notes in nested presentation content', () => {
+  const SECRET = 'SECRET-SPEAKER-NOTE', MSG = 'SECRET-STAGE-MESSAGE', SERMON = 'SECRET-SERMON';
+  const ppt = n => ({ label: 'Slide ' + n, text: '', notes: SECRET + n, adv: 0, media: { id: 'm' + n, type: 'image' }, speakerNotes: SECRET, futureField: { notes: SECRET } });
+  const p = {
+    slide: ppt(1), next: ppt(2), notes: { doc: SERMON, page: 0 }, stageMsg: MSG,
+    altOwn: { slide: ppt(3), theme: {}, bg: { kind: 'image' }, title: 'Deck', index: 0, count: 3 },
+    outs: { lobby: { name: 'Lobby', kind: 'audience', own: { slide: ppt(4), title: 'Deck' }, fb: null, layers: {} },
+      conf: { name: 'Pastor', kind: 'confidence', fb: { notes: true, stageMsg: true, layout: 'notes' }, own: null } },
+    cams: { layout: { slot: { notes: SECRET, privateNotes: SERMON } } }, prod: { st: { slideNotes: SECRET, nextNotes: SECRET } },
+    plan: { title: 'Sermon', notes: SERMON }, screens: { foldback: { notes: true, stageMsg: false } },
+  };
+  const pub = O.outPublicLive(p), j = JSON.stringify(pub);
+  for (const s of [SECRET, MSG, SERMON]) assert.ok(!j.includes(s), `no ${s} anywhere in ${j.slice(0, 400)}`);
+  // what is drawn is kept
+  assert.deepEqual(plain(pub.slide), { label: 'Slide 1', text: '', adv: 0, media: { id: 'm1', type: 'image' } });
+  assert.deepEqual(plain(pub.altOwn.slide), { label: 'Slide 3', text: '', adv: 0, media: { id: 'm3', type: 'image' } });
+  assert.deepEqual(plain(pub.outs.lobby.own.slide), { label: 'Slide 4', text: '', adv: 0, media: { id: 'm4', type: 'image' } });
+  assert.equal(pub.altOwn.title, 'Deck'); assert.equal(pub.cams.layout.slot !== undefined, true);
+  // switches named like private fields are settings, not content: kept
+  assert.deepEqual(plain(pub.outs.conf.fb), { notes: true, stageMsg: true, layout: 'notes' });
+  assert.deepEqual(plain(pub.screens.foldback), { notes: true, stageMsg: false });
+  assert.equal(pub.notes, null); assert.equal(pub.stageMsg, '');
+  // the private part is still there for the confidence monitors (sent through the main process)
+  const priv = O.outPrivatePayload(p, {}, [{ id: 'conf', enabled: true, kind: 'confidence', fb: { notes: true } }]);
+  assert.equal(priv.conf.slideNotes, SECRET + 1); assert.equal(priv.conf.stageMsg, MSG); assert.equal(priv.conf.notes.doc, SERMON);
+  // every slide field the screens draw passes
+  const full = { label: 'L', text: 't', text2: 't2', tr1: 'A', tr2: 'B', ref: 'John 3:16', foot: 'CCLI', chords: 'C G', blank: true, media: { id: 'x' }, yt: { vid: 'v' }, ytTitle: 'Y', cd: { mode: 'mins' }, adv: 3 };
+  assert.deepEqual(plain(O.outPublicLive({ slide: full }).slide), full);
+});
+
+test('the Choir Monitor shows neither sermon notes nor stage messages, as documented; one saved before 1.37.2 is corrected once', () => {
+  const lib = O.outNormalize(undefined);
+  const c = O.outFromPreset('choir', lib);
+  assert.equal(c.fb.notes, false); assert.equal(c.fb.stageMsg, false);
+  const old = { ...plain(c), pv: undefined, fb: { ...plain(c.fb), stageMsg: true } };   // as 1.37.0 / 1.37.1 saved it
+  const fixed = O.outClean(old);
+  assert.equal(fixed.fb.stageMsg, false); assert.equal(fixed.pv, 2);
+  // switched on again by the operator in 1.37.2: kept
+  assert.equal(O.outClean({ ...fixed, fb: { ...fixed.fb, stageMsg: true } }).fb.stageMsg, true);
+  const priv = O.outPrivatePayload({ stageMsg: 'Wrap up', notes: { doc: 'x' } }, {}, [{ ...c, enabled: true }]);
+  assert.deepEqual([priv[c.id].stageMsg, priv[c.id].notes], ['', null], 'nothing private reaches it');
+});

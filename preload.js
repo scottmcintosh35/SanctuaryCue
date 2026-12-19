@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   displayRename: (key, name) => ipcRenderer.invoke('display-rename', key, name),
   displayForget: key => ipcRenderer.invoke('display-forget', key),
   displayConfirm: (key, displayId) => ipcRenderer.invoke('display-confirm', key, displayId),
+  displayUse: (key, use) => ipcRenderer.invoke('display-use', key, use),
   displayGroup: g => ipcRenderer.invoke('display-group', g),
   displayGroupDelete: id => ipcRenderer.invoke('display-group-delete', id),
   onOutputsState: cb => ipcRenderer.on('outputs-state', (_e, s) => cb(s)),

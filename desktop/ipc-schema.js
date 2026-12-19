@@ -10,7 +10,7 @@ const SCHEMAS = {
   'screens-config': ['obj'], 'displays': [], 'identify-displays': [], 'raise-main': [], 'raise-back': [], 'close-ready': [],
   // the Display Manager (1.37)
   'outputs-config': ['arr'], 'output-open': ['str', 'bool?'], 'output-close': ['str'], 'output-place': [], 'display-state': [],
-  'display-assign': ['str', 'str', 'str?'], 'display-rename': ['str', 'str'], 'display-forget': ['str'], 'display-confirm': ['str', 'str'],
+  'display-assign': ['str', 'str', 'str?'], 'display-rename': ['str', 'str'], 'display-forget': ['str'], 'display-confirm': ['str', 'str'], 'display-use': ['str', 'str'],
   'display-group': ['obj'], 'display-group-delete': ['str'],
   // the private part of the live state, for the confidence outputs allowed to show it (1.37.1)
   'private-state': ['obj'],

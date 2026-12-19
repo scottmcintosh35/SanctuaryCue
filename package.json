@@ -1,7 +1,7 @@
 {
   "name": "sanctuarycue",
   "productName": "SanctuaryCue",
-  "version": "1.37.1",
+  "version": "1.37.2",
   "description": "Worship presentation software: lyrics, scripture, media, stage display and timers",
   "main": "main.js",
   "license": "MIT",
@@ -15,6 +15,7 @@
     "test:security": "node scripts/test-unit.mjs auth http-util payload ipc-path control-api && node tests/e2e.mjs \"remote server|remote credentials|credentials: no PIN|IPC:|privacy lock|OBS Browser Source\"",
     "test:release": "node scripts/test-unit.mjs verify-release",
     "test:stress": "node tests/stress.mjs",
+    "test:endurance": "node tests/stress.mjs --minutes 480 --outputs 6",
     "test": "npm run test:unit && npm run test:qr && npm run test:e2e"
   },
   "overrides": {

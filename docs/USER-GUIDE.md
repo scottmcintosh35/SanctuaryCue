@@ -54,6 +54,16 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 
 **After updating from 1.37.0:** displays you had already chosen, grouped, or that Auto was using are confirmed. Identical monitors are re-checked the first time: if a pastor or confidence monitor on one of them opens as a window, click **Identify**, then **It is display N**, once. **After updating from 1.36:** a Foldback on Auto, or on a display chosen in the old Displays dialog, opens as a window until you choose or confirm its display once.
 
+**What each display may show (1.37.2).** Confirming a display says *which* display it is; it doesn't make it a private screen. Each display now has **May show**: *Audience screens only*, *Confidence monitors (private)*, *The livestream (private)*, *The operator (private windows may be here)*, or *Not set*.
+
+- A confidence, pastor or Foldback output goes full screen only on a confirmed display set to *Confidence monitors*; a livestream output only on one set to *The livestream*. **Choosing a display (or a group) for an output sets it for that kind of output**, so most churches never touch the setting.
+- **A private output on Auto keeps its display and is never moved to another one by itself.** If its display is unplugged, it becomes a window on your monitor (or stays hidden), even if another display, public or private, is free. Choose its display again, or plug it back in.
+- Audience outputs on Auto leave displays set for confidence monitors, the livestream or the operator alone.
+- **A private window is checked as a whole.** Dragged or resized so that any part of it (more than a few pixels) is on a display it may not be on, such as a projector beside your monitor, it is hidden at once and put back on your monitor. A display set for *The operator* counts as your own, like your main monitor.
+- *Hide while its display is missing* is kept: a private output set to stay hidden is never shown again by SanctuaryCue's own placement checks running in the background.
+
+**After updating from 1.37.1:** each display gets the use it had: a display chosen for (or kept by) a confidence or Foldback output is set for confidence monitors, one for the livestream for the livestream, one used by audience screens for audience screens. A display that was used by both a public and a private output is left *Not set*: its private output opens as a window until you set it. **Choir Monitor** now shows no stage messages by default, as described below; a Choir Monitor made in 1.37.0 or 1.37.1 is changed once (switch stage messages back on in its settings if you want them).
+
 ### Output settings: which wins (1.37.1)
 
 For an output of your own (the four built-in screens are unchanged):
@@ -71,7 +81,7 @@ The **warnings** at the top say what needs a look: a display that isn't connecte
 
 - **A small church with one projector.** Nothing to do: the Output goes on the projector (Auto), as before. The Display Manager is only for naming the projector if you want to.
 - **Two projectors showing the same thing.** Make a group *Both projectors* with both, and set the Output's **Show it on** to the group.
-- **Confidence monitors.** Add **Pastor Monitor** (sermon notes on, large current slide) and **Choir Monitor** (words and chords, no notes, no stage messages for the choir if you untick them), and choose each one's display by name. Until you choose, they open as windows on your monitor: a confidence monitor is never put on a display by guesswork.
+- **Confidence monitors.** Add **Pastor Monitor** (sermon notes on, large current slide) and **Choir Monitor** (words and chords, no sermon notes and no stage messages), and choose each one's display by name. Until you choose, they open as windows on your monitor: a confidence monitor is never put on a display by guesswork.
 - **Livestream.** Add **Livestream** and capture its window (or set its own resolution, for example 1920 × 1080, in **Its own resolution**; a window can't be larger than your monitor, so on a smaller monitor it opens as large as fits and keeps its shape). It shows the words as lower thirds over the key colour; Privacy Lock replaces it with the privacy screen. The Stream window and the OBS page carry on as before.
 - **Overflow and other rooms.** Add **Overflow Room** (the service, with alerts), **Nursery** (alerts and the timer only, no words) or **Fellowship Hall**, and choose each one's TV. **Lobby Announcements** shows an item of your schedule on a loop (choose the item and the seconds per slide), independent of the service.
 

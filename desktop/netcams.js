@@ -117,7 +117,7 @@ const summary = () => [...netcams.values()].map(n => {
   const lat = gates.filter(g => g.stats.acked);
   return { id: n.id, state: n.state, error: n.error, fps: n.state === 'live' ? n.fps || 0 : 0, restarts: Math.max(0, (n.starts || 1) - 1), reconnectTries: n.tries || 0,
     shownIn: n.subs.size, gates: n.out.size, pid: n.proc ? n.proc.pid : null, process: n.proc ? 'running' : n.retry ? 'waiting to reconnect' : 'stopped',
-    received: n.frames || 0, sent: tot('sent'), skipped: tot('skipped'), timeouts: tot('timeouts'), badAcks: tot('badAcks'), probes: tot('probes'),
+    received: n.frames || 0, sent: tot('sent'), acked: tot('acked'), peakInFlight: gates.reduce((m, g) => Math.max(m, g.stats.peakInFlight), 0), skipped: tot('skipped'), timeouts: tot('timeouts'), badAcks: tot('badAcks'), probes: tot('probes'),
     suspensions: tot('suspensions'), suspendedNow: gates.filter(g => g.suspended).length, droppedWhileSuspended: tot('droppedWhileSuspended'),
     waiting: gates.filter(g => g.pending !== null).length, onTheirWay: gates.reduce((s, g) => s + g.inFlight(), 0), staleAcks: tot('staleAcks'), resubscribes: tot('resubscribes'),
     ackMs: lat.length ? Math.round(lat.reduce((s, g) => s + g.stats.latencyMs, 0) / lat.length) : null, ackMaxMs: lat.length ? Math.max(...lat.map(g => g.stats.latencyMaxMs)) : null,
@@ -169,4 +169,6 @@ function register() {
     }
   } }, 1000).unref();
 }
-module.exports = { register, running, summary, stopAll, LIMITS };
+// The peak of unanswered pictures is measured again from now, for one camera (tests: one period at a time).
+const resetPeaks = id => { const n = netcams.get(id); if (n) for (const g of n.out.values()) g.resetPeak(); return !!n; };
+module.exports = { register, running, summary, stopAll, LIMITS, resetPeaks };
