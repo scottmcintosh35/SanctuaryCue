@@ -134,7 +134,8 @@ test('the 16 templates: original, valid, editable copies, at the right shapes', 
   for (const t of M.SL_TEMPLATES) {
     assert.ok(t.builtin && t.elements.length >= 1, t.name);
     deq(plain(M.slClean(plain(t))), plain(t), t.name + ' is already clean');
-    assert.ok(!JSON.stringify(t).match(/https?:\/\/(?!example\.org)/), t.name + ' uses no outside assets');
+    const urls = JSON.stringify(t).match(/\bhttps?:\/\/[^"\s\\]+/g) || [];
+    assert.ok(urls.every(u => new URL(u).hostname === 'example.org'), t.name + ' uses no outside assets: ' + urls.join(' '));
     assert.ok(t.elements.every(e => !e.bind.mediaId), t.name + ' uses no pictures');
     const copy = M.slCreate([], t); assert.ok(!copy.builtin); deq(copy.draft.elements.length, t.elements.length);
   }
