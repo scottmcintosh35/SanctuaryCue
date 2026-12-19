@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.37.4: Foldback windows follow the operator's monitor rules (not released yet)
+## 1.37.4: Foldback windows follow the operator's monitor rules (19 December 2026)
 
 A small targeted fix: no new features. Tested with **simulated** displays only; the check on real monitors is in
 [the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Foldback (1.37.4)").
