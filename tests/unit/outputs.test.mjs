@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const ctx = vm.createContext({ structuredClone, ASPECTS: { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3 }, layUsesSlide: () => false });
 const src = f => fs.readFileSync(new URL('../../app/js/' + f, import.meta.url), 'utf8');
 vm.runInContext(src('output/outputs.js') + '\n' + src('output/receivers.js') + `
-;globalThis.O = {OUT_BUILTIN, OUT_PRESETS, OUT_MAX, outNormalize, outFromPreset, outDuplicate, outDelete, outClean, outRender, outSensitive, outUniqueName, outAspectOk, screenState, outPublicLive, outPrivatePayload, sameVideo, outScrub, OUT_MAX_DEPTH};`, ctx);
+;globalThis.O = {OUT_BUILTIN, OUT_PRESETS, OUT_MAX, outNormalize, outFromPreset, outDuplicate, outDelete, outClean, outRender, outSensitive, outUniqueName, outAspectOk, screenState, outPublicLive, outPrivatePayload, sameVideo, outScrub, OUT_MAX_DEPTH, slCovered, slLayoutState, slLayoutFor, slUnderLayout};`, ctx);
 const O = ctx.O;
 const plain = v => JSON.parse(JSON.stringify(v));
 const screens = { output: { aspect: '4:3' }, alt: { aspect: '16:9', themeId: 'blue', showBg: false, showAlerts: true, showLogo: true, showTimer: false },
@@ -304,4 +304,28 @@ test('content nested too deep for the scrub, or containing itself, is dropped fr
   assert.deepEqual(plain(O.outScrub({ a: shared, b: shared })), { a: { text: 'shared' }, b: { text: 'shared' } });
   // switches named like private fields stay at any kept depth
   assert.deepEqual(plain(O.outScrub(nest(5, { notes: true }))), plain(nest(5, { notes: true })));
+});
+
+test('1.38.1: Black and Output off cover every audience layout, own item included; livestream layouts keep Privacy Lock rules', () => {
+  const live = { black: false, outputOff: false, logo: { show: false, mediaId: 'lg' }, bug: { show: false, mediaId: 'lg' }, screens: { alt: { showLogo: false } }, stream: { key: '#00ff00' }, timer: {} };
+  const own = { kind: 'audience', own: { slide: { text: 'Lobby loop' }, bg: { kind: 'color', color: '#123' } }, layers: {} };
+  const S = O.screenState({ ...live, black: true }, 'custom', own);
+  assert.equal(S.black, false, 'the standard rendering of an own-item output is unchanged');
+  assert.equal(O.slCovered(S, { ...live, black: true }, false), true, 'its layout is covered by the global Black');
+  assert.equal(O.slCovered(S, { ...live, outputOff: true }, false), true);
+  assert.equal(O.slCovered({}, live, false), false);
+  assert.equal(O.slCovered({ black: true }, live, false), true, 'a camera’s black');
+  assert.equal(O.slCovered({}, { ...live, black: true }, true), false, 'a livestream layout stays on Black (its words go)');
+  assert.equal(O.slCovered({}, { ...live, outputOff: true }, true), true);
+  // the Logo layer
+  assert.equal(O.slLayoutState({}, live, 'custom', { layers: { logo: false } }).brand, null);
+  assert.equal(plain(O.slLayoutState({}, live, 'custom', own).brand).logo.mediaId, 'lg');
+  assert.equal(O.slLayoutState({}, live, 'alt', null).brand, null, 'the Alternate output’s Show logo off');
+  assert.equal(plain(O.slLayoutState({}, live, 'main', null).brand).bug.mediaId, 'lg');
+});
+
+test('1.38.1: Privacy Lock: the livestream output’s state is the privacy screen, nothing of the room', () => {
+  const live = { privacy: { text: 'We’ll be right back', bg: { kind: 'color', color: '#000' }, theme: {} }, slide: { text: 'SECRET WORDS' }, message: 'CAR', stream: { key: '#0f0' }, lt: { l1: 'X' } };
+  const S = O.screenState(live, 'custom', { kind: 'stream', layers: {} });
+  assert.equal(S.slide.text, 'We’ll be right back'); assert.ok(!/SECRET|CAR/.test(JSON.stringify(S)));
 });

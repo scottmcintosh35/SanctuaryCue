@@ -6,7 +6,11 @@
    chordHTML and QR.encode.
    - Nothing is redrawn that did not change: each element keeps a key for its look and one for its content.
    - One timer per view, and only while the layout has a clock or countdown; one ResizeObserver; both stop in destroy().
-   - A video shown by two elements is decoded once: the second draws the first's frames into a canvas.
+   - A video shown by two elements is decoded once: the second draws the first's frames into a canvas. When the element
+     that decodes it goes (deleted, replaced, hidden from the output), the video moves to one of the others, still
+     playing where it was, so no copy is left frozen (1.38.1).
+   - Changing how a picture or video fits, or whether a video loops, changes it in place: the file is not loaded again.
+   - Media arrives asynchronously: each request carries a token, so an answer for an earlier choice is dropped.
    - Cameras and videos are released when their element goes (camera pictures let go of their feed when they leave
      the page), and destroy() removes everything.
    opts: {mediaURL, kind ('audience' | 'confidence' | 'stream'), allowPrivate (only runStageDisplay), preview (the
@@ -21,9 +25,12 @@ function createLayoutView(hostEl, opts = {}){
   const root = document.createElement('div'); root.className = 'layhost'; hostEl.appendChild(root);
   const cv = document.createElement('div'); cv.className = 'laycv'; root.appendChild(cv);
   const bgEl = document.createElement('div'); bgEl.className = 'laybg'; cv.appendChild(bgEl);
-  let L = null, S = {}, ctx = {}, bgKey = '', alive = true, timer = null, notesPagesSent = -1;
-  const nodes = new Map();   // element id → {el, inner, lookKey, dataKey, stage, video, mirror, cam}
-  const videos = new Map();  // media id → the <video> that decodes it (the first element showing it)
+  let L = null, S = {}, ctx = {}, bgKey = '', bgMediaKey = '', alive = true, timer = null, notesPagesSent = -1, tokens = 0;
+  const nodes = new Map();   // element id → {el, inner, lookKey, dataKey, presKey, tok, stage, video, mirror, cam}
+  const videos = new Map();  // media id → {v: the <video> decoding it, owner: its node, mirrors: nodes drawing its frames}
+  // the media file for an id, or null (missing, or the media store failed)
+  const fetchURL = id => Promise.resolve().then(() => mediaURL(id)).catch(() => null);
+  const fitAll = (box, fitMode) => { for (const m of box.querySelectorAll('img,video,canvas')) m.style.objectFit = fitMode; };
   const fit = () => { if (!L || opts.manual) return; const s = Math.min(root.clientWidth / L.canvas.w, root.clientHeight / L.canvas.h) || 0.0001;
     cv.style.transform = `translate(${(root.clientWidth - L.canvas.w * s) / 2}px, ${(root.clientHeight - L.canvas.h * s) / 2}px) scale(${s})`; };
   const ro = new ResizeObserver(() => { fit(); for (const n of nodes.values()) n.fitKey = ''; refit(); }); ro.observe(root);
@@ -33,9 +40,12 @@ function createLayoutView(hostEl, opts = {}){
 
   async function drawBackground(){
     const b = L.background, key = JSON.stringify(b); if (key === bgKey) return; bgKey = key;
-    bgEl.innerHTML = ''; bgEl.style.background = b.kind === 'color' ? b.color : b.kind === 'none' && kind !== 'stream' ? '#000000' : 'transparent';
-    if (b.kind !== 'media' || !b.mediaId) return;
-    const url = await mediaURL(b.mediaId); if (!alive || bgKey !== key) return;
+    bgEl.style.background = b.kind === 'color' ? b.color : b.kind === 'none' && kind !== 'stream' ? '#000000' : 'transparent';
+    const mk = b.kind === 'media' && b.mediaId ? b.mediaId + '|' + !!b.video : '';
+    if (mk && mk === bgMediaKey) { fitAll(bgEl, b.fit || 'cover'); return; }   // only its fit changed
+    bgMediaKey = mk; bgEl.innerHTML = '';
+    if (!mk) return;
+    const url = await fetchURL(b.mediaId); if (!alive || bgMediaKey !== mk) return;
     if (!url) { if (opts.preview) bgEl.innerHTML = '<div class="laymiss">Missing background picture or video</div>'; return; }
     bgEl.appendChild(mediaEl(url, b.video, b.fit));
   }
@@ -46,28 +56,62 @@ function createLayoutView(hostEl, opts = {}){
     if (video) el.play?.().catch(() => {});
     return el;
   }
-  // a picture or video element's media (a video already decoded by another element is drawn from it)
-  async function mediaInto(n, id, fitMode, wantVideo){
-    const url = await mediaURL(id); if (!alive || n.dataKey !== 'm' + id) return;
+  // draw a shared video's frames into a canvas in n (the group's video may move to another element: always read grp.v)
+  function mirrorInto(n, grp, fitMode){
+    const c = document.createElement('canvas'); c.style.cssText = `width:100%;height:100%;object-fit:${fitMode || 'cover'};display:block`; n.inner.appendChild(c);
+    const g = c.getContext('2d'); let on = true, pending = 0, seq = 0;
+    n.mirror = () => { on = false; clearTimeout(pending); grp.mirrors.delete(n); }; n.group = grp; grp.mirrors.add(n);
+    // the next frame: a video frame callback while it plays, with a timer as a watchdog (a video that was just moved,
+    // is paused, or isn't composited gives no frame callbacks); whichever comes first draws, the other is dropped
+    const next = () => { const my = ++seq, run = () => { if (my === seq) draw(); }; clearTimeout(pending); const v = grp.v;
+      if (v && v.requestVideoFrameCallback && !v.paused && v.isConnected) v.requestVideoFrameCallback(run);
+      pending = setTimeout(run, v && !v.paused ? 250 : 40); };
+    const draw = () => { if (!on || !alive) return; const v = grp.v; if (!v) return;
+      if (v.videoWidth && v.readyState >= 2) { if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; } g.drawImage(v, 0, 0); }
+      next(); };
+    draw();
+  }
+  // a picture or video element's media (a video already decoded by another element is drawn from it). tok: this
+  // request's token; an answer that comes after the element changed again is dropped.
+  async function mediaInto(n, tok, id, fitMode, wantVideo){
+    const url = await fetchURL(id); if (!alive || n.tok !== tok) return;
     n.inner.innerHTML = '';
     if (!url) { n.inner.innerHTML = opts.preview ? `<div class="laymiss">Missing ${wantVideo ? 'video' : 'picture'}</div>` : ''; return; }
     if (!wantVideo) { n.inner.appendChild(mediaEl(url, false, fitMode)); return; }
-    const first = videos.get(id);
-    if (first && first.isConnected && first !== n.video) {   // already decoded by another element: draw its frames
-      const c = document.createElement('canvas'); c.style.cssText = `width:100%;height:100%;object-fit:${fitMode || 'cover'};display:block`; n.inner.appendChild(c);
-      const g = c.getContext('2d'); let on = true; n.mirror = () => { on = false; };
-      const draw = () => { if (!on || !alive || !first.isConnected) return; if (first.videoWidth) { if (c.width !== first.videoWidth) { c.width = first.videoWidth; c.height = first.videoHeight; } g.drawImage(first, 0, 0); }
-        if (first.requestVideoFrameCallback) first.requestVideoFrameCallback(draw); else setTimeout(draw, 40); };
-      draw(); return; }
-    const v = mediaEl(url, true, fitMode); v.loop = n.e.bind.loop !== false; n.video = v; videos.set(id, v); n.inner.appendChild(v);
+    const grp = videos.get(id);
+    if (grp && grp.v && grp.owner !== n) { mirrorInto(n, grp, fitMode); return; }   // already decoded by another element
+    const v = mediaEl(url, true, fitMode); v.loop = (n.e.bind || {}).loop !== false; n.video = v; videos.set(id, {v, owner: n, mirrors: new Set()}); n.inner.appendChild(v);
+  }
+  // the element decoding a shared video goes: the video moves to one of the elements drawing it, which stops drawing
+  function handOver(n){
+    if (!alive) return false;   // the whole view is going
+    for (const [id, grp] of videos) if (grp.owner === n) {
+      const heir = grp.mirrors.values().next().value;
+      if (!heir) { videos.delete(id); return false; }
+      heir.mirror(); heir.mirror = null; heir.group = null; heir.inner.innerHTML = '';
+      const v = grp.v, t = v.currentTime; heir.inner.appendChild(v); grp.owner = heir; heir.video = v; n.video = null;
+      v.style.objectFit = (heir.e.style && heir.e.style.fit) || 'cover'; v.loop = (heir.e.bind || {}).loop !== false;
+      if (Math.abs(v.currentTime - t) > 0.05) try { v.currentTime = t; } catch {}
+      v.play?.().catch(() => {});
+      return true;
+    }
+    return false;
   }
   function releaseNode(n){
-    if (n.mirror) n.mirror(); n.mirror = null;
-    if (n.video) { n.video.pause(); n.video.removeAttribute('src'); n.video.load?.(); for (const [k, v] of videos) if (v === n.video) videos.delete(k); n.video = null; }
-    n.stage = null; n.cam = null; n.inner.innerHTML = '';
+    n.tok = ++tokens;   // drop any media still on its way to it
+    if (n.mirror) n.mirror(); n.mirror = null; n.group = null;
+    if (n.video && !handOver(n)) { n.video.pause(); n.video.removeAttribute('src'); n.video.load?.(); for (const [k, g] of videos) if (g.v === n.video) videos.delete(k); }
+    n.video = null; n.stage = null; n.cam = null; n.inner.innerHTML = '';
+  }
+  // what changes a picture, video or logo in place (no new file): fit, and a video's looping
+  function present(n, e){
+    const pk = JSON.stringify([e.style && e.style.fit, e.bind && e.bind.loop]); if (n.presKey === pk) return; n.presKey = pk;
+    fitAll(n.inner, (e.style && e.style.fit) || (e.type === 'logo' ? 'contain' : 'cover'));
+    if (n.video) n.video.loop = (e.bind || {}).loop !== false;
   }
   function look(n, e){
-    const key = JSON.stringify([e.x, e.y, e.w, e.h, e.rot, e.opacity, e.style, e.type]); if (n.lookKey === key) return; n.lookKey = key; n.fitKey = '';
+    const th = (S && S.theme) || {}, tf = SL_TYPES[e.type].text ? [th.font || '', th.color || ''] : 0;   // text left on the theme follows it
+    const key = JSON.stringify([e.x, e.y, e.w, e.h, e.rot, e.opacity, e.style, e.type, tf]); if (n.lookKey === key) return; n.lookKey = key; n.fitKey = '';
     const st = e.style || {}, el = n.el;
     Object.assign(el.style, {left: e.x + 'px', top: e.y + 'px', width: e.w + 'px', height: e.h + 'px', transform: e.rot ? `rotate(${e.rot}deg)` : '', opacity: e.opacity});
     const box = n.inner.style;
@@ -78,7 +122,6 @@ function createLayoutView(hostEl, opts = {}){
       return; }
     box.background = st.fill ? hexA(st.fill, st.fillOpacity ?? 1) : '';
     if (SL_TYPES[e.type].text) {
-      const th = (S && S.theme) || {};
       Object.assign(box, {fontFamily: st.font || th.font || '"Segoe UI", Arial, sans-serif', color: st.color || th.color || '#ffffff', textAlign: st.align || 'center',
         justifyContent: {top: 'flex-start', middle: 'center', bottom: 'flex-end'}[st.valign || 'middle'], fontWeight: st.bold ? 700 : 400, fontStyle: st.italic ? 'italic' : 'normal',
         textTransform: st.upper ? 'uppercase' : 'none', padding: (st.padding || 0) + 'px', lineHeight: st.lineHeight || '',
@@ -94,7 +137,7 @@ function createLayoutView(hostEl, opts = {}){
     const fits = s => { t.style.fontSize = s + 'px'; return inner.scrollHeight <= t.clientHeight + 1 && inner.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1; };
     t.style.fontSize = slFitSize(fits, max, min) + 'px';
   }
-  function refit(){ for (const n of nodes.values()) if (SL_TYPES[n.e.type].text && n.e.type !== 'ticker' && n.e.type !== 'sermonNotes') fitText(n); }
+  function refit(){ for (const n of nodes.values()) if (!n.el.hidden && SL_TYPES[n.e.type].text && n.e.type !== 'ticker' && n.e.type !== 'sermonNotes') fitText(n); }
   function setText(n, text, ph){
     const shown = text || (ph ? placeholder(ph) : '');
     n.inner.classList.toggle('layph', !text && !!shown);
@@ -103,12 +146,16 @@ function createLayoutView(hostEl, opts = {}){
   }
   function content(n, e){
     const r = slBind(e, S, bindCtx()), ph = SL_SAMPLE_TEXT[e.type];
-    const key = r.key + (opts.preview ? '|p' : ''); if (n.dataKey === key && e.type !== 'camera' && e.type !== 'currentSlide') return; const changed = n.dataKey !== key; n.dataKey = key;
+    const key = r.key + (opts.preview ? '|p' : '') + slDrawKey(e, n); const media = e.type === 'image' || e.type === 'video' || e.type === 'logo';
+    if (n.dataKey === key && e.type !== 'camera' && e.type !== 'currentSlide') { if (media) present(n, e); return; }
+    const changed = n.dataKey !== key; n.dataKey = key;
     switch (e.type) {
-      case 'image': case 'video': if (changed) { releaseNode(n); n.txt = null; if (!r.mediaId) { n.inner.innerHTML = opts.preview ? `<div class="laymiss">Choose a ${e.type === 'video' ? 'video' : 'picture'}</div>` : ''; break; } mediaInto(n, r.mediaId, e.style.fit, e.type === 'video'); } break;
-      case 'logo': n.txt = null; n.inner.innerHTML = '';
-        if (r.mediaId) mediaURL(r.mediaId).then(u => { if (!alive || n.dataKey !== key) return; if (u) { n.inner.innerHTML = ''; n.inner.appendChild(mediaEl(u, false, e.style.fit || 'contain')); } else setText(n, r.text, 'Logo'); });
-        else setText(n, r.text, 'Logo'); break;
+      case 'image': case 'video': if (changed) { releaseNode(n); n.txt = null; n.presKey = '';
+        if (!r.mediaId) { n.inner.innerHTML = opts.preview ? `<div class="laymiss">Choose a ${e.type === 'video' ? 'video' : 'picture'}</div>` : ''; break; }
+        mediaInto(n, n.tok, r.mediaId, e.style.fit, e.type === 'video').then(() => { n.presKey = ''; if (alive) present(n, n.e); }); } break;
+      case 'logo': { releaseNode(n); n.txt = null; n.presKey = ''; const tok = n.tok;
+        if (r.mediaId) fetchURL(r.mediaId).then(u => { if (!alive || n.tok !== tok) return; if (u) { n.inner.innerHTML = ''; n.inner.appendChild(mediaEl(u, false, n.e.style.fit || 'contain')); } else setText(n, r.text, 'Logo'); });
+        else setText(n, r.text, 'Logo'); break; }
       case 'shape': break;
       case 'qr': { n.txt = null; const m = r.qr && typeof QR !== 'undefined' ? QR.encode(r.qr) : null, st = e.style;
         if (!m) { n.inner.innerHTML = opts.preview ? '<div class="laymiss">Type a link for the QR code</div>' : ''; break; }
@@ -150,6 +197,16 @@ function createLayoutView(hostEl, opts = {}){
       default: setText(n, r.text, ph);
     }
   }
+  // the parts of an element's own settings its drawing depends on (besides what it shows): a change redraws it.
+  // Pictures, videos and logos are left out: their fit and looping change in place (present).
+  function slDrawKey(e, n){ const st = e.style || {};
+    switch (e.type) {
+      case 'qr': return '|' + [st.color, st.bgColor].join('|');
+      case 'ticker': return '|' + [st.speed, st.size, e.w].join('|');
+      case 'lowerThird': return '|' + (st.accent || '');
+      case 'sermonNotes': return '|' + [st.size, st.lineHeight, e.w, e.h, n.lookKey].join('|');
+      default: return '';
+    } }
   function sync(){
     const els = L.elements, want = new Set(els.map(e => e.id));
     for (const [id, n] of nodes) if (!want.has(id)) { releaseNode(n); n.el.remove(); nodes.delete(id); }
@@ -161,13 +218,16 @@ function createLayoutView(hostEl, opts = {}){
         n = {el, inner}; nodes.set(e.id, n); }
       n.e = e; n.el.style.zIndex = i + 1; n.el.hidden = !!e.hidden && !opts.preview; n.el.classList.toggle('layhid', !!e.hidden);
       if (cv.children[i + 1] !== n.el) cv.insertBefore(n.el, cv.children[i + 1] || null);
+      // hidden on a screen (published copies leave hidden elements out; this is for any that come anyway): it lets go of
+      // its video (handed to another element showing it), camera and media, and is drawn again when shown
+      if (n.el.hidden) { if (n.dataKey) { releaseNode(n); n.txt = null; n.dataKey = ''; n.presKey = ''; n.stageKey = ''; } return; }
       look(n, e); content(n, e);
     });
     refit();
   }
   const ticking = () => L && L.elements.some(e => e.type === 'clock' || e.type === 'countdown' || (e.type === 'text' && /\{(plan|date)\}/.test(e.bind.text || '')));
   // a view whose page part was thrown away without destroy() (a preview replaced) stops its own timer
-  function tick(){ if (!alive || !L) return; if (!root.isConnected) { clearInterval(timer); timer = null; ro.disconnect(); return; } for (const n of nodes.values()) if (n.e.type === 'clock' || n.e.type === 'countdown' || n.e.type === 'text') { content(n, n.e); fitText(n); } }
+  function tick(){ if (!alive || !L) return; if (!root.isConnected) { clearInterval(timer); timer = null; ro.disconnect(); return; } for (const n of nodes.values()) if (!n.el.hidden && (n.e.type === 'clock' || n.e.type === 'countdown' || n.e.type === 'text')) { content(n, n.e); fitText(n); } }
   return {
     el: root, canvas: cv,
     // layout: a published layout (slPublic) or a draft body ({canvas, background, elements}); state: the screen's state
