@@ -27,7 +27,7 @@ and where it differs from the plan.
                          ▼                                   │  preview = sample/public data │
    livePayload() ─► L.lays = {byOut: {outId: layoutId},      └──────────────┬────────────────┘
                               defs: {layoutId: public copy}}               │ Apply to Live
-                         │  (published versions only, layPublic per kind)  ▼ (draft → published)
+                         │  (published versions only, slPublic per kind)  ▼ (draft → published)
                          ▼
    sendLive: outPublicLive(L) ─ BroadcastChannel ─► every output window
                                                      runOutput / runStageDisplay
@@ -38,10 +38,10 @@ and where it differs from the plan.
 ```
 
 - New code is in `app/js/layouts/`, one concern per file (no file over ~400 lines):
-  - `model.js`: schema, limits, validation (`layClean`), migration (`layMigrate`), duplicate / rename / delete, the
-    public copy sent to screens (`layPublic`), the file format (`layExportFile`, `layImportFile`). No DOM: unit tested.
+  - `model.js`: schema, limits, validation (`slClean`), migration (`slMigrate`), duplicate / rename / delete, the
+    public copy sent to screens (`slPublic`), the file format (`slExportFile`, `slImportFile`). No DOM: unit tested.
   - `templates.js`: the 16 built-in templates (data only).
-  - `bindings.js`: what each element shows, from the live state (`layBind`). No DOM: unit tested.
+  - `bindings.js`: what each element shows, from the live state (`slBind`). No DOM: unit tested.
   - `geometry.js`: snapping, smart guides, align, distribute, proportional resize, rotation, coordinates. Unit tested.
   - `history.js`: the designer's undo / redo stack. Unit tested.
   - `render.js`: `createLayoutView(host, opts)`, the DOM renderer used by output windows, the designer canvas and the
@@ -59,12 +59,12 @@ and where it differs from the plan.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | `l` + 8 base-36 | unique in the library |
-| `schema` | 1 | `LAY_SCHEMA` |
-| `name`, `description`, `category` | text (60 / 300 / one of `LAY_CATEGORIES`) | |
+| `schema` | 1 | `SL_SCHEMA` |
+| `name`, `description`, `category` | text (60 / 300 / one of `SL_CATEGORIES`) | |
 | `canvas` | `{w, h}` integers 160–7680 | the design's pixel space; aspect is `w:h` (1:5 to 6:1) |
 | `background` | `{kind: 'live' \| 'color' \| 'media' \| 'none', color, mediaId, fit}` | `live` = what the output would show behind the words (theme / item / camera layer) |
 | `safeArea` | `{x, y}` 0–20 (% inset) | guides only; never clips |
-| `elements` | ordered list (back to front), at most `LAY_LIMITS.elements` (150) | see 3.2 |
+| `elements` | ordered list (back to front), at most `SL_LIMITS.elements` (150) | see 3.2 |
 | `created`, `modified` | ISO time | |
 | `rev` | integer | number of times applied to live |
 | `draft` | `{canvas, background, safeArea, elements, modified}` or `null` | unpublished edits (section 6) |
@@ -90,7 +90,7 @@ Using one makes a custom copy.
 | `bind` | per type: what live data it shows (section 4); never the data itself |
 | `outputs` | which output kinds it appears on: any of `audience`, `confidence`, `stream`. Private types are forced to `['confidence']` |
 
-### 3.3 Limits (`LAY_LIMITS`)
+### 3.3 Limits (`SL_LIMITS`)
 
 elements 150 per layout · custom layouts 100 · groups 40 · text 2,000 characters per element · canvas 160–7,680 px ·
 current-slide elements 2, video elements 4, camera elements 4 per layout · history 5 versions · import file 2 MB ·
@@ -137,7 +137,7 @@ is clipped rather than shrunk further). Font and colour left empty follow the ou
 1. **Layouts carry no live data.** A layout is a design: positions, styles and bindings (`bind.cam = 'main'`), never
    notes, messages or slide text. The screens get the live data only the way they did before: the public live state
    (`outPublicLive`: `OUT_SLIDE_KEYS` + `outScrub`) and, for confidence outputs, `private-state` from the main process.
-2. **Public copy per output kind.** `layPublic(layout, kind)` is what goes into `L.lays`: whitelisted fields only,
+2. **Public copy per output kind.** `slPublic(layout, kind)` is what goes into `L.lays`: whitelisted fields only,
    elements not meant for that kind removed, and `sermonNotes` / `stageMessage` removed for any kind but
    `confidence`. `L.lays` passes through `outScrub` like the rest of the live state.
 3. **Private elements read only the private part.** In `createLayoutView`, `sermonNotes` and `stageMessage` read
@@ -179,12 +179,12 @@ is clipped rather than shrunk further). Font and colour left empty follow the ou
   "media": [ { "id": "…", "name": "logo.png", "type": "image" } ] }
 ```
 
-- Import: at most 2 MB; parsed with `cleanJSON` (no prototype keys, depth 40); `format` must match; `version` above 1
-  is refused ("made by a newer version"); each layout goes through `layMigrate` then `layClean`; ids are renewed when
+- Import: at most 2 MB; parsed with `cleanJSON` (no prototype keys, depth 40); `format` must match; every layout must be an object with `elements` (or `boxes`), else the whole file is refused; `version` above 1
+  is refused ("made by a newer version"); each layout goes through `slMigrate` then `slClean`; ids are renewed when
   they clash; names made unique. Media referenced but not in the library is matched by name, otherwise the element
   is kept and marked missing (the designer shows "Missing picture"; screens draw nothing).
-- Schema migration: schema 0 is the 1.37 Foldback box layout (`{boxes: [{k, x, y, w, h, fs}]}` in %); `layMigrate`
-  turns it into schema 1 elements (`current` → `lyrics`… see `LAY_FB_MAP`). Missing `schema` = 1 if `elements` is
+- Schema migration: schema 0 is the 1.37 Foldback box layout (`{boxes: [{k, x, y, w, h, fs}]}` in %); `slMigrate`
+  turns it into schema 1 elements (`current` → `lyrics`… see `SL_FB_MAP`). Missing `schema` = 1 if `elements` is
   present.
 - Missing fonts: the designer warns when a font is not installed; the browser's fallback is used.
 
@@ -214,4 +214,40 @@ recovery; backup and restore; Foldback startup protections.
 
 ## 10. What shipped (updated with the code)
 
-See section 11 of `docs/DISPLAY_MANAGER_IMPLEMENTATION.md` for the Display Manager side, and the CHANGELOG.
+See section 12 of `docs/DISPLAY_MANAGER_IMPLEMENTATION.md` for the Display Manager side, and the CHANGELOG.
+
+**As planned:** the data model, limits, 21 element types, 16 templates, draft / Apply to Live / five versions, the
+public copy per kind of output, the `.sclayout` file, schema-0 migration, the precedence above, and no change in
+`desktop/` (placement, authorization, `private-state` routing and the Foldbacks' hidden start are untouched).
+
+**Different from the plan, or settled while building:**
+- **Names.** `lay*` was taken by the camera layouts (`app/js/video/layouts.js`): the model's names start `sl` / `SL_`
+  and the designer's `ld` / `LD` (the sections above use the shipped names).
+- **A layout never applied isn't used.** `slPayload` skips a layout with `rev` 0, so a new layout, a template copy or
+  an imported layout is a draft until its first Apply to Live; the Display Manager lists it greyed out until then
+  (*New from a template* there copies, applies and chooses it in one step). The first Apply keeps no "version 0" in
+  `history`.
+- **Two cleaning passes on the way to a screen.** `slPublic` cleans the layout again (`slCleanBody`) before making the
+  public copy, so a layout put into `db.screenLayouts` without `migrate()` (a script, a damaged restore) is still
+  whitelisted, its private types still forced to confidence monitors, and its non-objects dropped (e2e "…even from a
+  malformed layout").
+- **Import is all or nothing.** A file whose layouts aren't all objects with `elements` (or an old Foldback's `boxes`)
+  is refused whole ("some of its layouts are damaged"), as are files over 2 MB, of another format, of a newer file
+  version, too deeply nested, or with more than 100 layouts. Prototype keys are dropped by `cleanJSON`.
+- **Background media type.** An output window can't look up whether a background's media is a video, so the designer
+  stores `background.video` when the media is chosen.
+- **The designer and other dialogs.** The designer is a full-window layer; dialogs and messages opened from it go
+  above it (`body:has(#laydes.open) #modal`). Opened from the Display Manager, the Display Manager's dialog is closed
+  while designing and opened again on the same output afterwards, so the designer's keys work.
+- **Stress test.** `npm run test:stress -- --outputs N` puts a layout on every other output (one per kind) and edits
+  and applies one every ten cycles; `--no-layouts` turns that off. The thresholds are unchanged.
+
+**Known limitations (1.38.0):**
+- Resizing a rotated element uses the pointer's movement in the element's own frame; the opposite corner can drift a
+  few pixels at large angles. Typing X, Y, width and height in the properties is exact.
+- The Stream window and the OBS page have no layouts (a *Livestream* output does).
+- Cameras show a placeholder in the designer and the Display Manager preview; they open only on the screens.
+- Group nesting is one level; multi-select resize isn't offered (align, distribute and numeric sizes are).
+- Fonts: a layout names fonts; a computer without them uses a similar one (the designer says which are missing).
+- Tested with simulated displays only; the hardware checks are in the release checklist, §5.
+

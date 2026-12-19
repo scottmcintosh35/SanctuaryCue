@@ -200,6 +200,39 @@ phone remote). What leaves the console is split (`outputs.js` `outPublicLive`, `
 - Privacy Lock, remotes, control links, scenes, OBS, Stream Deck and Companion are unchanged: none of them read notes
   or stage messages (the phone remote shows the notes' page number, as before).
 
+## Screen layouts (1.38)
+
+A screen layout is a design an output draws instead of its standard rendering. The plan, data model, file format and
+privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IMPLEMENTATION.md); in short:
+
+- **Code** (`app/js/layouts/`, classic scripts like the rest of the page; names start `sl` / `SL_` for the model and
+  `ld` / `LD` for the designer, because `lay*` belongs to the camera layouts in `app/js/video/layouts.js`):
+  `model.js` (schema 1, limits, `slClean` / `slCleanBody` / `slMigrate`, drafts and versions, `slPublic`,
+  `slPayload`, the `.sclayout` file), `templates.js` (16 built-in templates), `bindings.js` (what each element shows,
+  from the live state: `slBind`), `geometry.js` (snap, guides, align, distribute, resize, z-order, groups),
+  `history.js` (undo), `render.js` (`createLayoutView`: the one DOM renderer for output windows, the designer canvas
+  and the Display Manager preview), `library.js` (the library, assigning, Apply to Live, files), `designer*.js` (the
+  designer window, canvas and panels). `model.js`, `bindings.js`, `geometry.js` and `history.js` have no DOM and are
+  unit tested in `node:vm`.
+- **Data:** `db.screenLayouts` (cleaned by `migrate()` in every window, checked by `validate.js` in backups);
+  `db.outputs[i].layoutId` and `db.settings.screens[role].layoutId` say which output shows which ('' = standard).
+- **To the screens:** `livePayload()` adds `lays = {byOut: {outputId: key}, defs: {key: public copy}}`, made by
+  `slPayload` from **published** versions only (never a draft, never a layout not yet applied), one public copy per
+  layout and kind of output (`slPublic`: cleaned again, hidden elements and elements not for that kind removed,
+  sermon notes and stage messages removed for anything but a confidence monitor; cached by id, kind, version and
+  modification time). It then goes through `outPublicLive` / `outScrub` with the rest of the live state.
+- **Output windows:** `runOutput` (audience and livestream outputs: Output, Alternate output, the church's own) draws
+  the standard stage underneath (only its background: `slUnderLayout`) and the layout view above. Black and Output
+  off hide the layout; Privacy Lock on a livestream output destroys the layout view (its cameras and videos are
+  released) and draws the privacy screen as before. `runStageDisplay` (Foldbacks and confidence outputs) makes its
+  layout view with `allowPrivate: true`; its private elements read only what the main process sent that window
+  through `private-state` (`routePrivate` / `mayShow`, unchanged). The Stream window and the OBS page have no layouts.
+- **Rendering cost:** each element keeps a look key and a data key and is redrawn only when one changes; text is fitted
+  only when its words or box change; one video element per media file is decoded per window, others mirror it
+  through a canvas; one timer per view, only while a clock, countdown or `{plan}` / `{date}` text needs it; one
+  ResizeObserver; `destroy()` releases them, and camera pictures let go of their feed. The main process's load
+  estimate counts a layout's videos and cameras (`slOutputNeeds`).
+
 ## Remote server
 
 One HTTP server, off until something is switched on, port 18080 by default.

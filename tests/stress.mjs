@@ -47,7 +47,10 @@ const SAMPLE_MS = MINUTES >= 60 ? 60e3 : 15e3;
 // --only slides,cams,remote,reopen,unplug,block,lowdisk: just those actions (to find which one a measure follows)
 // --snapshots: heap snapshots of the windows at the end, in the results folder (large files)
 const SNAPSHOTS = process.argv.includes('--snapshots');
-const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs'];
+// --no-layouts (1.38): the outputs draw themselves; by default every other output shows a screen layout, and one of
+// them is edited and applied again now and then during the run
+const LAYOUTS = !process.argv.includes('--no-layouts');
+const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs', 'layouts'];
 const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
 if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -200,11 +203,16 @@ if (NOUTS) {
     const own = svc().items.find(i => i.type === 'song');
     for (let i = 0; i < ${NOUTS}; i++) { const o = outFromPreset(keys[i % keys.length], db.outputs, structuredClone(FB_PRESETS.preacher.boxes));
       if (o.source === 'own') o.ownItem = own.id; if (o.kind === 'audience' && i % 3 === 0) o.camera = 'main'; o.size = o.kind === 'audience' ? {w: 640, h: 360} : null; db.outputs.push(o); ids.push(o.id); }
+    // 1.38: screen layouts on every other output, one per kind of output (a clock and countdown on the pastor's)
+    if (${LAYOUTS}) { const tpl = {audience: 't-classic-worship', confidence: 't-pastor-confidence', stream: 't-livestream-lower-third'}, made = {};
+      ids.forEach((id, i) => { if (i % 2) return; const o = db.outputs.find(x => x.id === id);
+        const l = made[o.kind] ||= (() => { const n = slAdd(slTemplate(tpl[o.kind])); if (o.kind === 'audience') n.draft = {...slWorking(n), elements: [...slWorking(n).elements, {id: 'estress', type: 'text', x: 60, y: 40, w: 900, h: 90, style: {size: 60}, bind: {text: 'Welcome'}}]}; slPublish(n); return n; })();
+        o.layoutId = l.id; }); }
     save(); syncScreens(); ${W(300)}
     for (const id of ids) { await host.displayAssign(id, 'window'); }
     for (const id of ids) { await openOutputWin(id); ${W(400)} }
     ${W(3000)} return ids;`, 120000);
-  log(`outputs: ${outIds.length} opened`);
+  log(`outputs: ${outIds.length} opened${LAYOUTS ? ', every other one with a screen layout' : ''}`);
 }
 const outsOpen = () => inMain(`(() => process.mainModule.require('electron').BrowserWindow.getAllWindows().filter(w => !w.isDestroyed() && w.webContents.getURL().includes('view=out&id=')).length)()`);
 const outWin = {};   // DevTools connections to the outputs, made as needed
@@ -281,6 +289,9 @@ try {
       if (!outWin[id] || outWin[id].closed) outWin[id] = await windowOf(u => u.includes('id=' + id));
       if (outWin[id]) { event(`output ${id} blocked for 2 s`); const busy = outWin[id].run(`const t = Date.now(); while (Date.now() - t < 2000) {} return 1;`, 10000).catch(() => {});
         await sleep(300); const p = [await ping(), (await sleep(500), await ping()), (await sleep(500), await ping())]; await busy; blockPings.push(Math.max(...p)); } }
+    // 1.38: a screen layout edited and applied while the outputs show it (the draft, then Apply to Live)
+    if (NOUTS && LAYOUTS && ONLY.has('layouts') && cycle % 10 === 7) await page.run(`const l = (db.screenLayouts || []).find(x => slWorking(x).elements.some(e => e.id === 'estress')); if (!l) return 0;
+      const d = slEnsureDraft(l), e = d.elements.find(x => x.id === 'estress'); e.bind.text = 'Welcome ' + ${cycle}; e.x = 60 + (${cycle} % 5) * 20; slApply(l); return 1;`).catch(e => event('layout apply failed: ' + e.message));
     // near the end, once: the recording drive running low (the recording's own limits), then recording again
     if (ONLY.has('lowdisk') && !lowDiskDone && Date.now() > end - Math.min(4, MINUTES / 3) * 60e3) {
       lowDiskDone = true; event('recording drive low (simulated)');

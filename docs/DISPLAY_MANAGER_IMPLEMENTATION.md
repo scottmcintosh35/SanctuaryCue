@@ -224,3 +224,23 @@ All of it was tested with simulated displays only; section 5 of the release chec
 | `outScrub` passed content deeper than its limit unfiltered | Dropped past `OUT_MAX_DEPTH`, loops dropped | `outputs.js` | unit `outputs` |
 
 All with simulated displays; the checks on real monitors are in the release checklist, §5.
+
+## 12. 1.38.0: screen layouts on outputs
+
+The Layout Designer (`docs/LAYOUT_DESIGNER_IMPLEMENTATION.md`) adds one setting to every output and nothing to the
+display side.
+
+| Area | What changed | Where | Tested |
+|---|---|---|---|
+| Which layout an output shows | `layoutId` on the church's own outputs (checked by `outClean` with `OUT_LAYOUT_RE`) and on `db.settings.screens[role]` for the four built-in screens ('' = the standard rendering, as before). Libraries from 1.37 load unchanged; 1.37 ignores the field | `outputs.js`, `data.js` `migrate()` | unit `layouts-model`, e2e "library migrations" (unchanged) |
+| The output editor | **Layout**: Standard, an applied layout, or *New from a template*; Edit…, New…, Duplicate, Preview draft, Revert to standard; notes for a pending draft, a different shape (*Make a copy in this output's shape*) and private elements on a public output | `display-manager.js` `dmLayoutBlock` / `dmLayoutWire` | e2e "layout designer: layouts on outputs…" |
+| The preview | Draws the output's published layout (or its draft with *Preview draft*) over the background only, from the public live state; never private content | `dmPreview`, `dmPreviewLayout` | e2e (draft previewed, the screen unchanged) |
+| Opening the designer from the Display Manager | The Display Manager's dialog is closed while designing (dialogs from the designer go above it; its keys work) and opened again on the same output after | `designer.js` `openLayoutDesigner` / `ldClose` | e2e "layout designer: opens…" |
+| Load estimate | A layout's videos, current-slide elements and cameras count like the output's own (`slOutputNeeds` in `syncScreens`) | `screens.js` | |
+| Display placement, authorization, group copies, Foldback startup | **Unchanged.** No code in `desktop/` changed. A confidence output with a layout is placed, hidden, shown and sent `private-state` exactly as before | | e2e "layout designer: …a Foldback with a Pastor layout…", and every "displays 1.37…" test |
+
+**Precedence** (for users: USER-GUIDE, *Which wins*): Black / Output off, and Privacy Lock on livestream outputs, win
+over every element; the output's layer switches still apply inside its layout; the layout's canvas is scaled to fit
+the output's shape (its resolution or aspect, decided as in 1.37.1), keeping its own shape; an element's styling wins
+over the theme, and empty styling follows the output's theme; an output showing its own item feeds that item to its
+layout.
