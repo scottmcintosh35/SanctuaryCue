@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.38.1: Layout Designer reliability (unreleased)
+## 1.38.1: Layout Designer reliability (19 December 2026)
 
 A fix release for screen layouts. No new features; libraries, settings, layouts and backups from 1.38.0 (and earlier)
 load unchanged. Nothing in the main process (`desktop/`) changed: display placement, display authorization, the
@@ -34,7 +34,15 @@ private-content routing and the Foldbacks' hidden start from 1.37.0–1.37.4 are
   countdown, static text and announcements' own text are unchanged.
 - **Confidence monitors keep the words** when the operator clears them, as the standard Foldback does.
 
-**Tested** (one Windows 11 PC, simulated displays; no physical display was used): see below.
+**Tested** (one Windows 11 PC, simulated displays; no physical display was used):
+- Lint 0 errors; unit tests 178 passed (5 new); QR and release-file tests passed; security tests 37 unit and 10
+  end-to-end passed; end-to-end tests 86 passed (3 new, each failing on 1.38.0).
+- The installer and the portable copy built, and the release-file check passed on them.
+- 60-minute stress test, six outputs with layouts: 26 of 27 checks passed. **Not passed:** total memory of all
+  processes grew 236 MB an hour after warm-up (limit 200; 1.38.0's run: 86), almost all in the first half hour
+  (398 MB an hour, mostly the console window), 83 MB an hour in the second half. The six output windows were flat
+  (0.3 MB an hour, 496 elements throughout); no errors. One run only: a regression is not ruled out
+  ([issue #13](https://github.com/scottmcintosh35/SanctuaryCue/issues/13) tracks memory over long runs).
 
 ## 1.38.0: Screen layouts, the Layout Designer (19 December 2026)
 
