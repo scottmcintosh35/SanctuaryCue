@@ -1,0 +1,94 @@
+/* Screen layouts (1.38): the layout as screens draw it, and the Layout Designer. */
+.layhost{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4}
+body.out>.layhost,body.sd>.layhost{position:fixed}
+.laycv{position:absolute;left:0;top:0;transform-origin:0 0}
+.laybg{position:absolute;inset:0;overflow:hidden}
+.layel{position:absolute;transform-origin:50% 50%;box-sizing:border-box}
+.layin{position:absolute;inset:0;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column}
+.layel .laytxt{white-space:pre-wrap;overflow-wrap:break-word;width:100%}
+.layel .layph{opacity:.45;font-style:italic}
+.layph.laycam{align-items:center;justify-content:center;background:#20262f;color:#c9d2dc;font:600 40px "Segoe UI",sans-serif;opacity:.9;height:100%}
+.laymiss{display:flex;align-items:center;justify-content:center;height:100%;background:repeating-linear-gradient(45deg,#2a2f37 0 18px,#22262d 18px 36px);color:#e0b84d;font:600 34px "Segoe UI",sans-serif;text-align:center;padding:12px}
+.layel.lay-currentSlide .host{position:absolute;inset:0}
+.layel.lay-camera .layin>*{position:absolute;inset:0}
+.laylt{display:flex;flex-direction:column;justify-content:center;height:100%;padding:0 1.2em;background:rgba(12,16,24,.85);border-left:.35em solid var(--ac,#d9a441)}
+.laylt .l1{font-size:1em;font-weight:700}.laylt .l2{font-size:.62em;opacity:.85}
+.laytick{position:relative;height:100%;overflow:hidden;display:flex;align-items:center;white-space:nowrap}
+.laytkin{display:inline-block;padding-left:100%;animation:laytick linear infinite}
+@keyframes laytick{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+.laychd .cl1{display:flex;flex-wrap:wrap}.laychd .cs{display:inline-flex;flex-direction:column}.laychd .cs b{color:#ffd166;font-size:.7em}
+.laynotes{overflow:hidden;height:100%}.laynotes h4{margin:.2em 0;color:#ffd166}
+.layel.layhid{opacity:.25!important;outline:2px dashed #888}
+.layel.layna{opacity:.3!important;filter:grayscale(1)}
+body.sd.haslay .sdgrid,body.sd.haslay>.cbox{visibility:hidden}
+body.sd.haslay .sdoff:not([hidden]){visibility:visible;position:fixed;top:1vh;right:1vw;z-index:20;background:#d94848;color:#fff;padding:.3vh 1vw;border-radius:6px}
+
+/* the designer */
+#laydes{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
+#laydes.open{display:flex}
+#laydes .ldTop{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#laydes .ldTitle{margin-right:4px;white-space:nowrap}
+#ldName{width:200px}
+.ldState{font-size:12px;color:var(--dim);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ldState.draft{color:var(--acc)}
+.ldSep{width:1px;height:20px;background:var(--line);margin:0 2px}
+.ldZv{min-width:42px;font-size:12px}
+#laydes .ldTop label.chk{margin:0;font-size:12px;color:var(--text)}
+.ldBody{flex:1;display:grid;grid-template-columns:250px minmax(0,1fr) 310px;min-height:0}
+.ldLeft,.ldRight{background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.ldLeft{border-right:1px solid var(--line)}.ldRight{border-left:1px solid var(--line)}
+.ldTabs{display:flex}.ldTabs button{flex:1;border-radius:0;border-width:0 0 2px;background:transparent}.ldTabs button.on{border-bottom-color:var(--acc);color:var(--acc);background:transparent}
+#ldQ{margin:6px}
+.ldPane{overflow:auto;padding:0 8px 10px;flex:1}
+.ldPad{padding:8px}
+.ldAddGrid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.ldAddGrid button{text-align:left;font-size:12px;padding:5px 6px;display:flex;align-items:center;gap:5px}
+.ldDot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.ldCard{border:1px solid var(--line);border-radius:8px;padding:6px;margin:6px 0;background:var(--panel2);font-size:12px}
+.ldCard.on{border-color:var(--acc)}
+.ldCard b{display:block;margin-top:4px;font-size:13px}
+.ldThumb{background:#0b0d10;border-radius:5px;cursor:pointer}.ldThumb svg{display:block;width:100%;height:auto;max-height:140px}
+.ldDesc{margin:3px 0 5px}
+.ldBadge{background:var(--acc);color:#1a1206;border-radius:4px;padding:0 5px;font-size:11px}.ldBadge.priv{background:#d9534f;color:#fff}
+.ldEmptyList{border:1px dashed var(--line);border-radius:8px;margin:8px 0}
+.ldStage{position:relative;overflow:hidden;background:#2a2e35 radial-gradient(#353a42 1px,transparent 1px) 0 0/18px 18px;outline:none;touch-action:none}
+#ldCv{position:absolute;inset:0}
+#ldCv .layhost{pointer-events:auto;background:transparent;z-index:1}
+#ldCv .layel{cursor:move}
+.ldOv{position:absolute;inset:0;pointer-events:none;z-index:2}
+.ldFrame{position:absolute;outline:1px solid #000;box-shadow:0 0 0 1px #555,0 8px 40px rgba(0,0,0,.5)}
+.ldGrid{position:absolute;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px)}
+.ldSafe{position:absolute;border:1px dashed rgba(120,200,255,.55)}
+.ldSel{position:absolute;outline:2px solid #4fa3ff;transform-origin:50% 50%}.ldSel.locked{outline-color:#999;outline-style:dashed}
+.ldSelAll{position:absolute;outline:1px dashed #4fa3ff}
+.ldHand{position:absolute;transform-origin:50% 50%}
+.ldH{position:absolute;width:12px;height:12px;background:#fff;border:2px solid #4fa3ff;border-radius:2px;pointer-events:auto;margin:-6px 0 0 -6px}
+.h-nw{left:0;top:0;cursor:nwse-resize}.h-n{left:50%;top:0;cursor:ns-resize}.h-ne{left:100%;top:0;cursor:nesw-resize}.h-e{left:100%;top:50%;cursor:ew-resize}
+.h-se{left:100%;top:100%;cursor:nwse-resize}.h-s{left:50%;top:100%;cursor:ns-resize}.h-sw{left:0;top:100%;cursor:nesw-resize}.h-w{left:0;top:50%;cursor:ew-resize}
+.ldRot{position:absolute;left:50%;top:-34px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#4fa3ff;pointer-events:auto;cursor:grab}
+.ldRot::after{content:'';position:absolute;left:6px;top:14px;width:2px;height:20px;background:#4fa3ff}
+.ldGuide{position:absolute;background:#ff4fd8}.ldGuide.v{top:0;bottom:0;width:1px}.ldGuide.h{left:0;right:0;height:1px}
+.ldMarq{position:absolute;border:1px solid #4fa3ff;background:rgba(79,163,255,.12)}
+.ldEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;z-index:3}
+.ldEmpty>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px 32px;max-width:460px}
+.ldProps{overflow:auto;padding:8px 10px;flex:1 1 60%;min-height:120px}
+.ldProps input:not([type=checkbox]):not([type=color]):not([type=range]),.ldProps select,.ldProps textarea{width:100%}
+.ldProps input[type=range]{width:100%}
+.ldGeo{display:grid;grid-template-columns:repeat(3,1fr);gap:0 6px}
+.ldBtnGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin:6px 0}
+.ldLayersH{display:flex;justify-content:space-between;align-items:baseline;padding:6px 10px;border-top:1px solid var(--line);font-size:12px}
+.ldLayers{overflow:auto;padding:0 8px 8px;flex:1 1 40%;min-height:120px}
+.ldLayer{display:flex;align-items:center;gap:4px;padding:3px 4px;border-radius:5px;cursor:pointer;font-size:12px;border:1px solid transparent}
+.ldLayer.on{background:#24354d;border-color:#4fa3ff}.ldLayer.hid .ldLname{opacity:.5}.ldLayer.drop{border-top:2px solid var(--acc)}
+.ldLayer:focus-visible{outline:2px solid var(--acc)}
+.ldLname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ldIco{background:transparent;border:0;padding:0 2px;font-size:12px;width:20px}
+.ldKeys td{padding:2px 10px 2px 0}.ldKeys .kbd{display:inline;font-size:12px;color:var(--text)}
+#laydes .warn{color:#ffb347;font-size:12px;margin:4px 0}
+/* common Windows sizes: 1366×768 and 1280×720 at 100%, 1920×1080 at 150% (1280 wide), 125% (1536) */
+@media (max-width:1400px){.ldBody{grid-template-columns:210px minmax(0,1fr) 270px}#ldName{width:150px}.ldState{max-width:200px}}
+@media (max-width:1150px){.ldBody{grid-template-columns:180px minmax(0,1fr) 240px}.ldAddGrid{grid-template-columns:1fr}#laydes .ldTop{gap:4px}#laydes .ldTitle{display:none}}
+@media (max-height:700px){.ldLayers{flex-basis:30%}}
+/* Display Manager: an output's layout */
+.dmlay{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:8px;background:var(--panel2)}
+.dmlay .row{gap:4px;flex-wrap:wrap}

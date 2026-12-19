@@ -127,6 +127,10 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     if (info.playerState === ytLastState && !info.error && now - ytLast < 900) return; ytLast = now; ytLastState = info.playerState;
     rsend({type: 'ytInfo', info: {state: info.playerState ?? null, t: info.currentTime ?? null, d: info.duration ?? null, muted: info.muted ?? null, error: info.error ?? null}}); } : null;
   const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' && !copy ? 'play' : 'mute', onYt}); let ownNow = false, kindNow = '', followsLive = true;
+  // 1.38: a screen layout chosen for this output (L.lays, published versions only). The Stream window and the OBS
+  // page have none. Privacy Lock removes it (its cameras and videos are let go); Black and Output off hide it.
+  let lv = null;
+  const layId = variant === 'main' ? 'main' : alt ? 'alt' : custom ? outId : '';
   const onMsg = d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
     if (d.type === 'forget') return m.forget(d.id);
@@ -145,7 +149,13 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     followsLive = !ownNow && sameVideo(S.bg, d.live.bg);
     if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here
     SND.recSize = d.live.recSize || '1080';   // the Output can be recorded too (picture only)   // the stream's sound mix plays and records here
-    st.render(S);
+    const lay = layId ? slLayoutFor(d.live, layId) : null, isStream = stream || !!(custom && oc && oc.kind === 'stream');
+    if (lay && isStream && d.live.privacy) { if (lv) { lv.destroy(); lv = null; } return st.render(S); }   // Privacy Lock wins over every element
+    if (!lay) { if (lv) { lv.destroy(); lv = null; } return st.render(S); }
+    const covered = !!(S.black || d.live.outputOff);
+    st.render(covered ? S : slUnderLayout(S, lay, isStream));
+    lv ||= createLayoutView(document.body, {mediaURL: m.mediaURL, kind: isStream ? 'stream' : 'audience', plan: slPlanText});
+    lv.el.hidden = covered; if (!covered) lv.render(lay, S);
   };
   listen(onMsg);
   if (firstLive) onMsg(firstLive);
@@ -183,7 +193,7 @@ function runStageDisplay(outId = '', role = '', copy = false, firstLive = null){
       box.innerHTML = n.text.split('\n').map(l => /^#+\s/.test(l) ? `<h4>${esc(l.replace(/^#+\s*/, ''))}</h4>` : esc(l) + '\n').join(''); }
     const ph = Math.max(1, box.clientHeight * 0.88), pages = Math.max(1, Math.ceil((box.scrollHeight - box.clientHeight) / ph) + 1), pg = Math.min(n.page || 0, pages - 1);
     box.scrollTop = pg * ph; $('.sdnpg').textContent = pages > 1 ? `${pg + 1} / ${pages}${pg < pages - 1 ? '  ▼ more' : ''}` : '';
-    if (pages !== pagesSent && FB === 'foldback' && !copy) { pagesSent = pages; rsend({type: 'notesPages', n: pages}); } };
+    if (pages !== pagesSent && FB === 'foldback' && !copy && !lv) { pagesSent = pages; rsend({type: 'notesPages', n: pages}); } };
   window.addEventListener('resize', () => { notesKey = ''; drawNotes(); });
   const tick = () => { $('.clk').textContent = clockStr();
     if (S && S.timer) { const r = timerRemaining(S.timer); $('.tm').textContent = fmtTime(r); $('.tm').classList.toggle('neg', r < 0); $('.tl').textContent = S.timer.label || ''; }
@@ -198,6 +208,9 @@ function runStageDisplay(outId = '', role = '', copy = false, firstLive = null){
   // confidence monitor its own private part separately (only what its switches allow). The speaker notes are used
   // only for the slide they belong to (pk), as the two arrive by different ways.
   let priv = {notes: null, stageMsg: '', slideNotes: '', nextNotes: '', pk: ''}, lastLive = null;
+  // 1.38: a screen layout for this confidence monitor. Only here may its private elements (sermon notes, stage
+  // messages) draw, from `priv`: the part the main process sent this window because it may be seen where it is.
+  let lv = null; const layId = outId || (FB === 'foldback2' ? 'fb2' : 'fb1');
   const withPrivate = L => { const same = priv.pk && priv.pk === L.pk;
     return {...L, notes: priv.notes || null, stageMsg: priv.stageMsg || '',
       slide: L.slide && same && priv.slideNotes ? {...L.slide, notes: priv.slideNotes} : L.slide, next: L.next && same && priv.nextNotes ? {...L.next, notes: priv.nextNotes} : L.next}; };
@@ -226,10 +239,26 @@ function runStageDisplay(outId = '', role = '', copy = false, firstLive = null){
     if (f.chords && S.next && S.next.chords) { $('.nxt').innerHTML = chordHTML(S.next.chords); $('.nxt').classList.add('chd'); }
     else { $('.nxt').classList.remove('chd'); $('.nxt').textContent = S.next ? (S.next.cd ? sdText(S.next) : S.next.text || '[' + (S.next.label||'') + ']') : '— end —'; }
     const sm = f.stageMsg !== false ? S.stageMsg : '';
-    const m = $('.sdmsg'); m.style.display = sm ? '' : 'none'; m.textContent = sm || ''; drawNotes(); tick(); };
+    const m = $('.sdmsg'); m.style.display = sm ? '' : 'none'; m.textContent = sm || ''; drawNotes(); tick();
+    const lay = slLayoutFor(S, layId);
+    if (lv && (!lay || !lv.el.isConnected)) { lv.destroy(); lv = null; }
+    document.body.classList.toggle('haslay', !!lay);
+    if (lay) { lv ||= createLayoutView(document.body, {mediaURL: md.mediaURL, kind: 'confidence', allowPrivate: true, plan: slPlanText,
+      onNotesPages: FB === 'foldback' && !copy ? n => rsend({type: 'notesPages', n}) : null});
+      lv.render(lay, {...S, notes: f.notes !== false ? S.notes : null, stageMsg: sm || ''}); } };
   listen(onMsg);
   if (firstLive) onMsg(firstLive);
   document.addEventListener('dblclick', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}));
   rsend({type:'hello'});
 }
-
+// 1.38: the published layout an output uses, from the live state (null: the output draws itself as before).
+function slLayoutFor(L, id){ const r = L && L.lays; const k = r && r.byOut && r.byOut[id]; const l = k && r.defs && r.defs[k];
+  return l && l.canvas && Array.isArray(l.elements) ? l : null; }
+// What the screen's own stage draws under a layout: the live background (theme, item, camera layer) when the layout's
+// background is 'live', else nothing (the layout draws its own); never the words, alerts, logo or timer, which are the
+// layout's elements now. A livestream output keeps its key colour.
+function slUnderLayout(S, lay, stream){
+  const base = {...S, slide: null, clearText: true, lt: null, message: '', ticker: null, logo: {}, bug: {}, timer: {...(S.timer || {}), showOnOutput: false}};
+  return stream || lay.background.kind === 'live' ? base : {...base, clearBg: true, bgTr: null};
+}
+const slPlanText = p => { try { const ps = planState(p); return ps ? leftText(ps.left) + (ps.drift != null ? ' · ' + driftText(ps.drift) : '') : ''; } catch { return ''; } };

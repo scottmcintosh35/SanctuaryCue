@@ -48,7 +48,7 @@ function livePayload(){
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
     stream: {key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), privacy: privacyPayload(), recSize: recSizeCfg(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null,
-    pk: (live.itemId || '') + ':' + live.index};
+    pk: (live.itemId || '') + ':' + live.index, lays: slLivePayload()};   // 1.38: the published screen layouts the outputs use
 }
 /* --- 1.37.1: what every screen is sent, and what only the confidence monitors are sent ---
    The live state goes to every screen (BroadcastChannel, and postMessage to the windows the console opened) without
