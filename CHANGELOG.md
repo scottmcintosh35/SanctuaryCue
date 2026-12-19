@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.37.3: the operator's monitor, group copies, deep content (not released yet)
+## 1.37.3: the operator's monitor, group copies, deep content (19 December 2026)
 
 A targeted reliability update: no new features. Tested with **simulated** displays only; the checks on real monitors
 are in [the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Private outputs (1.37.3)").
