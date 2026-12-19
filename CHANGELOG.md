@@ -4,6 +4,45 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.37.4: Foldback windows follow the operator's monitor rules (not released yet)
+
+A small targeted fix: no new features. Tested with **simulated** displays only; the check on real monitors is in
+[the release checklist](docs/RELEASE_CHECKLIST.md) (§5, "Foldback (1.37.4)").
+
+### Fixed: Foldback and Foldback 2 could open on a projector Windows made primary
+- 1.37.3 kept the church's own private outputs off a projector that Windows made primary, but the built-in **Foldback**
+  and **Foldback 2** still opened by an older route: a Foldback with no display of its own was given a place on
+  whichever display Windows called primary, and shown at once. **With the operator's monitor unplugged and the projector
+  made primary, opening the screens showed both Foldbacks on the projector** (the new end-to-end test shows it with
+  1.37.3).
+- They now open the way the church's own private outputs do: **hidden first**, placed only on a display set for **The
+  operator** that SanctuaryCue is sure of and that is confirmed, and shown once their page is ready only if they may be
+  seen where they are. With no such display they stay hidden, and come back as windows when the operator's monitor is
+  back.
+- Pressing **▶ Screens** or *Open / move* with a Foldback already open no longer brings it to the front from the
+  console (that would show a hidden window); the main process places it instead. A private output's window shown by
+  anything where it may not be is hidden again at once.
+- Sermon notes, stage messages and speaker notes are sent to a private output's window only while it may be seen where
+  it is, and sent again when it is shown, for the church's own outputs and the Foldbacks alike.
+
+### Not changed
+- Output and Alternate output, display recovery, groups, recording, the remotes, OBS, cameras, libraries, backups and
+  display settings are unchanged.
+- The main process's memory outside JavaScript (1.37.3, "Investigated") is still being looked into, as its own
+  issue: [#13](https://github.com/scottmcintosh35/SanctuaryCue/issues/13).
+
+### Tests
+All on one Windows 11 PC with simulated displays.
+
+- ESLint: 0 errors. Unit tests: 151 passed.
+- End-to-end tests: **76 passed** (75 in 1.37.3). New: "displays 1.37.4…": with the operator's monitor unplugged and a
+  projector made primary, Foldback and Foldback 2 are opened, sent live content with a stage message, asked for again
+  from the console and placed again: neither is shown for a moment anywhere nor sent private content; when the
+  operator's monitor is back, both are windows on it and are sent their private content. With 1.37.3 the test fails
+  (both Foldbacks are shown on the projector); without the private-content check it fails too.
+- QR, release-file and security tests (9 passed): passed. No stress or endurance run: nothing on the paths they measure
+  changed beyond the check before sending private content.
+
 ## 1.37.3: the operator's monitor, group copies, deep content (19 December 2026)
 
 A targeted reliability update: no new features. Tested with **simulated** displays only; the checks on real monitors

@@ -45,6 +45,7 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | The operator's display (1.37.3): Windows makes a projector primary; no display set for the operator; an identical operator monitor that moved; the operator's monitor set once | unit `display-operator`; e2e "displays 1.37.3…" (fails with the 1.37.2 rule) | real displays (§5, *Private outputs 1.37.3*) |
 | Group copies recover after a guard, never when closing or no longer allowed (1.37.3) | e2e "displays 1.37.3…" (fails without the fix) | sleep / wake and resolution changes on real displays (§5) |
 | Public payloads past the depth limit, and loops, dropped (1.37.3) | unit `outputs`; e2e "displays 1.37.3…" (the live state's depth, nothing dropped) | |
+| Foldback and Foldback 2 open hidden, go only to a display set for the operator, are shown and sent private content only where they may be seen (1.37.4) | e2e "displays 1.37.4…" (fails with 1.37.3: both shown on the projector; fails without the private-content check) | real displays (§5, *Foldback 1.37.4*) |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
 | Camera freeze and reconnect, FFmpeg that can't start | e2e "network cameras recover…" | pulling a real camera's cable |
 | Subscriptions released, FFmpeg stopped, no listener build-up | e2e "network cameras over time…" | |
@@ -155,6 +156,10 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
   - [ ] A choir monitor on a group of two stage monitors: sleep and wake the PC, and change one stage monitor's
     resolution and back. Both stage monitors show it again afterwards (the copy too); set one of them to *Audience
     screens only*: the copy there goes dark and stays dark.
+- [ ] **Foldback (1.37.4), on real displays:** with Foldback and Foldback 2 switched on and set to *In a window*, unplug the
+  operator's monitor (or close the laptop lid) so the projector becomes the main display, then press **▶ Screens** (and
+  each Foldback's *Open / move*). Neither Foldback appears anywhere, not even for a moment (watch the projector, or film
+  it). Plug the monitor back: both appear as windows on it, with their notes and stage messages.
 - [ ] **Low disk with a recording (1.37.2):** record onto a drive with less free space than the recording plus 2 GB,
   stop it: it is kept as MKV and the log says copying it to MP4 needs more free space; nothing else fails for lack of
   space.

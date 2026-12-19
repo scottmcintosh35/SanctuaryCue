@@ -1025,6 +1025,62 @@ test('displays 1.37.3: when Windows makes a projector primary, private outputs a
   }
 });
 
+test('displays 1.37.4: Foldback and Foldback 2 opened after the operator\'s monitor is unplugged and Windows makes a projector primary are never shown or sent private content', async () => {
+  const WIN = `process.mainModule.require('./desktop/windows')`;
+  const fbWin = n => `require('electron').BrowserWindow.getAllWindows().find(x => /view=stage${n === 2 ? '&fb=2' : ''}$/.test(x.webContents.getURL()))`;
+  const restore = () => inMain(`(() => { const s = ${SCR}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; if (globalThis.__realPrim) s.getPrimaryDisplay = globalThis.__realPrim;
+    if (globalThis.__fbWatch) process.mainModule.require('electron').app.off('browser-window-created', globalThis.__fbWatch); globalThis.__fbWatch = null; return 1; })()`);
+  const fbState = n => inMain(`(() => { const s = ${SCR}, require = process.mainModule.require, w = ${fbWin(n)}; if (!w) return null;
+    const b = w.getBounds(), op = (globalThis.__realPrim || s.getPrimaryDisplay)().bounds, cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    return {visible: w.isVisible(), full: w.isFullScreen(), onOperator: cx >= op.x && cx < op.x + op.width && cy >= op.y && cy < op.y + op.height}; })()`);
+  try {
+    await page.run(`closeScreen('foldback'); closeScreen('foldback2'); const sc = db.settings.screens;
+      Object.assign(sc.foldback, {enabled: true, display: 'window'}); Object.assign(sc.foldback2, {enabled: true, display: 'window'}); save(); syncScreens(); ${W(1200)} return 1;`);
+    // every window made from now on is watched: any moment it is shown, and every private-state message it is sent
+    await inMain(`(() => { const s = ${SCR}, { app } = process.mainModule.require('electron');
+      globalThis.__fbShown = []; globalThis.__fbPriv = [];
+      globalThis.__fbWatch = (_e, w) => { const url = () => { try { return w.webContents.getURL(); } catch { return ''; } };
+        w.on('show', () => { const b = w.getBounds(); globalThis.__fbShown.push({url: url(), x: b.x, y: b.y, w: b.width, h: b.height}); });
+        const send = w.webContents.send.bind(w.webContents); w.webContents.send = (ch, ...a) => { if (ch === 'private-state') globalThis.__fbPriv.push(url()); return send(ch, ...a); }; };
+      app.on('browser-window-created', globalThis.__fbWatch); return 1; })()`);
+    // the operator's monitor is unplugged and Windows makes the projector primary
+    await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay();
+      globalThis.__realAll ||= s.getAllDisplays; globalThis.__realPrim ||= s.getPrimaryDisplay;
+      const pj = {id: 984, label: 'TEST PROJECTOR', bounds: {x: p.bounds.x + p.bounds.width + ${GAP}, y: p.bounds.y, width: 1280, height: 720}, workArea: {x: p.bounds.x + p.bounds.width + ${GAP}, y: p.bounds.y, width: 1280, height: 720}, size: {width: 1280, height: 720}, scaleFactor: 1, rotation: 0, internal: false};
+      s.getAllDisplays = () => [pj]; s.getPrimaryDisplay = () => pj; s.emit('display-removed', {}, p); return 1; })()`);
+    await sleep(1200);
+    // both built-in Foldbacks are opened now, live content with notes and a stage message goes out, the console asks
+    // for an open Foldback again (it used to focus it, which shows a hidden window), and the screens are placed again
+    await page.run(`openScreen('foldback'); openScreen('foldback2'); ${W(3000)}
+      const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); live.stageMsg = 'PRIVATE-STAGE-1374'; broadcast(); ${W(600)}
+      openScreen('foldback'); openScreen('foldback2'); ${W(800)} return 1;`);
+    await inMain(`(() => { ${WIN}.placeScreens('test: placed again without an operator display'); return 1; })()`);
+    await sleep(2000);
+    const pj = await inMain(`(() => { const s = ${SCR}; return s.getPrimaryDisplay().bounds; })()`);
+    for (const n of [1, 2]) {
+      const st = await fbState(n);
+      ok(st, `Foldback${n === 2 ? ' 2' : ''} was opened`);
+      eq(st.visible, false, `Foldback${n === 2 ? ' 2' : ''} stays hidden with no display set for the operator`);
+    }
+    const seen = await inMain(`(() => ({shown: globalThis.__fbShown.filter(x => /view=stage/.test(x.url) || !x.url), priv: globalThis.__fbPriv.filter(u => /view=stage/.test(u) || !u)}))()`);
+    eq(seen.shown, [], 'neither Foldback was shown for a moment, anywhere (the projector included: ' + JSON.stringify(pj) + ')');
+    eq(seen.priv, [], 'neither Foldback was sent private content while it may not be seen');
+    ok(/Foldback.*(kept hidden|was not shown)/.test(logText()), 'the log says why');
+    // the operator's monitor is back: both shown as windows there, and sent their private content then
+    await inMain(`(() => { const s = ${SCR}; s.getAllDisplays = globalThis.__realAll; s.getPrimaryDisplay = globalThis.__realPrim; s.emit('display-added', {}, s.getPrimaryDisplay()); return 1; })()`);
+    await sleep(3500);
+    for (const n of [1, 2]) {
+      const st = await fbState(n);
+      eq([st.visible, st.full, st.onOperator], [true, false, true], `Foldback${n === 2 ? ' 2' : ''} shown again as a window on the operator's monitor`);
+    }
+    const back = await inMain(`(() => globalThis.__fbPriv.filter(u => /view=stage/.test(u)).length)()`);
+    ok(back >= 2, 'both are sent their private content once they may be seen (' + back + ')');
+  } finally {
+    await restore();
+    await page.run(`closeScreen('foldback'); closeScreen('foldback2'); live.stageMsg = ''; const sc = db.settings.screens; sc.foldback.enabled = false; sc.foldback2.enabled = false; save(); syncScreens(); ${W(800)} return 1;`);
+  }
+});
+
 test('live state 1.37.1: public outputs are never sent sermon notes, stage messages or speaker notes; confidence monitors still show what they may', async () => {
   const NOTE = 'Sermon point: PRIVATE-NOTE-7731', MSG = 'PRIVATE-STAGE-4410', SPK = 'PRIVATE-SPEAKER-9924';
   try {
