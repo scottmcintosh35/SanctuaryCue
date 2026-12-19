@@ -2138,11 +2138,13 @@ test('closing the app saves a backup of the latest changes, and finishes a recor
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
   const rec = await page.run(`const a = await host.recStart(); ${W(2500)} return a;`);
   ok(rec.ok, 'recording before closing: ' + JSON.stringify(rec));
-  const f = fs.readdirSync(BKDIR).find(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)), before = fs.statSync(path.join(BKDIR, f)).mtimeMs;
+  // the backup is named for the day it is made: closing just after midnight writes a new day's file (CI failed so once)
+  const days = () => fs.readdirSync(BKDIR).filter(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)).map(n => ({ n, t: fs.statSync(path.join(BKDIR, n)).mtimeMs }));
+  const before = Math.max(...days().map(d => d.t));
   const said = await inMain(`(() => { const w = process.mainModule.require('electron').BrowserWindow.getAllWindows().find(x => /Worship Presentation/.test(x.getTitle())); if (!w) return 'none'; w.close(); return 'ok'; })()`);
   eq(said, 'ok', 'console window found');
   const end = Date.now() + 25000; let txt = '';
-  while (Date.now() < end) { await sleep(300); try { if (fs.statSync(path.join(BKDIR, f)).mtimeMs > before) { await sleep(300); txt = fs.readFileSync(path.join(BKDIR, f), 'utf8'); if (txt.includes('Saved when closing')) break; } } catch {} }
+  while (Date.now() < end) { await sleep(300); try { const d = days().find(x => x.t > before); if (d) { await sleep(300); txt = fs.readFileSync(path.join(BKDIR, d.n), 'utf8'); if (txt.includes('Saved when closing')) break; } } catch {} }
   ok(txt.includes('Saved when closing'), 'the backup made when closing has the latest change');
   let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
   ok(gone, 'the app closed after the backup');
