@@ -242,7 +242,27 @@ public copy per kind of output, the `.sclayout` file, schema-0 migration, the pr
 - **Stress test.** `npm run test:stress -- --outputs N` puts a layout on every other output (one per kind) and edits
   and applies one every ten cycles; `--no-layouts` turns that off. The thresholds are unchanged.
 
-**Known limitations (1.38.0):**
+**1.38.1 (reliability):**
+- `render.js`: media requests carry a token (`n.tok`, bumped by `releaseNode`), so a late answer is dropped whatever
+  the content key looks like (the preview's `|p` suffix had made every preview drop its media). `fetchURL` turns a
+  failing media store into "missing". Fit and looping are applied in place (`present`, `presKey`); the background's
+  file is reloaded only when its media changes. `slDrawKey` adds the settings an element's drawing depends on (QR
+  colours, ticker speed / size / width, lower-third accent, sermon-notes size and box) to its content key; the look
+  key includes the theme's font and colour for text types.
+- Shared video: `videos` holds `{v, owner, mirrors}` per media id; `releaseNode` on the owner hands the `<video>` to
+  a mirror (`handOver`: moved, same position, played) instead of freezing it. A mirror's draw loop reads the group's
+  current video and has a timer watchdog beside `requestVideoFrameCallback` (a moved, paused or uncomposited video
+  gives no callbacks). An element hidden on a screen releases its media (and hands its video on). `destroy()` stops
+  every loop and releases every video.
+- `receivers.js`: `slCovered` (Output off covers every output's layout; Black, the global one or a camera's, covers
+  every audience output's, own item included) and `slLayoutState` (`S.brand`: the logo for logo elements unless the
+  output's Logo layer is off). `bindings.js`: the live-timer countdown needs `showOnOutput` on audience and livestream
+  outputs (a confidence monitor passes `timer: null` when its Timer switch is off); `nextSlide` is a word type; a
+  confidence monitor's word elements ignore Clear text, as the standard Foldback does.
+- Tests: unit `layouts-editing` (timer, next slide, logo), `outputs` (`slCovered`, `slLayoutState`, Privacy Lock);
+  e2e "layouts 1.38.1: …" (three tests, each failing on 1.38.0).
+
+**Known limitations (1.38.0, still true in 1.38.1):**
 - Resizing a rotated element uses the pointer's movement in the element's own frame; the opposite corner can drift a
   few pixels at large angles. Typing X, Y, width and height in the properties is exact.
 - The Stream window and the OBS page have no layouts (a *Livestream* output does).

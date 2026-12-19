@@ -15,7 +15,7 @@ const deq = (a, b, m) => assert.deepEqual(plain(a), plain(b), ...(m ? [m] : []))
 const E = (type, bind = {}, style = {}) => G.slCleanEl({ type, bind, style });
 const live = { slide: { label: 'Verse 1', text: 'Amazing grace', chords: '[G]Amazing grace', ref: '' }, next: { label: 'Chorus', text: 'My chains are gone' },
   itemTitle: 'Amazing Grace', nextTitle: 'Amazing Grace', songInfo: 'Key G', message: 'Car ABC123', ticker: { text: 'Coffee after' }, lt: { l1: 'Pastor Sam', l2: 'Welcome' },
-  timer: { running: false, remaining: 90 }, logo: { mediaId: 'logo1', text: 'Our Church' }, notes: { text: 'SECRET NOTES', size: 100, page: 0 }, stageMsg: 'SECRET MESSAGE', cams: { main: { dev: { deviceId: 'd1' } } } };
+  timer: { running: false, remaining: 90, showOnOutput: true }, logo: { mediaId: 'logo1', text: 'Our Church' }, notes: { text: 'SECRET NOTES', size: 100, page: 0 }, stageMsg: 'SECRET MESSAGE', cams: { main: { dev: { deviceId: 'd1' } } } };
 
 test('bindings: each element shows its part of the live state', () => {
   const b = (e, S = live, c = {}) => G.slBind(e, S, { kind: 'audience', fmtTime: ms => `${Math.round(ms / 1000)}s`, chordHTML: t => `<i>${t}</i>`, ...c });
@@ -42,6 +42,33 @@ test('bindings respect the output layers: Words off empties the word elements; a
   const S = { ...live, clearText: true };
   for (const t of ['lyrics', 'scripture', 'scriptureRef', 'scriptureVersion', 'chords']) assert.equal(G.slBind(E(t), S, {}).text, '', t);
   assert.equal(G.slBind(E('announcement', { text: 'Hi' }), { ...live, message: '' }, {}).text, 'Hi');
+});
+
+test('1.38.1: a countdown on the live timer shows only where the timer may be shown; other countdowns as designed', () => {
+  const c = k => ({ kind: k, fmtTime: ms => `${Math.round(ms / 1000)}s`, cdText: () => '4:59' });
+  const hidden = { ...live, timer: { ...live.timer, showOnOutput: false } };
+  assert.equal(G.slBind(E('countdown', { mode: 'timer' }), hidden, c('audience')).text, '', 'operator hasn’t shown the timer (or the output’s Timer layer is off)');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer' }), hidden, c('stream')).text, '');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer' }), live, c('audience')).text, '90s');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer' }), hidden, c('confidence')).text, '90s', 'a confidence monitor shows the timer, as the Foldback does');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer' }), { ...live, timer: null }, c('confidence')).text, '', 'its own Timer switch off');
+  const t = new Date(2026, 11, 20, 10, 0, 0).getTime();
+  assert.equal(G.slBind(E('countdown', { mode: 'time', time: '10:30' }), hidden, { kind: 'audience', now: () => t, fmtTime: ms => ms / 60000 + 'm' }).text, '30m', 'a countdown to a time is independent');
+  assert.equal(G.slBind(E('countdown', { mode: 'slide' }), { ...hidden, slide: { cd: { to: 1 } } }, c('audience')).text, '4:59', 'a slide’s own countdown is independent');
+});
+
+test('1.38.1: Words off also empties the next slide; a confidence monitor keeps the words, as the Foldback does', () => {
+  const S = { ...live, clearText: true };
+  assert.equal(G.slBind(E('nextSlide'), S, { kind: 'audience' }).text, '');
+  assert.equal(G.slBind(E('lyrics'), S, { kind: 'confidence' }).text, 'Amazing grace');
+  assert.equal(G.slBind(E('nextSlide'), S, { kind: 'confidence' }).text, 'Chorus\nMy chains are gone');
+  assert.equal(G.slBind(E('text', { text: 'Welcome' }), S, { kind: 'audience' }).text, 'Welcome', 'a static text element stays');
+});
+
+test('1.38.1: logo elements follow the output’s logo (S.brand); its Logo layer off empties them', () => {
+  assert.equal(G.slBind(E('logo'), { ...live, logo: {}, brand: { logo: { mediaId: 'L2' } } }, {}).mediaId, 'L2', 'an own-item output keeps the logo in its layout');
+  const off = G.slBind(E('logo'), { ...live, brand: null }, {}); assert.equal(off.mediaId, ''); assert.equal(off.text, '');
+  assert.equal(G.slBind(E('logo'), live, {}).mediaId, 'logo1', 'without S.brand (previews), the live logo');
 });
 
 test('privacy: sermon notes, stage messages and speaker notes only in a confidence window allowed to show them', () => {

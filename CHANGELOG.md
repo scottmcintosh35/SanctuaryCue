@@ -4,6 +4,38 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.38.1: Layout Designer reliability (unreleased)
+
+A fix release for screen layouts. No new features; libraries, settings, layouts and backups from 1.38.0 (and earlier)
+load unchanged. Nothing in the main process (`desktop/`) changed: display placement, display authorization, the
+private-content routing and the Foldbacks' hidden start from 1.37.0–1.37.4 are as they were.
+
+**Fixed**
+- **Pictures and videos in previews.** The designer's canvas and the Display Manager's preview never showed a
+  picture or video element: the preview's content key ends in `|p`, which the check for a media file still being the
+  one asked for didn't expect. Each media request now carries a token; an answer for an earlier choice is dropped, so
+  quick changes end on the last one, shown once. A file the media store can't give is said ("Missing picture") rather
+  than left blank.
+- **Black covers every audience layout.** The global Black didn't cover a layout on an output showing its own item
+  (a lobby loop), as the user guide says it does. Black and Output off now hide every audience output's layout and
+  black its stage, own item included (a camera's black too). Livestream outputs are unchanged: Output off covers
+  them, Privacy Lock replaces the whole layout, Black removes their words as the Stream window's.
+- **Changes show at once.** A picture's, video's or logo's fit, a video's looping, QR colours, ticker speed and size,
+  the lower-third accent, sermon-notes size and pagination, and the theme's font and colour (for text left on the
+  theme) didn't update until something else changed. Fit and looping now change in place, without loading the file
+  again or restarting the video; the others redraw only that element.
+- **A video shown twice.** Two elements showing one video share its decoder. When the decoding element was deleted,
+  replaced or hidden, the other froze. The video now moves to the other element, playing where it was; a view that is
+  closed lets go of its videos and stops drawing frames.
+- **The output's switches inside its layout.** A countdown on the live timer now shows only where the timer may be
+  shown (the operator's *Show on output* and the output's *Timer* switch on audience and livestream outputs; a
+  confidence monitor's own *Timer* switch). *Words* off also empties *Next slide*. Logo elements follow the output's
+  *Logo* switch, and an output showing its own item keeps its logo element. Countdowns to a time or a slide's own
+  countdown, static text and announcements' own text are unchanged.
+- **Confidence monitors keep the words** when the operator clears them, as the standard Foldback does.
+
+**Tested** (one Windows 11 PC, simulated displays; no physical display was used): see below.
+
 ## 1.38.0: Screen layouts, the Layout Designer (19 December 2026)
 
 A feature release: a visual designer for what each output shows. Outputs that aren't given a layout draw themselves

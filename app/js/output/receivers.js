@@ -128,7 +128,8 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     rsend({type: 'ytInfo', info: {state: info.playerState ?? null, t: info.currentTime ?? null, d: info.duration ?? null, muted: info.muted ?? null, error: info.error ?? null}}); } : null;
   const st = createStage(hostEl, m.mediaURL, {yt: variant === 'main' && !copy ? 'play' : 'mute', onYt}); let ownNow = false, kindNow = '', followsLive = true;
   // 1.38: a screen layout chosen for this output (L.lays, published versions only). The Stream window and the OBS
-  // page have none. Privacy Lock removes it (its cameras and videos are let go); Black and Output off hide it.
+  // page have none. Privacy Lock removes it (its cameras and videos are let go); Black and Output off hide it, also on
+  // an output showing its own item (1.38.1: the global Black covers every audience layout, as documented).
   let lv = null;
   const layId = variant === 'main' ? 'main' : alt ? 'alt' : custom ? outId : '';
   const onMsg = d => {
@@ -152,10 +153,10 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     const lay = layId ? slLayoutFor(d.live, layId) : null, isStream = stream || !!(custom && oc && oc.kind === 'stream');
     if (lay && isStream && d.live.privacy) { if (lv) { lv.destroy(); lv = null; } return st.render(S); }   // Privacy Lock wins over every element
     if (!lay) { if (lv) { lv.destroy(); lv = null; } return st.render(S); }
-    const covered = !!(S.black || d.live.outputOff);
-    st.render(covered ? S : slUnderLayout(S, lay, isStream));
+    const covered = slCovered(S, d.live, isStream);
+    st.render(covered ? (isStream ? S : {...S, black: true}) : slUnderLayout(S, lay, isStream));
     lv ||= createLayoutView(document.body, {mediaURL: m.mediaURL, kind: isStream ? 'stream' : 'audience', plan: slPlanText});
-    lv.el.hidden = covered; if (!covered) lv.render(lay, S);
+    lv.el.hidden = covered; if (!covered) lv.render(lay, slLayoutState(S, d.live, variant, oc));
   };
   listen(onMsg);
   if (firstLive) onMsg(firstLive);
@@ -245,7 +246,7 @@ function runStageDisplay(outId = '', role = '', copy = false, firstLive = null){
     document.body.classList.toggle('haslay', !!lay);
     if (lay) { lv ||= createLayoutView(document.body, {mediaURL: md.mediaURL, kind: 'confidence', allowPrivate: true, plan: slPlanText,
       onNotesPages: FB === 'foldback' && !copy ? n => rsend({type: 'notesPages', n}) : null});
-      lv.render(lay, {...S, notes: f.notes !== false ? S.notes : null, stageMsg: sm || ''}); } };
+      lv.render(lay, {...S, notes: f.notes !== false ? S.notes : null, stageMsg: sm || '', timer: f.timer ? S.timer : null, brand: {logo: S.logo, bug: S.bug}}); } };
   listen(onMsg);
   if (firstLive) onMsg(firstLive);
   document.addEventListener('dblclick', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}));
@@ -254,6 +255,17 @@ function runStageDisplay(outId = '', role = '', copy = false, firstLive = null){
 // 1.38: the published layout an output uses, from the live state (null: the output draws itself as before).
 function slLayoutFor(L, id){ const r = L && L.lays; const k = r && r.byOut && r.byOut[id]; const l = k && r.defs && r.defs[k];
   return l && l.canvas && Array.isArray(l.elements) ? l : null; }
+// 1.38.1: is an output's layout covered? Output off covers every output's; on an audience output, Black (the global
+// one, also over an output showing its own item, and a camera's black) covers it. A livestream output keeps its
+// layout on Black (its words go, as the Stream window's do); Privacy Lock replaces it before this is asked.
+function slCovered(S, live, stream){ return !!(live.outputOff || (!stream && (S.black || live.black))); }
+// 1.38.1: the state a layout's elements read: the screen's, plus the church's logo for logo elements unless the
+// output's Logo layer is off (an output showing its own item, or a livestream output, has no logo in its own
+// rendering but its layout's logo element still shows it).
+function slLayoutState(S, live, variant, oc){
+  const a = variant === 'custom' ? {showLogo: !(oc && oc.layers && oc.layers.logo === false)} : variant === 'alt' ? (live.screens && live.screens.alt) || {} : {};
+  return {...S, brand: a.showLogo === false ? null : {logo: live.logo, bug: live.bug}};
+}
 // What the screen's own stage draws under a layout: the live background (theme, item, camera layer) when the layout's
 // background is 'live', else nothing (the layout draws its own); never the words, alerts, logo or timer, which are the
 // layout's elements now. A livestream output keeps its key colour.

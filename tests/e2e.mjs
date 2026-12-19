@@ -2538,6 +2538,140 @@ test('layout designer: a Foldback with a Pastor layout opened while the operator
   }
 });
 
+test('layouts 1.38.1: pictures and videos show in the designer and Display Manager previews; a missing file is said; quick changes end on the last choice', async () => {
+  try {
+    const r = await page.run(`await importStock(); const imgs = db.media.filter(m => m.type === 'image'), vid = db.media.find(m => m.type === 'video');
+      const l = slAdd(null, 'Media preview'); openLayoutDesigner(l.id); ${W(400)}
+      const node = id => document.querySelector('#ldCv .layel[data-id="' + id + '"]');
+      const ok = id => { const i = node(id) && node(id).querySelector('img'); return !!(i && i.complete && i.naturalWidth > 0); };
+      ldAdd('image'); const im = LD.sel[0]; ldSetEl(im, e => { e.bind.mediaId = imgs[0].id; }); ${W(1500)}
+      const picture = ok(im);
+      ldAdd('video'); const vd = LD.sel[0]; ldSetEl(vd, e => { e.bind.mediaId = vid.id; }); ${W(2500)}
+      const v = node(vd).querySelector('video'), video = !!(v && v.readyState >= 2 && !v.paused);
+      ldSetEl(im, e => { e.bind.mediaId = 'missing-file-1'; }); ${W(800)}
+      const missing = node(im).innerText;
+      // four changes before any file arrives: the last one wins, shown once
+      for (const m of [imgs[1], imgs[2], imgs[1], imgs[3]]) ldSetEl(im, e => { e.bind.mediaId = m.id; });
+      ${W(1500)} const shown = [...node(im).querySelectorAll('img')].map(i => i.src), want = await opMediaURL(imgs[3].id);
+      // the Display Manager's preview of the same draft, on an output using it
+      const over = outFromPreset('overflow', db.outputs); db.outputs.push(over); save(); slApply(l); slAssign(over.id, l.id); await ldClose();
+      await openDisplayManager(over.id); ${W(1200)} document.querySelector('#dmLayPv').click(); ${W(3000)}
+      const pv = document.querySelector('#dmPv'), pi = pv.querySelector('.layhost img'), pvid = pv.querySelector('.layhost video');
+      const dm = {img: !!(pi && pi.complete && pi.naturalWidth > 0), video: !!(pvid && pvid.readyState >= 2)};
+      document.querySelectorAll('#modal.open [data-x]').forEach(b => b.click());
+      return {picture, video, missing, shown, want, dm};`, 40000);
+    ok(r.picture, 'the designer shows the picture');
+    ok(r.video, 'the designer shows the video, playing');
+    ok(/Missing picture/.test(r.missing), 'a missing picture is said: ' + r.missing);
+    eq(r.shown, [r.want], 'after quick changes, only the last picture is shown');
+    ok(r.dm.img && r.dm.video, 'the Display Manager previews the picture and the video: ' + JSON.stringify(r.dm));
+  } finally { await page.run(layClean); }
+});
+
+test('layouts 1.38.1: fit, looping, QR colours, ticker, lower-third accent, sermon-notes size and the theme update at once without loading media again; a video shown twice survives losing its decoder', async () => {
+  const r = await page.run(`await importStock(); const img = db.media.find(m => m.type === 'image'), vid = db.media.find(m => m.type === 'video');
+    const hostEl = document.createElement('div'); hostEl.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:540px;z-index:-1'; document.body.appendChild(hostEl);
+    let draws = 0; const di = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function(...a){ draws++; return di.apply(this, a); };
+    const v = createLayoutView(hostEl, {mediaURL: opMediaURL, kind: 'confidence', allowPrivate: true});
+    const E = (id, type, x, y, style = {}, bind = {}, more = {}) => ({id, type, x, y, w: 600, h: 340, style, bind, outputs: ['confidence'], ...more});
+    let els = [E('img1', 'image', 0, 0, {fit: 'cover'}, {mediaId: img.id}), E('vid1', 'video', 640, 0, {fit: 'cover'}, {mediaId: vid.id, loop: true}),
+      E('vid2', 'video', 1280, 0, {fit: 'cover'}, {mediaId: vid.id, loop: true}), E('qr1', 'qr', 0, 360, {color: '#000000', bgColor: '#ffffff'}, {text: 'https://example.org'}),
+      E('tk1', 'ticker', 640, 360, {speed: 'slow', size: 40}, {text: 'Coffee after the service', live: false}), E('lt1', 'lowerThird', 1280, 360, {accent: '#ff0000'}),
+      E('sn1', 'sermonNotes', 0, 720, {size: 100}), E('ly1', 'lyrics', 640, 720, {size: 60})];
+    const body = () => ({canvas: {w: 1920, h: 1080}, background: {kind: 'color', color: '#000000'}, elements: els.map((e, i) => slCleanEl(e, i))});
+    const S = th => ({slide: {text: 'Amazing grace'}, theme: th, lt: {l1: 'Pastor Sam', l2: 'Welcome'}, notes: {text: 'Point\\n'.repeat(120), size: 100, page: 0}});
+    v.render(body(), S({font: 'Georgia', color: '#ff0000'})); ${W(3500)}
+    const n = id => v.node(id), q = (id, s) => n(id).querySelector(s);
+    const before = {img: q('img1', 'img'), vid: q('vid1', 'video'), videos: hostEl.querySelectorAll('video').length, mirror: !!q('vid2', 'canvas'),
+      tick: parseFloat(q('tk1', '.laytkin').style.animationDuration)};
+    const t0 = before.vid.currentTime;
+    const set = (id, f) => { const e = els.find(x => x.id === id); f(e); };
+    set('img1', e => { e.style.fit = 'contain'; }); set('vid1', e => { e.bind.loop = false; e.style.fit = 'contain'; });
+    set('qr1', e => { e.style.color = '#ff0000'; e.style.bgColor = '#00ff00'; }); set('tk1', e => { e.style.speed = 'fast'; e.style.size = 60; });
+    set('lt1', e => { e.style.accent = '#00ff00'; }); set('sn1', e => { e.style.size = 80; });
+    v.render(body(), S({font: 'Arial', color: '#00ff00'})); ${W(600)}
+    const after = {sameImg: q('img1', 'img') === before.img, imgFit: before.img.style.objectFit, sameVid: q('vid1', 'video') === before.vid, loop: before.vid.loop,
+      vidFit: before.vid.style.objectFit, kept: before.vid.currentTime >= t0, qr: [q('qr1', 'rect').getAttribute('fill'), q('qr1', 'path').getAttribute('fill')],
+      tickSize: q('tk1', '.laytkin').style.fontSize, tick: parseFloat(q('tk1', '.laytkin').style.animationDuration), accent: q('lt1', '.laylt').style.getPropertyValue('--ac'),
+      notes: q('sn1', '.laynotes').style.fontSize, ly: [getComputedStyle(n('ly1').firstElementChild).color, n('ly1').firstElementChild.style.fontFamily]};
+    // the element decoding the shared video is deleted: the other one takes the video over, still playing, where it was
+    const tBefore = before.vid.currentTime; els = els.filter(e => e.id !== 'vid1'); v.render(body(), S({font: 'Arial', color: '#00ff00'})); ${W(1500)}
+    const v2 = q('vid2', 'video');
+    const handed = {video: !!v2, same: v2 === before.vid, playing: !!(v2 && !v2.paused), on: !!(v2 && v2.currentTime >= tBefore), canvas: !!q('vid2', 'canvas'), videos: hostEl.querySelectorAll('video').length, stats: v._stats().videos};
+    // shown again by a new element, it is drawn from vid2's decoder; then vid2 is hidden: the new one takes it over
+    els.push(E('vid3', 'video', 1280, 720, {fit: 'cover'}, {mediaId: vid.id})); v.render(body(), S({font: 'Arial', color: '#00ff00'})); ${W(1500)}
+    const mirror3 = {canvas: !!q('vid3', 'canvas'), drawn: q('vid3', 'canvas') ? q('vid3', 'canvas').width > 0 : false};
+    set('vid2', e => { e.hidden = true; }); v.render(body(), S({font: 'Arial', color: '#00ff00'})); ${W(1500)}
+    const v3 = q('vid3', 'video'), hid = {video: !!v3, playing: !!(v3 && !v3.paused), videos: hostEl.querySelectorAll('video').length};
+    // destroyed: the video lets go of its file and no frames are drawn any more
+    const last = v3; v.destroy(); const d0 = draws; ${W(800)}
+    const gone = {draws: draws - d0, src: last ? last.getAttribute('src') : null, paused: last ? last.paused : true, left: hostEl.querySelectorAll('video,canvas').length};
+    CanvasRenderingContext2D.prototype.drawImage = di; hostEl.remove();
+    return {before: {videos: before.videos, mirror: before.mirror, tick: before.tick}, after, handed, mirror3, hid, gone};`, 40000);
+  eq([r.before.videos, r.before.mirror], [1, true], 'one video decoded for two elements, the second drawn from it');
+  ok(r.after.sameImg && r.after.imgFit === 'contain', 'picture fit changed in place: ' + JSON.stringify(r.after));
+  ok(r.after.sameVid && r.after.loop === false && r.after.vidFit === 'contain' && r.after.kept, 'video fit and looping changed in place, still where it was');
+  eq(r.after.qr, ['#00ff00', '#ff0000'], 'QR colours');
+  ok(r.after.tickSize === '60px' && r.after.tick < r.before.tick, `ticker size and speed (${r.before.tick}s → ${r.after.tick}s)`);
+  eq(r.after.accent, '#00ff00', 'lower-third accent'); eq(r.after.notes, '80px', 'sermon notes size');
+  ok(r.after.ly[0] === 'rgb(0, 255, 0)' && /Arial/.test(r.after.ly[1]), 'text left on the theme follows a theme change: ' + r.after.ly);
+  ok(r.handed.video && r.handed.same && r.handed.playing && r.handed.on && !r.handed.canvas && r.handed.videos === 1 && r.handed.stats === 1, 'the copy took the video over, playing on: ' + JSON.stringify(r.handed));
+  ok(r.mirror3.canvas && r.mirror3.drawn, 'a new copy draws the moved video');
+  ok(r.hid.video && r.hid.playing && r.hid.videos === 1, 'hidden on a screen, the decoder moves to the copy still shown: ' + JSON.stringify(r.hid));
+  ok(r.gone.draws === 0 && !r.gone.src && r.gone.paused && r.gone.left === 0, 'destroyed: no frames drawn, the video let go: ' + JSON.stringify(r.gone));
+});
+
+test('layouts 1.38.1: Black and Output off cover layouts on every audience output, its own item included; Words, alerts, logo and timer switches work inside layouts', async () => {
+  try {
+    const ids = await page.run(`const l = slAdd(null, 'Layers'); const d = slEnsureDraft(l);
+      d.elements = [{type: 'lyrics', x: 0, y: 0, w: 1920, h: 400}, {type: 'logo', x: 0, y: 420, w: 600, h: 200}, {type: 'countdown', x: 640, y: 420, w: 600, h: 200, bind: {mode: 'timer'}},
+        {type: 'announcement', x: 1280, y: 420, w: 640, h: 200, bind: {text: 'STATIC-ANN-1'}}, {type: 'text', x: 0, y: 640, w: 900, h: 200, bind: {text: 'STATIC-TEXT-1'}},
+        {type: 'nextSlide', x: 960, y: 640, w: 960, h: 400}].map((e, i) => slCleanEl(e, i));
+      slApply(l); db.settings.logoMediaId = ''; db.settings.churchName = 'CHURCH-NAME-X';
+      const over = outFromPreset('overflow', db.outputs); db.outputs.push(over);
+      const lob = outFromPreset('lobby', db.outputs); lob.ownItem = svc().items.find(i => i.type === 'text').id; db.outputs.push(lob);
+      save(); syncScreens(); for (const o of [over, lob]) { await host.displayAssign(o.id, 'window'); await openOutputWin(o.id); }
+      slAssign(over.id, l.id); slAssign(lob.id, l.id);
+      live.timer = {...live.timer, remaining: 125, running: false, showOnOutput: true}; live.message = 'LIVE-ALERT-1';
+      const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); ${W(2500)}
+      return {over: over.id, lob: lob.id, words: live.slides[0].text.split('\\n')[0].toLowerCase(), next: live.slides[1].text.split('\\n')[0].toLowerCase(), timer: fmtTime(125000),
+        own: (svc().items.find(i => i.type === 'text').slides || [{}])[0].text || ''};`, 30000);
+    const over = await connect(u => u.includes('id=' + ids.over)), lob = await connect(u => u.includes('id=' + ids.lob));
+    const seen = c => c.run(`${W(200)} return document.body.innerText.toLowerCase();`);
+    let t = await seen(over);
+    for (const [what, s] of [['words', ids.words], ['next slide', ids.next], ['logo', 'church-name-x'], ['timer', ids.timer.toLowerCase()], ['alert', 'live-alert-1'], ['static text', 'static-text-1']])
+      ok(t.includes(s), `overflow shows the ${what} (${s}): ${t.slice(0, 120)}`);
+    t = await seen(lob);
+    ok(!t.includes('live-alert-1') && t.includes('static-ann-1'), 'lobby (alerts off): the announcement keeps its own text, not the live alert');
+    ok(!t.includes(ids.timer.toLowerCase()), 'lobby (timer off): no live timer');
+    ok(t.includes('church-name-x'), 'lobby (its own item): the logo element still shows the logo');
+    ok(!t.includes(ids.words), 'lobby: not the service\'s words');
+    // the global Black, then Output off: both outputs' layouts (and the lobby's own item) are covered
+    for (const [name, on, offJs] of [['Black', `live.black = true; broadcast();`, `live.black = false; broadcast();`], ['Output off', `toggleOutput();`, `toggleOutput();`]]) {
+      await page.run(`${on} ${W(1200)} return 1;`);
+      for (const [k, c] of [['overflow', over], ['lobby', lob]]) {
+        // the layout is hidden, and the screen's black layer covers what its own stage draws (the lobby's own item too)
+        const s = await c.run(`const h = document.querySelector('.layhost'), b = document.querySelector('.blackL');
+          return {hidden: !h || h.hidden, black: !!b && getComputedStyle(b).opacity === '1' && getComputedStyle(b.parentElement).display !== 'none'};`);
+        ok(s.hidden && s.black, `${name} covers the ${k} layout${k === 'lobby' ? ' and its own item' : ''}: ${JSON.stringify(s)}`);
+      }
+      await page.run(`${offJs} ${W(1200)} return 1;`);
+      ok((await seen(over)).includes('static-text-1'), `${name} off: the layout is back`);
+    }
+    // the overflow output's own switches, inside its layout
+    await page.run(`const o = db.outputs.find(x => x.id === ${lit(ids.over)}); o.layers = {...(o.layers || {}), slide: false, logo: false, timer: false, alerts: false}; save(); syncScreens(); broadcast(); ${W(1500)} return 1;`);
+    t = await seen(over);
+    ok(!t.includes(ids.words) && !t.includes(ids.next), 'Words off: no words, no next slide');
+    ok(!t.includes('church-name-x'), 'Logo off: no logo'); ok(!t.includes(ids.timer.toLowerCase()), 'Timer off: no timer');
+    ok(!t.includes('live-alert-1') && t.includes('static-ann-1'), 'Audience alerts off: the announcement\'s own text');
+    ok(t.includes('static-text-1'), 'a static text element is unchanged');
+    // the timer hidden by the operator hides it on outputs that would show it
+    await page.run(`const o = db.outputs.find(x => x.id === ${lit(ids.over)}); o.layers = {...o.layers, timer: true}; live.timer.showOnOutput = false; save(); syncScreens(); broadcast(); ${W(1200)} return 1;`);
+    ok(!(await seen(over)).includes(ids.timer.toLowerCase()), 'timer not shown on output: the countdown on the live timer is empty');
+    over.close(); lob.close();
+  } finally { await page.run(`live.black = false; if (live.outputOff) toggleOutput(); live.message = ''; live.timer.showOnOutput = false; db.settings.churchName = ''; broadcast(); return 1;`); await page.run(layClean); }
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

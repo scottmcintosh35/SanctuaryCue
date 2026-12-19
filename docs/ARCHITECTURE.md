@@ -223,7 +223,7 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   modification time). It then goes through `outPublicLive` / `outScrub` with the rest of the live state.
 - **Output windows:** `runOutput` (audience and livestream outputs: Output, Alternate output, the church's own) draws
   the standard stage underneath (only its background: `slUnderLayout`) and the layout view above. Black and Output
-  off hide the layout; Privacy Lock on a livestream output destroys the layout view (its cameras and videos are
+  off hide the layout (`slCovered`: on every audience output, one showing its own item included; 1.38.1); Privacy Lock on a livestream output destroys the layout view (its cameras and videos are
   released) and draws the privacy screen as before. `runStageDisplay` (Foldbacks and confidence outputs) makes its
   layout view with `allowPrivate: true`; its private elements read only what the main process sent that window
   through `private-state` (`routePrivate` / `mayShow`, unchanged). The Stream window and the OBS page have no layouts.

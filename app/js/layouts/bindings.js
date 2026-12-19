@@ -6,7 +6,7 @@
    Privacy: the two private types answer only when ctx.allowPrivate (set only by runStageDisplay, in a window the main
    process sent the private part to) and ctx.kind === 'confidence'; anywhere else they are empty whatever S holds.
    Speaker notes on a slide without words are likewise shown only with ctx.allowPrivate. No page access: unit tested. --- */
-const SL_WORD_TYPES = new Set(['lyrics', 'scripture', 'scriptureRef', 'scriptureVersion', 'chords']);
+const SL_WORD_TYPES = new Set(['lyrics', 'scripture', 'scriptureRef', 'scriptureVersion', 'chords', 'nextSlide']);
 function slTokens(t, S, ctx){
   const church = (S.logo && S.logo.text) || (S.bug && S.bug.text) || '';
   return String(t || '').replace(/\{(item|next|info|church|plan|date)\}/g, (_, k) => k === 'item' ? S.itemTitle || '' : k === 'next' ? S.nextTitle || ''
@@ -26,7 +26,9 @@ function slCountdown(b, S, ctx){
   if (b.mode === 'slide') return S.slide && S.slide.cd && ctx.cdText ? ctx.cdText(S.slide.cd) : '';
   if (b.mode === 'time') { const [h, m] = String(b.time || '10:30').split(':').map(Number), d = new Date(now); d.setHours(h, m, 0, 0);
     const left = +d - now; return left > 0 ? fmt(Math.ceil(left / 1000) * 1000) : b.endText || fmt(0); }
-  const t = S.timer; if (!t) return '';
+  // the live timer: on an audience or livestream output only while it's shown there (the operator's "Show on output"
+  // and the output's Timer layer, both in showOnOutput); a confidence monitor's own Timer switch removes S.timer
+  const t = S.timer; if (!t || (ctx.kind !== 'confidence' && !t.showOnOutput)) return '';
   return fmt(t.running ? t.endAt - now : (+t.remaining || 0) * 1000);
 }
 function slClock(st, ctx){
@@ -36,7 +38,9 @@ function slClock(st, ctx){
 // ctx: {kind, allowPrivate, now, fmtTime, cdText, chordHTML, plan, date}
 function slBind(e, S, ctx = {}){
   S = S || {}; const b = e.bind || {}, st = e.style || {}, sl = S.slide || null, priv = !!ctx.allowPrivate && ctx.kind === 'confidence';
-  const words = !S.clearText && !(S.theme && S.theme.hideText);
+  // Words off / Clear text empty the word elements on audience and livestream outputs; a confidence monitor keeps
+  // showing the words, as the standard Foldback does (1.38.1)
+  const words = ctx.kind === 'confidence' || (!S.clearText && !(S.theme && S.theme.hideText));
   const T = text => ({key: 't' + text, text});
   if (SL_WORD_TYPES.has(e.type) && !words) return T('');
   switch (e.type) {
@@ -54,7 +58,8 @@ function slBind(e, S, ctx = {}){
       return T(b.label !== false && n.label && n.text ? `${n.label}\n${w}` : w); }
     case 'chords': { if (!sl) return T(''); if (sl.chords && ctx.chordHTML) return {key: 'h' + sl.chords, html: ctx.chordHTML(sl.chords)}; return T(slSlideWords(sl, ctx)); }
     case 'lowerThird': { const lt = S.lt && (S.lt.l1 || S.lt.l2) ? S.lt : null; return lt ? {key: 'l' + lt.l1 + '|' + lt.l2, lt: {l1: lt.l1 || '', l2: lt.l2 || ''}} : {key: 'l', lt: null}; }
-    case 'logo': { const L = S.logo && (S.logo.mediaId || S.logo.text) ? S.logo : S.bug && (S.bug.mediaId || S.bug.text) ? S.bug : {};
+    case 'logo': { const B = S.brand !== undefined ? S.brand || {} : S;   // S.brand: the output's logo (null: its Logo layer is off)
+      const L = B.logo && (B.logo.mediaId || B.logo.text) ? B.logo : B.bug && (B.bug.mediaId || B.bug.text) ? B.bug : {};
       return {key: 'g' + (L.mediaId || '') + '|' + (L.text || ''), mediaId: L.mediaId || '', text: L.text || ''}; }
     case 'image': case 'video': return {key: 'm' + (b.mediaId || ''), mediaId: b.mediaId || ''};
     case 'camera': { const cv = S.cams && S.cams[b.cam]; return {key: 'c', cam: cv && !cv.black && (cv.dev || cv.layout) ? cv : null}; }
