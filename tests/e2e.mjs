@@ -56,7 +56,7 @@ async function connect(match, timeout = 30000) {
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description?.split('\n')[0] || r.result.exceptionDetails.text);
     return r.result.result.value;
   };
-  return { run, errors, close: () => ws.close() };
+  return { run, call, errors, close: () => ws.close() };
 }
 
 /* ---------- start the app ---------- */
@@ -2223,6 +2223,319 @@ test('displays, diagnostics and privacy: screens go back after a display change,
     live.privacy = false; privacySet(true); ${W(200)} const t = document.querySelector('#toast')?.textContent || '', box = document.querySelector('#csPrivRec')?.textContent || '';
     privacySet(false); recNow = keep; renderStreamState(); return {t, box};`);
   ok(/Room recording continues: privacy does not cover it/.test(pv.box) && /room's screens \(Output\) carries on and is not covered/.test(pv.t), 'privacy says the room recording carries on: ' + pv.box);
+});
+
+// ---- the Layout Designer (1.38) ----
+// SC_SHOTS=<folder>: screenshots of the designer and the screens, for the release notes and the PR
+const SHOTS = process.env.SC_SHOTS || '';
+const shot = async (name, match = '') => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); const file = path.join(SHOTS, name + '.png');
+  await inMain(`(async () => { const { BrowserWindow } = process.mainModule.require('electron'), ctx = process.mainModule.require('./desktop/context');
+    const w = ${match ? `BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes(${lit(match)}))` : 'ctx.mainWin'}; if (!w) return 0;
+    const img = await w.webContents.capturePage(); process.mainModule.require('fs').writeFileSync(${lit(file)}, img.toPNG()); return 1; })()`); };
+// a key pressed on the console page (on the focused element, else the page itself)
+const key = (k, mods = {}, on = 'document.activeElement || document.body') => `(${on}).dispatchEvent(new KeyboardEvent('keydown', {key: ${lit(k)}, ctrlKey: ${!!mods.ctrl}, shiftKey: ${!!mods.shift}, bubbles: true, cancelable: true}));`;
+const layClean = `for (const id of [...OUT_OPEN]) closeOutputWin(id); db.outputs = db.outputs.filter(o => o.builtin); for (const s of Object.values(db.settings.screens)) if (s && typeof s === 'object') s.layoutId = '';
+  db.screenLayouts = []; if (ldOpen()) await ldClose(); document.querySelectorAll('#modal.open [data-x]').forEach(b => b.click()); save(); syncScreens(); broadcast(); ${W(800)} return 1;`;
+const layCount = c => c.run(`for (let i = 0; i < 60 && !document.querySelector('.layhost .layel'); i++) await new Promise(r => setTimeout(r, 100)); return document.querySelectorAll('.layhost .layel').length;`);
+
+test('layout designer: opens from the header, the Display Manager and Themes; an empty state; fits at 1280 x 720, 1366 x 768 and 125% scaling', async () => {
+  const wasB = await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; return {b: w.getBounds(), max: w.isMaximized(), z: w.webContents.getZoomFactor()}; })()`);
+  try {
+    const r = await page.run(`db.screenLayouts = []; save(); document.querySelector('#layoutsBtn').click(); ${W(400)}
+      const a = {open: ldOpen(), empty: !document.querySelector('#ldEmpty').hidden, apply: document.querySelector('#ldApply').disabled, tab: LD.tab, tpls: document.querySelectorAll('#ldPane [data-tpl]').length};
+      await ldClose();
+      // Themes → ▦ Screen layouts…
+      ui.tab = 'themes'; renderLeft(); ${W(200)} document.querySelector('#thLayL').click(); ${W(300)} const t = ldOpen(); await ldClose(); ui.tab = 'songs'; renderLeft();
+      // the Display Manager: an output's Layout → New… opens the designer for it, and the Display Manager comes back after
+      await openDisplayManager('main'); ${W(800)} document.querySelector('#dmLayNew').click(); ${W(500)}
+      const d = {open: ldOpen(), forOutput: LD.forOutput, name: LD.l && LD.l.name, dmClosed: !document.querySelector('#modal').classList.contains('open')};
+      await ldClose(); ${W(900)} d.dmBack = dmOpen(); document.querySelector('#modal [data-x]').click(); ${W(200)}
+      return {a, t, d};`);
+    eq([r.a.open, r.a.empty, r.a.apply, r.a.tab], [true, true, true, 'saved'], 'the header button opens it, with the empty state and nothing to apply');
+    eq(r.t, true, 'Themes → Screen layouts… opens it');
+    ok(r.d.open && r.d.forOutput === 'main' && /layout/.test(r.d.name) && r.d.dmClosed && r.d.dmBack, 'the Display Manager opens it for an output, out of the way, and comes back: ' + JSON.stringify(r.d));
+    // common Windows sizes, and 125% scaling: every control in reach, the canvas usable
+    await page.run(`openLayoutDesigner(db.screenLayouts[0].id); ${W(300)} ldAdd('lyrics'); ${W(200)} return 1;`);
+    for (const [w, h, z] of [[1280, 720, 1], [1366, 768, 1], [1366, 768, 1.25], [1920, 1080, 1]]) {
+      await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; if (w.isMaximized()) w.unmaximize(); w.setContentSize(${w}, ${h}); w.webContents.setZoomFactor(${z}); return 1; })()`);
+      await sleep(700);
+      const f = await page.run(`${W(200)} const inView = s => { const e = document.querySelector(s); if (!e) return s + ' missing'; const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 ? '' : s + ' ' + JSON.stringify([r.left, r.top, r.right, r.bottom]); };
+        const st = document.querySelector('#ldStage').getBoundingClientRect(), cv = document.querySelector('#ldCv').getBoundingClientRect();
+        return {size: [innerWidth, innerHeight], bad: ['#ldApply', '#ldClose', '#ldUndo', '#ldName', '.ldLeft', '#ldProps', '#ldLayers', '#ldStage'].map(inView).filter(Boolean),
+          stage: [Math.round(st.width), Math.round(st.height)], canvasIn: cv.width > 100 && cv.left >= st.left - 1 && cv.right <= st.right + 1 && cv.top >= st.top - 1 && cv.bottom <= st.bottom + 1};`);
+      eq(f.bad, [], `everything in reach at ${w} x ${h}, ${z * 100}% (${f.size})`);
+      ok(f.stage[0] >= 320 && f.stage[1] >= 180 && f.canvasIn, `the canvas fits its area at ${w} x ${h}, ${z * 100}%: ${JSON.stringify(f)}`);
+      if (w === 1366 && z === 1) await shot('designer-1366x768');
+    }
+  } finally {
+    await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; w.webContents.setZoomFactor(${wasB.z}); w.setBounds(${lit(wasB.b)}); if (${wasB.max}) w.maximize(); return 1; })()`);
+    await page.run(layClean);
+  }
+});
+
+test('layout designer: make a layout, add and edit elements, the mouse, layers, undo and redo, keys that leave text fields and the live keys alone; kept after a reload', async () => {
+  try {
+    await page.run(`if (!screenOpen('output')) openScreen('output'); ${W(1500)} const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); ${W(400)} return 1;`);
+    const a = await page.run(`openLayoutDesigner(); ${W(200)} ldNew(); ${W(200)}
+      for (const t of ['lyrics', 'text', 'shape', 'clock']) document.querySelector('#ldPane [data-add="' + t + '"]').click();
+      ${W(300)} const els = ldBody().elements;
+      return {id: LD.id, draft: !!LD.l.draft, rev: LD.l.rev, types: els.map(e => e.type), ids: els.map(e => e.id), layers: document.querySelectorAll('#ldLayers [data-lid]').length,
+        nodes: document.querySelectorAll('#ldCv .layel').length, sel: LD.sel, state: document.querySelector('#ldState').textContent};`);
+    eq(a.types, ['lyrics', 'text', 'shape', 'clock'], 'four elements added from the Elements panel');
+    eq([a.layers, a.nodes], [4, 4], 'four layers, and four elements drawn on the canvas');
+    ok(a.draft && a.rev === 0 && /Draft/.test(a.state), 'a new layout is a draft: ' + a.state);
+    const [lyr, txt, shp, clk] = a.ids;
+    // the properties: the custom text's words, and its position typed in
+    const p = await page.run(`document.querySelector('#ldLayers [data-lid="${txt}"]').click(); ${W(150)}
+      const t = document.querySelector('#ldp-bind-text'); t.focus(); t.value = 'Welcome home'; t.dispatchEvent(new Event('input', {bubbles: true})); t.dispatchEvent(new Event('change', {bubbles: true}));
+      const x = document.querySelector('#ldp-x'); x.value = '120'; x.dispatchEvent(new Event('change', {bubbles: true})); ${W(200)}
+      return {text: ldEl('${txt}').bind.text, x: ldEl('${txt}').x, drawn: document.querySelector('#ldCv .layel[data-id="${txt}"]').innerText};`);
+    eq([p.text, p.x], ['Welcome home', 120], 'the words and the position from the properties');
+    ok(p.drawn.includes('Welcome home'), 'drawn on the canvas: ' + p.drawn);
+    // the mouse: drag the text 200 screen pixels to the right, one undo step
+    const box = await page.run(`document.activeElement.blur(); const r = document.querySelector('#ldCv .layel[data-id="${txt}"]').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2, k: LD.zoom.scale};`);
+    const m = (type, x, y) => page.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await m('mousePressed', box.x, box.y); for (let i = 1; i <= 10; i++) await m('mouseMoved', box.x + 20 * i, box.y); await m('mouseReleased', box.x + 200, box.y);
+    const dr = await page.run(`${W(200)} return {x: ldEl('${txt}').x, sel: LD.sel};`);
+    ok(Math.abs(dr.x - (120 + 200 / box.k)) <= 41, `dragged by about ${Math.round(200 / box.k)} canvas pixels (snapping to the grid): ${dr.x}`);
+    eq(dr.sel, [txt], 'the dragged element is selected');
+    // keys: undo and redo; a text field keeps its own Ctrl+Z; the arrows nudge the selection, not the slides
+    const k = await page.run(`const x = () => ldEl('${txt}').x, out = {};
+      ${key('z', { ctrl: true }, 'document.body')} out.undo = x(); ${key('y', { ctrl: true }, 'document.body')} out.redo = x();
+      const nm = document.querySelector('#ldName'); nm.focus(); ${key('z', { ctrl: true }, 'nm')} out.inField = x(); nm.blur();
+      const li = live.index; ${key('ArrowRight', {}, 'document.body')} out.nudge = x(); ${key('ArrowRight', { shift: true }, 'document.body')} out.grid = x(); out.liveSame = live.index === li;
+      ${key('Escape', {}, 'document.body')} out.esc = [LD.sel.length, !!live.clearText];
+      ${key('ArrowRight', {}, 'document.body')} ${W(300)} out.liveNext = live.index === li + 1; ${key('ArrowLeft', {}, 'document.body')} ${W(300)}
+      LD.sel = ['${txt}']; ${key('a', { ctrl: true }, 'document.body')} out.all = LD.sel.length;
+      ${key('c', { ctrl: true }, 'document.body')} ${key('v', { ctrl: true }, 'document.body')} out.pasted = ldBody().elements.length;
+      ${key('z', { ctrl: true }, 'document.body')} out.unpasted = ldBody().elements.length;
+      LD.sel = ['${clk}']; ${key('d', { ctrl: true }, 'document.body')} out.dup = ldBody().elements.length; ${key('Delete', {}, 'document.body')} out.del = ldBody().elements.length;
+      return out;`);
+    eq([k.undo, k.redo, k.inField], [120, dr.x, dr.x], 'Ctrl+Z / Ctrl+Y undo and redo the drag; Ctrl+Z in the name field is the field\'s own');
+    eq([k.nudge, k.grid, k.liveSame], [dr.x + 1, dr.x + 41, true], 'arrows nudge 1 px, Shift+arrows a grid step, and the slides stay where they are');
+    eq(k.esc, [0, false], 'Esc selects nothing and does not clear the screens');
+    eq(k.liveNext, true, 'with nothing selected, → still goes to the next slide');
+    eq([k.all, k.pasted, k.unpasted, k.dup, k.del], [4, 8, 4, 5, 4], 'Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+Z, Ctrl+D, Delete');
+    // layers: lock, hide, order, group, rename (the rename dialog comes up above the designer)
+    const L = await page.run(`document.querySelector('#ldLayers [data-lock="${shp}"]').click(); ${W(100)} LD.sel = ['${shp}']; ${key('Delete', {}, 'document.body')}
+      const out = {locked: ldEl('${shp}').locked, kept: !!ldEl('${shp}')};
+      document.querySelector('#ldLayers [data-vis="${clk}"]').click(); ${W(100)} out.hidden = ldEl('${clk}').hidden;
+      LD.sel = ['${lyr}']; document.querySelector('#ldLayers [data-ord="front"]').click(); ${W(100)} out.front = ldBody().elements.at(-1).id;
+      LD.sel = ['${lyr}', '${txt}']; ${key('g', { ctrl: true }, 'document.body')} const g = ldEl('${lyr}').group; out.grouped = !!g && ldEl('${txt}').group === g;
+      ${key('g', { ctrl: true, shift: true }, 'document.body')} out.ungrouped = !ldEl('${lyr}').group;
+      document.querySelector('#ldLayers [data-ren="${txt}"]').dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); ${W(300)}
+      const card = document.querySelector('#modal.open .card').getBoundingClientRect(), top = document.elementFromPoint(card.left + card.width / 2, card.top + 20);
+      out.dialogOnTop = !!(top && top.closest('#modal')); document.querySelector('#askIn').value = 'Welcome'; document.querySelector('#modal [data-s]').click(); ${W(200)}
+      out.renamed = ldEl('${txt}').name; out.layerName = document.querySelector('#ldLayers [data-ren="${txt}"]').textContent.trim();
+      const nm = document.querySelector('#ldName'); nm.value = 'Sunday Morning Main'; nm.dispatchEvent(new Event('change')); out.name = LD.l.name;
+      return out;`);
+    eq([L.locked, L.kept, L.hidden, L.front], [true, true, true, lyr], 'a locked layer is not deleted; hide; bring to the front');
+    eq([L.grouped, L.ungrouped], [true, true], 'Ctrl+G groups, Ctrl+Shift+G ungroups');
+    eq([L.dialogOnTop, L.renamed, L.layerName], [true, 'Welcome', 'Welcome'], 'the rename dialog is above the designer, and the layer is renamed');
+    eq(L.name, 'Sunday Morning Main', 'the layout renamed');
+    await shot('designer-editing');
+    // saved as it goes: still there after the console is reloaded, and opens again as it was
+    await sleep(700); await reloadMain();
+    const back = await page.run(`const l = slGet(${lit(a.id)}); openLayoutDesigner(l.id); ${W(500)}
+      return {name: l.name, draft: !!l.draft, n: slWorking(l).elements.length, nodes: document.querySelectorAll('#ldCv .layel').length, text: slWorking(l).elements.find(e => e.type === 'text').bind.text};`);
+    eq(back, { name: 'Sunday Morning Main', draft: true, n: 4, nodes: 4, text: 'Welcome home' }, 'the layout after a reload');
+  } finally { await page.run(layClean); }
+});
+
+test('layout designer: layouts on outputs; a draft edited during the service stays off the screens until Apply to Live; several layouts at once; preview and revert in the Display Manager', async () => {
+  const DRAFT = 'DRAFT-ONLY-5521';
+  try {
+    const ids = await page.run(`const tpl = id => slAdd(slTemplate(id));
+      const a = tpl('t-classic-worship'), b = tpl('t-lobby-announcements'), c = tpl('t-livestream-lower-third'); for (const l of [a, b, c]) slApply(l);
+      const over = outFromPreset('overflow', db.outputs); db.outputs.push(over); const lob = outFromPreset('lobby', db.outputs); db.outputs.push(lob);
+      const ls = outFromPreset('livestream', db.outputs); db.outputs.push(ls); save(); syncScreens();
+      for (const o of [over, lob, ls]) { await host.displayAssign(o.id, 'window'); await openOutputWin(o.id); }
+      slAssign('main', a.id); slAssign(over.id, a.id); slAssign(lob.id, b.id); slAssign(ls.id, c.id);
+      if (!screenOpen('output')) openScreen('output'); ${W(3000)}
+      const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); ${W(1200)}
+      const P = livePayload().lays; return {a: a.id, b: b.id, c: c.id, over: over.id, lob: lob.id, ls: ls.id, words: live.slides[0].text.split('\\n')[0],
+        n: Object.fromEntries(Object.entries(P.byOut).map(([k, v]) => [k, P.defs[v].elements.length]))};`, 30000);
+    const win = { output: await output(), over: await connect(u => u.includes('id=' + ids.over)), lob: await connect(u => u.includes('id=' + ids.lob)), ls: await connect(u => u.includes('id=' + ids.ls)) };
+    const outIds = { output: 'main', over: ids.over, lob: ids.lob, ls: ids.ls };
+    for (const [k, c] of Object.entries(win)) eq(await layCount(c), ids.n[outIds[k]], `${k} draws its layout's ${ids.n[outIds[k]]} elements`);
+    const words = c => c.run(`return document.querySelector('.layhost').innerText;`);
+    for (const k of ['output', 'over']) ok((await words(win[k])).toLowerCase().includes(ids.words.toLowerCase()), `${k}: the live words in the layout's lyrics`);
+    ok(!(await words(win.lob)).toLowerCase().includes(ids.words.toLowerCase()), 'the lobby layout has no lyrics');
+    eq(await win.output.run(`return document.querySelector('.layer.txt').innerText.trim();`), '', 'the Output\'s own words layer is empty under a layout (no double words)');
+    await shot('output-classic-worship', 'view=output');
+    // a draft during the service: the screens keep the applied version, and the slides go on
+    await page.run(`openLayoutDesigner(${lit(ids.a)}); ${W(300)} ldAdd('text'); const id = LD.sel[0]; ldSetEl(id, e => { e.bind.text = ${lit(DRAFT)}; }); ${W(600)}
+      const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 1); ${W(1000)} return 1;`);
+    const next = await page.run(`return live.slides[1].text.split('\\n')[0];`);
+    for (const k of ['output', 'over']) { const t = await words(win[k]); ok(!t.includes(DRAFT), `${k} does not show the draft`); ok(t.toLowerCase().includes(next.toLowerCase()), `${k} follows the service while the layout is edited`); }
+    ok(!(await page.run(`return JSON.stringify(livePayload());`)).includes(DRAFT), 'the draft is not in the live state');
+    await shot('designer-draft-during-service');
+    await page.run(`document.querySelector('#ldApply').click(); ${W(1200)} return 1;`);
+    for (const k of ['output', 'over']) ok((await words(win[k])).includes(DRAFT), `${k} shows it after ✓ Apply to Live`);
+    eq(await page.run(`return [slGet(${lit(ids.a)}).rev, !!slGet(${lit(ids.a)}).draft, slGet(${lit(ids.a)}).history.length];`), [2, false, 1], 'version 2 applied, version 1 kept');
+    // the Display Manager: preview a draft without touching the screen, then revert the output to its own rendering
+    await page.run(`ldSetEl(LD.sel[0], e => { e.bind.text = 'SECOND-DRAFT-77'; }); await ldClose(); await openDisplayManager(${lit(ids.over)}); ${W(1200)}
+      document.querySelector('#dmLayPv').click(); ${W(1500)} return 1;`);
+    const pv = await page.run(`return document.querySelector('#dmPv').innerText;`);
+    ok(pv.includes('SECOND-DRAFT-77'), 'the Display Manager previews the draft: ' + pv.slice(0, 80));
+    ok(!(await words(win.over)).includes('SECOND-DRAFT-77'), 'and the screen does not change');
+    await shot('display-manager-layout');
+    await page.run(`document.querySelector('#dmLayOff').click(); ${W(1500)} return 1;`);
+    eq(await win.over.run(`${W(300)} return document.querySelectorAll('.layhost').length;`), 0, 'Revert to standard: the layout is gone from the overflow screen');
+    ok((await win.over.run(`return document.querySelector('.layer.txt').innerText;`)).toLowerCase().includes(next.toLowerCase()), 'and it draws the words itself again');
+    eq(await layCount(win.output), ids.n.main + 1, 'the Output keeps its layout');
+    for (const c of Object.values(win)) c.close();
+  } finally { await page.run(layClean); }
+});
+
+test('layout designer: sermon notes and stage messages in a layout reach only a confidence monitor that may show them, even from a malformed layout; Privacy Lock covers a livestream layout', async () => {
+  const NOTE = 'PRIVATE-LAYNOTE-8812', MSG = 'PRIVATE-LAYSTAGE-3307';
+  try {
+    const ids = await page.run(`const bad = {id: 'bad-layout', name: 'Malformed', rev: 4, schema: 1, canvas: {w: 1920, h: 1080}, background: {kind: 'color', color: '#000000'},
+        elements: [{id: 'n1', type: 'sermonNotes', x: 0, y: 0, w: 900, h: 500, outputs: ['audience', 'stream', 'confidence'], style: {}, bind: {}},
+          {id: 'm1', type: 'stageMessage', x: 0, y: 500, w: 900, h: 200, outputs: 'audience', style: {}, bind: {text: 1}},
+          {id: 'l1', type: 'lyrics', x: 900, y: 0, w: 1000, h: 600, style: {size: 60}, bind: {only: 'notes'}, notes: 'x', outputs: ['audience', 'stream', 'confidence']},
+          {id: 'c1', type: 'camera', x: 900, y: 600, w: 640, h: 360, bind: {cam: 'stream'}}, {type: 'nope'}, null, 'x']};
+      db.screenLayouts.push(bad);   // straight into the library: not through the designer, a file or migrate()
+      const over = outFromPreset('overflow', db.outputs); over.layoutId = bad.id; db.outputs.push(over);
+      const ls = outFromPreset('livestream', db.outputs); ls.layoutId = bad.id; db.outputs.push(ls);
+      const pas = outFromPreset('pastor', db.outputs, structuredClone(FB_PRESETS.preacher.boxes)); pas.layoutId = bad.id; db.outputs.push(pas);
+      db.settings.screens.output.layoutId = bad.id; save(); syncScreens();
+      for (const o of [over, ls, pas]) { await host.displayAssign(o.id, 'window'); await openOutputWin(o.id); }
+      if (!screenOpen('output')) openScreen('output'); ${W(3000)} return {over: over.id, ls: ls.id, pas: pas.id};`, 30000);
+    const rec = `window.__got = []; const bc2 = new BroadcastChannel('sanctuary-live'); bc2.onmessage = e => window.__got.push(JSON.stringify(e.data));
+      window.addEventListener('message', e => { try { window.__got.push(JSON.stringify(e.data)); } catch {} });
+      if (window.sanctuaryHost && window.sanctuaryHost.onPrivate) window.sanctuaryHost.onPrivate(p => window.__got.push('PRIVATE ' + JSON.stringify(p))); return 1;`;
+    const win = { output: await output() };
+    for (const k of ['over', 'ls', 'pas']) win[k] = await connect(u => u.includes('id=' + ids[k]));
+    for (const c of Object.values(win)) await c.run(rec);
+    await page.run(`svc().notes = {text: ${lit(NOTE)}, size: 100}; live.notesOn = true; live.stageMsg = ${lit(MSG)};
+      const it = svc().items.find(i => i.type === 'song'); goLive(it.id, 0); ${W(1500)} return 1;`);
+    const pub = await page.run(`const P = livePayload().lays; return Object.entries(P.byOut).map(([o, k]) => [o, k, P.defs[k].elements.map(e => e.type)]);`);
+    for (const [o, k, types] of pub) {
+      if (k.endsWith('.confidence')) ok(types.includes('sermonNotes') && types.includes('stageMessage'), `the confidence copy keeps its private elements: ${types}`);
+      else ok(!types.includes('sermonNotes') && !types.includes('stageMessage'), `${o} (${k}): no private elements in its public copy: ${types}`);
+    }
+    for (const k of ['output', 'over', 'ls']) {
+      const got = await win[k].run(`return window.__got.join('\\n') + '\\n' + document.body.innerText;`);
+      ok(got.length > 100, `${k} received the live state`);
+      ok(!got.includes(NOTE) && !got.includes(MSG), `${k} (public) was never sent, nor shows, the notes or the stage message`);
+      eq(await win[k].run(`return document.querySelectorAll('.layhost .layel').length;`), 2, `${k}: only the lyrics and the camera of the malformed layout`);
+    }
+    const pas = await win.pas.run(`${W(300)} return document.querySelector('.layhost') ? document.querySelector('.layhost').innerText : '';`);
+    ok(pas.includes(NOTE) && pas.includes(MSG), 'the pastor\'s confidence monitor shows the notes and the stage message in its layout: ' + pas.slice(0, 80));
+    await shot('pastor-confidence-layout', 'id=' + ids.pas);
+    // Privacy Lock: the livestream output's layout (its camera included) gives way to the privacy screen, and comes back after
+    await page.run(`privCfg().text = 'Locked screen'; privacyLockSet(true); ${W(1200)} return 1;`);
+    const locked = await win.ls.run(`return {lay: document.querySelectorAll('.layhost').length, vids: [...document.querySelectorAll('video')].filter(v => v.srcObject && v.srcObject.active && !v.closest('[hidden]')).length, text: document.body.innerText};`);
+    eq(locked.lay, 0, 'Privacy Lock: no layout on the livestream output');
+    ok(/Locked screen/.test(locked.text) && !locked.text.toLowerCase().includes((await page.run(`return live.slides[0].text.split('\\n')[0];`)).toLowerCase()), 'it shows the privacy screen, not the words: ' + locked.text.slice(0, 60));
+    ok(await win.over.run(`return document.querySelectorAll('.layhost').length;`) === 1, 'the overflow (audience) output keeps its layout');
+    await page.run(`privacyLockSet(false); privacySet(false); ${W(1200)} return 1;`);
+    eq(await win.ls.run(`${W(300)} return document.querySelectorAll('.layhost').length;`), 1, 'unlocked: the livestream layout is back');
+    for (const c of Object.values(win)) c.close();
+  } finally {
+    await page.run(`privacyLockSet(false); privacySet(false); live.notesOn = false; live.stageMsg = ''; delete svc().notes; broadcast(); return 1;`);
+    await page.run(layClean);
+  }
+});
+
+test('layout designer: an output showing a layout stays right through a display change, and comes back after its page crashes', async () => {
+  try {
+    const id = await page.run(`const l = slAdd(slTemplate('t-classic-worship')); slApply(l); const o = outFromPreset('overflow', db.outputs); o.layoutId = l.id; db.outputs.push(o); save(); syncScreens();
+      await host.displayAssign(o.id, 'window'); await openOutputWin(o.id); ${W(2500)} const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); ${W(800)} return o.id;`);
+    let s = await connect(u => u.includes('id=' + id));
+    const n = await layCount(s); ok(n > 0, 'the overflow output shows its layout');
+    // a display connected and one taken away (as Windows reports them): checked, and the layout is drawn once, as before
+    await inMain(`(() => { const s = ${SCR}; s.emit('display-added', {}, s.getPrimaryDisplay()); return 1; })()`); await sleep(1500);
+    await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(); s.emit('display-removed', {}, {...p, id: 4242, label: 'TEST GONE'}); return 1; })()`); await sleep(2500);
+    eq(await s.run(`return [document.querySelectorAll('.layhost').length, document.querySelectorAll('.layhost .layel').length];`), [1, n], 'after the display changes: one layout, all of it');
+    // its page crashes: reloaded on its own, and the layout and live words come back
+    const before = (logText().match(/stopped \(crashed\): reloading it/g) || []).length;
+    await inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); const w = BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('id=${id}')); w.webContents.forcefullyCrashRenderer(); return 1; })()`);
+    for (let i = 0; i < 30 && (logText().match(/stopped \(crashed\): reloading it/g) || []).length === before; i++) await sleep(300);
+    ok((logText().match(/stopped \(crashed\): reloading it/g) || []).length > before, 'the crash is logged and the output reloaded');
+    await sleep(3000); try { s.close(); } catch {}
+    s = await connect(u => u.includes('id=' + id));
+    eq(await layCount(s), n, 'the layout is drawn again after the crash');
+    const w = await page.run(`return live.slides[live.index].text.split('\\n')[0];`);
+    ok((await s.run(`return document.querySelector('.layhost').innerText;`)).toLowerCase().includes(w.toLowerCase()), 'with the live words');
+    ok((await page.run(`return live.index;`)) >= 0, 'the console kept working');
+    s.close();
+  } finally { await page.run(layClean); }
+});
+
+test('layout designer: layouts are in backups and restored with them; layout files export without displays and import checked', async () => {
+  const dir = JSON.stringify(BKDIR);
+  try {
+    const r = await page.run(`const l = slAdd(slTemplate('t-scripture-focus')); slApply(l); slAssign('main', l.id);
+      const st = db.settings; st.backupRoot = ${dir}; st.backupOn = true; save(); await runBackup(true);
+      const name = l.name; slRemove(l.id); const gone = !slGet(l.id);
+      const conf = window.confirm; window.confirm = () => true;
+      await restoreBackup(); ${W(300)} document.querySelector('[data-rs^="library-"]').click(); ${W(1500)}
+      window.confirm = conf; document.querySelectorAll('#modal [data-x]').forEach(b => b.click());
+      const back = slGet(l.id); return {id: l.id, name, gone, back: back && back.name, rev: back && back.rev, n: back && back.elements.length, assigned: db.settings.screens.output.layoutId};`, 30000);
+    ok(r.gone, 'deleted before restoring');
+    eq([r.back, r.rev, r.assigned], [r.name, 1, r.id], 'restored from the backup, still on the Output');
+    const bk = fs.readdirSync(BKDIR).filter(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)).sort().pop();
+    ok(JSON.parse(fs.readFileSync(path.join(BKDIR, bk), 'utf8')).screenLayouts.some(l => l.id === r.id), 'the backup file holds the layout');
+    // export and import: no display, computer or output in the file; a copy with a new id and name; bad files refused
+    const x = await page.run(`const l = slGet(${lit(r.id)}); const text = JSON.stringify(slExportFile([l], db.media, '1.38.0'));
+      const imp = slImportFile(text, slList(), db.media); const c = imp.layouts[0];
+      const tries = {proto: '{"format":"sanctuarycue-layouts","version":1,"layouts":[{"id":"x","__proto__":{"polluted":1}}]}', big: 'x'.repeat(SL_LIMITS.fileBytes + 10),
+        future: JSON.stringify({format: 'sanctuarycue-layouts', version: 99, layouts: []}), other: JSON.stringify({format: 'something-else', version: 1, layouts: []}), junk: '{"format":'};
+      const refused = Object.fromEntries(Object.entries(tries).map(([k, t]) => { const r = slImportFile(t, slList(), db.media); return [k, r.problems.length > 0 && r.layouts.length === 0]; }));
+      if (c) slList().push(c); save();
+      return {text, newId: c && c.id, newName: c && c.name, rev: c && c.rev, problems: imp.problems, refused, polluted: ({}).polluted === 1};`);
+    ok(!/layoutId|displayId|"display"|"screens"|"outputs":\[\{/.test(x.text), 'the file holds no display or output assignment');
+    ok(/"format":"sanctuarycue-layouts"/.test(x.text) && /"version":1/.test(x.text), 'the documented format and version');
+    ok(x.newId && x.newId !== r.id && x.newName !== r.name && x.rev === 0, 'imported as a copy, not applied yet: ' + JSON.stringify([x.newId, x.newName, x.rev]));
+    eq(x.problems, [], 'no problems with a good file');
+    eq(x.refused, { proto: true, big: true, future: true, other: true, junk: true }, 'bad files are refused whole');
+    eq(x.polluted, false, 'nothing in a file reaches Object.prototype');
+  } finally { await page.run(layClean); }
+});
+
+test('layout designer: a Foldback with a Pastor layout opened while the operator\'s monitor is unplugged stays hidden and is sent nothing private; shown with its notes when the monitor is back', async () => {
+  const NOTE = 'PRIVATE-FBLAY-6603';
+  const fbWin = `require('electron').BrowserWindow.getAllWindows().find(x => /view=stage$/.test(x.webContents.getURL()))`;
+  const restore = () => inMain(`(() => { const s = ${SCR}; if (globalThis.__realAll) s.getAllDisplays = globalThis.__realAll; if (globalThis.__realPrim) s.getPrimaryDisplay = globalThis.__realPrim;
+    if (globalThis.__fbWatch) process.mainModule.require('electron').app.off('browser-window-created', globalThis.__fbWatch); globalThis.__fbWatch = null; return 1; })()`);
+  try {
+    await page.run(`closeScreen('foldback'); const l = slAdd(slTemplate('t-pastor-confidence')); slApply(l); slAssign('fb1', l.id);
+      Object.assign(db.settings.screens.foldback, {enabled: true, display: 'window'}); svc().notes = {text: ${lit(NOTE)}, size: 100}; live.notesOn = true; save(); syncScreens(); ${W(1000)} return 1;`);
+    await inMain(`(() => { const { app } = process.mainModule.require('electron'); globalThis.__fbShown = []; globalThis.__fbPriv = [];
+      globalThis.__fbWatch = (_e, w) => { const url = () => { try { return w.webContents.getURL(); } catch { return ''; } };
+        w.on('show', () => globalThis.__fbShown.push(url()));
+        const send = w.webContents.send.bind(w.webContents); w.webContents.send = (ch, ...a) => { if (ch === 'private-state') globalThis.__fbPriv.push(url()); return send(ch, ...a); }; };
+      app.on('browser-window-created', globalThis.__fbWatch); return 1; })()`);
+    await inMain(`(() => { const s = ${SCR}, p = s.getPrimaryDisplay(); globalThis.__realAll ||= s.getAllDisplays; globalThis.__realPrim ||= s.getPrimaryDisplay;
+      const pj = {id: 985, label: 'TEST PROJECTOR', bounds: {x: p.bounds.x + p.bounds.width + ${GAP}, y: p.bounds.y, width: 1280, height: 720}, workArea: {x: p.bounds.x + p.bounds.width + ${GAP}, y: p.bounds.y, width: 1280, height: 720}, size: {width: 1280, height: 720}, scaleFactor: 1, rotation: 0, internal: false};
+      s.getAllDisplays = () => [pj]; s.getPrimaryDisplay = () => pj; s.emit('display-removed', {}, p); return 1; })()`);
+    await sleep(1200);
+    await page.run(`openScreen('foldback'); ${W(3000)} const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); live.stageMsg = 'PRIVATE-FBSTAGE-1'; broadcast(); ${W(800)} openScreen('foldback'); ${W(800)} return 1;`);
+    await inMain(`(() => { process.mainModule.require('./desktop/windows').placeScreens('test: placed again without an operator display'); return 1; })()`);
+    await sleep(2000);
+    const st = await inMain(`(() => { const require = process.mainModule.require, w = ${fbWin}; return w ? {visible: w.isVisible()} : null; })()`);
+    ok(st, 'the Foldback was opened'); eq(st.visible, false, 'it stays hidden with no display set for the operator');
+    const seen = await inMain(`(() => ({shown: globalThis.__fbShown.filter(u => /view=stage/.test(u) || !u), priv: globalThis.__fbPriv.filter(u => /view=stage/.test(u) || !u)}))()`);
+    eq(seen, { shown: [], priv: [] }, 'never shown, never sent private content');
+    const fb = await connect(u => /view=stage$/.test(u));
+    const t = await fb.run(`${W(300)} return {lay: document.querySelectorAll('.layhost').length, text: document.body.innerText};`);
+    eq(t.lay, 1, 'it draws its layout (hidden)'); ok(!t.text.includes(NOTE) && !t.text.includes('PRIVATE-FBSTAGE-1'), 'without the notes or the stage message');
+    // the operator's monitor is back: shown as a window there, and sent its private content then; the layout shows the notes
+    await inMain(`(() => { const s = ${SCR}; s.getAllDisplays = globalThis.__realAll; s.getPrimaryDisplay = globalThis.__realPrim; s.emit('display-added', {}, s.getPrimaryDisplay()); return 1; })()`);
+    await sleep(3500);
+    eq((await inMain(`(() => { const require = process.mainModule.require, w = ${fbWin}; return w && w.isVisible(); })()`)), true, 'shown again on the operator\'s monitor');
+    const t2 = await fb.run(`${W(500)} return document.querySelector('.layhost').innerText;`);
+    ok(t2.includes(NOTE) && t2.includes('PRIVATE-FBSTAGE-1'), 'its layout now shows the sermon notes and the stage message: ' + t2.slice(0, 80));
+    fb.close();
+  } finally {
+    await restore();
+    await page.run(`closeScreen('foldback'); live.stageMsg = ''; live.notesOn = false; delete svc().notes; db.settings.screens.foldback.enabled = false; broadcast(); ${W(500)} return 1;`);
+    await page.run(layClean);
+  }
 });
 
 test('big library: 5,000 songs stay quick to list, search and save', async () => {

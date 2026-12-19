@@ -25,6 +25,9 @@ body.sd.haslay .sdoff:not([hidden]){visibility:visible;position:fixed;top:1vh;ri
 
 /* the designer */
 #laydes{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
+/* dialogs opened from the designer (Help, rename, confirm, import) go above it */
+body:has(#laydes.open) #modal{z-index:70}
+body:has(#laydes.open) #toast{z-index:80}
 #laydes.open{display:flex}
 #laydes .ldTop{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
 #laydes .ldTitle{margin-right:4px;white-space:nowrap}
@@ -70,6 +73,7 @@ body.sd.haslay .sdoff:not([hidden]){visibility:visible;position:fixed;top:1vh;ri
 .ldGuide{position:absolute;background:#ff4fd8}.ldGuide.v{top:0;bottom:0;width:1px}.ldGuide.h{left:0;right:0;height:1px}
 .ldMarq{position:absolute;border:1px solid #4fa3ff;background:rgba(79,163,255,.12)}
 .ldEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;z-index:3}
+.ldEmpty[hidden]{display:none}
 .ldEmpty>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px 32px;max-width:460px}
 .ldProps{overflow:auto;padding:8px 10px;flex:1 1 60%;min-height:120px}
 .ldProps input:not([type=checkbox]):not([type=color]):not([type=range]),.ldProps select,.ldProps textarea{width:100%}

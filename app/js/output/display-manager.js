@@ -200,7 +200,7 @@ async function dmSet(id, key, v){
 }
 // A small live picture of the selected output, as its screen draws it (a confidence monitor shows its words).
 function dmPreview(){
-  if (!dmOpen()) { if (DM && DM.pvTimer) clearInterval(DM.pvTimer); return; }
+  if (!dmOpen()) { if (DM && DM.pvTimer) clearInterval(DM.pvTimer); if (DM && DM.pv && DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; } return; }
   const box = $('#dmPv', DM.m); if (!box) return;
   const id = DM.sel, o = dmOut(id), b = dmBuiltin(id), kind = b ? b.kind : o && o.kind; if (!o) return;
   const L = livePayload();
@@ -243,7 +243,7 @@ function dmLayoutBlock(id, kind){
       <button class="sm" id="dmLayOff" ${l ? '' : 'disabled'} title="Back to the standard rendering (the layout stays in the library)">Revert to standard</button></div>
     ${l && l.draft ? '<div class="muted dmm">This layout has a draft that is not on the screens yet.</div>' : ''}
     ${mismatch ? `<div class="muted dmm warn">⚠ The layout is ${l.canvas.w} × ${l.canvas.h}, a different shape from this output: it is shown whole, with bars at the sides or top. <a href="#" id="dmLayMatch">Make a copy in this output's shape</a></div>` : ''}
-    ${l && kind !== 'confidence' && slWorking(l).elements.some(e => slPrivateType(e.type)) ? '<div class="muted dmm">Its sermon notes and stage messages never show here: only on confidence monitors.</div>' : ''}</div>`;
+    ${l && kind !== 'confidence' && (slWorking(l).elements || []).some(e => e && slPrivateType(e.type)) ? '<div class="muted dmm">Its sermon notes and stage messages never show here: only on confidence monitors.</div>' : ''}</div>`;
 }
 function dmLayoutWire(ed, id, kind){
   const sel = $('#dmLay', ed); if (!sel) return; const o = dmOut(id);

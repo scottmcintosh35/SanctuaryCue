@@ -71,7 +71,7 @@ async function slMissingFonts(l){
   const have = new Set((await loadFonts().catch(() => [])).map(f => f.toLowerCase()));
   const first = f => String(f || '').split(',')[0].replace(/["']/g, '').trim();
   const generic = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'segoe ui', 'arial', 'georgia', 'times new roman', 'trebuchet ms']);
-  const fonts = new Set(slWorking(l).elements.map(e => first(e.style.font)).filter(Boolean));
+  const fonts = new Set((slWorking(l).elements || []).map(e => first(e && e.style && e.style.font)).filter(Boolean));
   return have.size ? [...fonts].filter(f => !have.has(f.toLowerCase()) && !generic.has(f.toLowerCase())) : [];
 }
 // For the main process's load estimate and window choice: does what this output shows need video or a camera?

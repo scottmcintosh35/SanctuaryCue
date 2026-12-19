@@ -18,7 +18,12 @@ const ldSelEls = () => (ldBody()?.elements || []).filter(e => LD.sel.includes(e.
 function openLayoutDesigner(layoutId, opts = {}){
   if (typeof volOn === 'function' && volOn()) return toast('The Layout Designer is not available in volunteer mode');
   const keep = LD && {grid: LD.grid, snap: LD.snap, guides: LD.guides, safe: LD.safe, clip: LD.clip, tab: LD.tab};
-  LD = {id: '', l: null, sel: [], hist: slHistory(), view: null, zoom: null, grid: 40, showGrid: true, snap: true, guides: true, safe: true, tab: 'elements', q: '', kind: 'audience', data: 'sample', clip: [], forOutput: opts.forOutput || '', ...(keep || {})};
+  if (LD && LD.view) { LD.view.destroy(); LD.view = null; }
+  // opened from the Display Manager: its dialog is closed while designing (dialogs opened here go above the designer,
+  // and the designer's keys work), and it opens again on the same output when the designer closes
+  const backToDM = typeof dmOpen === 'function' && dmOpen() ? DM.sel : (ldOpen() && LD.backToDM) || '';
+  if (typeof dmOpen === 'function' && dmOpen()) $('#modal').classList.remove('open');
+  LD = {id: '', l: null, sel: [], hist: slHistory(), view: null, zoom: null, grid: 40, showGrid: true, snap: true, guides: true, safe: true, tab: 'elements', q: '', kind: 'audience', data: 'sample', clip: [], forOutput: opts.forOutput || '', backToDM, ...(keep || {})};
   let el = $('#laydes'); if (!el) { el = document.createElement('div'); el.id = 'laydes'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Layout Designer'); document.body.appendChild(el); }
   el.innerHTML = `<div class="ldTop" role="toolbar" aria-label="Layout Designer">
       <b class="ldTitle">▦ Layout Designer</b><input id="ldName" aria-label="Layout name" maxlength="${SL_LIMITS.name}">
@@ -69,7 +74,9 @@ function ldLoad(id){
 function ldDefaultKind(){ const used = (db.outputs || []).filter(o => slOutputLayoutId(o, db.settings.screens) === LD.id).map(slOutputKind);
   if (LD.forOutput) { const o = (db.outputs || []).find(x => x.id === LD.forOutput); if (o) return slOutputKind(o); }
   return used[0] || (LD.l && LD.l.category === 'stage' ? 'confidence' : LD.l && LD.l.category === 'stream' ? 'stream' : 'audience'); }
-async function ldClose(){ if (LD && LD.view) { LD.view.destroy(); LD.view = null; } $('#laydes')?.classList.remove('open'); saveFlush(); if (typeof dmOpen === 'function' && dmOpen()) dmRefresh(); }
+async function ldClose(){ const back = LD && LD.backToDM; if (LD && LD.view) { LD.view.destroy(); LD.view = null; } if (LD) LD.backToDM = '';
+  $('#laydes')?.classList.remove('open'); saveFlush();
+  if (back && typeof openDisplayManager === 'function') openDisplayManager(back); else if (typeof dmOpen === 'function' && dmOpen()) dmRefresh(); }
 
 /* --- the state shown while designing: sample words, or the live state without anything private --- */
 function ldState(){

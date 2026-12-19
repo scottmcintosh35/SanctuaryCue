@@ -107,6 +107,12 @@ test('draft, publish, versions, discard: the screens get the published version o
   assert.equal(M.slPublish(l), false, 'nothing to publish');
 });
 
+test('the first Apply to Live keeps no empty earlier version', () => {
+  const l = M.slCreate([], null, 'New'); M.slEnsureDraft(l).elements.push(el('clock'));
+  assert.ok(M.slPublish(l)); assert.equal(l.rev, 1); deq(plain(l.history || []), []);
+  M.slEnsureDraft(l); assert.ok(M.slPublish(l)); assert.equal(l.rev, 2); assert.equal(l.history.length, 1); assert.equal(l.history[0].rev, 1);
+});
+
 test('create, duplicate, rename, delete; names unique; a new layout starts as an unapplied draft', () => {
   let list = [];
   const a = M.slCreate(list, null, 'Sunday'); list.push(a);
@@ -158,7 +164,9 @@ test('import refuses malformed, oversized, newer and hostile files without impor
     [JSON.stringify({ format: 'sanctuarycue-layouts', version: 9, layouts: [{}] }), /newer version/], [JSON.stringify({ format: 'sanctuarycue-layouts', version: 1, layouts: [] }), /no layouts/],
     [JSON.stringify({ format: 'sanctuarycue-layouts', version: 1, layouts: [{ schema: 7, elements: [] }] }), /none of its layouts/],
     ['x'.repeat(M.SL_LIMITS.fileBytes + 1), /too big/], ['['.repeat(60) + ']'.repeat(60), /nested too deeply|not a SanctuaryCue/],
-    [JSON.stringify({ format: 'sanctuarycue-layouts', version: 1, layouts: Array.from({ length: 101 }, () => ({})) }), /too many/]];
+    [JSON.stringify({ format: 'sanctuarycue-layouts', version: 1, layouts: Array.from({ length: 101 }, () => ({})) }), /too many/],
+    [JSON.stringify({ format: 'sanctuarycue-layouts', version: 1, layouts: [{ id: 'x' }] }), /damaged/], [JSON.stringify({ format: 'sanctuarycue-layouts', version: 1, layouts: [null] }), /damaged/],
+    [JSON.stringify({ format: 'sanctuarycue-layouts', version: 1, layouts: [{ elements: [] }, 'x'] }), /damaged/]];
   for (const [t, re] of bad) { const r = M.slImportFile(t, [], []); assert.equal(r.layouts.length, 0); assert.match(r.problems[0], re); }
   const proto = M.slImportFile(ok.replace('"layouts":[', '"__proto__":{"polluted":1},"layouts":['), [], []);
   assert.equal(proto.layouts.length, 1); assert.equal(({}).polluted, undefined, 'no prototype pollution');

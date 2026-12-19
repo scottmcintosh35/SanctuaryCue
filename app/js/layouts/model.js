@@ -166,7 +166,8 @@ function slEnsureDraft(l){ if (!l.draft) l.draft = {...structuredClone(slWorking
 function slPublish(l){
   if (!l.draft) return false;
   const d = slCleanBody(l.draft);
-  l.history = [...(l.history || []), {rev: l.rev, at: l.modified, canvas: l.canvas, background: l.background, safeArea: l.safeArea, elements: l.elements}].slice(-SL_LIMITS.history);
+  // the version the screens showed until now is kept (a layout never applied has none to keep)
+  if (l.rev >= 1) l.history = [...(l.history || []), {rev: l.rev, at: l.modified, canvas: l.canvas, background: l.background, safeArea: l.safeArea, elements: l.elements}].slice(-SL_LIMITS.history);
   Object.assign(l, d); l.rev = (l.rev || 0) + 1; l.modified = slNow(); l.draft = null; return true;
 }
 const slDiscard = l => { l.draft = null; };
@@ -223,6 +224,8 @@ function slImportFile(text, existing, media){
   if (d.version > SL_FILE_VERSION) return fail('it was made by a newer version of SanctuaryCue');
   if (!Array.isArray(d.layouts) || !d.layouts.length) return fail('it has no layouts in it');
   if (d.layouts.length > SL_LIMITS.layouts) return fail(`it has too many layouts (${d.layouts.length})`);
+  // every layout in it must at least look like one (an object with its elements, or an old Foldback's boxes): else the file is damaged
+  if (!d.layouts.every(r => r && typeof r === 'object' && !Array.isArray(r) && (Array.isArray(r.elements) || Array.isArray(r.boxes)))) return fail('some of its layouts are damaged');
   const have = [...(existing || [])], room = SL_LIMITS.layouts - have.length;
   if (room <= 0) return fail(`the library already has ${SL_LIMITS.layouts} layouts`);
   const byId = new Map((media || []).map(m => [m.id, m])), byName = new Map((media || []).map(m => [String(m.name || '').toLowerCase(), m]));
@@ -248,4 +251,4 @@ function slMissingMedia(l, media){
   return [...new Set(out)];
 }
 // Does a published layout need a video decoder or a camera (for the main process's load estimate and process choice)?
-const slUses = (l, type) => !!l && (l.elements || []).some(e => e.type === type && !e.hidden) || (type === 'video' && !!l && l.background && l.background.kind === 'media');
+const slUses = (l, type) => !!l && (Array.isArray(l.elements) ? l.elements : []).some(e => e && e.type === type && !e.hidden) || (type === 'video' && !!l && l.background && l.background.kind === 'media');
