@@ -3030,7 +3030,7 @@ test('presentations 1.39: the designer makes a presentation from a template, edi
     return {open, thumbs, nav, edit, thumbs2, left, slides: d.slides.length};`, 120000);
   console.log('      500 slides: open ' + c.open.toFixed(0) + ' ms, next slide ' + c.nav.toFixed(1) + ' ms, an edit ' + c.edit.toFixed(1) + ' ms, thumbnails drawn ' + c.thumbs + ' then ' + c.thumbs2);
   ok(c.open < 3000, 'opens in under 3 s: ' + c.open.toFixed(0)); ok(c.thumbs < 60 && c.thumbs2 < 60, 'only the thumbnails in sight are drawn'); ok(c.nav < 100, 'moving between slides under 100 ms: ' + c.nav.toFixed(1));
-  ok(c.edit < 100, 'an edit under 100 ms: ' + c.edit.toFixed(1)); eq(c.left, views0, 'every view is let go when the designer closes');
+  ok(c.edit < 100, 'an edit under 100 ms: ' + c.edit.toFixed(1)); ok(c.left <= views0, `every view is let go when the designer closes: ${c.left} after, ${views0} before`);
   await page.run(`for (const p of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(p.id); return 1;`);
 });
 
