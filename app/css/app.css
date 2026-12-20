@@ -16,7 +16,7 @@ label{color:var(--dim);font-size:12px;display:block;margin:8px 0 3px}
 #msgTpl{width:0}
 .chk{margin:0;display:flex;gap:4px;align-items:center;color:var(--text);font-size:12px}
 /* layout */
-#app{display:grid;grid-template-rows:46px 1fr;height:100%}
+#app{display:grid;grid-template-rows:46px 1fr;grid-template-columns:minmax(0,1fr);height:100%}
 header{display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 header h1{font-size:16px;margin:0 10px 0 0;letter-spacing:.5px;white-space:nowrap}
 header h1 span{color:var(--acc)}
@@ -281,6 +281,11 @@ body.sd.notes .sdnext .sdlab{margin-bottom:.3vh}
 #hymnPick{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:60;background:#1d2128;border:2px solid var(--acc);border-radius:10px;padding:10px 18px;font-size:17px;box-shadow:0 10px 30px #000a;white-space:nowrap}
 #hymnPick .hn{font:700 26px 'Segoe UI',Arial,sans-serif;color:var(--acc);margin-right:8px}
 header button{white-space:nowrap}header #svcSel{max-width:230px}
+/* small windows: the header's buttons drop their words (hdrFit in screens.js), never the page's width;
+   if they still don't fit, the header scrolls on its own */
+header{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}header>*{flex-shrink:0}
+header .ic{display:none}header.c1 .ic{display:inline}header.c1 .hl:not(.hl2):not(h1 .hl){display:none}
+header.c2 .hl2{display:none}header.c3 h1 .hl{display:none}header.c3 #svcSel{max-width:150px}header.c3{gap:3px;padding:0 8px}
 header button.closing{background:#6b2020;border-color:#d94848;color:#fff}
 .sdcur{flex:1;font-size:calc(6.4vh * var(--fs,1))}
 .sdnext{font-size:calc(5vh * var(--fs,1))}

@@ -90,21 +90,21 @@ function buildControl(){
   document.body.innerHTML = `
   <div id="app">
     <header>
-      <h1>✝ Sanctuary<span>Cue</span></h1>
+      <h1>✝<span class="hl"> Sanctuary<span>Cue</span></span></h1>
       <select id="svcSel" title="Schedule"></select>
-      <button id="svcCal" class="sm" title="Calendar: all schedules by date, past services and templates">📅</button><button id="qsBtn" class="sm" title="Find anything: songs, hymn numbers, Bible verses, media, schedules (Ctrl+K)">🔍</button><button id="svcNew" class="sm" title="New schedule: empty, a copy of an earlier one, or from a template">＋ Schedule</button><button id="svcRen" class="sm" title="Rename this schedule, or change its date">✎</button><button id="svcDel" class="sm" title="Delete this schedule">🗑</button><button id="svcSave" class="sm" title="Save this schedule, with its songs, presentations and media, to one file you can open on another computer">💾 Save</button><button id="svcOpen" class="sm" title="Open a schedule file: SanctuaryCue (.sancue) or EasyWorship (.ewsx)">📂 Open</button><input type="file" id="svcFile" accept=".sancue,.ewsx,.ewp,.ewpx" hidden><button id="svcPrint" class="sm" title="Print the schedule, with notes, song orders and timings, for the pastor and team">🖨 Run sheet</button><button id="svcCheck" class="sm" title="Pre-service check: missing songs, pictures, videos and audio, the screens, fonts, sound and backups">✓ Check</button><button id="undoB" class="sm" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redoB" class="sm" title="Redo (Ctrl+Y)" disabled>↷</button>
+      <button id="svcCal" class="sm" aria-label="Calendar" title="Calendar: all schedules by date, past services and templates">📅</button><button id="qsBtn" class="sm" aria-label="Find anything" title="Find anything: songs, hymn numbers, Bible verses, media, schedules (Ctrl+K)">🔍</button><button id="svcNew" class="sm" title="New schedule: empty, a copy of an earlier one, or from a template" aria-label="New schedule">＋<span class="hl hl2"> Schedule</span></button><button id="svcRen" class="sm" aria-label="Rename this schedule" title="Rename this schedule, or change its date">✎</button><button id="svcDel" class="sm" aria-label="Delete this schedule" title="Delete this schedule">🗑</button><button id="svcSave" class="sm" title="Save this schedule, with its songs, presentations and media, to one file you can open on another computer" aria-label="Save the schedule to a file">💾<span class="hl hl2"> Save</span></button><button id="svcOpen" class="sm" title="Open a schedule file: SanctuaryCue (.sancue) or EasyWorship (.ewsx)" aria-label="Open a schedule file">📂<span class="hl hl2"> Open</span></button><input type="file" id="svcFile" accept=".sancue,.ewsx,.ewp,.ewpx" hidden><button id="svcPrint" class="sm" title="Print the schedule, with notes, song orders and timings, for the pastor and team" aria-label="Run sheet">🖨<span class="hl hl2"> Run sheet</span></button><button id="svcCheck" class="sm" title="Pre-service check: missing songs, pictures, videos and audio, the screens, fonts, sound and backups" aria-label="Check">✓<span class="hl hl2"> Check</span></button><button id="undoB" class="sm" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redoB" class="sm" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>↷</button>
       <div class="grow"></div>
-      <button id="sunBtn" title="Sunday check: open the screens, show a test slide, play a test sound and check everything, step by step">☀ Sunday check</button>
+      <button id="sunBtn" title="Sunday check: open the screens, show a test slide, play a test sound and check everything, step by step" aria-label="Sunday check">☀<span class="hl"> Sunday check</span></button>
       <button class="acc" id="openOut" title="Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays">▶ Screens</button>
-      <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback">🖥 Displays</button>
-      <button id="layoutsBtn" title="Layout Designer: design what each screen shows (words, Scripture, cameras, clock, notes…)">▦ Layouts</button>
-      <button id="openStream" title="Lyrics for your livestream: a see-through OBS Browser Source or a green-screen window, and OBS scene switching">Stream Overlay</button>
-      <button id="remoteBtn">📱 Phone Remote</button>
-      <button id="settingsBtn">⚙ Settings</button>
-      <button id="exportBtn">Export</button><button id="importBtn">Import</button>
+      <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback" aria-label="Displays">🖥<span class="hl"> Displays</span></button>
+      <button id="layoutsBtn" title="Layout Designer: design what each screen shows (words, Scripture, cameras, clock, notes…)" aria-label="Layouts">▦<span class="hl"> Layouts</span></button>
+      <button id="openStream" title="Lyrics for your livestream: a see-through OBS Browser Source or a green-screen window, and OBS scene switching" aria-label="Stream Overlay"><span class="ic">📡</span><span class="hl">Stream Overlay</span></button>
+      <button id="remoteBtn" title="Phone Remote: run the service from a phone or tablet" aria-label="Phone Remote">📱<span class="hl"> Phone Remote</span></button>
+      <button id="settingsBtn" title="Settings" aria-label="Settings">⚙<span class="hl"> Settings</span></button>
+      <button id="exportBtn" title="Export: a backup of the whole library, or songs to share" aria-label="Export"><span class="ic">📤</span><span class="hl">Export</span></button><button id="importBtn" title="Import songs, presentations, pictures, videos, audio or a backup" aria-label="Import"><span class="ic">📥</span><span class="hl">Import</span></button>
       <button id="updBtn" hidden></button>
       <button id="volExit" title="Volunteer mode: only the controls for running the service. Click to go back to the full app">🔒 Volunteer mode</button>
-      <button id="helpBtn" title="How to use SanctuaryCue (?)">❓ Help</button>
+      <button id="helpBtn" title="How to use SanctuaryCue (?)" aria-label="Help">❓<span class="hl"> Help</span></button>
       <input type="file" id="importFile" accept=".sancue,.ewsx,.ewp,.ewpx,.json,.txt,.usr,.cho,.crd,.pro,.chopro,.chordpro,.xml,.zip,.pptx,.ppt,.pptm,.ppsx,.pps,.odp,image/*,video/*,audio/*,.wma,.aif,.aiff,.aifc,.ac3,.eac3,.amr,.ape,.wv,.mp2,.caf,.mka,.dts,.opus,.flac" multiple hidden>
     </header>
     <main>
@@ -211,7 +211,7 @@ function buildControl(){
   $('#svcFile').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
   $('#importFile').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
   document.querySelectorAll('#libTabs [data-tab]').forEach(b => b.onclick = () => { ui.tab = b.dataset.tab; renderLeft(); });
-  $('#outToggle').onclick = toggleOutput; wireAudioBar();
+  $('#outToggle').onclick = toggleOutput; wireAudioBar(); hdrFitWatch();
   const mainEl = $('main'); mainEl.style.setProperty('--libh', (db.settings.libHeight || 340) + 'px');
   initPanels();
   // Schedule picture size
@@ -345,6 +345,20 @@ function undoRedo(dir){
   toast(dir < 0 ? '↶ Undone (Ctrl+Y to redo)' : '↷ Redone');
 }
 function renderUndoBtns(){ const u = $('#undoB'), r = $('#redoB'); if (!u) return; u.disabled = !UNDO.past.length; r.disabled = !UNDO.future.length; }
+// the header's buttons drop their words a step at a time (kept as tooltips and screen-reader names), only as far as the
+// window needs: a long schedule name, the update button or Volunteer mode change what fits
+const HDR_STEPS = ['c1', 'c2', 'c3'];
+function hdrFit(){
+  const hd = $('header'); if (!hd) return;
+  hd.classList.remove(...HDR_STEPS);
+  for (const c of HDR_STEPS) { if (hd.scrollWidth <= hd.clientWidth + 1) break; hd.classList.add(c); }
+}
+function hdrFitWatch(){
+  const hd = $('header'); if (!hd || typeof ResizeObserver !== 'function') return;
+  let q = 0; const later = () => { if (!q) q = requestAnimationFrame(() => { q = 0; hdrFit(); }); };
+  const ro = new ResizeObserver(later); ro.observe(hd); for (const e of hd.children) ro.observe(e);
+  hdrFit();
+}
 function renderHeader(){
   const cur = svc(), g = svcGroups(), opt = s => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${s.date ? esc(fmtDay(s.date)) + ' · ' : ''}${esc(s.name)}</option>`;
   const past = g.past.slice(0, 8); if (g.past.includes(cur) && !past.includes(cur)) past.push(cur);
