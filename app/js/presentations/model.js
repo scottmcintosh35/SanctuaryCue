@@ -104,7 +104,7 @@ function pdCleanBox(b, partial){
 // One element. ph: a placeholder role. On a slide, a placeholder element keeps only its content and what was changed
 // on the slide (ov: geometry and box fields); see pdResolve. Returns null for anything unusable.
 function pdCleanEl(e, z = 0, canvas = {w: 1920, h: 1080}, onSlidePh = false){
-  if (!e || typeof e !== 'object' || Array.isArray(e) || !PD_TYPES[e.type]) return null;
+  if (!e || typeof e !== 'object' || Array.isArray(e) || typeof e.type !== 'string' || !Object.hasOwn(PD_TYPES, e.type)) return null;
   const T = PD_TYPES[e.type], W = canvas.w, H = canvas.h, ph = PD_PH.includes(e.ph) ? e.ph : '';
   const r = {id: typeof e.id === 'string' && SL_ID.test(e.id) ? e.id : '', type: e.type, name: slLine(e.name, 40) || T.n};
   if (ph) r.ph = ph;
@@ -287,9 +287,9 @@ function pdMoveSlides(deck, ids, to){
 }
 // delete slides; a deck keeps at least one slide. Returns how many went.
 function pdDeleteSlides(deck, ids){
-  const set = new Set(ids), keep = deck.slides.filter(s => !set.has(s.id));
+  const set = new Set(ids), keep = deck.slides.filter(s => !set.has(s.id)), n = deck.slides.length - keep.length;
   if (!keep.length) keep.push(pdNewSlide(deck.masters[0] ? deck.masters[0].id : '', new Set()));
-  const n = deck.slides.length - keep.filter(s => !set.has(s.id)).length; deck.slides = keep; return Math.max(0, n);
+  deck.slides = keep; return n;
 }
 
 /* Old presentations, kept as they are; "Convert to visual" makes a new deck from one. */
