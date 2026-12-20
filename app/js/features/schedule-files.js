@@ -29,7 +29,8 @@ function scheduleBundle(s){
   for (const it of s.items) {
     walk(it);
     if (it.type === 'song' && song(it.songId) && !songs.has(it.songId)) { songs.set(it.songId, song(it.songId)); walk(song(it.songId)); }
-    if (it.type === 'presentation' && pres(it.presId) && !press.has(it.presId)) { press.set(it.presId, pres(it.presId)); walk(pres(it.presId)); }
+    if (it.type === 'presentation' && pres(it.presId) && !press.has(it.presId)) { const p = pres(it.presId); press.set(it.presId, p); walk(p);
+      if (p.kind === 'visual' && PD_PUB.get(p.id)) for (const id of pdFileMedia(PD_PUB.get(p.id))) media.add(id); }   // 1.39: a designed presentation's pictures and videos
     if (it.ytId) { const y = db.youtube.find(x => x.id === it.ytId); if (y) yts.set(y.id, y); }
     if (it.type === 'playlist') for (const m of playlistMedia(it)) media.add(m.id);
   }
@@ -43,7 +44,8 @@ async function buildScheduleFile(s){
     files.push({name: `${kind}/${id}`, data: new Uint8Array(await blob.arrayBuffer())}); blobs[id] = blob.type || '';
   }
   const manifest = {format: 'sanctuarycue-schedule', version: 1, saved: new Date().toISOString(),
-    schedule: {name: s.name, items: s.items, ...(s.notes ? {notes: s.notes} : {})}, songs: b.songs, presentations: b.presentations, themes: b.themes, youtube: b.youtube,
+    schedule: {name: s.name, items: s.items, ...(s.notes ? {notes: s.notes} : {})}, songs: b.songs, presentations: b.presentations,
+    decks: Object.fromEntries(b.presentations.filter(p => p.kind === 'visual' && PD_PUB.get(p.id)).map(p => [p.id, PD_PUB.get(p.id)])),   // 1.39: published versions only themes: b.themes, youtube: b.youtube,
     media: db.media.filter(m => b.media.has(m.id)), audio: db.audio.filter(a => b.audio.has(a.id)), blobs};
   files.unshift({name: 'schedule.json', data: new TextEncoder().encode(JSON.stringify(manifest))});
   return {zip: zipStore(files), missing, name: s.name.replace(/[\\/:*?"<>|]/g, '_') + '.sancue'};
@@ -85,8 +87,17 @@ async function openScheduleFile(f){
     songMap[x.id] = ex.id;
     if (ex.id === x.id && JSON.stringify(ex) !== JSON.stringify(x)) { Object.assign(ex, x); n.updated++; } else n.same++;
   }
-  for (const x of m.presentations || []) {
-    const ex = pres(x.id) || (!x.pptx && db.presentations.find(o => !o.pptx && norm(o.title) === norm(x.title) && norm(o.text) === norm(x.text)));
+  const decks = m.decks && typeof m.decks === 'object' && !Array.isArray(m.decks) ? m.decks : {};
+  for (const x0 of m.presentations || []) {
+    if (x0 && x0.kind === 'visual') {   // 1.39: a designed presentation comes with its deck; one that is here already is updated only to a newer version
+      const x = pdCleanEntry(x0), deck = pdClean(decks[x.id]), ex = pres(x.id); if (!deck) continue;
+      if (!ex) { db.presentations.push({...x, rev: 0}); try { await pdPublish(x.id, deck); n.added++; presMap[x.id] = x.id; } catch { db.presentations = db.presentations.filter(p => p.id !== x.id); } continue; }
+      presMap[x.id] = ex.id;
+      if (ex.kind === 'visual' && (deck.rev || 0) > (ex.rev || 0)) { try { await pdPublish(ex.id, deck); n.updated++; } catch { n.same++; } } else n.same++;
+      continue;
+    }
+    const x = x0;
+    const ex = pres(x.id) || (!x.pptx && x.kind !== 'visual' && db.presentations.find(o => !o.pptx && o.kind !== 'visual' && norm(o.title) === norm(x.title) && norm(o.text) === norm(x.text)));
     if (!ex) { db.presentations.push(x); n.added++; presMap[x.id] = x.id; continue; }
     presMap[x.id] = ex.id;
     if (ex.id === x.id && JSON.stringify(ex) !== JSON.stringify(x)) { Object.assign(ex, x); n.updated++; } else n.same++;

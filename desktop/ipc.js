@@ -18,7 +18,7 @@ const MB = 1024 * 1024, NO_LIMIT = 2 ** 31;
 const DEFAULT_MAX = 256 * 1024;
 // Channels that carry more than the default: files, recordings, the library, what is on the screens.
 const MAX_BYTES = {
-  'save-file': NO_LIMIT, 'backup-put': NO_LIMIT, 'ew-read': NO_LIMIT, 'audio-convert': NO_LIMIT, 'ppt-export': NO_LIMIT,
+  'save-file': NO_LIMIT, 'pd-render': NO_LIMIT, 'backup-put': NO_LIMIT, 'ew-read': NO_LIMIT, 'audio-convert': NO_LIMIT, 'ppt-export': NO_LIMIT,
   'backup-library': 1024 * MB, 'run-sheet': 64 * MB, 'rec-chunk': 256 * MB,
   'remote-state': 4 * MB, 'obs-live': 4 * MB, 'private-state': 4 * MB, 'log': 16 * 1024,
 };

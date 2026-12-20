@@ -146,6 +146,7 @@ async function importFilesNow(files){
   for (const f of files) {
     const n = f.name.toLowerCase();
     if (n.endsWith('.sancue')) { try { await openScheduleFile(f); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
+    if (n.endsWith('.sancuepres')) { try { const p = await pdImportFile(f); decks++; toast(`Opened “${p.title}”`); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (/\.(ewsx|ewp|ewpx)$/.test(n)) { try { await importEasyWorship(f); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (PPT_EXT.test(n)) { try { await importPowerPoint(f); decks++; } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (/\.(xml|json|txt|usr|cho|crd|pro|chopro|chordpro)$/.test(n) && big(f, n.endsWith('.json') ? IMPORT_MAX.json : n.endsWith('.xml') ? IMPORT_MAX.xml : IMPORT_MAX.text)) continue;
@@ -170,6 +171,6 @@ async function importFilesNow(files){
   const done = [decks && `${decks} presentation(s)`, songs && `${songs} song(s)`, media && `${media} media file(s)`, audio && `${audio} audio file(s)`, bibles.length && `Bibles: ${bibles.join(', ')}`].filter(Boolean).join(' · ');
   if (failed.length) modal('Some files were not imported', `${done ? `<p>Imported: ${esc(done)}</p>` : ''}<ul>${failed.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
   else if (done) toast(done + ' imported');
-  else if (!files.some(f => /\.(sancue|ewsx|ewp|ewpx)$/i.test(f.name))) toast('Nothing to import in that file');
+  else if (!files.some(f => /\.(sancue|sancuepres|ewsx|ewp|ewpx)$/i.test(f.name))) toast('Nothing to import in that file');
 }
 

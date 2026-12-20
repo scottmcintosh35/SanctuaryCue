@@ -48,6 +48,11 @@
         "ext": "sancue",
         "name": "SanctuaryCue schedule",
         "description": "SanctuaryCue schedule"
+      },
+      {
+        "ext": "sancuepres",
+        "name": "SanctuaryCue presentation",
+        "description": "SanctuaryCue presentation"
       }
     ],
     "publish": [

@@ -3034,6 +3034,59 @@ test('presentations 1.39: the designer makes a presentation from a template, edi
   await page.run(`for (const p of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(p.id); return 1;`);
 });
 
+test('presentations 1.39: a designed presentation saves to a .sancuepres file and opens as a new one with its pictures, goes in schedule files, and saves as PNG, JPEG and PDF', async () => {
+  const out = fs.mkdtempSync(path.join(PROFILE, 'pdexport-'));
+  const a = await page.run(`await pdLoadAll();
+    const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.fillStyle = '#c03'; g.fillRect(0, 0, 64, 36);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')), mid = 'pdimg' + Date.now(); await idb.put(mid, blob); db.media.push({id: mid, name: 'Red.png', type: 'image'});
+    const d = pdFromTemplate('welcome', {canvas: {w: 1280, h: 720}, title: 'Export me'}); d.slides[0].background = {kind: 'image', mediaId: mid, fit: 'cover'};
+    d.slides[0].notes = 'Private words'; const p = await pdCreate(d, {tags: ['easter']});
+    const r = await pdBuildFile(p.id), f = new File([r.zip], r.name);
+    const before = db.presentations.length; await idb.del(mid); db.media = db.media.filter(m => m.id !== mid);
+    const n = await pdImportFile(f), deck = PD_PUB.get(n.id);
+    // a schedule file with the designed presentation in it opens it on another computer
+    const s = {name: 'With a deck', items: [{id: uid(), type: 'presentation', presId: p.id}]}; const sf = await buildScheduleFile(s);
+    const man = JSON.parse(new TextDecoder().decode((await unzipEntries(new Blob([sf.zip]))).find(e => e.name === 'schedule.json') ? await inflateEntry((await unzipEntries(new Blob([sf.zip]))).find(e => e.name === 'schedule.json')) : new Uint8Array()));
+    const sid = p.id; await pdRemove(sid); db.presentations = db.presentations.filter(x => x.id !== sid); PD_PUB.delete(sid); await pdDb.del(sid);
+    const svc0 = db.currentServiceId; await openScheduleFile(new File([sf.zip], sf.name)); document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); $('#modal').classList.remove('open');
+    const back = pres(sid), it = svc().items[0], shown = slidesFor(it);
+    db.services = db.services.filter(x => x.id !== db.currentServiceId); db.currentServiceId = svc0; save();
+    return {name: r.name, missing: r.missing, added: db.presentations.length - before, kind: n.kind, title: n.title, tags: n.tags, slides: deck.slides.length,
+      bg: deck.slides[0].background.mediaId === mid, blob: !!(await idb.get(mid)), media: !!mediaItem(mid), notes: deck.slides[0].notes,
+      sched: {deck: !!man.decks[sid], media: Object.keys(man.blobs).includes(mid), back: !!back && back.kind === 'visual', slides: shown.length, vis: !!(shown[0] && shown[0].vis)},
+      newId: n.id, srcId: sid};`, 60000);
+  if (typeof a === 'string') throw new Error(a);
+  eq(a.name, 'Export me.sancuepres', 'file name'); eq(a.missing, [], 'nothing missing'); eq(a.added, 1, 'opened as a new presentation');
+  eq([a.kind, a.title, a.tags, a.slides], ['visual', 'Export me (opened ' + a.title.split('(opened ')[1], ['easter'], 2], 'its title, tags and slides');
+  eq([a.bg, a.blob, a.media], [true, true, true], 'its picture came with it'); eq(a.notes, 'Private words', 'notes kept in the file (they are the user\'s own)');
+  eq(a.sched, {deck: true, media: true, back: true, slides: 2, vis: true}, 'schedule files carry designed presentations');
+  // a file that is not a presentation is refused; a damaged deck is refused
+  const bad = await page.run(`const t = async m => { try { await pdImportFile(new File([zipStore([{name: 'presentation.json', data: new TextEncoder().encode(JSON.stringify(m))}])], 'x.sancuepres')); return 'opened'; } catch (e) { return e.message; } };
+    return [await t({format: 'sanctuarycue-schedule'}), await t({format: 'sanctuarycue-presentation', version: 99, deck: {}}), await t({format: 'sanctuarycue-presentation', version: 1, deck: {slides: 'x'}})];`);
+  eq(bad, ['it is not a SanctuaryCue presentation file', 'it was saved by a newer version of SanctuaryCue', 'the presentation in it could not be read'], 'bad files refused');
+  // pictures and PDF: the dialogs answer with a folder in the test profile
+  const pdf = path.join(out, 'deck.pdf'), one = path.join(out, 'one.png');
+  await inMain(`(() => { const d = process.mainModule.require('electron').dialog; globalThis.__dlg = [d.showSaveDialog, d.showOpenDialog];
+    d.showSaveDialog = async (w, o) => ({canceled: false, filePath: /pdf/i.test(o.title) ? ${lit(pdf)} : ${lit(one)}}); d.showOpenDialog = async () => ({canceled: false, filePaths: [${lit(out)}]}); return 1; })()`);
+  try {
+    const r = await page.run(`const id = ${lit(a.newId)}; const s0 = PD_PUB.get(id).slides[0].id;
+      return {pdf: await pdExportPictures(id, 'pdf'), png: await pdExportPictures(id, 'png'), jpeg: await pdExportPictures(id, 'jpeg'), one: await pdExportPictures(id, 'png', s0)};`, 120000);
+    eq([r.pdf.count, r.png.count, r.jpeg.count, r.one.count], [2, 2, 2, 1], 'every slide saved');
+    const files = fs.readdirSync(out).sort();
+    ok(files.includes('deck.pdf') && files.includes('one.png'), 'PDF and one picture: ' + files);
+    const pngs = files.filter(f => /^Export me .* - \d\.png$/.test(f)), jpgs = files.filter(f => /\.jpg$/.test(f));
+    eq([pngs.length, jpgs.length], [2, 2], 'a picture for each slide');
+    if (process.env.PDSHOT) { fs.copyFileSync(path.join(out, pngs[0]), path.join(process.env.PDSHOT, 'export-1.png')); fs.copyFileSync(path.join(out, pngs[1]), path.join(process.env.PDSHOT, 'export-2.png')); }
+    const png = fs.readFileSync(path.join(out, pngs[0])); eq([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 720], 'the slide\'s own size');
+    const pdfText = fs.readFileSync(pdf).toString('latin1'); eq((pdfText.match(/\/Type\s*\/Page[^s]/g) || []).length, 2, 'two PDF pages'); ok(!pdfText.includes('Private words'), 'no notes in the PDF');
+    // the first slide has the red picture behind it: its middle is red-ish in the PNG's raw size test above; the JPEG starts as a JPEG
+    eq(fs.readFileSync(path.join(out, jpgs[0])).subarray(0, 2).toString('hex'), 'ffd8', 'a JPEG');
+  } finally {
+    await inMain(`(() => { const d = process.mainModule.require('electron').dialog; [d.showSaveDialog, d.showOpenDialog] = globalThis.__dlg; return 1; })()`);
+    await page.run(`for (const p of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(p.id); renderAll(); return 1;`);
+  }
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);

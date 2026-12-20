@@ -305,8 +305,9 @@ function pdHelp(){
 function pdMoreMenu(){
   const m = modal('Presentation', `<div class="ldBtnGrid" style="grid-template-columns:1fr">
       <button data-a="versions">🕘 Earlier versions…</button><button data-a="check">✔ Check before Sunday…</button>
-      <button data-a="size">⤢ Slide size…</button><button data-a="timing">⏱ Timing and transitions for every slide…</button></div>`);
-  m.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { $('#modal').classList.remove('open'); ({versions: pdVersionsUI, check: pdCheckUI, size: pdSizeUI, timing: pdDeckTimingUI})[b.dataset.a](); });
+      <button data-a="size">⤢ Slide size…</button><button data-a="timing">⏱ Timing and transitions for every slide…</button>
+      <button data-a="export">⇪ Export (file, PDF, pictures)…</button></div>`);
+  m.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { $('#modal').classList.remove('open'); ({versions: pdVersionsUI, check: pdCheckUI, size: pdSizeUI, timing: pdDeckTimingUI, export: () => pdExportUI(PD.id, PD.cur)})[b.dataset.a](); });
 }
 async function pdVersionsUI(){
   const vs = await pdVersions(PD.id);
