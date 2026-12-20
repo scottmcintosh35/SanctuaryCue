@@ -262,7 +262,7 @@ async function sample() {
     waiters: await w.run(`return typeof camWaiters === 'undefined' ? null : camWaiters.size;`, 8000), ...(extra ? await w.run(extra, 8000) : {}) }; } catch { return null; } };
   const feeds = `return {feeds: typeof netFeeds === 'undefined' ? {} : Object.fromEntries([...netFeeds.entries()].map(([k, v]) => [k, v.frames]))};`;
   const ctl = await win(page, `return {pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size};`);
-  const out = await win(output, `const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return {bgTime: v ? v.currentTime : -1, pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size};`);
+  const out = await win(output, `const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return {bgTime: v ? v.currentTime : -1, pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size, pdBg: !!document.querySelector('.pdlayer') && !document.querySelector('.pdbg video')};`);
   const pr = await win(prod, feeds);   // the Production window shows every camera
   const top = `const c = {}; for (const e of document.getElementsByTagName('*')) c[e.tagName] = (c[e.tagName] || 0) + 1; return {top: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5)};`;
   const sw = await win(stream, top);
@@ -373,7 +373,8 @@ const max = (get) => Math.max(...S.map(get).filter(Number.isFinite)), avg = (get
 const feedDelta = id => { const has = s => s.prod && s.prod.feeds && s.prod.feeds[id] != null, a = S.find(has), b = [...S].reverse().find(has);
   return a && b && a !== b ? { shown: b.prod.feeds[id] - a.prod.feeds[id], sent: b.camSent[id] - a.camSent[id] } : null; };
 const ncLast = S.at(-1) && S.at(-1).main.nc || [];
-const bgTimes = S.map(s => s.out && s.out.bgTime).filter(v => v != null);
+// (1.39: a designed slide with its own picture or colour background is not the motion background, so not counted)
+const bgTimes = S.filter(s => !(s.out && s.out.pdBg)).map(s => s.out && s.out.bgTime).filter(v => v != null), bgDeck = S.filter(s => s.out && s.out.pdBg).length;
 const checks = [];
 // pass: true, false, or null for a measure this run did not exercise (--only)
 const check = (name, pass, detail) => checks.push({ name, pass: pass === null ? null : !!pass, detail });
@@ -397,7 +398,7 @@ for (const c of cams) { const f = feedDelta(c.id), n = ncLast.find(x => x.id ===
 // recording stopped for low disk, whose MP4 copy was running at that sample, made it look like a fourth camera FFmpeg.)
 check('FFmpeg: at most one per network camera, none left over', max(s => s.main ? s.main.camProcs ?? s.main.procs : NaN) <= NCAMS && !(max(s => s.main ? s.main.procs - (s.main.camProcs ?? s.main.procs) - (s.main.convs || 0) : NaN) > 0) && left.procs === 0,
   `at most ${max(s => s.main ? s.main.camProcs ?? s.main.procs : NaN)} camera FFmpeg at once for ${NCAMS} cameras; recording MP4 copies seen running in ${S.filter(s => s.main && s.main.convs).length} sample(s); no other program; ${left.procs} left after closing`);
-check('motion background kept playing', bgTimes.length >= 2 && bgTimes.filter(v => v >= 0).length >= bgTimes.length * 0.8, `${bgTimes.filter(v => v >= 0).length} of ${bgTimes.length} samples had it playing`);
+check('motion background kept playing', bgTimes.length >= 2 && bgTimes.filter(v => v >= 0).length >= bgTimes.length * 0.8, `${bgTimes.filter(v => v >= 0).length} of ${bgTimes.length} samples had it playing${bgDeck ? ` (${bgDeck} more showed a designed slide with its own background)` : ''}`);
 check('recording written throughout', S.filter(s => s.rec && s.rec.on).length >= S.length * 0.7 && recFiles.length >= 1, `${recFiles.length} file(s): ${recFiles.map(x => `${x.f} ${x.mb} MB`).join(', ')}; stopped at the end: ${recEnd && recEnd.ok !== false ? 'ok' : JSON.stringify(recEnd)}`);
 check('low disk stopped the recording cleanly', !ONLY.has('lowdisk') ? null : events.some(e => /recording after low disk: stopped/.test(e.what)), events.filter(e => /low disk|recording again/.test(e.what)).map(e => e.what).join('; ') || 'not reached');
 if (NOUTS) {
