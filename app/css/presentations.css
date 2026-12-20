@@ -71,3 +71,5 @@ body:has(#pdes.open) #toast{z-index:80}
 .pdTpl{display:flex;flex-direction:column;gap:2px;text-align:left;padding:6px}
 .pdTpl .muted{font-size:11px}
 .pdTplTh{position:relative;display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:4px;overflow:hidden}
+/* the control strip: a live slide deleted in the designer (1.39) */
+.pdStale{margin:6px 0 0;padding:6px 10px;border-radius:6px;background:#5a3b0a;color:#ffe3a8;font-size:12px}

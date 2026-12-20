@@ -102,6 +102,7 @@ function goLive(itemId, index, o = {}){   // o.noAuto: no slide timer (1.39: a v
   if (it.type === 'audio') { playAudio(it.audioId, {restart: true, loop: !!it.loop}); ui.selItemId = it.id; renderService(); renderSlides(); return; }
   const slides = slidesFor(it); if (!slides.length) return;
   index = Math.max(0, Math.min(index, slides.length - 1));
+  if (it.type === 'presentation') { const p = pres(it.presId); if (p && p.kind === 'visual' && Date.now() - (p.usedAt || 0) > 60000) p.usedAt = Date.now(); }   // 1.39: Recent
   if (live.itemId !== itemId) { live.itemSince = Date.now(); planStart(itemId); armStop(it); if (live.ticker && live.ticker.auto && live.itemId && live.ticker.itemId !== itemId) live.ticker = null; }
   live.itemId = itemId; live.slides = slides; live.index = index; live.pdStale = null;
   live.clearText = false; live.black = false; live.logo = false;

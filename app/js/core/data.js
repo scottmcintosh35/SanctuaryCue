@@ -173,7 +173,7 @@ window.addEventListener('pagehide', saveFlush); window.addEventListener('beforeu
 const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, cams:{}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
   notesOn:false, notesPage:0, notesPages:0, ticker:null,
   timer:{label:'Countdown', remaining:300, endAt:null, running:false, showOnOutput:false}};
-const ui = {tab:'songs', songView:'all', selItemId:null, preview:null, cue:null, songQ:'', mediaQ:'', mediaF:'all', presQ:'',
+const ui = {tab:'songs', songView:'all', selItemId:null, preview:null, cue:null, songQ:'', mediaQ:'', mediaF:'all', presQ:'', presF:'',
   bible:{tr2: db.settings.bibleTr2 || '', ref:'', tr: db.settings.bibleTr && (!db.settings.bibleTr.startsWith('local:') || db.bibles.some(x => 'local:' + x.id === db.settings.bibleTr)) ? db.settings.bibleTr : 'kjv',
     verses:[], sel:new Set(), reference:'', lastKey:''}};
 

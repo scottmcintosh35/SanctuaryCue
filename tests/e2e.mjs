@@ -3087,6 +3087,35 @@ test('presentations 1.39: a designed presentation saves to a .sancuepres file an
   }
 });
 
+test('presentations 1.39: the slide strip draws designed slides in sight only, a deleted live slide is named, the check finds missing pictures and drafts, and the library filters', async () => {
+  const r = await page.run(`await pdLoadAll(); const svc0 = db.currentServiceId;
+    const d = pdFromTemplate('points', {canvas: {w: 1920, h: 1080}, title: 'Strip'}); const M = d.masters[0].id, seen = new Set(pdAllIds(d));
+    for (let i = 0; i < 60; i++) { const s = pdSlideFromMaster(d, M, seen); seen.add(s.id); s.elements.forEach(e => { if (e.ph === 'title') e.doc = pdDocFromText('Point ' + i); }); d.slides.push(s); }
+    d.slides[1].background = {kind: 'image', mediaId: 'gone-picture', fit: 'cover'};
+    const p = await pdCreate(d, {folder: 'Sermons'}); const s = {id: uid(), name: 'Strip test', items: [{id: uid(), type: 'presentation', presId: p.id}]}; db.services.push(s); db.currentServiceId = s.id;
+    ui.selItemId = s.items[0].id; ui.preview = null; renderAll(); ${W(600)}
+    const views = PD_STRIP.views.size, slidesN = document.querySelectorAll('#slides .slide').length, edit = (document.querySelector('#itEdit') || {}).textContent || '';
+    const theme = !!document.querySelector('#itTheme'), timer = !!document.querySelector('#itTime');
+    goLive(s.items[0].id, 2); ${W(200)} const used = pdEntry(p.id).usedAt > 0;
+    const pub = structuredClone(PD_PUB.get(p.id)); pub.slides.splice(2, 1); await pdPublish(p.id, pub); ${W(200)}
+    const stale = (document.querySelector('.pdStale') || {}).textContent || '', still = live.index === 2 && !!live.pdStale;
+    step(1); ${W(200)} const after = live.slides[live.index].id === pub.slides[2].id && !live.pdStale && !document.querySelector('.pdStale');
+    await pdSaveDraft(p.id, {...pub, title: 'Draft'});
+    const ck = await preflight(false); const msgs = ck.items.map(x => x.text).join(' | ');
+    ui.tab = 'pres'; ui.presF = 'f:Sermons'; renderLeft(); const inFolder = document.querySelectorAll('#libMain [data-pdcard], #libMain .card2').length;
+    ui.presF = 'recent'; renderPresGrid(); const recent = document.querySelectorAll('#libMain [data-pdcard], #libMain .card2').length;
+    ui.presF = 'fav'; renderPresGrid(); const fav = document.querySelectorAll('#libMain [data-pdcard], #libMain .card2').length; ui.presF = ''; renderPres();
+    live.itemId = null; live.slides = []; broadcast(); db.services = db.services.filter(x => x.id !== s.id); db.currentServiceId = svc0; ui.selItemId = null; renderAll(); ${W(200)}
+    const left = PD_STRIP.views.size; await pdRemove(p.id); renderAll();
+    return {views, slidesN, edit, theme, timer, used, stale, still, after, msgs, inFolder, recent, fav, left};`, 60000);
+  if (typeof r === 'string') throw new Error(r);
+  ok(r.slidesN >= 60, 'every slide listed: ' + r.slidesN); ok(r.views > 0 && r.views < 40, 'only the slides in sight are drawn: ' + r.views);
+  eq([r.edit, r.theme, r.timer], ['✦ Designer', false, false], 'the designer button; no theme or words-only timer for a designed deck');
+  ok(r.used, 'last used is noted'); ok(r.still && /deleted in the designer/.test(r.stale), 'a deleted live slide stays and is named: ' + r.stale); ok(r.after, 'next goes on from where it was');
+  ok(/missing/.test(r.msgs) && /aren’t published/.test(r.msgs), 'the check names the missing picture and the draft: ' + r.msgs);
+  eq([r.inFolder, r.recent, r.fav], [1, 1, 0], 'folder, recent and favourites filters'); eq(r.left, 0, 'the strip lets its slides go');
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);

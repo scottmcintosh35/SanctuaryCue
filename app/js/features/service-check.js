@@ -14,7 +14,16 @@ async function preflight(full){
     const t = itemTitle(it), q = `“${t}”`;
     if (/^\(missing /.test(t)) { add('bad', `A schedule item points to a ${t.slice(9, -1)} that is no longer in the library. Remove it, or add it again.`, it.id); continue; }
     checked++;
-    if (it.type === 'song' || it.type === 'text' || (it.type === 'presentation' && !pres(it.presId).pptx)) { if (!slidesFor(it).length) add('warn', `${q} has no words.`, it.id); }
+    if (it.type === 'song' || it.type === 'text' || (it.type === 'presentation' && !pres(it.presId).pptx && pres(it.presId).kind !== 'visual')) { if (!slidesFor(it).length) add('warn', `${q} has no words.`, it.id); }
+    if (it.type === 'presentation' && pres(it.presId).kind === 'visual') {   // 1.39: a designed presentation's published version
+      const d = PD_PUB.get(it.presId);
+      if (!d) add('bad', `${q} could not be read. Open it in the designer, or restore a backup.`, it.id);
+      else { if (!slidesFor(it).length) add('warn', `${q}: every slide is hidden, so nothing will show.`, it.id);
+        let k = 0; for (const id of pdFileMedia(d)) if (!(await hasBlob(id))) k++;
+        if (k) add('bad', `${q}: ${k} picture${k === 1 ? ' or video is' : 's or videos are'} missing. Open it in the designer to choose them again.`, it.id);
+        for (const f of pdFonts(d)) useFont(f, it);
+        const dr = await pdDb.get(it.presId + ':draft').catch(() => null);
+        if (dr) add('warn', `${q} has changes in the designer that aren’t published: the screens show the published version.`, it.id); } }
     if (it.type === 'presentation' && pres(it.presId).pptx) { let k = 0; for (const x of pres(it.presId).pptx.slides) if (!(await hasBlob(x.mediaId))) k++;
       if (k) add('bad', `${q}: ${k} slide picture${k === 1 ? ' is' : 's are'} missing. Import the PowerPoint again.`, it.id); }
     if (it.type === 'playlist') { const ms = playlistMedia(it); if (!ms.length) add('warn', `${q}: the playlist is empty${it.tag ? ` (nothing is tagged “${it.tag}”)` : ''}.`, it.id);

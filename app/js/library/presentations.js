@@ -8,7 +8,8 @@ function renderPres(){
   $('#libSide').innerHTML = `<button class="acc" id="pVis" style="width:100%" title="Design slides with pictures, shapes, Scripture and your brand: the Presentation Designer">＋ New designed presentation</button>
     <button id="pNew" style="width:100%;margin-top:6px" title="Slides from typed words, in a theme">＋ New words-only presentation</button>
     <input id="pQ" style="width:100%;margin-top:8px" placeholder="🔍 Search presentations" value="${esc(ui.presQ)}">
-    <button id="pImp" style="width:100%;margin-top:6px">⇪ Import PowerPoint…</button><input type="file" id="pFile" accept=".pptx,.ppt,.pptm,.ppsx,.pps,.odp,.ewp,.ewpx" multiple hidden>
+    <select id="pF" style="width:100%;margin-top:6px" title="Show only some presentations">${pdFilterOptions()}</select>
+    <button id="pImp" style="width:100%;margin-top:6px">⇪ Import PowerPoint…</button><input type="file" id="pFile" accept=".pptx,.ppt,.pptm,.ppsx,.pps,.odp,.ewp,.ewpx,.sancuepres" multiple hidden>
     ${host && host.ewLibrary ? `<button id="pEw" style="width:100%;margin-top:6px" title="Copy the presentations and songs from EasyWorship 6, 7 or 8">⇪ Import from EasyWorship…</button>` : ''}
     <p class="muted">Reusable slide decks: welcome loops, announcements, sermon points, speaker names. Click to preview, double-click or ＋ to add, drag onto the schedule.</p>
     <p class="muted"><b>PowerPoint:</b> drag .pptx files onto this window (or use Import). Each slide comes in looking exactly as designed${host && host.pptExport ? '' : ' (needs the desktop app)'}; speaker notes show on the foldback screen.</p>`;
@@ -18,12 +19,14 @@ function renderPres(){
   if ($('#pEw')) $('#pEw').onclick = () => importEwLibrary(false);
   $('#pFile').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
   $('#pQ').oninput = e => { ui.presQ = e.target.value; renderPresGrid(); };
+  $('#pF').value = ui.presF || ''; if ($('#pF').value !== (ui.presF || '')) { ui.presF = ''; $('#pF').value = ''; }
+  $('#pF').onchange = e => { ui.presF = e.target.value; renderPresGrid(); };
   renderPresGrid();
 }
 function renderPresGrid(){
   if (ui.tab !== 'pres') { pdWireCards(document.createElement('div')); return; }   // 1.39: the cards' small slides go with the grid
   const q = ui.presQ.trim().toLowerCase();
-  const list = db.presentations.filter(p => !q || p.title.toLowerCase().includes(q) || (p.text || '').toLowerCase().includes(q) || (p.pptx && p.pptx.slides.some(x => (x.text || '').toLowerCase().includes(q)))
+  const list = pdFilter(db.presentations).filter(p => !q || p.title.toLowerCase().includes(q) || (p.text || '').toLowerCase().includes(q) || (p.pptx && p.pptx.slides.some(x => (x.text || '').toLowerCase().includes(q)))
     || (p.kind === 'visual' && (pdSlidesFor(p).some(s => s.text.toLowerCase().includes(q)) || (p.tags || []).some(t => t.toLowerCase().includes(q)))));
   $('#libCount').textContent = `${list.length} presentation${list.length === 1 ? '' : 's'}`;
   const M = $('#libMain');
