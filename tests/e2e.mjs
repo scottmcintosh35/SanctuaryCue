@@ -2978,6 +2978,62 @@ test('presentations 1.39: a visual deck times its slides, then stops, loops or g
   eq(r.notes, { fb1: 'Notes 1', next: 'Notes 2', pub: true }, 'notes go to Foldback only');
 });
 
+test('presentations 1.39: the designer makes a presentation from a template, edits elements, words and slides with undo, keeps a draft, publishes, and stays quick with 500 slides', async () => {
+  const shot = async name => { if (!process.env.PDSHOT) return; const s = await page.call('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(path.join(process.env.PDSHOT, name + '.png'), Buffer.from(s.result.data, 'base64')); };
+  const views0 = await page.run(`await pdLoadAll(); return PD_VIEWS.size;`);
+  await page.run(`ui.tab = 'pres'; renderLeft(); pdNewVisualUI(); ${W(600)} return 1;`);
+  await shot('pd-templates');
+  const a = await page.run(`const n = document.querySelectorAll('#modal .pdTpl').length; document.querySelector('#modal [data-t="welcome"]').click();
+    for (let i = 0; i < 50 && !pdOpen(); i++) ${W(100)} ${W(800)}
+    return {tpl: n, open: pdOpen(), slides: document.querySelectorAll('#pdSlides [data-sl]').length, els: document.querySelectorAll('#pdCv .pdel').length, title: PD.deck.title, draft: PD.draft};`);
+  await shot('pd-designer');
+  eq(a.tpl, 20, '20 templates'); eq(a.open, true, 'the designer opened'); eq(a.slides, 2, 'the template\'s slides'); ok(a.els >= 3, 'the slide is drawn: ' + a.els); eq(a.draft, false, 'nothing to publish yet');
+  const b = await page.run(`const out = {};
+    document.querySelector('#pdIns [data-pdadd="rich"]').click(); const id = PD.sel[0]; out.added = !!pdEl(id);
+    const sz = document.querySelector('#pdProps [data-k="box.size"]'); sz.value = 99; sz.dispatchEvent(new Event('input')); out.size = pdEl(id).box.size;
+    pdSetEl([id], e => { e.x = 123; e.y = 45; }, 'move'); out.moved = [pdEl(id).x, pdEl(id).y];
+    pdUndo(-1); out.undone = pdEl(id).x; pdUndo(1); out.redone = pdEl(id).x;
+    // words: typed with bold and a pasted tag, read back as rich text (never HTML)
+    pdRichStart(id); out.editing = !!PD.rich; const t = PD.rich.txt; t.innerHTML = '<div>Hello <b>bold</b> <span style="color: rgb(255, 0, 0)">red</span></div><div>&lt;script&gt;x&lt;/script&gt;</div>';
+    pdRichStop(); const doc = pdEl(id).doc; out.runs = doc.paras[0].runs.map(r => [r.t, !!r.b, r.color || '']); out.line2 = pdDocText(doc).split('\\n')[1];
+    out.notHtml = !document.querySelector('#pdCv script');
+    // placeholder on a slide: moving it keeps the master's own place
+    const ph = pdResolved().elements.find(e => e.ph === 'title'); pdSetEl([ph.id], e => { e.y = 10; }, 'ph'); out.phOv = pdPage().elements.find(e => e.id === ph.id).ov.y;
+    out.masterY = PD.deck.masters[0].elements.find(e => e.ph === 'title').y !== 10;
+    // slides: add, duplicate, move, delete
+    pdAddSlide(); out.afterAdd = PD.deck.slides.length; const ns = PD.cur; out.newPh = pdPage().elements.filter(e => e.ph).length;
+    pdDupSlidesUI([ns]); out.afterDup = PD.deck.slides.length;
+    pdMoveSlidesTo([PD.deck.slides[0].id], 3); out.moved0 = PD.deck.slides[3].elements.some(e => e.id === id);
+    const c = window.confirm; window.confirm = () => true; await pdDeleteSlidesUI([PD.cur]); window.confirm = c; out.afterDel = PD.deck.slides.length;
+    out.notes = (() => { const n = document.querySelector('#pdNotesTx'); n.value = 'Only for the speaker'; n.dispatchEvent(new Event('input')); return pdPage().notes; })();
+    await pdSaveNow(); out.draft = PD.draft; out.saved = !!(await pdDb.get(PD.id + ':draft'));
+    out.screens = pdSlidesFor(pdEntry(PD.id)).length;   // still the published deck
+    await pdDoPublish(); out.published = {draft: PD.draft, rev: pdEntry(PD.id).rev, slides: pdSlidesFor(pdEntry(PD.id)).length};
+    return out;`, 60000);
+  if (typeof b === 'string') throw new Error(b);
+  await shot('pd-edited');
+  eq(b.added, true, 'text added'); eq(b.size, 99, 'size from the properties'); eq(b.moved, [123, 45], 'moved'); eq(b.undone !== 123, true, 'undo'); eq(b.redone, 123, 'redo');
+  eq(b.editing, true, 'editing words'); eq(b.runs, [['Hello ', false, ''], ['bold', true, ''], [' ', false, ''], ['red', false, '#ff0000']], 'bold and colour read back as runs');
+  eq(b.line2, '<script>x</script>', 'a tag typed is just words'); ok(b.notHtml, 'nothing becomes HTML');
+  eq(b.phOv, 10, 'a placeholder moved on its slide'); ok(b.masterY, 'the master stays');
+  eq(b.afterAdd, 3, 'slide added'); eq(b.newPh, 2, 'with the master\'s placeholders'); eq(b.afterDup, 4, 'duplicated'); ok(b.moved0, 'moved'); eq(b.afterDel, 3, 'deleted');
+  eq(b.notes, 'Only for the speaker', 'notes'); eq(b.draft, true, 'a draft'); eq(b.saved, true, 'saved as a draft'); eq(b.screens, 2, 'the screens still have the published deck');
+  eq(b.published, { draft: false, rev: 2, slides: 3 }, 'published');
+  // 500 slides: opens quickly, draws only the thumbnails in sight, moves between slides quickly
+  const c = await page.run(`await pdClose(); const d = pdNewDeck(PD_DECK_ID, 'Big'); const M = d.masters[0].id, seen = new Set();
+    d.slides = Array.from({length: 500}, (_, i) => { const s = pdSlideFromMaster(d, M, seen); seen.add(s.id); s.elements.forEach(e => { if (e.ph === 'title') e.doc = pdDocFromText('Slide ' + (i + 1)); if (e.ph === 'body') e.doc = pdDocFromText('Words for slide ' + (i + 1)); }); return s; });
+    const p = await pdCreate(d); const t0 = performance.now(); await openPresDesigner(p.id); ${W(500)} const open = performance.now() - t0;
+    const thumbs = PD_THUMBS.size, t1 = performance.now(); for (let i = 0; i < 40; i++) pdGoSlide(PD.deck.slides[i * 12].id); const nav = (performance.now() - t1) / 40;
+    const t2 = performance.now(); pdSetEl([pdResolved().elements[0].id], e => { e.x += 5; }, 'perf'); const edit = performance.now() - t2;
+    document.querySelector('#pdSlides').scrollTop = 1e6; ${W(500)} const thumbs2 = PD_THUMBS.size;
+    await pdClose(); await pdRemove(p.id); for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); renderPresGrid(); ${W(200)} const left = PD_VIEWS.size;
+    return {open, thumbs, nav, edit, thumbs2, left, slides: d.slides.length};`, 120000);
+  console.log('      500 slides: open ' + c.open.toFixed(0) + ' ms, next slide ' + c.nav.toFixed(1) + ' ms, an edit ' + c.edit.toFixed(1) + ' ms, thumbnails drawn ' + c.thumbs + ' then ' + c.thumbs2);
+  ok(c.open < 3000, 'opens in under 3 s: ' + c.open.toFixed(0)); ok(c.thumbs < 60 && c.thumbs2 < 60, 'only the thumbnails in sight are drawn'); ok(c.nav < 100, 'moving between slides under 100 ms: ' + c.nav.toFixed(1));
+  ok(c.edit < 100, 'an edit under 100 ms: ' + c.edit.toFixed(1)); eq(c.left, views0, 'every view is let go when the designer closes');
+  await page.run(`for (const p of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(p.id); return 1;`);
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);

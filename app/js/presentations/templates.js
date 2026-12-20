@@ -95,18 +95,22 @@ function pdFromTemplate(tid, o = {}){
     s.title = ti || ''; return s; });
   return pdClean({format: PD_FORMAT, schema: PD_SCHEMA, id: 'deck', title: o.title || t.name, canvas, defaults: {transition: {mode: 'fade', ms: 600}, fonts: f, colors: c}, masters: [master], slides});
 }
-// New designed presentation: choose a template (or blank) and a size.
+// New designed presentation: choose a template and a size.
+const PD_TPL_VIEWS = [];
+const pdTplViewsDrop = () => { for (const v of PD_TPL_VIEWS.splice(0)) v.destroy(); };
 function pdNewVisualUI(){
+  pdTplViewsDrop();
   const B = typeof brand === 'function' ? brand() : {colors: []}, colors = B.colors || [], head = B.head || '', body = B.body || '';
   const m = modal('New designed presentation', `<div class="row" style="gap:8px;margin-bottom:8px"><input id="pdNT" class="grow" placeholder="Name" maxlength="${PD_LIMITS.name}" value="New presentation">
       <select id="pdNS">${LD_CANVAS_PRESETS.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select></div>
     <p class="muted">In your brand kit's colours and fonts (Studio → Brand kit). Everything can be changed after.</p>
     <div class="pdTpls" id="pdTpls">${PD_TEMPLATES.map(t => `<button class="pdTpl" data-t="${t.id}" title="${esc(t.desc)}"><span class="pdTplTh" data-tt="${t.id}"></span><b>${esc(t.name)}</b><span class="muted">${esc(t.desc)}</span></button>`).join('')}</div>`);
   const opts = () => { const [w, h] = $('#pdNS', m).value.split('x').map(Number); return {canvas: {w, h}, colors, head, body}; };
-  const thumbs = () => m.querySelectorAll('[data-tt]').forEach(el => { el.innerHTML = ''; const d = pdFromTemplate(el.dataset.tt, opts()); if (!d) return; el.style.aspectRatio = d.canvas.w + '/' + d.canvas.h;
-    const v = createDeckView(el, {mediaURL: opMediaURL}); v.render(pdResolve(d, d.slides[0]), 't'); });
+  const thumbs = () => { pdTplViewsDrop(); m.querySelectorAll('[data-tt]').forEach(el => { el.innerHTML = ''; const d = pdFromTemplate(el.dataset.tt, opts()); if (!d) return; el.style.aspectRatio = d.canvas.w + '/' + d.canvas.h;
+    const v = createDeckView(el, {mediaURL: opMediaURL}); v.render(pdResolve(d, d.slides[0]), 't'); PD_TPL_VIEWS.push(v); }); };
+  m.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', pdTplViewsDrop));
   $('#pdNS', m).onchange = thumbs; thumbs();
   m.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
-    const d = pdFromTemplate(b.dataset.t, {...opts(), title: slLine($('#pdNT', m).value, PD_LIMITS.name) || 'New presentation'}); $('#modal').classList.remove('open');
+    const d = pdFromTemplate(b.dataset.t, {...opts(), title: slLine($('#pdNT', m).value, PD_LIMITS.name) || 'New presentation'}); $('#modal').classList.remove('open'); pdTplViewsDrop();
     try { const p = await pdCreate(d); if (typeof renderPresGrid === 'function') renderPresGrid(); openPresDesigner(p.id); } catch (e) { toast('Not made: ' + (e && e.message || e)); } });
 }

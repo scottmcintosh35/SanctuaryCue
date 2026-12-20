@@ -11,9 +11,11 @@ function pdCardHTML(p){
       <button class="sm" data-padd="${p.id}" title="Add to schedule">＋</button><button class="sm acc" data-pdes="${p.id}" title="Open in the Presentation Designer">Design</button>
       <button class="sm" data-pdmore="${p.id}" title="More: copy, rename, tags, remove">⋯</button></div></div>`;
 }
+const PD_CARD_VIEWS = [];   // the cards' small slides: let go each time the grid is drawn again
 function pdWireCards(M){
+  for (const v of PD_CARD_VIEWS.splice(0)) v.destroy();
   M.querySelectorAll('[data-pdth]').forEach(el => { const d = PD_PUB.get(el.dataset.pdth); if (!d || !d.slides.length) return;
-    const s = d.slides.find(x => !x.hidden) || d.slides[0], v = createDeckView(el, {mediaURL: opMediaURL, logoId: pdLogoId()}); v.render(pdResolve(d, s), s.id); });
+    const s = d.slides.find(x => !x.hidden) || d.slides[0], v = createDeckView(el, {mediaURL: opMediaURL, logoId: pdLogoId()}); v.render(pdResolve(d, s), s.id); PD_CARD_VIEWS.push(v); });
   M.querySelectorAll('[data-pdes]').forEach(b => b.onclick = () => openPresDesigner(b.dataset.pdes));
   M.querySelectorAll('[data-pconv]').forEach(b => b.onclick = () => pdConvertUI(b.dataset.pconv));
   M.querySelectorAll('[data-pdmore]').forEach(b => b.onclick = () => pdCardMenu(b.dataset.pdmore));

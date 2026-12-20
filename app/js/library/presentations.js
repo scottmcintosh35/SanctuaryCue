@@ -21,7 +21,7 @@ function renderPres(){
   renderPresGrid();
 }
 function renderPresGrid(){
-  if (ui.tab !== 'pres') return;
+  if (ui.tab !== 'pres') { pdWireCards(document.createElement('div')); return; }   // 1.39: the cards' small slides go with the grid
   const q = ui.presQ.trim().toLowerCase();
   const list = db.presentations.filter(p => !q || p.title.toLowerCase().includes(q) || (p.text || '').toLowerCase().includes(q) || (p.pptx && p.pptx.slides.some(x => (x.text || '').toLowerCase().includes(q)))
     || (p.kind === 'visual' && (pdSlidesFor(p).some(s => s.text.toLowerCase().includes(q)) || (p.tags || []).some(t => t.toLowerCase().includes(q)))));
@@ -31,7 +31,7 @@ function renderPresGrid(){
     return `<div class="card2 ${ui.preview && ui.preview.presId === p.id ? 'sel' : ''}" draggable="true" data-newtype="pres" data-newid="${p.id}" data-p="${p.id}">
       ${p.pptx ? `<div class="th pimg" data-pimg="${p.pptx.slides[0]?.mediaId || ''}"></div>` : `<div class="th" style="${miniCss(theme(p.themeId))}">${esc(first ? first.text : '')}</div>`}
       <div class="nm row"><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(p.title)}${p.pptx ? ' · ' + p.pptx.slides.length + ' slides from PowerPoint' : ''}">${p.pptx ? '▤ ' : ''}${esc(p.title)}</span><button class="sm" data-padd="${p.id}" title="Add to schedule">＋</button>${p.pptx
-        ? `<button class="sm" data-pren="${p.id}" title="Rename">✎</button><button class="sm" data-pdel="${p.id}" title="Remove">✕</button>` : `<button class="sm" data-pedit="${p.id}">Edit</button>`}<button class="sm" data-pconv="${p.id}" title="Make a designed copy to edit in the Presentation Designer (this one stays as it is)">⇢ Design</button></div></div>`; }).join('')}</div>
+        ? `<button class="sm" data-pren="${p.id}" title="Rename">✎</button><button class="sm" data-pdel="${p.id}" title="Remove">✕</button>` : `<button class="sm" data-pedit="${p.id}">Edit</button>`}<button class="sm" data-pconv="${p.id}" title="Make a designed copy to edit in the Presentation Designer (this one stays as it is)" aria-label="Make a designed copy">✦</button></div></div>`; }).join('')}</div>
     ${list.length ? '' : '<div class="empty">No presentations yet.</div>'}`;
   M.querySelectorAll('[data-p]').forEach(c => {
     c.onclick = e => { if (e.target.tagName === 'BUTTON') return; ui.preview = {id:'preview-pres-' + c.dataset.p, type:'presentation', presId: c.dataset.p}; ui.selItemId = ui.preview.id; renderPresGrid(); renderSlides(); renderCue(); };
