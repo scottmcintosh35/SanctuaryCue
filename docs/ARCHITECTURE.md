@@ -238,6 +238,30 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   ResizeObserver; `destroy()` releases them, and camera pictures let go of their feed. The main process's load
   estimate counts a layout's videos and cameras (`slOutputNeeds`).
 
+## Designed presentations (1.39)
+
+- **Files** (`app/js/presentations/`): `model.js` (the deck: canvas, defaults, masters with placeholders, slides,
+  11 element types, structured rich text; `pdClean` checks everything on load, import, restore and paste; pure, unit
+  tested), `store.js` (storage, drafts, publish, versions, recovery, backups), `render.js` (`createDeckView`, loaded in
+  every window), `designer*.js`, `richtext.js`, `templates.js`, `library.js` and `files.js` (exchange file, pictures, PDF).
+- **Storage:** decks are not in the `sanctuary-db` library JSON (it stays small): they are in their own IndexedDB
+  database `sanctuary-decks`, keyed `<id>` (published), `<id>:draft`, `<id>:v:<rev>` (the last 10) and `<id>:gone`
+  (removed, kept 30 days). The library keeps a small entry (`kind: 'visual'`, title, rev, slide count, tags, folder,
+  favourite, last used, template). Publishing writes the version and the published deck and deletes the draft in one
+  transaction, and only then updates the entry: a failed publish leaves the screens and the draft as they were.
+- **Live:** `slidesFor` gives each visible slide `{id, text, notes, adv, tr, vis}`. The public payload whitelists `id`
+  and `vis` and never carries notes (`outPrivatePayload` sends notes to the Foldbacks and enabled confidence outputs
+  only); the stream and OBS states drop `vis`, so they show words only. The stage draws `vis.background` in its
+  background layer (an identical background is left alone, so its video carries on) and the elements in the text
+  layer with the slide's transition. Republishing while live follows the slide by its id; a deleted live slide stays
+  (`live.pdStale`) until the operator moves on.
+- **Views are let go:** every `createDeckView` is in `PD_VIEWS`; the designer, the slide strip, cards and template
+  thumbnails destroy theirs (the strip and the designer's thumbnails draw only what is in sight), and a view whose
+  host leaves the page destroys itself. Tests and the stress run check the count.
+- **Export:** pictures and PDF are drawn by `createDeckView` in the console, copied as plain HTML with media as files,
+  and loaded by the main process (`pd-render`) from a temporary folder in a hidden window with JavaScript off and every
+  request outside that folder refused; then `capturePage` (PNG/JPEG) or `printToPDF`.
+
 ## Remote server
 
 One HTTP server, off until something is switched on, port 18080 by default.

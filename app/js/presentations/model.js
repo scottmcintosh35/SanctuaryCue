@@ -319,7 +319,7 @@ const pdPrune = (revs, keep) => [...new Set(revs)].sort((a, b) => b - a).slice(k
 function pdCleanEntry(p){
   const c = p.canvas && typeof p.canvas === 'object' ? pdCleanCanvas(p.canvas) : {w: 1920, h: 1080};
   return {...p, kind: 'visual', title: slLine(p.title, PD_LIMITS.name) || 'Presentation', rev: slInt(p.rev, 0, 1e9, 0), slides: slInt(p.slides, 0, PD_LIMITS.slides, 0), canvas: c,
-    tags: pdTags(p.tags), folder: slLine(p.folder, 60), fav: p.fav === true, usedAt: slInt(p.usedAt, 0, 1e15, 0), text: '', themeId: typeof p.themeId === 'string' ? p.themeId : ''};
+    tags: pdTags(p.tags), folder: slLine(p.folder, 60), fav: p.fav === true, template: p.template === true, usedAt: slInt(p.usedAt, 0, 1e15, 0), text: '', themeId: typeof p.themeId === 'string' ? p.themeId : ''};
 }
 // Library fields any presentation may have (1.39): tags, folder, favourite, last used.
 const pdTags = t => [...new Set((Array.isArray(t) ? t : []).map(x => slLine(x, PD_LIMITS.tag)).filter(Boolean))].slice(0, PD_LIMITS.tags);

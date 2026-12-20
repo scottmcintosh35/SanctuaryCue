@@ -163,3 +163,5 @@ function pdRecoverIndex(it, r){ if (r && r.slideId) { const i = slidesFor(it).fi
 // The console loads every published deck as soon as it has started, and redraws if there were any.
 if (typeof VIEW !== 'undefined' && VIEW === 'control') setTimeout(() => pdLoadAll().then(n => { if (n && typeof renderAll === 'function') renderAll(); })
   .catch(e => host?.log?.('error', 'presentations could not be loaded: ' + (e && e.message || e))), 0);
+// the designed presentations whose published version uses a picture or video (1.39: asked before media is removed)
+function pdMediaUsers(mediaId){ return pdEntries().filter(p => { const d = PD_PUB.get(p.id); return d && pdMediaIds(d).includes(mediaId); }); }

@@ -321,8 +321,22 @@ The app remembers the last translation you used. Public-domain translations (KJV
 References: `jn 3:16-18`, `rom 8:28,31`, `ps 23`, `jn 3:35-4:2`, `ruth 1-2`.
 **📖 Scripture themes:** under **Look on the screen** in the Scriptures tab (or **📖 Scripture themes…** in the Themes tab), click one of the ready-made looks: Parchment, Night Watch, Lectern, Clean Light, Still Waters, Dawn, Royal, Stone, Memory Verse or Livestream Verse. Every Bible passage then uses it. **Edit** changes it, including where the reference goes (above or below), its style (plain, spaced caps, italic), size, colour and an accent line. One passage can still have its own theme.
 
+## ✦ Presentation Designer (1.39)
+Design slides of your own on the **Presentations** tab: **＋ New designed presentation**, then a template (20 built in, plus any of yours marked **⋯ → Use as a template**) and a slide size. The designer opens full-window.
+
+- **Draft, then publish.** Every change is a draft, saved as you go (and kept if SanctuaryCue closes). The screens show the published version until you press **✓ Publish**, also while the presentation is live: the slide showing moves to its new version. If you deleted the slide that is showing, it stays up until you move on, and the slide strip says so. **Discard draft** goes back; **⋯ → Earlier versions** keeps the last 10 published versions.
+- **Slides** (left): click, Shift-click or Ctrl-click to choose; drag to reorder; add, duplicate, hide (skipped on the screens) and delete; give slides a section. Each slide uses a **master** (background and placeholders for the title, body, Scripture and logo): **Masters** edits them, and every slide using a master follows it except where you moved or changed a placeholder on that slide.
+- **Elements:** text, Scripture (words and reference, filled from your Bibles), pictures, videos, shapes (rectangle, rounded, ellipse, line, arrow), 10 decorative shapes, a QR code, your logo, a clock and a countdown. Drag, resize and rotate on the canvas or type exact values on the right; snap, guides, grid and the safe area are in the toolbar. **Layers** orders, hides, locks and groups. Double-click words to edit them with bold, italic, underline, colour, size, font, case, alignment and lists; pasted text comes in as plain words.
+- **Backgrounds:** a colour, a gradient, a picture or a video (muted and looping by default), with fit, focus, blur, brightness, opacity and dim. A background video carries on across slides that share it.
+- **Transitions and timing:** cut, fade, dissolve, or a push left, right, up or down, for each slide or the whole presentation; each slide can move on after some seconds, and after the last slide it stops, starts again, or goes back to the first.
+- **Speaker notes** go only to the Foldback and confidence screens. The audience screens never show them, and the livestream and OBS show a designed slide's words only.
+- **▶ Preview** plays it full-window as the screens will. **⋯ → Check before Sunday** finds missing pictures and videos, empty or all-hidden slides and fonts this PC doesn't have; the Sunday **✓ Check** also lists them, and a draft that isn't published.
+- **Export** (⋯ in the designer or on the card): a `.sancuepres` file with its pictures and videos, to open on another computer (double-click it, drag it onto the window, or Import); a **PDF** with a page a slide; or **PNG/JPEG** pictures, one a slide. Hidden slides are left out, a video becomes one picture from it, and notes are never in the PDF or pictures. Schedule files carry designed presentations too, and every backup includes them.
+- **Library:** search finds words on any slide and tags; the list can show only designed ones, ★ favourites, those used in the last 30 days, or a folder (⋯ → Folder). Removing a picture or video from Media says first which designed presentations use it.
+- Words-only and PowerPoint presentations are unchanged. **✦** on one makes a designed copy and leaves the original (PowerPoint slides stay pictures, not editable words).
+
 ## Presentations and themes
-- **Presentations** are reusable slide decks (welcome loops, announcements, sermon points) kept in the library.
+- **Presentations** are reusable slide decks (welcome loops, announcements, sermon points) kept in the library: designed ones (see above), words-only ones in a theme, and PowerPoint imports.
 - **Themes** set the font, layout and background (gradients, images or video loops). Click a theme to apply it to the selected schedule item; ★ makes it the default. Edit themes there or in Settings, including the Scripture reference's position and style and the text box colour.
 
 ## Before the service: ✓ Check

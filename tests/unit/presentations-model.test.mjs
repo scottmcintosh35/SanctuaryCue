@@ -7,7 +7,8 @@ const ctx = vm.createContext({ structuredClone, Date, Math, JSON });
 const src = f => fs.readFileSync(new URL('../../app/js/' + f, import.meta.url), 'utf8');
 vm.runInContext(['layouts/model.js', 'presentations/model.js'].map(src).join('\n') + `
 ;globalThis.M = {PD_LIMITS, PD_TYPES, PD_SCHEMA, PD_FORMAT, pdClean, pdCleanEl, pdCleanDoc, pdDocFromText, pdDocText, pdNewDeck, pdResolve, pdSlideText, pdLiveSlides,
-  pdMediaIds, pdFonts, pdDuplicateSlides, pdMoveSlides, pdDeleteSlides, pdFromTextPres, pdFromPptPres};`, ctx);
+  pdMediaIds, pdFonts, pdDuplicateSlides, pdMoveSlides, pdDeleteSlides, pdFromTextPres, pdFromPptPres, pdCleanEntry, pdTags, pdTrMs, pdTrMode, pdPrune,
+  pdSlideFromMaster, pdAllIds};`, ctx);
 const M = ctx.M;
 const plain = v => JSON.parse(JSON.stringify(v));
 const deq = (a, b, m) => assert.deepEqual(plain(a), plain(b), ...(m ? [m] : []));
@@ -124,3 +125,17 @@ test('old presentations convert to a new visual deck; the original is not touche
   assert.equal(d2.canvas.h, 1440); assert.equal(d2.defaults.end, 'loop'); assert.equal(d2.slides[0].notes, 'n1'); assert.equal(d2.slides[0].advance.auto, 5);
   assert.equal(d2.slides[1].advance, null); assert.equal(d2.slides[0].elements[0].mediaId, 'p1'); assert.equal(d2.slides[0].elements[0].type, 'image');
 });
+
+test('library entries, tags, transitions for the stage, versions kept, new slides on a master', () => {
+  const e = M.pdCleanEntry({ id: 'p1', kind: 'x', title: '  Hi\u0007 ', rev: -3, slides: 1e9, canvas: { w: 5, h: 1e6 }, tags: ['a', 'a', '', 7, 'b'], folder: 'F', fav: 'yes', template: 1, usedAt: 'x', text: 'words', themeId: 3, evil: 1 });
+  deq([e.kind, e.rev, e.fav, e.template, e.usedAt, e.text, e.themeId, e.tags], ['visual', 0, false, false, 0, '', '', ['a', 'b']]);
+  assert.ok(e.canvas.w >= 160 && e.canvas.h <= 7680, JSON.stringify(e.canvas)); assert.equal(M.pdCleanEntry({ template: true, fav: true }).template, true);
+  assert.equal(M.pdTags(Array.from({ length: 99 }, (_, i) => 't' + i)).length <= 20, true);
+  deq([M.pdTrMs({ mode: 'cut', ms: 900 }), M.pdTrMs({ mode: 'fade', ms: 900 }), M.pdTrMs({ mode: 'fade', ms: 1e9 }) <= 10000, M.pdTrMs(null)], [0, 900, true, 0]);
+  deq(['fade', 'cut', 'dissolve', 'slide-left', 'slide-up', 'nonsense'].map(m => M.pdTrMode({ mode: m })), ['', '', 'mix', 'slide-left', 'slide-up', '']);
+  const keep = M.pdPrune([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 10); deq(keep.sort((a, b) => a - b), [1, 2]);
+  const d = M.pdNewDeck('d', 'T'), m = d.masters[0], seen = M.pdAllIds(d), s = M.pdSlideFromMaster(d, m.id, seen);
+  assert.equal(s.masterId, m.id); assert.ok(!seen.has(s.id) && s.elements.every(x => !seen.has(x.id)), 'new ids');
+  deq(s.elements.map(x => x.ph).sort(), m.elements.filter(x => x.ph && ['rich', 'scripture', 'scriptureRef', 'image', 'video'].includes(x.type)).map(x => x.ph).sort());
+});
+

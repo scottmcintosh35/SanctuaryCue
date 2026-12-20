@@ -104,13 +104,22 @@ function pdNewVisualUI(){
   const m = modal('New designed presentation', `<div class="row" style="gap:8px;margin-bottom:8px"><input id="pdNT" class="grow" placeholder="Name" maxlength="${PD_LIMITS.name}" value="New presentation">
       <select id="pdNS">${LD_CANVAS_PRESETS.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select></div>
     <p class="muted">In your brand kit's colours and fonts (Studio → Brand kit). Everything can be changed after.</p>
+    ${pdOwnTemplates().length ? `<h4 style="margin:6px 0">Your church's templates <span class="muted" style="font-weight:400">(each keeps its own size)</span></h4><div class="pdTpls">${pdOwnTemplates().map(p => `<button class="pdTpl" data-own="${p.id}" title="A copy of ${esc(p.title)}"><span class="pdTplTh" data-ot="${p.id}"></span><b>${esc(p.title)}</b><span class="muted">${p.slides} slide${p.slides === 1 ? '' : 's'}</span></button>`).join('')}</div><h4 style="margin:10px 0 6px">Built in</h4>` : ''}
     <div class="pdTpls" id="pdTpls">${PD_TEMPLATES.map(t => `<button class="pdTpl" data-t="${t.id}" title="${esc(t.desc)}"><span class="pdTplTh" data-tt="${t.id}"></span><b>${esc(t.name)}</b><span class="muted">${esc(t.desc)}</span></button>`).join('')}</div>`);
   const opts = () => { const [w, h] = $('#pdNS', m).value.split('x').map(Number); return {canvas: {w, h}, colors, head, body}; };
   const thumbs = () => { pdTplViewsDrop(); m.querySelectorAll('[data-tt]').forEach(el => { el.innerHTML = ''; const d = pdFromTemplate(el.dataset.tt, opts()); if (!d) return; el.style.aspectRatio = d.canvas.w + '/' + d.canvas.h;
-    const v = createDeckView(el, {mediaURL: opMediaURL}); v.render(pdResolve(d, d.slides[0]), 't'); PD_TPL_VIEWS.push(v); }); };
+    const v = createDeckView(el, {mediaURL: opMediaURL}); v.render(pdResolve(d, d.slides[0]), 't'); PD_TPL_VIEWS.push(v); });
+    m.querySelectorAll('[data-ot]').forEach(el => { if (el.firstChild) return; const d = PD_PUB.get(el.dataset.ot); if (!d || !d.slides.length) return; el.style.aspectRatio = d.canvas.w + '/' + d.canvas.h;
+      const v = createDeckView(el, {mediaURL: opMediaURL, logoId: pdLogoId()}); v.render(pdResolve(d, d.slides[0]), 't'); PD_TPL_VIEWS.push(v); }); };
   m.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', pdTplViewsDrop));
   $('#pdNS', m).onchange = thumbs; thumbs();
+  m.querySelectorAll('[data-own]').forEach(b => b.onclick = async () => {
+    const src = PD_PUB.get(b.dataset.own); if (!src) return toast('That template could not be read');
+    const d = {...structuredClone(src), title: slLine($('#pdNT', m).value, PD_LIMITS.name) || 'New presentation'}; $('#modal').classList.remove('open'); pdTplViewsDrop();
+    try { const p = await pdCreate(d); if (typeof renderPresGrid === 'function') renderPresGrid(); openPresDesigner(p.id); } catch (e) { toast('Not made: ' + (e && e.message || e)); } });
   m.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
     const d = pdFromTemplate(b.dataset.t, {...opts(), title: slLine($('#pdNT', m).value, PD_LIMITS.name) || 'New presentation'}); $('#modal').classList.remove('open'); pdTplViewsDrop();
     try { const p = await pdCreate(d); if (typeof renderPresGrid === 'function') renderPresGrid(); openPresDesigner(p.id); } catch (e) { toast('Not made: ' + (e && e.message || e)); } });
 }
+// the church's own templates: designed presentations marked "Use as a template" (1.39)
+const pdOwnTemplates = () => db.presentations.filter(p => p.kind === 'visual' && p.template && PD_PUB.has(p.id));

@@ -264,7 +264,8 @@ async function pdSaveNow(id = PD && PD.id){
 function pdStateLine(){
   const s = $('#pdState'); if (!s || !PD) return;
   const t = PD.saveT ? 'Saving…' : PD.draft ? `Draft${PD.savedAt ? ' saved ' + new Date(PD.savedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''}: not on the screens until you publish` : `Published (version ${PD.pubRev})`;
-  s.textContent = t; s.classList.toggle('draft', !!PD.draft);
+  const onAir = typeof live !== 'undefined' && live.itemId && (it => it && it.type === 'presentation' && it.presId === PD.id)(findItem(live.itemId));
+  s.textContent = t + (onAir ? ' · ● on the screens now' : ''); s.classList.toggle('draft', !!PD.draft); s.classList.toggle('onair', !!onAir);
   $('#pdUndo').disabled = !PD.hist.canUndo; $('#pdRedo').disabled = !PD.hist.canRedo; $('#pdDiscard').disabled = !PD.draft; $('#pdPublish').disabled = !PD.draft;
 }
 async function pdDoPublish(){

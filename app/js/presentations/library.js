@@ -23,12 +23,13 @@ function pdWireCards(M){
 function pdCardMenu(id){
   const p = pdEntry(id); if (!p) return;
   const m = modal(p.title, `<div class="ldBtnGrid" style="grid-template-columns:1fr">
-      <button data-a="open">✦ Open in the designer</button><button data-a="fav">${p.fav ? '☆ Not a favourite' : '★ Favourite'}</button>
+      <button data-a="open">✦ Open in the designer</button><button data-a="fav">${p.fav ? '☆ Not a favourite' : '★ Favourite'}</button><button data-a="tpl" title="New designed presentations can start as a copy of it">${p.template ? '▭ Not a template' : '▣ Use as a template'}</button>
       <button data-a="ren">✎ Rename…</button><button data-a="tags">🏷 Tags…</button><button data-a="folder">📁 Folder…</button><button data-a="dup">⧉ Make a copy</button><button data-a="exp">⇪ Export (file, PDF, pictures)…</button><button data-a="del">✕ Remove…</button></div>
     <p class="muted">${p.slides} slide${p.slides === 1 ? '' : 's'} · version ${p.rev}${p.usedAt ? ' · last used ' + esc(new Date(p.usedAt).toLocaleDateString()) : ''}</p>`);
   m.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => { $('#modal').classList.remove('open'); const a = b.dataset.a;
     if (a === 'open') return openPresDesigner(id);
     if (a === 'fav') { p.fav = !p.fav; save(); return renderPresGrid(); }
+    if (a === 'tpl') { p.template = !p.template; save(); toast(p.template ? 'New designed presentations can now start from it' : 'No longer a template'); return renderPresGrid(); }
     if (a === 'ren') { const n = await ask('Presentation name', p.title); if (!n) return; const o = await pdOpenDeck(id); if (!o) return;
       o.deck.title = n; if (o.draft) await pdSaveDraft(id, o.deck); const pub = structuredClone(PD_PUB.get(id)); pub.title = n; await pdPublish(id, pub); renderPresGrid(); renderService(); return; }
     if (a === 'tags') { const t = await ask('Tags, separated by commas (e.g. Christmas, announcements)', (p.tags || []).join(', ')); if (t === null || t === undefined) return; p.tags = pdTags(String(t).split(',').map(x => x.trim())); save(); return renderPresGrid(); }

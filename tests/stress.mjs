@@ -53,7 +53,10 @@ const LAYOUTS = !process.argv.includes('--no-layouts');
 // --layout-video (1.38.2): the audience layout also shows one video twice (one element decodes it, the other draws its
 // frames), so the shared-video code runs all through the test; off by default, so runs stay comparable
 const LAYVID = LAYOUTS && process.argv.includes('--layout-video');
-const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs', 'layouts'];
+// --no-presentations (1.39): no designed presentation; by default one of 40 slides (pictures, a muted video background,
+// pushes) goes live every few cycles, and now and then is edited in the Presentation Designer and published while live
+const DECKS = !process.argv.includes('--no-presentations');
+const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs', 'layouts', 'decks'];
 const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
 if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -199,6 +202,15 @@ await page.run(`const d = (await camDevices())[0];
   save(); live.prod = null; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'settings', tr: {mode: 'mix', ms: 400}, fallback: {mode: 'backup', backup: 'Local'}});
   openScreens(); ${W(2500)} openProduction(); ${W(1500)} openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(4000)}
   live.bg = {kind: 'video', mediaId: '${setup.video}', loop: true}; live.clearBg = false; broadcast(); return 1;`, 60000);
+// 1.39: a designed presentation in the schedule
+const deckItem = DECKS && ONLY.has('decks') ? await page.run(`await (PD_READY || pdLoadAll()); const d = pdFromTemplate('points', {canvas: {w: 1920, h: 1080}, title: 'Stress deck'});
+  const M = d.masters[0].id, seen = new Set(pdAllIds(d)), pic = db.media.find(m => m.type === 'image'), vid = db.media.find(m => m.type === 'video');
+  for (let i = 0; i < 38; i++) { const s = pdSlideFromMaster(d, M, seen); seen.add(s.id);
+    s.elements.forEach(e => { if (e.ph === 'title') e.doc = pdDocFromText('Point ' + (i + 1)); if (e.ph === 'body') e.doc = pdDocFromText('Words for point ' + (i + 1)); });
+    if (i % 5 === 1 && pic) s.background = {kind: 'image', mediaId: pic.id, fit: 'cover'}; if (i % 7 === 3 && vid) s.background = {kind: 'video', mediaId: vid.id, fit: 'cover'};
+    if (i % 4 === 0) s.transition = {mode: 'slide-left', ms: 500}; d.slides.push(s); }
+  const p = await pdCreate(d), it = {id: uid(), type: 'presentation', presId: p.id}; svc().items.push(it); save(); renderAll(); return it.id;`, 60000) : null;
+if (deckItem) log('presentation: a designed one of 40 slides in the schedule');
 // the church's own outputs (1.37): a mix of the presets, each a window on the main display, in its own process
 let outIds = [];
 if (NOUTS) {
@@ -249,8 +261,8 @@ async function sample() {
     dom: await w.run(`return document.getElementsByTagName('*').length;`, 8000),
     waiters: await w.run(`return typeof camWaiters === 'undefined' ? null : camWaiters.size;`, 8000), ...(extra ? await w.run(extra, 8000) : {}) }; } catch { return null; } };
   const feeds = `return {feeds: typeof netFeeds === 'undefined' ? {} : Object.fromEntries([...netFeeds.entries()].map(([k, v]) => [k, v.frames]))};`;
-  const ctl = await win(page);
-  const out = await win(output, `const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return {bgTime: v ? v.currentTime : -1};`);
+  const ctl = await win(page, `return {pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size};`);
+  const out = await win(output, `const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return {bgTime: v ? v.currentTime : -1, pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size};`);
   const pr = await win(prod, feeds);   // the Production window shows every camera
   const top = `const c = {}; for (const e of document.getElementsByTagName('*')) c[e.tagName] = (c[e.tagName] || 0) + 1; return {top: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5)};`;
   const sw = await win(stream, top);
@@ -281,6 +293,11 @@ try {
     // songs and Scripture: a new item, then through its slides
     const item = cycle % 3 === 0 ? scriptItems[cycle % scriptItems.length] : songItems[cycle % songItems.length];
     if (ONLY.has('slides')) await page.run(`goLive('${item}', 0); for (let k = 0; k < 3; k++) { ${W(700)} handleKey(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } return 1;`).catch(e => event('slide change failed: ' + e.message));
+    // 1.39: the designed presentation live now and then; every 20 cycles edited in the designer and published while live
+    if (deckItem && cycle % 4 === 2) await page.run(`goLive('${deckItem}', ${(cycle * 7) % 36}); for (let k = 0; k < 3; k++) { ${W(600)} handleKey(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } return 1;`).catch(e => event('presentation slide change failed: ' + e.message));
+    if (deckItem && cycle % 20 === 11) await page.run(`const it = findItem('${deckItem}'); await openPresDesigner(it.presId); ${W(800)}
+      const s = PD.deck.slides[${cycle} % PD.deck.slides.length]; pdGoSlide(s.id); ${W(300)} const e = pdResolved().elements.find(x => x.ph === 'title');
+      if (e) pdSetEl([e.id], x => { x.y = 100 + (${cycle} % 5) * 10; }, 'stress'); await pdSaveNow(); await pdPublish(PD.id, PD.deck); await pdClose(); ${W(300)} return 1;`, 60000).catch(e => event('presentation edit failed: ' + e.message));
     // production: cut or mix to another camera
     if (ONLY.has('cams')) await page.run(`const ids = db.cameras.map(c => c.id); prodCmd({cmd: ${cycle % 2 ? "'cut'" : "'auto'"}, cam: ids[${cycle} % ids.length]}); return 1;`).catch(e => event('camera change failed: ' + e.message));
     // a remote command (as a Stream Deck would send)
@@ -394,6 +411,11 @@ if (NOUTS) {
   check('outputs\' elements do not pile up', steady(s => s.outs && s.outs.dom, 500 * NOUTS), `${Math.round(perHour(s => s.outs && s.outs.dom))} an hour (from ${os[0]?.outs.dom} to ${os.at(-1)?.outs.dom}, all together)`);
   check('the console answers while an output is busy', !ONLY.has('outputs') ? null : blockPings.length > 0 && Math.max(...blockPings) < 500, `${blockPings.length} times an output was blocked for 2 s: console answered in at most ${blockPings.length ? Math.max(...blockPings) : '–'} ms (each: ${blockPings.join(', ')})`);
 }
+// 1.39: designed-slide views: the console's strip draws only what is in sight (and the designer lets go of its own when
+// it closes); the Output has one for the slide showing, and briefly a second during a transition
+if (deckItem) { const pc = S.filter(s => s.ctl && s.ctl.pd != null), po = S.filter(s => s.out && s.out.pd != null);
+  check('designed-slide views do not pile up', pc.length > 0 && pc.every(s => s.ctl.pd <= 80) && po.every(s => s.out.pd <= 3),
+    `console at most ${Math.max(0, ...pc.map(s => s.ctl.pd))}, Output at most ${Math.max(0, ...po.map(s => s.out.pd))}; ${events.filter(e => /presentation/.test(e.what)).length} presentation problems`); }
 check('windows closed again at the end', left.windows === 1, `${left.windows} window(s) left (the console only expected)`);
 check('cameras released at the end', left.nc.every(n => !n.pid && !n.shownIn), `after ${left.releasedIn} s: ${JSON.stringify(left.nc)}`);
 check('timers and connections back down at the end', left.res.timers <= (S[0]?.main.res.timers ?? 0) + 5, `timers ${left.res.timers} (at the first sample ${S[0]?.main.res.timers}), connections ${left.res.sockets}, in all ${left.res.total}`);

@@ -151,3 +151,28 @@ deck references so used media are not offered for removal.
 - Element entrance and exit animations: only if the core is finished and stable; no animation timeline.
 - Editable PowerPoint content: PowerPoint slides stay pictures; conversion makes picture slides, not editable text.
 - Physical hardware checks: done by the church with the release checklist; tests use simulated displays.
+
+## 10. What 1.39.0 has, against this plan
+
+Built and tested as planned: the model and its checks; storage apart from the library with drafts, atomic publish,
+10 versions, recovery, removal kept 30 days, backups; drawing on every screen with backgrounds, transitions, words only
+on the stream and OBS, notes only on confidence screens; republish while live; timing and end behaviour; the designer
+(slides, masters and placeholders, properties, layers, rich text, notes, preview, check, versions, slide size); 20
+original templates and the church's own; library search, tags, folders, favourites, recently used; the slide strip;
+the Pre-service Check; the exchange file, PNG, JPEG and PDF; schedule files; performance with 500 slides; the stress
+run's designed presentation.
+
+Done differently from the plan:
+- **Files:** `resolve.js`, `slides-panel.js`, `props-panel.js` and `exchange.js` became `model.js` (resolving),
+  `designer-panels.js` and `files.js`. The Layout Designer's canvas code was **not** moved to a shared
+  `canvas-control.js`: the Presentation Designer has its own `designer-canvas.js` on the same pure `geometry.js`
+  helpers, so the Layout Designer is untouched.
+- **Exchange file:** media keep their ids. One already here (the same id) is used as it is; the others are added.
+  There is no matching by hash and no remapping.
+- **Pictures and PDF:** media go beside the page as files in a temporary folder (not data URLs), and the hidden
+  window may load nothing outside that folder.
+- **Library:** no multi-select and no sort control (the order is the library's own; *recently used* sorts by last use).
+
+Not in 1.39.0: element entrance and exit animations; editable PowerPoint content; unsupported-media detection in the
+Pre-service Check (missing files are found); any physical hardware check (the release checklist's manual section).
+

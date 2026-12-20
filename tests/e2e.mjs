@@ -3116,6 +3116,28 @@ test('presentations 1.39: the slide strip draws designed slides in sight only, a
   eq([r.inFolder, r.recent, r.fav], [1, 1, 0], 'folder, recent and favourites filters'); eq(r.left, 0, 'the strip lets its slides go');
 });
 
+test('presentations 1.39: a designed presentation used as a template starts new ones as a copy; removing a picture it uses says so first', async () => {
+  const r = await page.run(`await pdLoadAll(); const d = pdFromTemplate('events', {canvas: {w: 1280, h: 720}, title: 'Our notices'}); const p = await pdCreate(d);
+    p.template = true; save(); const kept = pdCleanEntry(JSON.parse(JSON.stringify(p))).template;
+    ui.tab = 'pres'; renderLeft(); pdNewVisualUI(); ${W(500)}
+    const own = document.querySelectorAll('#modal [data-own]').length; $('#pdNT').value = 'From ours'; document.querySelector('#modal [data-own]').click();
+    for (let i = 0; i < 50 && !(pdOpen() && PD.deck.title === 'From ours'); i++) ${W(100)}
+    const n = pdEntry(PD.id), same = JSON.stringify(PD_PUB.get(n.id).slides.map(s => s.elements.length)) === JSON.stringify(PD_PUB.get(p.id).slides.map(s => s.elements.length));
+    const out = {own, kept, title: n.title, canvas: n.canvas, same, notTpl: !n.template, views: PD_TPL_VIEWS.length};
+    await pdClose();
+    // a picture used by a deck: the confirm names it
+    const mid = 'used' + Date.now(); await idb.put(mid, new Blob([new Uint8Array(10)], {type: 'image/png'})); db.media.push({id: mid, name: 'Used.png', type: 'image'});
+    const pub = structuredClone(PD_PUB.get(n.id)); pub.slides[0].background = {kind: 'image', mediaId: mid}; await pdPublish(n.id, pub);
+    ui.tab = 'media'; ui.mediaF = 'all'; renderLeft(); ${W(200)} let asked = ''; const c = window.confirm; window.confirm = t => { asked = t; return false; };
+    const del = document.querySelector('[data-del="' + mid + '"]'); if (del) del.click(); ${W(100)} window.confirm = c;
+    out.asked = asked; out.stillThere = !!mediaItem(mid);
+    db.media = db.media.filter(m => m.id !== mid); await idb.del(mid); for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); ui.tab = 'pres'; renderAll();
+    return out;`, 60000);
+  if (typeof r === 'string') throw new Error(r);
+  eq([r.kept, r.own, r.title, r.canvas, r.same, r.notTpl, r.views], [true, 1, 'From ours', {w: 1280, h: 720}, true, true, 0], 'a copy of the template, in its own size; the views let go');
+  ok(/used in a designed presentation: From ours/.test(r.asked) && r.stillThere, 'removing a used picture names the presentation first: ' + r.asked);
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
