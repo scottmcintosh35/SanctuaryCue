@@ -313,3 +313,13 @@ function pdFromPptPres(p, id){
       elements: [{type: 'image', name: 'Slide picture', x: 0, y: 0, w: W, h: H, mediaId: x.mediaId, fit: 'contain', locked: true}]}))});
 }
 const aspectOf = a => ({'16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3})[a] || 16 / 9;
+// Which published versions to remove so that `keep` remain (the newest).
+const pdPrune = (revs, keep) => [...new Set(revs)].sort((a, b) => b - a).slice(keep);
+// A library entry for a visual presentation, checked (migrate): unusable fields reset, nothing guessed.
+function pdCleanEntry(p){
+  const c = p.canvas && typeof p.canvas === 'object' ? pdCleanCanvas(p.canvas) : {w: 1920, h: 1080};
+  return {...p, kind: 'visual', title: slLine(p.title, PD_LIMITS.name) || 'Presentation', rev: slInt(p.rev, 0, 1e9, 0), slides: slInt(p.slides, 0, PD_LIMITS.slides, 0), canvas: c,
+    tags: pdTags(p.tags), folder: slLine(p.folder, 60), fav: p.fav === true, usedAt: slInt(p.usedAt, 0, 1e15, 0), text: '', themeId: typeof p.themeId === 'string' ? p.themeId : ''};
+}
+// Library fields any presentation may have (1.39): tags, folder, favourite, last used.
+const pdTags = t => [...new Set((Array.isArray(t) ? t : []).map(x => slLine(x, PD_LIMITS.tag)).filter(Boolean))].slice(0, PD_LIMITS.tags);

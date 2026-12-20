@@ -30,7 +30,7 @@ async function runBackupNow(manual){
     for (const id of ids) { const b = await idb.get(id); if (b) { blobs[id] = b.type || 'application/octet-stream'; sizes[id] = b.size; } }
     // stored again since the last backup (edited or replaced under the same id): sent again whatever the folder has
     let changed = {}; try { changed = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}') || {}; } catch {}
-    const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id)}});
+    const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id), decks: await pdBackupPayload()}});   // 1.39: visual presentations' decks
     const name = `library-${localDay()}.json`, r = await host.backupLibrary(st.backupRoot, name, text, +st.backupKeep || 14);
     if (r.error) throw new Error(r.error);
     const known = (r.sizes && r.sizes.media) || {}, have = new Set((r.media || []).filter(id => !changed['media/' + id] && (known[id] === undefined || known[id] === sizes[id])));
@@ -161,12 +161,13 @@ async function restoreFrom(r){
   // a safety copy of the library as it is now, next to the backup being restored; if it can't be made, ask
   let safe = '';
   try { const n = new Date(), stamp = `${localDay(n)}-${String(n.getHours()).padStart(2, '0')}${String(n.getMinutes()).padStart(2, '0')}`;
-    const nm = `before-restore-${stamp}.json`, w = await host.backupLibrary(r.root, nm, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: []}}), +db.settings.backupKeep || 14);
+    const nm = `before-restore-${stamp}.json`, w = await host.backupLibrary(r.root, nm, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: [], decks: await pdBackupPayload()}}), +db.settings.backupKeep || 14);
     if (w && w.error) safe = w.error;
     else if (host.backupCommit) { const c = await host.backupCommit(r.root, nm, {media: [], bibles: []}, w.txn); if (c && c.error) safe = c.error; } } catch (err) { safe = String(err && err.message || err); }
   if (safe && !confirm(`Your library as it is now could not be saved first (${safe}).\n\nRestore anyway? Your current library will be replaced with no copy (Ctrl+Z still undoes it until you close SanctuaryCue).`)) return false;
   delete d._backup; const keepRoot = db.settings.backupRoot, keepOn = db.settings.backupOn;
   db = migrate(d); DB_DAMAGED = ''; db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;
+  try { await pdRestorePayload(info.decks); } catch (err) { host?.log?.('error', 'presentations could not be restored: ' + (err && err.message || err)); }   // 1.39
   let got = 0, miss = 0;
   for (const [id, type] of Object.entries(info.blobs || {})) { if (await idb.get(id)) continue; if (skip.has('media/' + id)) { miss++; continue; }
     const bytes = await host.backupGet(r.root, 'media', id); if (bytes) { await idb.put(id, new Blob([bytes], {type})); got++; } else miss++; }
@@ -183,7 +184,7 @@ var RECOVER_PREV = (() => { try { return JSON.parse(localStorage.getItem(RECOVER
 function rememberLive(){
   if (window.recoverHeld !== false) return;
   clearTimeout(rememberLive._t); rememberLive._t = setTimeout(() => { try {
-    localStorage.setItem(RECOVER_KEY, JSON.stringify({clean: false, t: Date.now(), svcId: svc().id, itemId: live.itemId, index: live.index,
+    localStorage.setItem(RECOVER_KEY, JSON.stringify({clean: false, t: Date.now(), svcId: svc().id, itemId: live.itemId, index: live.index, slideId: (live.slides[live.index] || {}).id || '',
       bg: live.bg, deckPrev: live.deckPrev, clearText: live.clearText, clearBg: live.clearBg, black: live.black, logo: live.logo, outputOff: live.outputOff,
       notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock}));
     if (host && host.flushStorage) host.flushStorage(); } catch {} }, 300);
@@ -216,8 +217,9 @@ function offerRecovery(){
   const resume = () => { release();
     db.currentServiceId = sv.id; ui.selItemId = it.id; save(); renderAll();
     if (r.screens) openScreens();
-    setTimeout(() => {
-      goLive(it.id, r.index);
+    setTimeout(async () => {
+      await (PD_READY || pdLoadAll()).catch(() => {});   // 1.39: visual presentations are loaded first
+      goLive(it.id, pdRecoverIndex(it, r));
       Object.assign(live, {clearText: !!r.clearText, clearBg: !!r.clearBg, black: !!r.black, logo: !!r.logo, outputOff: !!r.outputOff, notesOn: !!r.notesOn, notesPage: r.notesPage || 0, stageMsg: r.stageMsg || '', ticker: r.ticker || null});
       if (r.bg && r.bg.kind !== 'youtube') { live.bg = r.bg; live.deckPrev = r.deckPrev; }
       broadcast(); renderService(); renderSlides(); toast('Back where you were'); }, r.screens ? 1500 : 100);

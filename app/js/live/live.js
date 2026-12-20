@@ -103,7 +103,7 @@ function goLive(itemId, index){
   const slides = slidesFor(it); if (!slides.length) return;
   index = Math.max(0, Math.min(index, slides.length - 1));
   if (live.itemId !== itemId) { live.itemSince = Date.now(); planStart(itemId); armStop(it); if (live.ticker && live.ticker.auto && live.itemId && live.ticker.itemId !== itemId) live.ticker = null; }
-  live.itemId = itemId; live.slides = slides; live.index = index;
+  live.itemId = itemId; live.slides = slides; live.index = index; live.pdStale = null;
   live.clearText = false; live.black = false; live.logo = false;
   const sl = slides[index];
   if (sl.cd) { live.cdEnd = sl.cd.mode === 'time' ? cdTarget(sl.cd) : Date.now() + sl.cd.mins * 60000; live.cdItem = itemId; live.cdDone = false; }
@@ -146,7 +146,7 @@ function scheduleAuto(it, index){
   }, plan.secs * 1000);
 }
 function step(dir){
-  if (live.itemId && live.slides.length) { const p = nextPos(live.itemId, live.index, dir); if (p) goLive(p.itemId, p.index); }
+  if (live.itemId && live.slides.length) { const p = pdStalePos(dir) || nextPos(live.itemId, live.index, dir); if (p) goLive(p.itemId, p.index); }
   else if (ui.selItemId) goLive(ui.selItemId, 0);
 }
 function cuePos(){ return ui.cue || (live.itemId ? nextPos(live.itemId, live.index, 1) : (ui.selItemId ? {itemId: ui.selItemId, index: 0} : null)); }

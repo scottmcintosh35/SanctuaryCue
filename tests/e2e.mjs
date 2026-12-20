@@ -2843,6 +2843,61 @@ test('IPC: no call the app made during this run was refused for its arguments', 
   eq([...new Set(refused)], [], 'calls refused');
 });
 
+test('presentations 1.39: decks are kept apart from the library, drafts never reach the screens, publishing is atomic and keeps 10 versions, a republished live deck follows the slide showing, and backups carry the decks', async () => {
+  const r = await page.run(`try { await pdLoadAll(); } catch (e) { return e.stack; } const out = {}; try {
+    const deck = pdNewDeck(PD_DECK_ID, 'Test deck'); deck.slides[0].elements = [{id: 'tbody01', type: 'rich', ph: 'body', doc: pdDocFromText('First slide')}];
+    deck.slides.push({...pdNewSlide(deck.masters[0].id, new Set(deck.slides.map(s => s.id))), id: 'ssecond1'}, {...pdNewSlide(deck.masters[0].id, new Set()), id: 'sthird01'});
+    const p = await pdCreate(deck);
+    const entry = JSON.parse(localStorage.getItem('sanctuary-db') || '{}').presentations.find(x => x.id === p.id);
+    out.entry = {kind: entry.kind, rev: entry.rev, slides: entry.slides, small: JSON.stringify(entry).length < 1000, noDeck: !('masters' in entry)};
+    const it = {id: uid(), type: 'presentation', presId: p.id}; svc().items.push(it); save();
+    out.live = slidesFor(it).map(s => [s.id, s.text]);
+    // a draft: saved and opened again, but the screens still show the published deck
+    const o = await pdOpenDeck(p.id); o.deck.slides[0].elements[0].doc = pdDocFromText('Draft words'); await pdSaveDraft(p.id, o.deck);
+    const o2 = await pdOpenDeck(p.id); out.draft = {draft: o2.draft, text: pdSlideText(pdResolve(o2.deck, o2.deck.slides[0])), screens: slidesFor(it)[0].text};
+    // live on the second slide; the deck republished with a slide put before it: the screens stay on the same slide
+    goLive(it.id, 1); const d3 = o2.deck; d3.slides.unshift({...pdNewSlide(d3.masters[0].id, new Set(d3.slides.map(s => s.id))), id: 'snew0001'});
+    await pdPublish(p.id, d3); out.follow = {index: live.index, id: live.slides[live.index].id, text0: slidesFor(it)[1].text, draftGone: !(await pdDb.get(p.id + ':draft'))};
+    // the live slide deleted: it stays on the screens until the operator moves, then the next one is the one after it
+    const d4 = (await pdOpenDeck(p.id)).deck; pdDeleteSlides(d4, ['ssecond1']); await pdPublish(p.id, d4);
+    out.stale = {id: live.slides[live.index].id, stale: !!live.pdStale}; step(1); out.after = {id: live.slides[live.index].id, stale: !!live.pdStale};
+    // 12 more publishes: the last 10 versions are kept
+    for (let i = 0; i < 12; i++) { const d = (await pdOpenDeck(p.id)).deck; d.title = 'Test deck ' + i; await pdPublish(p.id, d); }
+    const vs = await pdVersions(p.id); out.versions = {n: vs.length, newest: vs[0].rev, oldest: vs[vs.length - 1].rev, rev: pdEntry(p.id).rev};
+    // an earlier version becomes the draft, not what the screens show
+    await pdRestoreVersion(p.id, vs[3].rev); out.restore = {draft: (await pdOpenDeck(p.id)).deck.title, screens: PD_PUB.get(p.id).title};
+    // the app stopped after the deck was written but before the library was saved: the newer deck is adopted
+    pdEntry(p.id).rev = 1; pdEntry(p.id).title = 'stale'; PD_PUB.clear(); PD_READY = null; await pdLoadAll();
+    out.adopt = {rev: pdEntry(p.id).rev === PD_PUB.get(p.id).rev, title: pdEntry(p.id).title};
+    // a backup carries the published deck and the draft; restoring puts them back
+    const bk = await pdBackupPayload(); out.backup = {has: !!bk[p.id], draft: !!bk[p.id].draft};
+    await pdDb.del(p.id); await pdDb.del(p.id + ':draft'); out.restored = await pdRestorePayload(JSON.parse(JSON.stringify(bk)));
+    out.afterRestore = {pub: !!(await pdDb.get(p.id)), draft: !!(await pdDb.get(p.id + ':draft')), live: slidesFor(it).length};
+    // removed: the entry goes now, its records 30 days later
+    svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id);
+    await pdPurgeGone(); out.kept = (await pdDb.keys(p.id)).length > 0;
+    await pdPurgeGone(Date.now() + 31 * 86400e3); out.purged = (await pdDb.keys(p.id)).length;
+    // a hostile deck is refused before anything is written
+    try { await pdCreate({format: 'something-else'}); out.hostile = 'accepted'; } catch (e) { out.hostile = 'refused'; }
+    out.leftover = db.presentations.filter(x => x.kind === 'visual').length;
+    } catch (e) { return e.stack; }
+    return out;`, 60000);
+  if (typeof r === "string") throw new Error(r);
+  eq(r.entry, { kind: 'visual', rev: 1, slides: 3, small: true, noDeck: true }, 'the library keeps only a small entry');
+  eq(r.live, [['sfirst01', 'First slide'], ['ssecond1', ''], ['sthird01', '']], 'live slides from the published deck, with their ids');
+  eq(r.draft, { draft: true, text: 'Draft words', screens: 'First slide' }, 'a draft is opened again but never shown');
+  eq(r.follow, { index: 2, id: 'ssecond1', text0: 'Draft words', draftGone: true }, 'republished while live: same slide, new place');
+  eq(r.stale, { id: 'ssecond1', stale: true }, 'a deleted live slide stays until the operator moves');
+  eq(r.after, { id: 'sthird01', stale: false }, 'next goes to the slide after the deleted one');
+  eq(r.versions.n, 10, '10 versions kept'); eq(r.versions.newest, r.versions.rev, 'the newest version is the published one'); eq(r.versions.oldest, r.versions.rev - 9, 'the oldest go');
+  eq(r.restore, { draft: 'Test deck 8', screens: 'Test deck 11' }, 'an earlier version comes back as the draft');
+  eq(r.adopt, { rev: true, title: 'Test deck 11' }, 'a deck newer than its entry is adopted at start');
+  eq(r.backup, { has: true, draft: true }, 'backups carry the deck and its draft'); eq(r.restored, 1, 'restored');
+  eq(r.afterRestore, { pub: true, draft: true, live: 3 }, 'restored deck and draft');
+  ok(r.kept, 'a removed deck is kept for 30 days'); eq(r.purged, 0, 'and then removed');
+  eq(r.hostile, 'refused', 'another format is refused'); eq(r.leftover, 0, 'nothing left behind');
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
