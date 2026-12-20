@@ -26,8 +26,8 @@ function createStage(hostEl, mediaURL, opts = {}){
   let W = 1920, aspect = '16:9';
   const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
   const setAspect = a => { aspect = a; W = Math.round(1080 * aspectRatio(a)); stage.style.width = W + 'px'; fit(); };
-  new ResizeObserver(fit).observe(hostEl); fit();
-  const keys = {}; let timerState = null, vidState = {};
+  const ro = new ResizeObserver(fit); ro.observe(hostEl); fit();
+  const keys = {}; let timerState = null, vidState = {}, dead = false;
   const curVid = () => { const vs = L('bg').querySelectorAll('video'); return vs[vs.length - 1] || null; };
   const applySound = v => { if (!v) return; v.muted = ytMode !== 'play' || !!vidState.muted; v.volume = Math.max(0, Math.min(1, vidState.vol ?? 1)); };
 
@@ -129,9 +129,15 @@ function createStage(hostEl, mediaURL, opts = {}){
       else if (cmd === 'seek') v.currentTime = Math.max(0, Math.min(+val || 0, v.duration || +val || 0));
       else if (cmd === 'sound') { vidState = {...vidState, ...val}; applySound(v); }
       return v; },
+    // 1.38.2: a stage that is thrown away (a preview replaced or closed) stops its timer and observer and lets go of
+    // its videos at once, instead of when the page notices it is gone
+    destroy(){ if (dead) return; dead = true; renderGen++; clearInterval(iv); ro.disconnect();
+      for (const v of stage.querySelectorAll('video')) if (v.getAttribute('src')) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} }
+      hostEl.innerHTML = ''; hostEl.classList.remove('host'); },
     yt(func, args){ if (ytMode === 'thumb' || (ytMode === 'mute' && func === 'unMute')) return;
       L('bg').querySelectorAll('iframe').forEach(f => ytPost(f, {event: 'command', func, args: args || []})); },
     async render(S){
+      if (dead) return;
       const gen = ++renderGen;   // a render that waited (e.g. for a camera's first frame) stops if a newer one has started, so it can't undo it
       const dur = S.transition ?? 400;
       if ((S.aspect || '16:9') !== aspect) { setAspect(S.aspect || '16:9'); keys.txt = null; }

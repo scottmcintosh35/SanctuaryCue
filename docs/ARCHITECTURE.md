@@ -227,6 +227,11 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   released) and draws the privacy screen as before. `runStageDisplay` (Foldbacks and confidence outputs) makes its
   layout view with `allowPrivate: true`; its private elements read only what the main process sent that window
   through `private-state` (`routePrivate` / `mayShow`, unchanged). The Stream window and the OBS page have no layouts.
+- **Resources (1.38.2):** a layout view (and a stage, `createStage().destroy()`) releases its timer, ResizeObserver,
+  videos (unloaded: `src` removed, `load()`), frame callbacks and watchdogs in `destroy()`; a view whose page part was
+  removed without it destroys itself the next time its timer, observer, draw loop or `render` runs. The Display
+  Manager releases its preview in one place (`dmPreviewRelease`, `dmStop`). `slViewStats()` counts what the views in a
+  window hold; the stress test records it for the outputs.
 - **Rendering cost:** each element keeps a look key and a data key and is redrawn only when one changes; text is fitted
   only when its words or box change; one video element per media file is decoded per window, others mirror it
   through a canvas; one timer per view, only while a clock, countdown or `{plan}` / `{date}` text needs it; one

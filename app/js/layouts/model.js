@@ -63,7 +63,8 @@ const SL_BIND_FOR = {
   lyrics: {only: v => slOne(v, ['all', 'songs'], 'all')}, text: {text: v => slStr(v, SL_LIMITS.text)},
   image: {mediaId: v => slLine(v, 80)}, video: {mediaId: v => slLine(v, 80), loop: v => v !== false},
   camera: {cam: v => slOne(v, ['main', 'alt', 'stream'], 'main')},
-  countdown: {mode: v => slOne(v, ['timer', 'time', 'slide'], 'timer'), time: v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '10:30', endText: v => slLine(v, 120)},
+  countdown: {mode: v => slOne(v, ['timer', 'time', 'slide'], 'timer'), time: v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '10:30', endText: v => slLine(v, 120),
+    onStream: v => v === true},   // 1.38.2: the live timer on a livestream output too (off unless chosen)
   announcement: {text: v => slStr(v, SL_LIMITS.text), live: v => v !== false}, ticker: {text: v => slStr(v, SL_LIMITS.text), live: v => v !== false},
   qr: {text: v => slLine(v, 600)}, nextSlide: {label: v => v !== false},
 };

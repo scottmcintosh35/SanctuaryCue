@@ -74,7 +74,8 @@ function ldBindFields(t){
     text: [{p: 'bind.text', n: 'Text ({item} {next} {info} {church} {plan} {date})', k: 'area'}],
     image: [{p: 'bind.mediaId', n: 'Picture', k: 'sel', o: ldMediaOpts('image')}], video: [{p: 'bind.mediaId', n: 'Video', k: 'sel', o: ldMediaOpts('video')}, {p: 'bind.loop', n: 'Loop', k: 'check'}],
     camera: [{p: 'bind.cam', n: 'Camera', k: 'sel', o: [['main', 'The Output’s camera'], ['alt', 'The Alternate output’s camera'], ['stream', 'The Stream’s camera']]}],
-    countdown: [{p: 'bind.mode', n: 'Counts', k: 'sel', o: [['timer', 'The timer'], ['time', 'To a time of day'], ['slide', 'The live countdown slide']]}, {p: 'bind.time', n: 'Time (HH:MM)', k: 'text', max: 5}, {p: 'bind.endText', n: 'At zero, show', k: 'text', max: 120}],
+    countdown: [{p: 'bind.mode', n: 'Counts', k: 'sel', o: [['timer', 'The timer'], ['time', 'To a time of day'], ['slide', 'The live countdown slide']]}, {p: 'bind.time', n: 'Time (HH:MM)', k: 'text', max: 5}, {p: 'bind.endText', n: 'At zero, show', k: 'text', max: 120},
+      {p: 'bind.onStream', n: 'Show the timer on livestream outputs too', k: 'check'}],
     announcement: [{p: 'bind.live', n: 'Show the live audience alert', k: 'check'}, {p: 'bind.text', n: 'Otherwise show', k: 'area'}],
     ticker: [{p: 'bind.live', n: 'Show the live ticker', k: 'check'}, {p: 'bind.text', n: 'Otherwise show', k: 'area'}],
     qr: [{p: 'bind.text', n: 'Link or text', k: 'text', max: 600}], nextSlide: [{p: 'bind.label', n: 'With its section name', k: 'check'}]};

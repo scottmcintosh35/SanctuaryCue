@@ -12,13 +12,13 @@ async function openDisplayManager(sel){
   syncScreens();
   const m = modal('Display Manager', '<div class="dm" id="dm"><p class="muted">Looking at the displays…</p></div>');
   m.querySelector('.card').classList.add('dmcard');
-  if (DM && DM.pvTimer) clearInterval(DM.pvTimer);
+  dmStop();   // the dialog opened again: the earlier preview goes first
   DM = {m, sel: sel || (DM && DM.sel) || 'main', st: null, pv: null, pvTimer: setInterval(dmPreview, 1000), groupEdit: null};
   await dmRefresh();
 }
 const dmOpen = () => !!(DM && DM.m.classList.contains('open') && $('#dm', DM.m));
 async function dmRefresh(){
-  if (!dmOpen()) { if (DM && DM.pvTimer) clearInterval(DM.pvTimer); DM = null; return; }
+  if (!dmOpen()) { dmStop(); DM = null; return; }
   DM.st = await host.displayState();
   if (dmOpen()) dmDraw();
 }
@@ -76,7 +76,7 @@ function dmDraw(){
   on('[data-use]', 'onchange', async e => { const r = await host.displayUse(e.target.dataset.use, e.target.value); if (!r || !r.ok) toast((r && r.error) || 'It could not be changed'); await host.outputPlace(); dmRefresh(); });
   on('[data-cf]', 'onclick', async e => { await host.displayConfirm(e.target.dataset.cf, e.target.dataset.did); await host.outputPlace(); toast('Display confirmed'); dmRefresh(); });
   on('[data-fg]', 'onclick', async e => { const r = await host.displayForget(e.target.dataset.fg); if (!r.ok) toast(r.error || 'It could not be forgotten'); dmRefresh(); });
-  on('[data-sel]', 'onclick', e => { DM.sel = e.currentTarget.dataset.sel; DM.pv = null; dmDraw(); });
+  on('[data-sel]', 'onclick', e => { DM.sel = e.currentTarget.dataset.sel; dmPreviewRelease(); dmDraw(); });
   on('[data-ge]', 'onclick', e => { DM.groupEdit = e.target.dataset.ge; dmDraw(); });
   on('[data-gd]', 'onclick', async e => { const g = st.groups.find(x => x.id === e.target.dataset.gd); if (!confirm(`Delete the group “${g.name}”? Audience outputs shown on it go back to Auto; confidence, pastor and livestream outputs go to a window on this monitor.`)) return;
     await host.displayGroupDelete(g.id); await host.outputPlace(); dmRefresh(); });
@@ -100,7 +100,7 @@ function dmGroupForm(g){
 function dmAdd(key){
   const o = outFromPreset(key, db.outputs, structuredClone(FB_PRESETS.preacher.boxes));
   if (o.source === 'own') { const it = svc().items.find(i => i.type !== 'header' && slidesFor(i).length); if (it) o.ownItem = it.id; }
-  db.outputs.push(o); DM.sel = o.id; DM.pv = null;
+  db.outputs.push(o); DM.sel = o.id; dmPreviewRelease();
   dmChanged(); toast(`${o.name} added. Choose where it shows, then ▶ Open.`);
 }
 
@@ -161,9 +161,9 @@ function dmEditor(st){
   const ds = $('#dmDesign', ed); if (ds) ds.onclick = () => b ? openFoldbackDesigner(b.role) : openFoldbackDesigner('', o);
   $('#dmOpen', ed).onclick = async () => { if (b) { if (b.role !== 'output' && !sc.enabled) { sc.enabled = true; save(); } openScreen(b.role, true); } else { if (!o.enabled) { o.enabled = true; save(); } await openOutputWin(id, true); } setTimeout(dmRefresh, 1200); };
   $('#dmClose', ed).onclick = () => { if (b) closeScreen(b.role); else closeOutputWin(id); setTimeout(dmRefresh, 600); };
-  $('#dmDup', ed).onclick = () => { const c = outDuplicate(db.outputs, id, db.settings.screens); db.outputs.push(c); DM.sel = c.id; DM.pv = null; dmChanged(); toast(`${c.name} added`); };
+  $('#dmDup', ed).onclick = () => { const c = outDuplicate(db.outputs, id, db.settings.screens); db.outputs.push(c); DM.sel = c.id; dmPreviewRelease(); dmChanged(); toast(`${c.name} added`); };
   const del = $('#dmDel', ed); if (del) del.onclick = () => { if (!confirm(`Delete the output “${o.name}”? Its window closes.`)) return;
-    closeOutputWin(id); db.outputs = outDelete(db.outputs, id); DM.sel = 'main'; DM.pv = null; dmChanged(); };
+    closeOutputWin(id); db.outputs = outDelete(db.outputs, id); DM.sel = 'main'; dmPreviewRelease(); dmChanged(); };
   dmPreview();
 }
 // One change from the editor.
@@ -198,25 +198,36 @@ async function dmSet(id, key, v){
   Object.assign(o, outClean(o));
   dmChanged(['kind', 'enabled', 'source', 'fb.layout', 'onMissing'].includes(key) || key === 'size.w' || key === 'size.h');
 }
+// 1.38.2: what the preview holds (its stage and layout view, with their timers, observers, videos and frame callbacks)
+// is let go of here, and only here: on every close, reopen, change of output, and replacement of the preview's box
+function dmPreviewRelease(){
+  const pv = DM && DM.pv; if (!pv) return; DM.pv = null;
+  if (pv.lv) pv.lv.destroy();
+  if (pv.stage && pv.stage.destroy) pv.stage.destroy();
+}
+// the dialog closed (or opened again): its preview timer stops and the preview goes
+function dmStop(){ if (!DM) return; clearInterval(DM.pvTimer); DM.pvTimer = null; dmPreviewRelease(); }
+const dmLayoutRelease = () => { if (DM && DM.pv && DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; } };
 // A small live picture of the selected output, as its screen draws it (a confidence monitor shows its words).
 function dmPreview(){
-  if (!dmOpen()) { if (DM && DM.pvTimer) clearInterval(DM.pvTimer); if (DM && DM.pv && DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; } return; }
+  if (!dmOpen()) { dmStop(); return; }
   const box = $('#dmPv', DM.m); if (!box) return;
   const id = DM.sel, o = dmOut(id), b = dmBuiltin(id), kind = b ? b.kind : o && o.kind; if (!o) return;
   const L = livePayload();
-  if (kind === 'confidence' && !dmPreviewLayout(id)) { if (DM.pv && DM.pv.lv) DM.pv.lv.destroy(); DM.pv = null; const cur = L.slide ? (L.slide.text || L.slide.label || '') : '—', nx = L.next ? L.next.text || L.next.label || '' : '— end —';
+  if (kind === 'confidence' && !dmPreviewLayout(id)) { dmPreviewRelease(); const cur = L.slide ? (L.slide.text || L.slide.label || '') : '—', nx = L.next ? L.next.text || L.next.label || '' : '— end —';
     box.className = 'dmpv conf'; box.innerHTML = `<div class="c">${esc(cur.split('\n').slice(0, 3).join(' / '))}</div><div class="n">Next: ${esc(nx.split('\n')[0])}</div>`; return; }
   box.className = 'dmpv';
-  if (!DM.pv || DM.pv.id !== id || !box.firstChild) { if (DM.pv && DM.pv.lv) DM.pv.lv.destroy(); box.innerHTML = ''; DM.pv = {id, stage: createStage(box, opMediaURL, {yt: 'thumb'})}; }
+  // a new output, or the box was drawn again (dmDraw): the old preview is released before the new one is made
+  if (!DM.pv || DM.pv.id !== id || DM.pv.box !== box || !box.firstChild) { dmPreviewRelease(); box.innerHTML = ''; DM.pv = {id, box, stage: createStage(box, opMediaURL, {yt: 'thumb'})}; }
   const variant = b ? (id === 'main' ? 'main' : 'alt') : 'custom';
   const S = screenState(L, variant, b ? null : L.outs && L.outs[id]);
   // 1.38: an output with a screen layout: the published layout over what its own stage draws under it. The preview
   // is drawn here in the console from the public live state (nothing private: notes and messages show a placeholder).
   const lay = dmPreviewLayout(id);
   DM.pv.stage.render(lay ? slUnderLayout(S, lay, kind === 'stream') : S);
-  if (lay) { if (!DM.pv.lv || DM.pv.lv.kindNow !== kind) { DM.pv.lv && DM.pv.lv.destroy(); DM.pv.lv = createLayoutView(box, {mediaURL: opMediaURL, kind: kind || 'audience', preview: true, plan: slPlanText}); DM.pv.lv.kindNow = kind; }
+  if (lay) { if (!DM.pv.lv || DM.pv.lv.kindNow !== kind) { dmLayoutRelease(); DM.pv.lv = createLayoutView(box, {mediaURL: opMediaURL, kind: kind || 'audience', preview: true, plan: slPlanText}); DM.pv.lv.kindNow = kind; }
     DM.pv.lv.render(lay, {...outPublicLive(S), notes: null, stageMsg: ''}); }
-  else if (DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; }
+  else dmLayoutRelease();
 }
 /* --- 1.38: an output's screen layout --- */
 // The layout the preview shows: the one being previewed (Preview), else the output's published layout.
@@ -254,7 +265,7 @@ function dmLayoutWire(ed, id, kind){
   $('#dmLayEdit', ed).onclick = () => openLayoutDesigner(slAssigned(id), {forOutput: id});
   $('#dmLayNew', ed).onclick = () => { const l = slAdd(null, `${o.name} layout`); if (!l) return; openLayoutDesigner(l.id, {forOutput: id}); };
   $('#dmLayDup', ed).onclick = () => { const l = slAdd(cur()); if (l) { toast(`“${l.name}” made: open it with Edit… after choosing it, or in ▦ Layouts`); dmDraw(); } };
-  $('#dmLayPv', ed).onclick = () => { DM.layPreview = DM.layPreview && DM.layPreview.id === id ? null : {id, layoutId: slAssigned(id), draft: true}; if (DM.pv && DM.pv.lv) { DM.pv.lv.destroy(); DM.pv.lv = null; } dmDraw(); };
+  $('#dmLayPv', ed).onclick = () => { DM.layPreview = DM.layPreview && DM.layPreview.id === id ? null : {id, layoutId: slAssigned(id), draft: true}; dmLayoutRelease(); dmDraw(); };
   $('#dmLayOff', ed).onclick = () => { DM.layPreview = null; slAssign(id, ''); toast(`${o.name} draws itself as before`); dmChanged(); };
   const m = $('#dmLayMatch', ed); if (m) m.onclick = e => { e.preventDefault(); const l = slAdd(cur()); if (!l) return;
     const oc = !o.builtin ? o : null, r = oc && oc.size ? oc.size.w / oc.size.h : aspectRatio(oc ? oc.aspect || '16:9' : '16:9');

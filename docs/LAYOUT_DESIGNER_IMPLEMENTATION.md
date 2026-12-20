@@ -262,7 +262,27 @@ public copy per kind of output, the `.sclayout` file, schema-0 migration, the pr
 - Tests: unit `layouts-editing` (timer, next slide, logo), `outputs` (`slCovered`, `slLayoutState`, Privacy Lock);
   e2e "layouts 1.38.1: …" (three tests, each failing on 1.38.0).
 
-**Known limitations (1.38.0, still true in 1.38.1):**
+**1.38.2 (performance and stability):**
+- `render.js`: a mirror (a copy drawing a shared video) keeps one `requestVideoFrameCallback` id and one watchdog
+  timer; both are cancelled (`cancelVideoFrameCallback`, `clearTimeout`) before the next is asked for and when the
+  mirror stops (hand-over, deletion, hiding, replacement, preview closed, `destroy`). Before, a watchdog that fired
+  first left the frame callback waiting and added another, so on a video that isn't composited they piled up. A
+  paused video is checked every 250 ms and drawn only when its frame (time or size) changed (before: drawn 25 times
+  a second). Videos that go are unloaded; `releaseNode` destroys a current-slide element's stage. The background has
+  its own token (`bgTok`): only the latest choice is drawn, with the fit chosen when it arrives. A view removed from
+  the page without `destroy()` (`orphaned()`) destroys itself. `SL_VIEWS` / `slViewStats()` count views, elements,
+  decoding videos, mirrors, waiting frame callbacks and timers.
+- `stage.js`: `destroy()` (interval, ResizeObserver, videos). `display-manager.js`: `dmPreviewRelease()` and
+  `dmStop()` replace the scattered `DM.pv = null` (which left the old layout view and stage running): selecting
+  another output, adding, duplicating or deleting one, previewing the draft, a redrawn panel, reopening and closing.
+- Livestream timer: a countdown's `bind.onStream` (default off; only `true` turns it on) shows the live timer on a
+  livestream output. The livestream's state carries `timer.onStream` (not under Output off or Privacy Lock);
+  `showOnOutput` stays off there, so the Stream window's and the OBS page's own stages never draw the timer.
+- Tests: unit `layouts-editing`, `outputs` (livestream timer); e2e "layouts 1.38.2: …" (frame callbacks and cleanup,
+  background races, Display Manager preview lifecycle, livestream timer). The stress test records `slViewStats` in
+  the outputs and checks that views, frame callbacks and timers don't pile up.
+
+**Known limitations (1.38.0, still true in 1.38.2):**
 - Resizing a rotated element uses the pointer's movement in the element's own frame; the opposite corner can drift a
   few pixels at large angles. Typing X, Y, width and height in the properties is exact.
 - The Stream window and the OBS page have no layouts (a *Livestream* output does).

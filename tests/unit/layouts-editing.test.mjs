@@ -144,3 +144,17 @@ test('undo and redo: steps, merging, limits, redo cleared by a new change', () =
   for (let i = 0; i < 10; i++) h.push({ v: 100 + i }, '', 6000 + i * 2000);
   assert.equal(h.size, 3, 'at most max steps'); assert.equal(h.push({ v: 109 }), false, 'no step for no change');
 });
+
+test('1.38.2: a livestream layout shows the live timer only when its countdown asks for it; a library without the setting keeps it off', () => {
+  const c = k => ({ kind: k, fmtTime: ms => `${Math.round(ms / 1000)}s` });
+  // what a livestream output's state carries (receivers.js screenState): showOnOutput always off, onStream on
+  const streamS = { ...live, timer: { ...live.timer, showOnOutput: false, onStream: true } };
+  assert.equal(E('countdown', { mode: 'timer' }).bind.onStream, false, 'off unless chosen (layouts from 1.38.0 and 1.38.1)');
+  assert.equal(E('countdown', { mode: 'timer', onStream: 'yes' }).bind.onStream, false, 'only true turns it on');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer' }), streamS, c('stream')).text, '', 'not asked for: the livestream shows no timer, as before');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer', onStream: true }), streamS, c('stream')).text, '90s', 'asked for: shown on the livestream');
+  const off = { ...live, timer: { ...live.timer, showOnOutput: false } };   // Output off or Privacy Lock: no onStream
+  assert.equal(G.slBind(E('countdown', { mode: 'timer', onStream: true }), off, c('stream')).text, '', 'not while the livestream state withholds it');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer', onStream: true }), off, c('audience')).text, '', 'the setting does nothing on an audience output');
+  assert.equal(G.slBind(E('countdown', { mode: 'timer', onStream: true }), streamS, c('audience')).text, '', 'nor does onStream in a state');
+});
