@@ -3138,6 +3138,37 @@ test('presentations 1.39: a designed presentation used as a template starts new 
   ok(/used in a designed presentation: From ours/.test(r.asked) && r.stillThere, 'removing a used picture names the presentation first: ' + r.asked);
 });
 
+test('presentations 1.39: the designer keeps every control in reach and its canvas usable at common Windows sizes and 125% scaling', async () => {
+  const shot = async name => { if (!process.env.PDSHOT) return; const s = await page.call('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(path.join(process.env.PDSHOT, name + '.png'), Buffer.from(s.result.data, 'base64')); };
+  const wasB = await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; return {b: w.getBounds(), max: w.isMaximized(), z: w.webContents.getZoomFactor()}; })()`);
+  try {
+    await page.run(`await pdLoadAll(); const p = await pdCreate(pdFromTemplate('sermon', {canvas: {w: 1920, h: 1080}, title: 'Sizes'})); await openPresDesigner(p.id);
+      for (let i = 0; i < 50 && !pdOpen(); i++) ${W(100)} ${W(500)} return 1;`, 30000);
+    for (const [w, h, z] of [[1280, 720, 1], [1366, 768, 1], [1366, 768, 1.25], [1920, 1080, 1]]) {
+      await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; if (w.isMaximized()) w.unmaximize(); w.setContentSize(${w}, ${h}); w.webContents.setZoomFactor(${z}); return 1; })()`);
+      await sleep(700);
+      const f = await page.run(`${W(200)} const inView = s => { const e = document.querySelector(s); if (!e) return s + ' missing'; const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 ? '' : s + ' ' + JSON.stringify([r.left, r.top, r.right, r.bottom]); };
+        const st = document.querySelector('#pdStage').getBoundingClientRect(), cv = document.querySelector('#pdCv').getBoundingClientRect();
+        // nothing wider than the window: no sideways scrolling, which would push the header's start out of sight
+        // (the console underneath may be wider than a small window; the designer covers it and its scrollbars)
+        const wide = [document.querySelector('#pdes'), ...document.querySelectorAll('#pdes *')]
+          .filter(e => e && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'hidden' && !e.closest('#pdCv, #pdStage, #pdSlides'))
+          .map(e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + [...e.classList].join('.')) + ' ' + e.scrollWidth + '>' + e.clientWidth);
+        const scrolled = document.querySelector('#pdes').scrollLeft > 0 || document.documentElement.clientWidth < innerWidth || document.documentElement.clientHeight < innerHeight;
+        return {size: [innerWidth, innerHeight], wide, scrolled, bad: ['#pdPublish', '#pdClose', '#pdUndo', '#pdName', '#pdIns', '#pdSlides', '#pdProps', '#pdStage', '#pdNotesTx', '#pdState'].map(inView).filter(Boolean),
+          stage: [Math.round(st.width), Math.round(st.height)], canvasIn: cv.width > 100 && cv.left >= st.left - 1 && cv.right <= st.right + 1 && cv.top >= st.top - 1 && cv.bottom <= st.bottom + 1};`);
+      eq(f.bad, [], `everything in reach at ${w} x ${h}, ${z * 100}% (${f.size})`);
+      eq([f.wide, f.scrolled], [[], false], `nothing scrolls sideways at ${w} x ${h}, ${z * 100}%`);
+      ok(f.stage[0] >= 320 && f.stage[1] >= 180 && f.canvasIn, `the canvas fits its area at ${w} x ${h}, ${z * 100}%: ${JSON.stringify(f)}`);
+      await shot(`pd-designer-${w}x${h}-${z * 100}`);
+    }
+  } finally {
+    await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; w.webContents.setZoomFactor(${wasB.z}); w.setBounds(${lit(wasB.b)}); if (${wasB.max}) w.maximize(); return 1; })()`);
+    await page.run(`await pdClose(); for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); renderAll(); return 1;`, 30000);
+  }
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);

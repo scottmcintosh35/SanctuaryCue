@@ -17,6 +17,7 @@
 /* the Presentation Designer (the Layout Designer's look: layouts.css) */
 #pdes{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
 #pdes.open{display:flex}
+html:has(#pdes.open){overflow:hidden}
 body:has(#pdes.open) #modal{z-index:70}
 body:has(#pdes.open) #toast{z-index:80}
 #pdes .ldTop{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}

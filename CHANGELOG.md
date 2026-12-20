@@ -4,6 +4,80 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.39.0: Presentation Designer (20 December 2026)
+
+Design slides of your own. Libraries, settings, layouts and backups from 1.38.2 (and earlier) load unchanged;
+words-only and PowerPoint presentations are as they were. Designed presentations are kept in their own database, so
+the library file stays small. The main process gained one call, for saving pictures and PDFs; display placement,
+display authorization, the private-content routing and the Foldbacks' hidden start are unchanged.
+
+**Added**
+- **✦ Presentation Designer.** *＋ New designed presentation* on the Presentations tab. Slides on the left
+  (multi-select, drag to reorder, duplicate, hide, sections), the canvas in the middle (zoom, pan, snap, guides, grid,
+  safe area), properties and layers on the right, speaker notes underneath, undo and redo.
+- **Elements:** text with rich formatting (bold, italic, underline, colour, size, font, case, alignment, lists),
+  Scripture and its reference (filled from your Bibles), pictures, videos, shapes, lines and arrows, 10 decorative
+  shapes, QR codes, the logo, a clock and a countdown. Words are kept as structured text, never as HTML; pasting
+  brings plain words.
+- **Masters and placeholders:** each slide uses a master for its background and its title, body, Scripture and logo
+  places; changing a master changes every slide using it, except what was moved or changed on a slide.
+- **Backgrounds:** colour, gradient, picture or video (muted and looping by default) with fit, focus, blur,
+  brightness, opacity and dim. A background video shared by the next slide carries on without starting again.
+- **20 original templates** in your brand kit's colours and fonts, and your own (⋯ → *Use as a template*).
+- **Transitions and timing:** cut, fade, dissolve, or a push left, right, up or down, for a slide or the whole
+  presentation; each slide can move on by itself; after the last slide it stops, starts again or goes back to the
+  first.
+- **Drafts, publishing and versions:** changes are a draft, saved as you go; the screens show the published version
+  until *✓ Publish*, also while it is live, when the slide showing updates in place. A deleted live slide stays up until
+  you move on, and the slide strip says so. The last 10 published versions can be opened as a draft. A removed
+  presentation's data is kept 30 days.
+- **Private notes:** speaker notes reach only the Foldbacks and confidence outputs allowed private content. The
+  livestream and OBS show a designed slide's words only.
+- **Export and exchange:** a `.sancuepres` file with its pictures and videos (opens by double-click, drag or Import);
+  PDF, one page a slide; PNG or JPEG pictures. Pictures and PDFs are drawn as the screens draw them and saved from a
+  hidden window with scripts off that can load nothing but the slides' own files. Schedule files carry designed
+  presentations; backups include them.
+- **Library:** search covers words on every slide and tags; show only designed ones, favourites, those used in the
+  last 30 days, or a folder. *✦* on a words-only or PowerPoint presentation makes a designed copy (PowerPoint slides
+  stay pictures). The slide strip shows designed slides as they look, drawing only those in sight. Removing a picture
+  or video says which designed presentations use it.
+- **Sunday ✓ Check** lists a designed presentation's missing pictures and videos, all-hidden slides, fonts this PC
+  doesn't have, and unpublished drafts.
+- **Stress test:** a designed presentation of 40 slides (pictures, a video background, pushes) goes live through the
+  run and is edited and published while live (`--no-presentations` leaves it out).
+
+**Fixed**
+- At small window sizes the console's sideways scrollbar showed through underneath the Presentation and Layout
+  Designers; it is now hidden while either is open.
+
+**Not in this release:** element entrance and exit animations; editable PowerPoint content.
+
+**Tested** (one Windows 11 PC, simulated displays; no physical display was used):
+- Lint 0 errors; unit tests 190 passed (10 new); QR and release-file tests passed; security tests 37 unit and 10
+  end-to-end passed; end-to-end tests 98 passed (8 new, for designed presentations).
+- 500 slides: the designer opens in about 0.5 s, moving to the next slide takes about 10 ms, an edit about 4 ms, and
+  the slide strip draws only the 12 slides in sight. The designer keeps every control in reach at 1280 × 720,
+  1366 × 768 (also at 125 %) and 1920 × 1080.
+- PNG and PDF exports checked by eye: as the screens draw them, PDF with one page a slide and no speaker notes.
+- The installer and the portable copy built, and the release-file check passed on them.
+- Stress tests, six outputs, three simulated network cameras, recording and five remote clients. With a presentation,
+  a designed one of 40 slides went live every few minutes and was edited and published while live. Designed-slide
+  views stayed flat (at most 22 in the console, 1 on an output), outputs flat (0.1–0.3 MB an hour), main-process
+  event-loop p99 under 9 ms, no errors.
+
+  | Run | All checks | All processes after warm-up |
+  |---|---|---|
+  | 60 min, with a designed presentation | 29 passed | −4 MB an hour |
+  | 60 min, without (`--no-presentations`) | 27 of 28 passed | 234 MB an hour, **not passed** (limit 200) |
+  | **4 hours**, with a designed presentation | **29 passed** | 101 MB an hour |
+
+- The 60-minute run without a presentation grew 233 MB an hour in its first half and 41 in its second, mostly in the
+  Worship Presentation output and the graphics process, with no designed presentation in the run. As in 1.38.2, the
+  60-minute figures swing widely between runs. Over four hours the growth was 192 then 71 MB an hour by half; the
+  main process grew about 30 MB an hour outside JavaScript, as before
+  ([issue #13](https://github.com/scottmcintosh35/SanctuaryCue/issues/13)).
+- An eight-hour run was not done for this release.
+
 ## 1.38.2: Performance and stability (20 December 2026)
 
 A fix release for screen layouts: how they let go of videos, previews and timers. One new setting, off by default.
