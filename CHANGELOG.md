@@ -4,6 +4,60 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.38.2: Performance and stability (20 December 2026)
+
+A fix release for screen layouts: how they let go of videos, previews and timers. One new setting, off by default.
+Libraries, settings, layouts and backups from 1.38.1 (and earlier) load unchanged. Nothing in the main process
+(`desktop/`) changed: display placement, display authorization, the private-content routing and the Foldbacks'
+hidden start are as they were.
+
+**Fixed**
+- **A video shown twice no longer piles up frame callbacks.** Each element drawing a shared video keeps at most one
+  frame callback and one back-up timer waiting, and cancels both when it stops: when it is handed the video, deleted,
+  hidden, replaced, or its view is closed. In 1.38.1 a back-up timer that fired first left the frame callback waiting
+  and asked for another. A paused video is drawn once (and again after a seek), not 25 times a second.
+- **Videos are let go.** A video or background video whose element goes is paused and unloaded, so its decoder is
+  freed straight away. Camera feeds are left alone.
+- **Previews are let go.** The Display Manager now releases its preview in one place, on every close, reopen, change
+  of output, add, duplicate, delete, draft preview and redraw. Before, several of these dropped the old preview while
+  it kept running. A layout view whose part of the page is removed without being closed now cleans itself up, and the
+  standard stage stops its timer and size observer when closed.
+- **The last background wins.** Choosing backgrounds quickly (A, then B, then A again while they load) shows only the
+  last one, once, with the fit chosen last. A missing file followed by a real one, or the other way round, ends on the
+  last choice.
+
+**Added**
+- **Countdowns on livestream outputs.** A countdown element on the live timer has *Show the timer on livestream outputs
+  too* (off by default). It affects only a livestream output's layout. The Stream window's and the OBS Browser Source's
+  own stage still show no timer, and Output off and Privacy Lock still hide it.
+
+**Tested** (one Windows 11 PC, simulated displays; no physical display was used):
+- Lint 0 errors; unit tests 180 passed (2 new); QR and release-file tests passed; security tests 37 unit and 10
+  end-to-end passed; end-to-end tests 90 passed (4 new, each failing on 1.38.1).
+- The installer and the portable copy built, and the release-file check passed on them.
+- Stress tests, six outputs (layouts on three), compared with 1.38.1 on the same PC. The layout counters added in this
+  release (views, frame callbacks, back-up timers) stayed flat in every run: 3 views, no callbacks left waiting; with
+  one video shown twice, at most 2 (one per copy). Output windows flat (0–1 MB an hour), CPU about 1.2 % of the
+  computer, main-process event-loop p99 under 2 ms.
+
+  | Run | 1.38.1 | 1.38.2 |
+  |---|---|---|
+  | 60 min, with layouts: all processes | 209 MB an hour, **not passed** (limit 200) | 329 MB an hour, **not passed** |
+  | 60 min, without layouts | 193 MB an hour, passed | 121 MB an hour, passed |
+  | 30 min, one video shown twice | — | 134 MB an hour, passed |
+  | **4 hours**, with layouts | — | **117 MB an hour, all checks passed** |
+
+- **Not fixed: memory still grows during a long run.** The 60-minute figures swing widely between runs of the same
+  code (one process went from +232 to −206 MB an hour between halves), so they do not show a regression or an
+  improvement. A memory trace taken in a separate run found:
+  - The console window's process (shared with the Production, Output and Stream windows) keeps its own memory flat
+    after five minutes (559–609 MB). Its JavaScript heap and DOM do not grow.
+  - What grows there is Chromium's cache of decoded pictures, held with the graphics process: about 210 MB in 55 min,
+    with drops when Chromium trims it. Over four hours the console process went from 873 to 1,063 MB, then back to 983.
+  - The main process grows a steady 30 MB an hour, outside JavaScript
+    ([issue #13](https://github.com/scottmcintosh35/SanctuaryCue/issues/13)); this release does not change it.
+  - An eight-hour run was not done for this release.
+
 ## 1.38.1: Layout Designer reliability (19 December 2026)
 
 A fix release for screen layouts. No new features; libraries, settings, layouts and backups from 1.38.0 (and earlier)
