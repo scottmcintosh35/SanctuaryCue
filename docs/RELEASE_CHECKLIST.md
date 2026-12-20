@@ -51,6 +51,11 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Layouts on outputs (1.38): drafts during a service stay off the screens until Apply; several layouts at once; Display Manager preview and revert | e2e "layout designer: layouts on outputs…"; stress `--outputs` (layouts on every other output, applied again every ten cycles) | |
 | Layout rendering (1.38.1): pictures and videos in the designer and Display Manager previews, missing files, quick changes; fit, looping, QR, ticker, accent, notes size and theme updated in place; a shared video surviving its decoder's removal or hiding; Black / Output off over every audience layout (own item included); Words, alerts, logo and timer switches inside layouts | unit `layouts-editing`, `outputs`; e2e "layouts 1.38.1: …" (each fails on 1.38.0) | a projector with Black during a lobby loop (§5) |
 | Layout resources (1.38.2): frame callbacks cancelled and at most one per copy; paused videos not redrawn; videos unloaded on deletion, hiding, replacement, orphaning and destroy; background races (A-B-A, missing, fit while loading); the Display Manager's preview released on every path; the livestream timer opt-in | unit `layouts-editing`, `outputs`; e2e "layouts 1.38.2: …"; stress `--outputs` (layout views, callbacks, timers) | |
+| Designed presentations (1.39): the deck model, limits, element types as own keys only, placeholders, duplicate / move / delete, conversions | unit `presentations-model` | |
+| Decks apart from the library; drafts never on the screens; atomic publish, 10 versions; republish while live follows the slide; deleted live slide kept; backups and restore | e2e "presentations 1.39: decks are kept apart…", "…the slide strip…" | |
+| Designed slides on the screens: every element type, background kept (video carries on), own transitions, words only on the stream and OBS; timing, stop / loop / first; notes only on confidence screens | e2e "presentations 1.39: a visual slide is drawn…", "…times its slides…" | a real projector and confidence monitor (§5) |
+| The designer: templates, editing, rich text read back as structure (never HTML), placeholders, slides, notes, draft, publish; 500 slides (open, move, edit); views let go | e2e "presentations 1.39: the designer…" | 1280 × 720 and 125 % scaling on a real PC |
+| Exchange file, PNG / JPEG / PDF from a scripts-off window, schedule files with decks, own templates, used media named before removal | e2e "presentations 1.39: a designed presentation saves…", "…used as a template…" | opening the exported PDF and pictures in other programs |
 | Private elements (1.38): sermon notes and stage messages only on a confidence monitor that may show them, even from a malformed layout; Privacy Lock covers a livestream layout; a Foldback with a layout stays hidden without the operator's display | unit `layouts-model` (public copies); e2e "layout designer: sermon notes…", "…a Foldback with a Pastor layout…" | real displays (§5) |
 | An output with a layout through a display change and a crashed page; layouts in backups, restored; layout files | e2e "layout designer: an output showing a layout…", "…in backups and restored…" | |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
@@ -181,6 +186,12 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
   on livestream outputs too*: the stream shows the timer; untick it: it doesn't. The Stream window and the OBS page
   show no timer either way. Open and close the Display Manager on an output with a video layout a few times during a
   service: the console stays responsive and Task Manager's memory for SanctuaryCue doesn't keep climbing.
+- [ ] **Designed presentations, 1.39:** make one from a template with a picture background, a muted video background
+  on two slides next to each other, and speaker notes. Put it live on the projector: the video carries on from one
+  slide to the next; the notes show on the Foldback / confidence monitor and never on the projector, the Stream
+  window or OBS. While it is live, change a slide in the designer: the projector doesn't change until **✓ Publish**,
+  then the slide showing updates in place. Export it as a PDF and as pictures and open them; save a `.sancuepres` and
+  double-click it on a second PC.
 - [ ] **Layouts at other shapes (1.38):** a portrait TV (*Vertical Display*, Windows display orientation *Portrait*) and
   an ultra-wide or two side-by-side projectors (*Ultra-Wide Display*): the layout fills the screen, sharp, without
   bars; a 4K display with a 4K canvas: text and pictures sharp.

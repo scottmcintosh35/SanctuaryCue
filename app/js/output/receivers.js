@@ -60,7 +60,7 @@ function screenState(L, variant, oc){
     ? {transition: S.transition, bg: {kind:'color', color: key}, timer: {showOnOutput: false}, logo: {}, bug: {}}
     : {transition: S.transition, aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
   else if (stream) S = {...S, aspect: custom ? aspect : '16:9', bg:{kind:'color', color: key}, clearBg:false, black:false, logo:{show:false},
-    slide: S.black || !S.slide ? null : {...S.slide, foot: ''}, theme: (custom && oc.theme) || S.stream.theme, timer: {...S.timer, showOnOutput:false, onStream: true}};   // onStream: only a layout's timer that asks for it (1.38.2)
+    slide: S.black || !S.slide ? null : {...S.slide, foot: '', vis: undefined}, theme: (custom && oc.theme) || S.stream.theme, timer: {...S.timer, showOnOutput:false, onStream: true}};   // onStream: only a layout's timer that asks for it (1.38.2); a visual slide's words only (1.39)
   else if (alt && own) { const o = own;
     S = {...S, aspect: custom ? oc.aspect || o.aspect || aspect : o.aspect || aspect, slide: o.slide, theme: (custom && oc.theme) || o.theme, bg: o.bg, clearText: false, clearBg: a.showBg === false, black: false, logo: {}, bug: {}, vid: {muted: true},
       message: a.showAlerts === false ? '' : S.message, ticker: a.showAlerts === false ? null : S.ticker, lt: a.showAlerts === false ? null : S.lt, timer: a.showTimer === false ? {...S.timer, showOnOutput: false} : S.timer}; }

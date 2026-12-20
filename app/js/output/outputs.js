@@ -143,7 +143,7 @@ const outSensitive = o => !!o && (o.kind === 'confidence' || o.kind === 'stream'
      removed, however deep (a camera layout, the production state, a plan entry). A switch (true/false) of that name,
      such as an output's "show sermon notes" setting, is kept: it is a setting, not content.
    The confidence monitors get their private part separately (outPrivatePayload, through the main process). */
-const OUT_SLIDE_KEYS = ['label', 'text', 'text2', 'tr1', 'tr2', 'ref', 'foot', 'chords', 'blank', 'media', 'yt', 'ytTitle', 'cd', 'adv'];
+const OUT_SLIDE_KEYS = ['label', 'text', 'text2', 'tr1', 'tr2', 'ref', 'foot', 'chords', 'blank', 'media', 'yt', 'ytTitle', 'cd', 'adv', 'id', 'vis'];   // 1.39: a visual slide's id and design
 const OUT_PRIVATE_KEYS = new Set(['notes', 'slideNotes', 'nextNotes', 'speakerNotes', 'stageMsg', 'sermonNotes', 'privateNotes']);
 function outPublicSlide(s){
   if (!s || typeof s !== 'object') return s == null ? null : s;

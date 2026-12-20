@@ -73,7 +73,7 @@ const slNewId = (p, used) => { for (;;) { const id = p + Math.random().toString(
 
 // One element, checked. Unknown fields are dropped; a private type only ever applies to confidence outputs.
 function slCleanEl(e, i = 0, canvas = {w: 1920, h: 1080}){
-  if (!e || typeof e !== 'object' || Array.isArray(e) || !SL_TYPES[e.type]) return null;
+  if (!e || typeof e !== 'object' || Array.isArray(e) || typeof e.type !== 'string' || !Object.hasOwn(SL_TYPES, e.type)) return null;   // own types only (not 'constructor')
   const T = SL_TYPES[e.type], S = e.style && typeof e.style === 'object' && !Array.isArray(e.style) ? e.style : {}, B = e.bind && typeof e.bind === 'object' && !Array.isArray(e.bind) ? e.bind : {};
   const style = {}; for (const k of SL_STYLE_FOR(e.type)) if (S[k] !== undefined) { const v = SL_STYLE[k](S[k]); if (v !== '') style[k] = v; }
   if (style.minSize && style.size && style.minSize > style.size) style.minSize = style.size;

@@ -26,6 +26,7 @@ body.sd.haslay .sdoff:not([hidden]){visibility:visible;position:fixed;top:1vh;ri
 /* the designer */
 #laydes{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
 /* dialogs opened from the designer (Help, rename, confirm, import) go above it */
+html:has(#laydes.open){overflow:hidden}
 body:has(#laydes.open) #modal{z-index:70}
 body:has(#laydes.open) #toast{z-index:80}
 #laydes.open{display:flex}

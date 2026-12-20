@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   onClosing: cb => ipcRenderer.on('closing', () => cb()),
   closeReady: () => ipcRenderer.send('close-ready'),
   runSheet: (html, name, action) => ipcRenderer.invoke('run-sheet', html, name, action),
+  pdRender: (pages, files, o) => ipcRenderer.invoke('pd-render', pages, files, o),
   onOpenFiles: cb => ipcRenderer.on('open-files', () => cb()),
   log: (level, msg) => ipcRenderer.send('log', level, String(msg).slice(0, 1500)),
   logOpen: () => ipcRenderer.invoke('log-open'),

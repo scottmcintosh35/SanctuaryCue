@@ -117,7 +117,7 @@ function migrate(d){
   d.songs ||= []; d.services = d.services?.length ? d.services : f.services; d.themes = d.themes?.length ? d.themes : DEFAULT_THEMES;
   const hadV2 = !!(d.settings && d.settings.themesV2);
   d.media ||= []; d.designs ||= []; d.cameras ||= []; d.layouts ||= []; d.scenes ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
-  if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.settings = {...f.settings, ...(d.settings || {})};
+  if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.presentations = d.presentations.map(p => p && p.kind === 'visual' ? pdCleanEntry(p) : p); /* 1.39: visual presentations' entries checked */ d.settings = {...f.settings, ...(d.settings || {})};
   const sc0 = f.settings.screens, sc = d.settings.screens || {};
   if (!d.settings.camBoxV1) { d.settings.camBoxV1 = true;   // the Live cameras box (1.28) starts hidden until the first camera is added
     if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }
@@ -173,7 +173,7 @@ window.addEventListener('pagehide', saveFlush); window.addEventListener('beforeu
 const live = {itemId:null, index:-1, slides:[], bg:{kind:'none'}, cams:{}, outputOff:false, clearText:false, clearBg:false, logo:false, bug:false, black:false, message:'', stageMsg:'',
   notesOn:false, notesPage:0, notesPages:0, ticker:null,
   timer:{label:'Countdown', remaining:300, endAt:null, running:false, showOnOutput:false}};
-const ui = {tab:'songs', songView:'all', selItemId:null, preview:null, cue:null, songQ:'', mediaQ:'', mediaF:'all', presQ:'',
+const ui = {tab:'songs', songView:'all', selItemId:null, preview:null, cue:null, songQ:'', mediaQ:'', mediaF:'all', presQ:'', presF:'',
   bible:{tr2: db.settings.bibleTr2 || '', ref:'', tr: db.settings.bibleTr && (!db.settings.bibleTr.startsWith('local:') || db.bibles.some(x => 'local:' + x.id === db.settings.bibleTr)) ? db.settings.bibleTr : 'kjv',
     verses:[], sel:new Set(), reference:'', lastKey:''}};
 
@@ -251,7 +251,7 @@ function slidesFor(it){
   if (it.type === 'scripture') return it.verses.map(v => it.translation2 && v.text2 ? {label:'Scripture', text: v.text.trim(), text2: v.text2.trim(), tr1: it.translation.toUpperCase(), tr2: it.translation2.toUpperCase(), ref: `${v.ref} (${it.translation.toUpperCase()} · ${it.translation2.toUpperCase()})`}
     : {label:'Scripture', text: v.text.trim(), ref: `${v.ref} (${it.translation.toUpperCase()})`});
   if (it.type === 'text') return docSlides('text', it);
-  if (it.type === 'presentation') { const p = pres(it.presId); return p ? (p.pptx ? pptSlides(p) : docSlides('pres', p)) : []; }
+  if (it.type === 'presentation') { const p = pres(it.presId); return p ? (p.kind === 'visual' ? pdSlidesFor(p) : p.pptx ? pptSlides(p) : docSlides('pres', p)) : []; }
   if (it.type === 'media') { const m = mediaItem(it.mediaId); return m ? [{label:'Media', text:'', media: m}] : []; }
   if (it.type === 'playlist') return playlistMedia(it).map(m => ({label: (m.type === 'video' ? '🎞 ' : '') + m.name, text: '', media: it.fit === 'contain' ? {...m, fit: 'contain'} : m}));
   if (it.type === 'youtube') { const y = ytItem(it.ytId); return y ? [{label:'YouTube', text:'', ytTitle: y.title, yt: {vid: y.vid, start: +y.start || 0, end: +y.end || 0}}] : []; }

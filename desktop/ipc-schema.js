@@ -20,7 +20,7 @@ const SCHEMAS = {
   'songselect-open': [], 'songselect-signout': [], 'songselect-browser': [], 'songselect-watching': [],
   // files
   'save-file': ['str', 'bytes|str', 'str?'], 'ew-read': ['bytes', 'str?', 'str?'], 'ew-library': ['bool'], 'take-open-files': [],
-  'flush-storage': [], 'builtin-bible': ['str?'], 'run-sheet': ['str', 'str?', 'str?'],
+  'flush-storage': [], 'builtin-bible': ['str?'], 'run-sheet': ['str', 'str?', 'str?'], 'pd-render': ['arr', 'arr', 'obj'],
   // backups
   'backup-choose': [], 'backup-pick': [], 'backup-library': ['str', 'str', 'str', 'num?'], 'backup-put': ['str', 'str', 'str', 'bytes', 'str?'],
   'backup-get': ['str', 'str', 'str'], 'backup-missing': ['str', 'str', 'arr'], 'backup-list': ['str'], 'backup-read': ['str', 'str'],
