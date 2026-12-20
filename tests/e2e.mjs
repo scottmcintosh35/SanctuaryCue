@@ -2898,6 +2898,86 @@ test('presentations 1.39: decks are kept apart from the library, drafts never re
   eq(r.hostile, 'refused', 'another format is refused'); eq(r.leftover, 0, 'nothing left behind');
 });
 
+test('presentations 1.39: a visual slide is drawn on the screens with every element type, its background stays (and its video carries on) while the next slide shares it, its transition is its own, and the stream and OBS get its words only', async () => {
+  const r = await page.run(`await importStock(); await pdLoadAll(); const out = {};
+    const pic = db.media.find(m => m.type === 'image'), vid = db.media.find(m => m.type === 'video');
+    const deck = pdNewDeck(PD_DECK_ID, 'Render test'); const M = deck.masters[0].id;
+    const els = [
+      {id: 'erich001', type: 'rich', x: 100, y: 80, w: 1700, h: 200, doc: {paras: [{runs: [{t: 'Welcome ', b: true}, {t: 'home', i: true, color: '#ffcc00'}]}, {list: 'bullet', runs: [{t: 'One'}]}, {list: 'bullet', runs: [{t: '<b>not html</b>'}]}]}, box: {size: 90}},
+      {id: 'escrip01', type: 'scripture', x: 100, y: 300, w: 900, h: 300, doc: pdDocFromText('For God so loved the world'), ref: 'John 3:16', tr: 'KJV'},
+      {id: 'escref01', type: 'scriptureRef', x: 100, y: 620, w: 600, h: 80, doc: pdDocFromText('John 3:16')},
+      {id: 'eimage01', type: 'image', x: 1100, y: 300, w: 400, h: 225, mediaId: pic.id, radius: 20},
+      {id: 'evideo01', type: 'video', x: 1500, y: 300, w: 400, h: 225, mediaId: vid.id},
+      {id: 'eshape01', type: 'shape', shape: 'ellipse', x: 100, y: 720, w: 200, h: 200, fill: '#3366ff'},
+      {id: 'earrow01', type: 'shape', shape: 'arrow', x: 320, y: 800, w: 300, h: 40, stroke: '#ffffff', strokeWidth: 8},
+      {id: 'edecor01', type: 'decor', preset: 'star', x: 650, y: 720, w: 200, h: 200},
+      {id: 'eqrcode1', type: 'qr', x: 900, y: 720, w: 220, h: 220, text: 'https://example.org'},
+      {id: 'elogo001', type: 'logo', x: 1150, y: 720, w: 300, h: 160},
+      {id: 'ecount01', type: 'countdown', x: 1450, y: 720, w: 400, h: 120, mins: 5},
+      {id: 'eclock01', type: 'clock', x: 1450, y: 860, w: 400, h: 100, format: '24'},
+      {id: 'ehidden1', type: 'rich', x: 0, y: 0, w: 300, h: 100, hidden: true, doc: pdDocFromText('Hidden')}];
+    const vbg = {kind: 'video', mediaId: vid.id, dim: 0.3};
+    deck.slides = [{...pdNewSlide(M, new Set()), id: 'sone0001', elements: els, background: vbg, transition: {mode: 'slide-left', ms: 500}, notes: 'Private notes'},
+      {...pdNewSlide(M, new Set()), id: 'stwo0001', elements: [{id: 'erich002', type: 'rich', x: 100, y: 100, w: 1000, h: 200, doc: pdDocFromText('Second')}], background: vbg, transition: {mode: 'cut', ms: 0}}];
+    const p = await pdCreate(deck); const it = {id: uid(), type: 'presentation', presId: p.id}; svc().items.push(it); save();
+    goLive(it.id, 0); const L = livePayload();
+    out.payload = {vis: !!(L.slide && L.slide.vis), transition: L.transition, trMode: L.trMode, words: L.slide.text};
+    const pub = outPublicLive(L); out.pub = {vis: !!pub.slide.vis, notes: pub.slide.notes === undefined, id: pub.slide.id};
+    const st = screenState(pub, 'stream'); out.stream = {vis: st.slide && st.slide.vis === undefined, words: st.slide && st.slide.text};
+    const h = document.createElement('div'); h.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:540px;z-index:-1'; document.body.appendChild(h);
+    const sg = createStage(h, opMediaURL, {yt: 'mute'}); await sg.render(pub); ${W(1500)}
+    const lay = h.querySelector('.layer.txt .pdlayer'), bg = h.querySelector('.layer.bg .pdbg');
+    out.drawn = {layer: !!lay, els: lay ? lay.querySelectorAll('.pdel').length : 0, hidden: !!lay?.querySelector('[data-id="ehidden1"]'),
+      bgVideo: !!bg?.querySelector('video'), dim: !!bg?.querySelector('.pddim'), noScript: !lay?.querySelector('b'), html: lay?.querySelector('[data-id="erich001"]').textContent,
+      list: lay?.querySelectorAll('[data-id="erich001"] li').length, svg: ['eshape01', 'earrow01', 'edecor01', 'eqrcode1'].map(id => !!lay?.querySelector('[data-id="' + id + '"] svg')),
+      img: !!lay?.querySelector('[data-id="eimage01"] img'), video: !!lay?.querySelector('[data-id="evideo01"] video'),
+      clock: /\\d:\\d\\d/.test(lay?.querySelector('[data-id="eclock01"]').textContent || ''), count: /^[45]:\\d\\d$/.test(lay?.querySelector('[data-id="ecount01"]').textContent || ''),
+      ref: lay?.querySelector('[data-id="escrip01"] .pdref')?.textContent,
+      fits: [...lay.querySelectorAll('.pd-rich .pdin, .pd-scripture .pdin')].every(n => n.firstElementChild.scrollHeight <= n.clientHeight + 2), views: PD_VIEWS.size};
+    const bgNode = h.querySelector('.layer.bg .pdbg'), v0 = bgNode.querySelector('video'), t0 = v0.currentTime;
+    step(1); const L2 = outPublicLive(livePayload()); await sg.render(L2); ${W(600)}
+    out.next = {sameBg: h.querySelector('.layer.bg .pdbg') === bgNode, playing: !v0.paused && v0.currentTime >= t0, transition: L2.transition, text: h.querySelector('.layer.txt').textContent.trim(), layers: h.querySelectorAll('.layer.txt .pdlayer').length};
+    // clear text: the elements go, the background stays
+    live.clearText = true; await sg.render(outPublicLive(livePayload())); ${W(300)} out.clear = {layers: h.querySelectorAll('.layer.txt .pdlayer').length, bg: !!h.querySelector('.layer.bg .pdbg')};
+    live.clearText = false;
+    // leaving the deck: what was behind it comes back
+    const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); await sg.render(outPublicLive(livePayload())); ${W(700)}
+    out.leave = {pdbg: !!h.querySelector('.layer.bg .pdbg'), words: !!h.querySelector('.layer.txt .slidetext')};
+    sg.destroy(); h.remove(); ${W(100)} out.after = PD_VIEWS.size;
+    svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id);
+    return out;`, 60000);
+  if (typeof r === 'string') throw new Error(r);
+  eq(r.payload, { vis: true, transition: 500, trMode: 'slide-left', words: 'Welcome home\nOne\n<b>not html</b>\nFor God so loved the world\nJohn 3:16' }, 'the live payload carries the slide, its words and transition');
+  eq(r.pub, { vis: true, notes: true, id: 'sone0001' }, 'the screens get the design, never the notes');
+  eq(r.stream, { vis: true, words: r.payload.words }, 'the stream gets the words only');
+  eq(r.drawn.layer, true, 'drawn'); eq(r.drawn.els, 12, 'every visible element'); eq(r.drawn.hidden, false, 'hidden left out');
+  ok(r.drawn.bgVideo && r.drawn.dim, 'video background, dimmed'); ok(r.drawn.noScript, 'text is never HTML'); ok(r.drawn.html.includes('<b>not html</b>'), 'shown as typed');
+  eq(r.drawn.list, 2, 'bullets'); eq(r.drawn.svg, [true, true, true, true], 'shapes, arrow, decoration, QR'); ok(r.drawn.img && r.drawn.video, 'picture and video');
+  ok(r.drawn.clock && r.drawn.count, 'clock and countdown tick'); eq(r.drawn.ref, 'John 3:16 (KJV)', 'scripture reference'); ok(r.drawn.fits, 'text fits its box');
+  eq(r.next.sameBg, true, 'the shared background is not drawn again'); ok(r.next.playing, 'its video carries on'); eq(r.next.transition, 0, 'the next slide cuts');
+  eq(r.next.text, 'Second', 'the next slide is drawn'); eq(r.next.layers, 1, 'the old slide is gone');
+  eq(r.clear, { layers: 0, bg: true }, 'clear text keeps the background'); eq(r.leave, { pdbg: false, words: true }, 'leaving the deck brings back the theme');
+  eq(r.after, 0, 'no deck views left after the stage is destroyed');
+});
+
+test('presentations 1.39: a visual deck times its slides, then stops, loops or goes back to its first slide, as set; its private notes reach only the confidence screens', async () => {
+  const r = await page.run(`await pdLoadAll(); const out = {};
+    const mk = async end => { const d = pdNewDeck(PD_DECK_ID, 'Timing ' + end); d.defaults.end = end; const M = d.masters[0].id;
+      d.slides = ['sa', 'sb', 'sc'].map((x, i) => ({...pdNewSlide(M, new Set()), id: x + 'slide1', notes: 'Notes ' + i, advance: {auto: 1}}));
+      const p = await pdCreate(d), it = {id: uid(), type: 'presentation', presId: p.id}; svc().items.push(it); return [p, it]; };
+    for (const end of ['stop', 'loop', 'first']) { const [p, it] = await mk(end); goLive(it.id, 0); ${W(3400)}
+      out[end] = {index: live.index, timer: !!live.autoEnd}; goLive(it.id, 0, {noAuto: true});
+      svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id); }
+    const [p, it] = await mk('stop'); goLive(it.id, 1, {noAuto: true}); const L = livePayload(), pr = privatePayload(L);
+    out.notes = {fb1: pr.fb1.slideNotes, next: pr.fb1.nextNotes, pub: outPublicLive(L).slide.notes === undefined};
+    svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id); live.itemId = null;
+    return out;`, 60000);
+  eq(r.stop.index, 2, 'stop: stays on the last slide (its timer runs out there, as for any timed item)');
+  ok(r.loop.index < 2 || r.loop.timer, 'loop: goes round again'); eq(r.loop.timer, true, 'loop: still timing');
+  eq(r.first, { index: 0, timer: false }, 'first: back to the first slide, and stops');
+  eq(r.notes, { fb1: 'Notes 1', next: 'Notes 2', pub: true }, 'notes go to Foldback only');
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);

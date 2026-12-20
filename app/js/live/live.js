@@ -39,11 +39,11 @@ if (VIEW === 'control') setInterval(tickVidBar, 300);
 function livePayload(){
   const it = findItem(live.itemId), sl = live.slides[live.index] || null;
   const np = live.itemId ? nextPos(live.itemId, live.index, 1) : null; const nx = slideAt(np);
-  const next = nx ? (nx.blank ? {label: 'Blank', text: '(blank screen)'} : nx.text ? nx : {label: itemTitle(findItem(np.itemId)), text: ''}) : null;
+  const next = nx ? (nx.blank ? {label: 'Blank', text: '(blank screen)'} : nx.text || nx.vis ? nx : {label: itemTitle(findItem(np.itemId)), text: ''}) : null;   // 1.39: a visual slide with no words is still the next slide
   const brand = {mediaId: db.settings.logoMediaId, text: db.settings.churchName};
   const sc = db.settings.screens;
   return {vid: vidPayload(), outputOff: live.outputOff, slide: sl && sl.cd ? {...sl, cd: {...sl.cd, endAt: live.cdEnd}} : sl, next, theme: itemTheme(it), bg: live.bg, clearText: live.clearText, clearBg: live.clearBg, black: live.black,
-    message: live.message, ticker: live.ticker, stageMsg: live.stageMsg, notes: live.notesOn && notesDoc() ? {...notesDoc(), page: live.notesPage} : null, timer: live.timer, transition: it ? itemTransition(it) : +db.settings.transition || 0, trMode: it ? itemTrMode(it) : '',
+    message: live.message, ticker: live.ticker, stageMsg: live.stageMsg, notes: live.notesOn && notesDoc() ? {...notesDoc(), page: live.notesPage} : null, timer: live.timer, transition: sl && sl.tr ? pdTrMs(sl.tr) : it ? itemTransition(it) : +db.settings.transition || 0, trMode: sl && sl.tr ? pdTrMode(sl.tr) : it ? itemTrMode(it) : '',
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null, outs: outsPayload(),
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
@@ -97,7 +97,7 @@ function onReceiverMsg(d){
 }
 
 /* --- going live --- */
-function goLive(itemId, index){
+function goLive(itemId, index, o = {}){   // o.noAuto: no slide timer (1.39: a visual deck that went back to its first slide at the end)
   const it = findItem(itemId); if (!it) return; const wasAt = live.itemId + ':' + live.index;
   if (it.type === 'audio') { playAudio(it.audioId, {restart: true, loop: !!it.loop}); ui.selItemId = it.id; renderService(); renderSlides(); return; }
   const slides = slidesFor(it); if (!slides.length) return;
@@ -120,7 +120,7 @@ function goLive(itemId, index){
   ui.cue = db.settings.reviewMode ? nextPos(itemId, index, 1) : null;
   ui.selItemId = itemId; broadcast(); renderService(); renderSlides();
   document.querySelector('.slide.live')?.scrollIntoView({block:'nearest', behavior:'smooth'});
-  scheduleAuto(it, index);
+  if (o.noAuto) { clearTimeout(autoT); autoT = null; live.autoEnd = 0; } else scheduleAuto(it, index);
   if (wasAt !== itemId + ':' + index) { const ran = runSlideActions(it, index); if (!ran.obs) obsAuto(it, sl); }
 }
 /* Slide timing: items set to advance automatically keep going while they are live. */
@@ -130,6 +130,9 @@ function autoPlan(it, index){
   if (it && it.type === 'playlist') { const sl = slidesFor(it)[index]; if (!sl) return null;
     const secs = sl.media.type === 'video' && sl.media.dur ? Math.max(1, sl.media.dur) : Math.max(1, +it.secs || 8); return {secs, loop: it.loop !== false}; }
   const d = docOf(it); if (!d) return null;
+  if (d.kind === 'visual') {   // 1.39: each slide's own time (or the deck's); after the last: stop, loop, or back to the first and stop
+    const sl = slidesFor(it)[index], secs = sl ? +sl.adv || 0 : 0, end = ((PD_PUB.get(d.id) || {}).defaults || {}).end || 'stop';
+    return secs > 0 ? {secs, loop: end === 'loop', first: end === 'first'} : null; }
   if (d.pptx) { const m = d.pptx.mode ?? 'ppt', secs = +((d.pptx.per || {})[index] || 0) || (m === 'off' ? 0 : m === 'ppt' ? +(d.pptx.slides[index]?.adv || 0) : +m);
     return secs > 0 ? {secs, loop: !!d.pptx.loop} : null; }
   const tm = d.timing || {}, secs = +(tm.per && tm.per[index]) || +tm.auto || 0; return secs > 0 ? {secs, loop: !!(tm.loop || d.loop)} : null;
@@ -142,7 +145,7 @@ function scheduleAuto(it, index){
     if (live.itemId !== it.id || live.index !== index) return;
     if (live.clearText || live.black) return scheduleAuto(it, index);   // paused while cleared
     const n = slidesFor(it).length;
-    if (index + 1 < n) goLive(it.id, index + 1); else if (plan.loop) goLive(it.id, 0);
+    if (index + 1 < n) goLive(it.id, index + 1); else if (plan.loop) goLive(it.id, 0); else if (plan.first) goLive(it.id, 0, {noAuto: true});
   }, plan.secs * 1000);
 }
 function step(dir){

@@ -117,7 +117,7 @@ function migrate(d){
   d.songs ||= []; d.services = d.services?.length ? d.services : f.services; d.themes = d.themes?.length ? d.themes : DEFAULT_THEMES;
   const hadV2 = !!(d.settings && d.settings.themesV2);
   d.media ||= []; d.designs ||= []; d.cameras ||= []; d.layouts ||= []; d.scenes ||= []; d.audio ||= []; d.youtube ||= []; d.bibles ||= []; d.ccliLog ||= []; d.svcTemplates ||= [];
-  if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.presentations = d.presentations.map(p => p && p.kind === 'visual' ? pdCleanEntry(p) : p);   // 1.39: visual presentations' entries checked d.settings = {...f.settings, ...(d.settings || {})};
+  if (!d.songUse) { d.songUse = {}; for (const x of d.ccliLog) if (x.songId && x.date) { const l = d.songUse[x.songId] ||= []; if (!l.includes(x.date)) l.push(x.date); } Object.values(d.songUse).forEach(l => l.sort()); } d.presentations ||= structuredClone(SAMPLE_PRES); d.presentations = d.presentations.map(p => p && p.kind === 'visual' ? pdCleanEntry(p) : p); /* 1.39: visual presentations' entries checked */ d.settings = {...f.settings, ...(d.settings || {})};
   const sc0 = f.settings.screens, sc = d.settings.screens || {};
   if (!d.settings.camBoxV1) { d.settings.camBoxV1 = true;   // the Live cameras box (1.28) starts hidden until the first camera is added
     if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }

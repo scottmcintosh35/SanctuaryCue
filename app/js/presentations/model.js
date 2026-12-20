@@ -323,3 +323,22 @@ function pdCleanEntry(p){
 }
 // Library fields any presentation may have (1.39): tags, folder, favourite, last used.
 const pdTags = t => [...new Set((Array.isArray(t) ? t : []).map(x => slLine(x, PD_LIMITS.tag)).filter(Boolean))].slice(0, PD_LIMITS.tags);
+// A visual slide's transition as the stage takes it (stage.js swap): its length, and its kind.
+const pdTrMs = t => (!t || t.mode === 'cut' ? 0 : slInt(t.ms, 0, PD_LIMITS.ms, 600));
+const pdTrMode = t => (!t || t.mode === 'fade' || t.mode === 'cut' ? '' : t.mode === 'dissolve' ? 'mix' : PD_TR_MODES.includes(t.mode) ? t.mode : '');
+// A new slide on a master: an empty placeholder for each of the master's text and picture placeholders (shown as hints
+// in the designer, nothing on the screens until filled).
+function pdSlideFromMaster(deck, masterId, seen = new Set()){
+  const m = deck.masters.find(x => x.id === masterId) || deck.masters[0] || null, s = pdNewSlide(m ? m.id : '', seen);
+  const ids = new Set([...seen, s.id]);
+  if (m) for (const e of m.elements) if (e.ph && PD_CONTENT[e.type]) {
+    const x = {id: slNewId('e', ids), type: e.type, ph: e.ph, name: e.name, ov: {}, z: 0};
+    for (const k of PD_CONTENT[e.type]) x[k] = k === 'doc' ? {paras: [{runs: []}]} : '';
+    ids.add(x.id); s.elements.push(x); }
+  s.elements.forEach((e, i) => { e.z = i; });
+  return s;
+}
+// Every id in a deck (slides, masters, their elements), so that new ones never repeat one.
+function pdAllIds(deck){ const s = new Set();
+  for (const l of [deck.slides, deck.masters]) for (const x of l) { s.add(x.id); for (const e of x.elements) s.add(e.id); }
+  return s; }

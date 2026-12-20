@@ -40,9 +40,13 @@ const pdEntry = id => db.presentations.find(p => p.id === id && p.kind === 'visu
 // The live slides of a visual presentation (slidesFor): from the published deck, made again only when it changes.
 function pdSlidesFor(p){
   const d = PD_PUB.get(p.id); if (!d) return [];
-  const c = PD_LIVE.get(p.id); if (c && c.rev === d.rev && c.deck === d) return c.slides;
-  const slides = pdLiveSlides(d); PD_LIVE.set(p.id, {rev: d.rev, deck: d, slides}); return slides;
+  const logo = pdLogoId(), c = PD_LIVE.get(p.id); if (c && c.rev === d.rev && c.deck === d && c.logo === logo) return c.slides;
+  const slides = pdLiveSlides(d);
+  // the Church logo element shows the brand kit's logo (the screens have no library to look it up in)
+  if (logo) for (const s of slides) for (const e of s.vis.elements) if (e.type === 'logo') e.mediaId = logo;
+  PD_LIVE.set(p.id, {rev: d.rev, deck: d, slides, logo}); return slides;
 }
+const pdLogoId = () => (typeof brand === 'function' && brand().logoMediaId) || db.settings.logoMediaId || '';
 // At start: every published deck into memory; a deck newer than its entry is adopted; old removed records go.
 function pdLoadAll(){
   if (PD_READY) return PD_READY;
