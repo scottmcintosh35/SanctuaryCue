@@ -2672,6 +2672,132 @@ test('layouts 1.38.1: Black and Output off cover layouts on every audience outpu
   } finally { await page.run(`live.black = false; if (live.outputOff) toggleOutput(); live.message = ''; live.timer.showOnOutput = false; db.settings.churchName = ''; broadcast(); return 1;`); await page.run(layClean); }
 });
 
+test('layouts 1.38.2: a shared video keeps at most one frame callback waiting per copy, cancels it when the copy stops, draws a paused video once, and lets go when deleted, hidden, replaced, orphaned or destroyed', async () => {
+  const r = await page.run(`await importStock(); const vid = db.media.find(m => m.type === 'video');
+    const P = HTMLVideoElement.prototype, rv = P.requestVideoFrameCallback, cvf = P.cancelVideoFrameCallback, waiting = new Set(); let max = 0;
+    P.requestVideoFrameCallback = function(cb){ const rec = {v: this}; rec.id = rv.call(this, (...a) => { waiting.delete(rec); cb(...a); }); waiting.add(rec); max = Math.max(max, waiting.size); return rec.id; };
+    P.cancelVideoFrameCallback = function(id){ for (const x of waiting) if (x.v === this && x.id === id) waiting.delete(x); return cvf.call(this, id); };
+    let draws = 0; const di = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function(...a){ draws++; return di.apply(this, a); };
+    const mk = () => { const h = document.createElement('div'); h.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:540px;z-index:-1'; document.body.appendChild(h); return h; };
+    const E = (id, x, more = {}) => slCleanEl({id, type: 'video', x, y: 0, w: 600, h: 340, style: {fit: 'cover'}, bind: {mediaId: vid.id, loop: true}, outputs: ['audience'], ...more}, 0);
+    const body = els => ({canvas: {w: 1920, h: 1080}, background: {kind: 'color', color: '#000000'}, elements: els});
+    const out = {}, hosts = [];
+    try {
+      let h = mk(); hosts.push(h); let v = createLayoutView(h, {mediaURL: opMediaURL, kind: 'audience'});
+      v.render(body([E('va', 0), E('vb', 640), E('vc', 1280)]), {}); ${W(3000)}
+      out.playing = {waiting: waiting.size, max, mirrors: v._stats().mirrors, videos: h.querySelectorAll('video').length};
+      // paused: each copy draws the paused frame once, then nothing until it changes
+      const vd = h.querySelector('video'); vd.pause(); ${W(700)} let d0 = draws; ${W(1500)}
+      out.paused = {draws: draws - d0, waiting: waiting.size};
+      d0 = draws; vd.currentTime = Math.max(0, vd.currentTime - 0.5); ${W(900)} out.seek = draws - d0;
+      vd.play().catch(() => {}); ${W(800)} max = waiting.size;
+      // the element decoding it deleted: the video moves to a copy, whose frame callbacks go
+      v.render(body([E('vb', 640), E('vc', 1280)]), {}); ${W(900)}
+      out.deleted = {waiting: waiting.size, mirrors: v._stats().mirrors, videos: h.querySelectorAll('video').length};
+      // the remaining copy hidden on the screen: no copies, nothing waiting
+      v.render(body([E('vb', 640), E('vc', 1280, {hidden: true})]), {}); ${W(700)}
+      out.hidden = {waiting: waiting.size, mirrors: v._stats().mirrors};
+      // the layout replaced by one without videos: the video is unloaded
+      const owned = h.querySelector('video'); v.render(body([]), {}); ${W(700)}
+      out.replaced = {waiting: waiting.size, src: owned ? owned.getAttribute('src') : 'none', videos: h.querySelectorAll('video,canvas').length};
+      // the view's part of the page thrown away without destroy() (a preview's box emptied): it destroys itself
+      v.render(body([E('va', 0), E('vb', 640)]), {}); ${W(2000)} const before = waiting.size, ov = h.querySelector('video');
+      h.innerHTML = ''; ${W(1200)}
+      out.orphan = {before, alive: v.alive, waiting: waiting.size, src: ov ? ov.getAttribute('src') : 'none'};
+      // destroy() with a copy drawing
+      h = mk(); hosts.push(h); v = createLayoutView(h, {mediaURL: opMediaURL, kind: 'audience'}); v.render(body([E('va', 0), E('vb', 640)]), {}); ${W(2000)}
+      const dv = h.querySelector('video'); v.destroy(); d0 = draws; ${W(800)}
+      out.destroyed = {waiting: waiting.size, draws: draws - d0, src: dv ? dv.getAttribute('src') : 'none'};
+    } finally { P.requestVideoFrameCallback = rv; P.cancelVideoFrameCallback = cvf; CanvasRenderingContext2D.prototype.drawImage = di; hosts.forEach(x => x.remove()); }
+    return out;`, 60000);
+  ok(r.playing.videos === 1 && r.playing.mirrors === 2, 'one video decoded, two copies: ' + JSON.stringify(r.playing));
+  ok(r.playing.max <= r.playing.mirrors, 'never more frame callbacks waiting than copies: ' + JSON.stringify(r.playing));
+  ok(r.paused.draws <= 2 && r.paused.waiting === 0, 'paused: no drawing loop, no callbacks waiting: ' + JSON.stringify(r.paused));
+  ok(r.seek >= 1, 'a seek while paused draws the new frame: ' + r.seek);
+  ok(r.deleted.waiting <= r.deleted.mirrors && r.deleted.mirrors === 1 && r.deleted.videos === 1, 'owner deleted: ' + JSON.stringify(r.deleted));
+  eq([r.hidden.waiting, r.hidden.mirrors], [0, 0], 'copy hidden: its callbacks cancelled');
+  ok(r.replaced.waiting === 0 && !r.replaced.src && r.replaced.videos === 0, 'layout replaced: the video unloaded: ' + JSON.stringify(r.replaced));
+  ok(r.orphan.before >= 1 && r.orphan.alive === false && r.orphan.waiting === 0 && !r.orphan.src, 'a view removed without destroy() cleans up after itself: ' + JSON.stringify(r.orphan));
+  ok(r.destroyed.waiting === 0 && r.destroyed.draws === 0 && !r.destroyed.src, 'destroyed: ' + JSON.stringify(r.destroyed));
+});
+
+test('layouts 1.38.2: a background shows only the latest choice (A, B, A while loading; a missing file; its fit changed while loading); a background video is unloaded when it goes', async () => {
+  const r = await page.run(`await importStock(); const imgs = db.media.filter(m => m.type === 'image'), vid = db.media.find(m => m.type === 'video');
+    const h = document.createElement('div'); h.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:540px;z-index:-1'; document.body.appendChild(h);
+    // the first picture answers slowly, the others quickly
+    const slow = id => new Promise(res => setTimeout(res, id === imgs[0].id ? 700 : 150)).then(() => opMediaURL(id));
+    const v = createLayoutView(h, {mediaURL: slow, kind: 'audience', preview: true});
+    const B = (bg) => ({canvas: {w: 1920, h: 1080}, background: {kind: 'media', fit: 'cover', ...bg}, elements: []});
+    const shown = () => [...h.querySelectorAll('.laybg img, .laybg video')].map(x => x.src), out = {};
+    try {
+      v.render(B({mediaId: imgs[0].id}), {}); v.render(B({mediaId: imgs[1].id}), {}); v.render(B({mediaId: imgs[0].id}), {}); ${W(2000)}
+      out.aba = {shown: shown(), want: await opMediaURL(imgs[0].id)};
+      v.render(B({mediaId: imgs[1].id}), {}); v.render(B({mediaId: imgs[0].id}), {}); v.render(B({mediaId: imgs[1].id}), {}); ${W(1500)}
+      out.bab = {shown: shown(), want: await opMediaURL(imgs[1].id)};
+      v.render(B({mediaId: imgs[0].id, fit: 'cover'}), {}); v.render(B({mediaId: imgs[0].id, fit: 'contain'}), {}); ${W(1500)}
+      const im = h.querySelector('.laybg img'); out.fit = {fit: im && im.style.objectFit, n: shown().length};
+      v.render(B({mediaId: 'missing-bg-1'}), {}); v.render(B({mediaId: imgs[2].id}), {}); ${W(1200)}
+      out.missThenReal = {shown: shown(), want: await opMediaURL(imgs[2].id), text: h.querySelector('.laybg').innerText};
+      v.render(B({mediaId: imgs[2].id, fit: 'fill'}), {}); v.render(B({mediaId: 'missing-bg-2'}), {}); ${W(1200)}
+      out.realThenMiss = {shown: shown(), text: h.querySelector('.laybg').innerText};
+      v.render(B({mediaId: vid.id, video: true}), {}); ${W(2000)} const bv = h.querySelector('.laybg video');
+      v.render({...B({}), background: {kind: 'color', color: '#112233'}}, {}); ${W(500)}
+      out.video = {had: !!bv, src: bv ? bv.getAttribute('src') : 'none', left: h.querySelectorAll('.laybg *').length};
+    } finally { v.destroy(); h.remove(); }
+    return out;`, 40000);
+  eq(r.aba.shown, [r.aba.want], 'A, B, A: A shown once');
+  eq(r.bab.shown, [r.bab.want], 'B, A, B: B shown once (the slow answer for A is dropped)');
+  eq([r.fit.fit, r.fit.n], ['contain', 1], 'the fit chosen while it loaded');
+  ok(r.missThenReal.shown.length === 1 && r.missThenReal.shown[0] === r.missThenReal.want && !/Missing/.test(r.missThenReal.text), 'missing, then a real picture: ' + JSON.stringify(r.missThenReal));
+  ok(r.realThenMiss.shown.length === 0 && /Missing/.test(r.realThenMiss.text), 'a real picture, then a missing one: said, nothing else shown');
+  ok(r.video.had && !r.video.src && r.video.left === 0, 'a background video goes: unloaded: ' + JSON.stringify(r.video));
+});
+
+test('layouts 1.38.2: the Display Manager keeps one preview, and lets go of every earlier one, on changing output, previewing the draft, redrawing, reopening and closing', async () => {
+  try {
+    const r = await page.run(`await importStock(); const vid = db.media.find(m => m.type === 'video');
+      const l = slAdd(null, 'DM life'); const d = slEnsureDraft(l);
+      d.elements = [{type: 'video', x: 0, y: 0, w: 900, h: 500, bind: {mediaId: vid.id}}, {type: 'video', x: 960, y: 0, w: 900, h: 500, bind: {mediaId: vid.id}},
+        {type: 'clock', x: 0, y: 600, w: 600, h: 200}].map((e, i) => slCleanEl(e, i)); slApply(l);
+      const a = outFromPreset('overflow', db.outputs); db.outputs.push(a); const b = outFromPreset('lobby', db.outputs); db.outputs.push(b); save(); slAssign(a.id, l.id);
+      const views = []; const grab = () => { if (DM && DM.pv && DM.pv.lv && !views.includes(DM.pv.lv)) views.push(DM.pv.lv); };
+      const count = what => { grab(); return {what, pv: document.querySelectorAll('#dmPv .layhost').length, hosts: document.querySelectorAll('.layhost').length, alive: views.filter(v => v.alive).length,
+        videos: document.querySelectorAll('.layhost video').length}; };
+      const steps = [];
+      await openDisplayManager(a.id); ${W(2500)} steps.push(count('opened'));
+      document.querySelector('[data-sel="' + b.id + '"]').click(); ${W(1500)} steps.push(count('another output'));
+      document.querySelector('[data-sel="' + a.id + '"]').click(); ${W(2000)} steps.push(count('back'));
+      document.querySelector('#dmLayPv').click(); ${W(2000)} steps.push(count('draft preview'));
+      document.querySelector('#dmLayPv').click(); ${W(2000)} steps.push(count('draft preview off'));
+      dmDraw(); ${W(2000)} steps.push(count('drawn again'));
+      await openDisplayManager(a.id); ${W(2500)} steps.push(count('opened again'));
+      document.querySelectorAll('#modal.open [data-x]').forEach(x => x.click()); ${W(1600)}
+      const closed = {...count('closed'), timer: !!(DM && DM.pvTimer), pvLeft: !!(DM && DM.pv)};
+      return {steps, closed, made: views.length};`, 60000);
+    for (const s of r.steps) ok(s.pv <= 1 && s.alive <= 1 && s.hosts <= 1 && s.videos <= 1, 'one preview at a time: ' + JSON.stringify(s));
+    ok(r.made >= 3, 'the preview was made again several times: ' + r.made);
+    ok(r.closed.alive === 0 && r.closed.hosts === 0 && r.closed.videos === 0 && !r.closed.timer && !r.closed.pvLeft, 'closed: nothing left: ' + JSON.stringify(r.closed));
+  } finally { await page.run(layClean); }
+});
+
+test('layouts 1.38.2: a livestream output\'s layout shows the live timer only in a countdown set to show it there; the Stream window\'s own stage still shows none', async () => {
+  try {
+    const id = await page.run(`const l = slAdd(null, 'Stream timer'); const d = slEnsureDraft(l);
+      d.elements = [{type: 'countdown', x: 0, y: 0, w: 900, h: 300, bind: {mode: 'timer', onStream: true}, outputs: ['stream']}].map((e, i) => slCleanEl(e, i)); slApply(l);
+      const o = outFromPreset('livestream', db.outputs); db.outputs.push(o); save(); syncScreens(); await host.displayAssign(o.id, 'window'); await openOutputWin(o.id);
+      slAssign(o.id, l.id); live.timer = {...live.timer, remaining: 187, running: false, showOnOutput: false}; broadcast(); ${W(2500)} return o.id;`, 30000);
+    const w = await connect(u => u.includes('id=' + id)), want = await page.run(`return fmtTime(187000);`);
+    const txt = () => w.run(`${W(300)} return document.body.innerText;`);
+    ok((await txt()).includes(want), 'the countdown set to show on the livestream shows the timer (' + want + ')');
+    await page.run(`const l = db.screenLayouts.find(x => x.name === 'Stream timer'); const d = slEnsureDraft(l); d.elements[0].bind.onStream = false; slApply(l); broadcast(); ${W(1500)} return 1;`);
+    ok(!(await txt()).includes(want), 'not set: no timer on the livestream, as before');
+    await page.run(`const l = db.screenLayouts.find(x => x.name === 'Stream timer'); const d = slEnsureDraft(l); d.elements[0].bind.onStream = true; slApply(l); toggleOutput(); ${W(1500)} return 1;`);
+    ok(!(await txt()).includes(want), 'Output off: no timer');
+    await page.run(`toggleOutput(); slAssign(${lit(id)}, ''); live.timer.showOnOutput = true; broadcast(); ${W(1500)} return 1;`);
+    ok(!(await txt()).includes(want), 'without a layout, the livestream stage still never draws the timer');
+  } finally { await page.run(`if (live.outputOff) toggleOutput(); live.timer.showOnOutput = false; broadcast(); return 1;`); await page.run(layClean); }
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');

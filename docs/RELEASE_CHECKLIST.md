@@ -50,6 +50,7 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | The Layout Designer (1.38): opened from the header, the Display Manager and Themes; 1280 × 720, 1366 × 768, 125% scaling; mouse, keys (not in text fields; live keys still work), layers, reload | e2e "layout designer: opens…", "…make a layout…" | real 125% / 150% Windows scaling on a laptop; a touch screen (§5) |
 | Layouts on outputs (1.38): drafts during a service stay off the screens until Apply; several layouts at once; Display Manager preview and revert | e2e "layout designer: layouts on outputs…"; stress `--outputs` (layouts on every other output, applied again every ten cycles) | |
 | Layout rendering (1.38.1): pictures and videos in the designer and Display Manager previews, missing files, quick changes; fit, looping, QR, ticker, accent, notes size and theme updated in place; a shared video surviving its decoder's removal or hiding; Black / Output off over every audience layout (own item included); Words, alerts, logo and timer switches inside layouts | unit `layouts-editing`, `outputs`; e2e "layouts 1.38.1: …" (each fails on 1.38.0) | a projector with Black during a lobby loop (§5) |
+| Layout resources (1.38.2): frame callbacks cancelled and at most one per copy; paused videos not redrawn; videos unloaded on deletion, hiding, replacement, orphaning and destroy; background races (A-B-A, missing, fit while loading); the Display Manager's preview released on every path; the livestream timer opt-in | unit `layouts-editing`, `outputs`; e2e "layouts 1.38.2: …"; stress `--outputs` (layout views, callbacks, timers) | |
 | Private elements (1.38): sermon notes and stage messages only on a confidence monitor that may show them, even from a malformed layout; Privacy Lock covers a livestream layout; a Foldback with a layout stays hidden without the operator's display | unit `layouts-model` (public copies); e2e "layout designer: sermon notes…", "…a Foldback with a Pastor layout…" | real displays (§5) |
 | An output with a layout through a display change and a crashed page; layouts in backups, restored; layout files | e2e "layout designer: an output showing a layout…", "…in backups and restored…" | |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
@@ -176,6 +177,10 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
   delete the first video element and apply: the other keeps playing, not frozen. Give a Lobby Announcements output
   (its own item) a layout and press **B** (Black): the lobby screen goes black too. Turn the timer's *Show on output*
   off: a countdown on the live timer in an audience layout empties; the Foldback's still shows it.
+- [ ] **Layouts, 1.38.2:** give a Livestream output a layout with a countdown on the live timer; tick *Show the timer
+  on livestream outputs too*: the stream shows the timer; untick it: it doesn't. The Stream window and the OBS page
+  show no timer either way. Open and close the Display Manager on an output with a video layout a few times during a
+  service: the console stays responsive and Task Manager's memory for SanctuaryCue doesn't keep climbing.
 - [ ] **Layouts at other shapes (1.38):** a portrait TV (*Vertical Display*, Windows display orientation *Portrait*) and
   an ultra-wide or two side-by-side projectors (*Ultra-Wide Display*): the layout fills the screen, sharp, without
   bars; a 4K display with a 4K canvas: text and pictures sharp.

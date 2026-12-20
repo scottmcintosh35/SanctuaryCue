@@ -26,9 +26,12 @@ function slCountdown(b, S, ctx){
   if (b.mode === 'slide') return S.slide && S.slide.cd && ctx.cdText ? ctx.cdText(S.slide.cd) : '';
   if (b.mode === 'time') { const [h, m] = String(b.time || '10:30').split(':').map(Number), d = new Date(now); d.setHours(h, m, 0, 0);
     const left = +d - now; return left > 0 ? fmt(Math.ceil(left / 1000) * 1000) : b.endText || fmt(0); }
-  // the live timer: on an audience or livestream output only while it's shown there (the operator's "Show on output"
-  // and the output's Timer layer, both in showOnOutput); a confidence monitor's own Timer switch removes S.timer
-  const t = S.timer; if (!t || (ctx.kind !== 'confidence' && !t.showOnOutput)) return '';
+  // the live timer: on an audience output only while it's shown there (the operator's "Show on output" and the
+  // output's Timer layer, both in showOnOutput); a confidence monitor's own Timer switch removes S.timer. A livestream
+  // never shows it (its showOnOutput is always off) unless the element asks for it (1.38.2: "Show the timer on
+  // livestream outputs too") and the livestream's state allows it (t.onStream: not while Output off or Privacy Lock).
+  const t = S.timer; if (!t) return '';
+  if (ctx.kind !== 'confidence' && !t.showOnOutput && !(ctx.kind === 'stream' && b.onStream === true && t.onStream === true)) return '';
   return fmt(t.running ? t.endAt - now : (+t.remaining || 0) * 1000);
 }
 function slClock(st, ctx){

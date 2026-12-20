@@ -13,6 +13,10 @@
    - Media arrives asynchronously: each request carries a token, so an answer for an earlier choice is dropped.
    - Cameras and videos are released when their element goes (camera pictures let go of their feed when they leave
      the page), and destroy() removes everything.
+   - 1.38.2: a copy drawing a shared video keeps at most one frame callback and one timer waiting, cancels them when it
+     stops, and only redraws a paused video when its frame changed; videos are unloaded (not just removed) when they
+     go; a background is drawn only for the latest choice; a view whose page part was removed without destroy() (a
+     preview replaced) destroys itself the next time anything of it runs.
    opts: {mediaURL, kind ('audience' | 'confidence' | 'stream'), allowPrivate (only runStageDisplay), preview (the
    designer: placeholders for what is empty, private or missing; no cameras opened), manual (the designer sets the
    zoom itself), onNotesPages(n)}. --- */
@@ -20,20 +24,31 @@ const SL_SAMPLE_TEXT = {lyrics: 'Amazing grace, how sweet the sound\nThat saved 
   scriptureRef: 'John 3:16 (KJV)', scriptureVersion: 'KJV', nextSlide: 'Next: I once was lost, but now am found', chords: 'A[G]mazing [C]grace, how [G]sweet the sound',
   sermonNotes: 'Sermon notes appear here on confidence monitors (private)', stageMessage: 'Stage messages appear here on confidence monitors (private)',
   lowerThird: 'Lower third', announcement: 'Audience alerts appear here', ticker: 'The scrolling ticker appears here', countdown: '5:00', logo: 'Logo'};
+// the layout views alive in this window, and what they hold (1.38.2; the stress test records it)
+const SL_VIEWS = new Set();
+function slViewStats(){ const t = {views: 0, nodes: 0, videos: 0, mirrors: 0, callbacks: 0, timers: 0};
+  for (const v of SL_VIEWS) { const s = v._stats(); t.views++; t.nodes += s.nodes; t.videos += s.decoding; t.mirrors += s.mirrors; t.callbacks += s.callbacks; t.timers += s.timers; }
+  return t; }
 function createLayoutView(hostEl, opts = {}){
   const mediaURL = opts.mediaURL || (() => Promise.resolve(null)), kind = opts.kind || 'audience';
   const root = document.createElement('div'); root.className = 'layhost'; hostEl.appendChild(root);
   const cv = document.createElement('div'); cv.className = 'laycv'; root.appendChild(cv);
   const bgEl = document.createElement('div'); bgEl.className = 'laybg'; cv.appendChild(bgEl);
-  let L = null, S = {}, ctx = {}, bgKey = '', bgMediaKey = '', alive = true, timer = null, notesPagesSent = -1, tokens = 0;
+  let L = null, S = {}, ctx = {}, bgKey = '', bgMediaKey = '', bgTok = 0, alive = true, timer = null, notesPagesSent = -1, tokens = 0, seen = false, cbs = 0, wds = 0;   // cbs, wds: frame callbacks and watchdog timers waiting
   const nodes = new Map();   // element id → {el, inner, lookKey, dataKey, presKey, tok, stage, video, mirror, cam}
   const videos = new Map();  // media id → {v: the <video> decoding it, owner: its node, mirrors: nodes drawing its frames}
   // the media file for an id, or null (missing, or the media store failed)
   const fetchURL = id => Promise.resolve().then(() => mediaURL(id)).catch(() => null);
   const fitAll = (box, fitMode) => { for (const m of box.querySelectorAll('img,video,canvas')) m.style.objectFit = fitMode; };
+  // a video that goes lets go of its decoder and file now (a removed <video> otherwise holds them until it is collected)
+  // (a camera's <video> plays a live feed, not a file: its picture lets go of the feed itself)
+  const unload = v => { if (!v.getAttribute('src')) return; try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} };
+  const unloadIn = box => { for (const v of box.querySelectorAll('video')) unload(v); };
+  // the view was on the page and isn't any more, without destroy() (its host was emptied or replaced)
+  const orphaned = () => { if (root.isConnected) { seen = true; return false; } return seen; };
   const fit = () => { if (!L || opts.manual) return; const s = Math.min(root.clientWidth / L.canvas.w, root.clientHeight / L.canvas.h) || 0.0001;
     cv.style.transform = `translate(${(root.clientWidth - L.canvas.w * s) / 2}px, ${(root.clientHeight - L.canvas.h * s) / 2}px) scale(${s})`; };
-  const ro = new ResizeObserver(() => { fit(); for (const n of nodes.values()) n.fitKey = ''; refit(); }); ro.observe(root);
+  const ro = new ResizeObserver(() => { if (orphaned()) return destroy(); fit(); for (const n of nodes.values()) n.fitKey = ''; refit(); }); ro.observe(root);
   const placeholder = t => opts.preview ? t : '';
   const bindCtx = () => ({kind, allowPrivate: !!opts.allowPrivate, fmtTime: typeof fmtTime === 'function' ? fmtTime : undefined, cdText: typeof cdText === 'function' ? cdText : undefined,
     chordHTML: typeof chordHTML === 'function' ? chordHTML : undefined, plan: opts.plan, date: () => new Date().toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'}), ...ctx});
@@ -42,12 +57,14 @@ function createLayoutView(hostEl, opts = {}){
     const b = L.background, key = JSON.stringify(b); if (key === bgKey) return; bgKey = key;
     bgEl.style.background = b.kind === 'color' ? b.color : b.kind === 'none' && kind !== 'stream' ? '#000000' : 'transparent';
     const mk = b.kind === 'media' && b.mediaId ? b.mediaId + '|' + !!b.video : '';
-    if (mk && mk === bgMediaKey) { fitAll(bgEl, b.fit || 'cover'); return; }   // only its fit changed
-    bgMediaKey = mk; bgEl.innerHTML = '';
+    if (mk && mk === bgMediaKey) { fitAll(bgEl, b.fit || 'cover'); return; }   // only its fit changed (also while it loads: see below)
+    // each new choice gets a token; only the answer for the latest one is drawn (A, then B, then A again while both
+    // are loading draws A once)
+    const tok = ++bgTok; bgMediaKey = mk; unloadIn(bgEl); bgEl.innerHTML = '';
     if (!mk) return;
-    const url = await fetchURL(b.mediaId); if (!alive || bgMediaKey !== mk) return;
+    const url = await fetchURL(b.mediaId); if (!alive || tok !== bgTok) return;
     if (!url) { if (opts.preview) bgEl.innerHTML = '<div class="laymiss">Missing background picture or video</div>'; return; }
-    bgEl.appendChild(mediaEl(url, b.video, b.fit));
+    bgEl.appendChild(mediaEl(url, b.video, (L && L.background && L.background.fit) || 'cover'));   // the fit chosen now, not when it was asked for
   }
   function mediaEl(url, video, fitMode){
     const el = document.createElement(video ? 'video' : 'img');
@@ -59,15 +76,22 @@ function createLayoutView(hostEl, opts = {}){
   // draw a shared video's frames into a canvas in n (the group's video may move to another element: always read grp.v)
   function mirrorInto(n, grp, fitMode){
     const c = document.createElement('canvas'); c.style.cssText = `width:100%;height:100%;object-fit:${fitMode || 'cover'};display:block`; n.inner.appendChild(c);
-    const g = c.getContext('2d'); let on = true, pending = 0, seq = 0;
-    n.mirror = () => { on = false; clearTimeout(pending); grp.mirrors.delete(n); }; n.group = grp; grp.mirrors.add(n);
-    // the next frame: a video frame callback while it plays, with a timer as a watchdog (a video that was just moved,
-    // is paused, or isn't composited gives no frame callbacks); whichever comes first draws, the other is dropped
-    const next = () => { const my = ++seq, run = () => { if (my === seq) draw(); }; clearTimeout(pending); const v = grp.v;
-      if (v && v.requestVideoFrameCallback && !v.paused && v.isConnected) v.requestVideoFrameCallback(run);
-      pending = setTimeout(run, v && !v.paused ? 250 : 40); };
-    const draw = () => { if (!on || !alive) return; const v = grp.v; if (!v) return;
-      if (v.videoWidth && v.readyState >= 2) { if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; } g.drawImage(v, 0, 0); }
+    const g = c.getContext('2d'); let on = true, pending = 0, seq = 0, cb = 0, cbV = null, last = '';
+    // at most one frame callback waits at a time: an earlier one is cancelled before a new one is asked for
+    const cancel = () => { if (pending) { clearTimeout(pending); pending = 0; wds--; } if (cb && cbV) { try { cbV.cancelVideoFrameCallback(cb); } catch {} cbs--; } cb = 0; cbV = null; };
+    n.mirror = () => { on = false; cancel(); grp.mirrors.delete(n); }; n.group = grp; grp.mirrors.add(n);
+    // the next frame: a video frame callback while it plays, with a timer as a watchdog (a video that was just moved
+    // or isn't composited gives no frame callbacks); whichever comes first draws, the other is cancelled. A paused
+    // or not yet playable video is looked at every 250 ms and drawn only when its frame changed.
+    // (the one that fired is forgotten; the other is still waiting and is cancelled by the next cancel())
+    const next = () => { cancel(); const my = ++seq, run = () => { if (my === seq) draw(); }, v = grp.v;
+      const playing = v && !v.paused && v.isConnected && v.readyState >= 2;
+      if (playing && v.requestVideoFrameCallback) { cbV = v; cb = v.requestVideoFrameCallback(() => { cb = 0; cbV = null; cbs--; run(); }); cbs++; }
+      pending = setTimeout(() => { pending = 0; wds--; run(); }, 250); wds++; };
+    const draw = () => { if (!on || !alive) return cancel(); if (orphaned()) return destroy(); const v = grp.v; if (!v) return cancel();
+      if (v.videoWidth && v.readyState >= 2) { const f = v.currentTime + '|' + v.videoWidth + '|' + v.videoHeight;
+        // a paused video's frame is drawn once (again only after a seek or a new size); a playing one every frame
+        if (!v.paused || f !== last) { last = f; if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; } g.drawImage(v, 0, 0); } }
       next(); };
     draw();
   }
@@ -100,8 +124,9 @@ function createLayoutView(hostEl, opts = {}){
   function releaseNode(n){
     n.tok = ++tokens;   // drop any media still on its way to it
     if (n.mirror) n.mirror(); n.mirror = null; n.group = null;
-    if (n.video && !handOver(n)) { n.video.pause(); n.video.removeAttribute('src'); n.video.load?.(); for (const [k, g] of videos) if (g.v === n.video) videos.delete(k); }
-    n.video = null; n.stage = null; n.cam = null; n.inner.innerHTML = '';
+    if (n.video && !handOver(n)) { unload(n.video); for (const [k, g] of videos) if (g.v === n.video) videos.delete(k); }
+    if (n.stage && n.stage.destroy) n.stage.destroy();   // its timer, observer and videos (1.38.2)
+    n.video = null; n.stage = null; n.cam = null; unloadIn(n.inner); n.inner.innerHTML = '';
   }
   // what changes a picture, video or logo in place (no new file): fit, and a video's looping
   function present(n, e){
@@ -227,12 +252,14 @@ function createLayoutView(hostEl, opts = {}){
   }
   const ticking = () => L && L.elements.some(e => e.type === 'clock' || e.type === 'countdown' || (e.type === 'text' && /\{(plan|date)\}/.test(e.bind.text || '')));
   // a view whose page part was thrown away without destroy() (a preview replaced) stops its own timer
-  function tick(){ if (!alive || !L) return; if (!root.isConnected) { clearInterval(timer); timer = null; ro.disconnect(); return; } for (const n of nodes.values()) if (!n.el.hidden && (n.e.type === 'clock' || n.e.type === 'countdown' || n.e.type === 'text')) { content(n, n.e); fitText(n); } }
-  return {
+  function tick(){ if (!alive || !L) return; if (orphaned()) return destroy(); for (const n of nodes.values()) if (!n.el.hidden && (n.e.type === 'clock' || n.e.type === 'countdown' || n.e.type === 'text')) { content(n, n.e); fitText(n); } }
+  function destroy(){ if (!alive) return; alive = false; clearInterval(timer); timer = null; ro.disconnect();
+    for (const n of nodes.values()) releaseNode(n); nodes.clear(); videos.clear(); unloadIn(bgEl); bgEl.innerHTML = ''; root.remove(); SL_VIEWS.delete(api); }
+  const api = {
     el: root, canvas: cv,
     // layout: a published layout (slPublic) or a draft body ({canvas, background, elements}); state: the screen's state
     render(layout, state, extra){
-      if (!alive) return;
+      if (!alive) return; if (orphaned()) return destroy();
       S = state || {}; ctx = extra || {};
       const sizeChanged = !L || L.canvas.w !== layout.canvas.w || L.canvas.h !== layout.canvas.h;
       L = layout; cv.style.width = L.canvas.w + 'px'; cv.style.height = L.canvas.h + 'px'; if (sizeChanged) fit();
@@ -241,8 +268,12 @@ function createLayoutView(hostEl, opts = {}){
     },
     setView(scale, ox, oy){ cv.style.transform = `translate(${ox}px, ${oy}px) scale(${scale})`; },
     node: id => nodes.get(id) && nodes.get(id).el,
-    destroy(){ alive = false; clearInterval(timer); timer = null; ro.disconnect(); for (const n of nodes.values()) releaseNode(n); nodes.clear(); videos.clear(); root.remove(); },
+    destroy,
     get alive(){ return alive; },
-    _stats: () => ({nodes: nodes.size, videos: videos.size, timer: !!timer, decoding: [...root.querySelectorAll('video')].length}),
+    // for the tests: what the view holds
+    _stats: () => ({nodes: nodes.size, videos: videos.size, timer: !!timer, decoding: [...root.querySelectorAll('video')].length,
+      mirrors: [...nodes.values()].filter(n => n.mirror).length, bg: bgEl.childElementCount, callbacks: cbs, timers: wds + (timer ? 1 : 0)}),
   };
+  SL_VIEWS.add(api);
+  return api;
 }

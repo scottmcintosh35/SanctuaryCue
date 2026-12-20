@@ -50,6 +50,9 @@ const SNAPSHOTS = process.argv.includes('--snapshots');
 // --no-layouts (1.38): the outputs draw themselves; by default every other output shows a screen layout, and one of
 // them is edited and applied again now and then during the run
 const LAYOUTS = !process.argv.includes('--no-layouts');
+// --layout-video (1.38.2): the audience layout also shows one video twice (one element decodes it, the other draws its
+// frames), so the shared-video code runs all through the test; off by default, so runs stay comparable
+const LAYVID = LAYOUTS && process.argv.includes('--layout-video');
 const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs', 'layouts'];
 const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
 if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
@@ -206,13 +209,14 @@ if (NOUTS) {
     // 1.38: screen layouts on every other output, one per kind of output (a clock and countdown on the pastor's)
     if (${LAYOUTS}) { const tpl = {audience: 't-classic-worship', confidence: 't-pastor-confidence', stream: 't-livestream-lower-third'}, made = {};
       ids.forEach((id, i) => { if (i % 2) return; const o = db.outputs.find(x => x.id === id);
-        const l = made[o.kind] ||= (() => { const n = slAdd(slTemplate(tpl[o.kind])); if (o.kind === 'audience') n.draft = {...slWorking(n), elements: [...slWorking(n).elements, {id: 'estress', type: 'text', x: 60, y: 40, w: 900, h: 90, style: {size: 60}, bind: {text: 'Welcome'}}]}; slPublish(n); return n; })();
+        const l = made[o.kind] ||= (() => { const n = slAdd(slTemplate(tpl[o.kind])); if (o.kind === 'audience') { const vm = ${LAYVID} && db.media.find(m => m.type === 'video'), vids = vm ? [0, 1].map(k => ({id: 'evid' + k, type: 'video', x: 1000 + k * 460, y: 40, w: 440, h: 250, style: {fit: 'cover'}, bind: {mediaId: vm.id, loop: true}})) : [];
+          n.draft = {...slWorking(n), elements: [...slWorking(n).elements, {id: 'estress', type: 'text', x: 60, y: 40, w: 900, h: 90, style: {size: 60}, bind: {text: 'Welcome'}}, ...vids.map((e, i) => slCleanEl(e, 90 + i))]}; } slPublish(n); return n; })();
         o.layoutId = l.id; }); }
     save(); syncScreens(); ${W(300)}
     for (const id of ids) { await host.displayAssign(id, 'window'); }
     for (const id of ids) { await openOutputWin(id); ${W(400)} }
     ${W(3000)} return ids;`, 120000);
-  log(`outputs: ${outIds.length} opened${LAYOUTS ? ', every other one with a screen layout' : ''}`);
+  log(`outputs: ${outIds.length} opened${LAYOUTS ? ', every other one with a screen layout' : ''}${LAYVID ? ' (the audience layout shows a video twice)' : ''}`);
 }
 const outsOpen = () => inMain(`(() => process.mainModule.require('electron').BrowserWindow.getAllWindows().filter(w => !w.isDestroyed() && w.webContents.getURL().includes('view=out&id=')).length)()`);
 const outWin = {};   // DevTools connections to the outputs, made as needed
@@ -253,9 +257,12 @@ async function sample() {
   for (const [w, m] of [[page, ctl], [output, out], [prod, pr], [stream, sw]]) if (w && m) try { m.detached = await w.detached(); } catch {}
   // the church's own outputs: how many are open, and each one's JavaScript memory and elements
   let outs = null;
-  if (NOUTS) { outs = { open: await outsOpen(), heap: 0, dom: 0, measured: 0 };
+  // 1.38.2: and the layout views drawn in them: views, elements, videos decoding, copies drawing a shared video, frame
+  // callbacks and timers waiting (slViewStats in render.js)
+  const layStats = `return typeof slViewStats === 'function' ? {lay: slViewStats()} : {};`;
+  if (NOUTS) { outs = { open: await outsOpen(), heap: 0, dom: 0, measured: 0, lay: {views: 0, nodes: 0, videos: 0, mirrors: 0, callbacks: 0, timers: 0} };
     for (const id of outIds) { if (!outWin[id] || outWin[id].closed) outWin[id] = await windowOf(u => u.includes('id=' + id));
-      const m = await win(outWin[id]); if (m) { outs.heap += m.heap; outs.dom += m.dom; outs.measured++; } } }
+      const m = await win(outWin[id], layStats); if (m) { outs.heap += m.heap; outs.dom += m.dom; outs.measured++; if (m.lay) for (const k in outs.lay) outs.lay[k] += m.lay[k] || 0; } } }
   const rt = remoteTimes.splice(0), ms = rt.map(x => x.ms).sort((a, b) => a - b), q = p => ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.floor(ms.length * p))]) : null;
   const s = { t, cpu: d && d.cpu, cpus: d && d.cpus, mem: d && d.mem, windows: d && d.windows, loop: d && d.main && d.main.loop, rec: d && d.rec && { on: d.rec.on, bytes: d.rec.bytes },
     main, ctl, out, prod: pr, stream: sw, outs, remote: { n: ms.length, p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null },
@@ -380,6 +387,10 @@ if (NOUTS) {
   const os = S.filter(s => s.outs);
   check(`the ${NOUTS} outputs of the church's own stayed open`, os.length && os.every(s => s.outs.open === NOUTS), `open in each sample: ${[...new Set(os.map(s => s.outs.open))].join(', ')}`);
   check('outputs\' memory steady', steady(s => s.outs && s.outs.heap / MB, 30 * NOUTS), `${r1(perHour(s => s.outs && s.outs.heap / MB))} MB an hour after warm-up, all ${NOUTS} together (from ${Math.round((os[0]?.outs.heap || 0) / MB)} to ${Math.round((os.at(-1)?.outs.heap || 0) / MB)} MB)`);
+  // 1.38.2: the layout views in the outputs: no more than one per output, and no frame callbacks or timers piling up
+  const lv = os.filter(s => s.outs.lay);
+  if (LAYOUTS && lv.length) check('layout views, frame callbacks and timers do not pile up', lv.every(s => s.outs.lay.views <= NOUTS && s.outs.lay.callbacks <= s.outs.lay.mirrors && s.outs.lay.timers <= s.outs.lay.views + s.outs.lay.mirrors),
+    `views ${[...new Set(lv.map(s => s.outs.lay.views))].join('/')}, elements ${lv[0].outs.lay.nodes} → ${lv.at(-1).outs.lay.nodes}, frame callbacks at most ${Math.max(...lv.map(s => s.outs.lay.callbacks))}, timers at most ${Math.max(...lv.map(s => s.outs.lay.timers))}`);
   check('outputs\' elements do not pile up', steady(s => s.outs && s.outs.dom, 500 * NOUTS), `${Math.round(perHour(s => s.outs && s.outs.dom))} an hour (from ${os[0]?.outs.dom} to ${os.at(-1)?.outs.dom}, all together)`);
   check('the console answers while an output is busy', !ONLY.has('outputs') ? null : blockPings.length > 0 && Math.max(...blockPings) < 500, `${blockPings.length} times an output was blocked for 2 s: console answered in at most ${blockPings.length ? Math.max(...blockPings) : '–'} ms (each: ${blockPings.join(', ')})`);
 }

@@ -329,3 +329,14 @@ test('1.38.1: Privacy Lock: the livestream output’s state is the privacy scree
   const S = O.screenState(live, 'custom', { kind: 'stream', layers: {} });
   assert.equal(S.slide.text, 'We’ll be right back'); assert.ok(!/SECRET|CAR/.test(JSON.stringify(S)));
 });
+
+test('1.38.2: livestream outputs allow a layout to show the live timer; the stream stage itself still never draws it; Output off and Privacy Lock withhold it', () => {
+  for (const [S, what] of [[O.screenState(L(), 'stream'), 'Stream window'], [O.screenState(L(), 'obs'), 'OBS page'], [O.screenState(L(), 'custom', oc('stream')), 'a livestream output']]) {
+    assert.equal(S.timer.showOnOutput, false, what + ': its own stage draws no timer, as before');
+    assert.equal(S.timer.onStream, true, what + ': a layout countdown that asks for it may show it');
+  }
+  assert.ok(!O.screenState(L({ outputOff: true }), 'custom', oc('stream')).timer.onStream, 'Output off');
+  assert.ok(!O.screenState(L({ privacy: { text: 'Back soon', bg: {}, theme: {} } }), 'custom', oc('stream')).timer.onStream, 'Privacy Lock');
+  assert.ok(!O.screenState(L(), 'custom', oc('audience')).timer.onStream, 'not on audience outputs');
+  assert.equal(O.slUnderLayout(O.screenState(L(), 'stream'), { background: { kind: 'none' } }, true).timer.showOnOutput, false, 'under a layout the stage draws no timer');
+});
