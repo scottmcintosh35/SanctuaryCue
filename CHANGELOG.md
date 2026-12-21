@@ -4,6 +4,37 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.39.1: The console in small windows (21 December 2026)
+
+A fix release for the console's header. Libraries, settings, layouts, presentations and backups from 1.39.0 (and
+earlier) load unchanged. Nothing in the main process (`desktop/`) changed: display placement, display authorization,
+the private-content routing and the Foldbacks' hidden start are as they were.
+
+**Fixed**
+- **The console fits small windows.** At 1280 × 720 the console was 1,883 pixels wide, so the whole window scrolled
+  sideways and the right-hand panel and header buttons went off screen (also in 1.38.2 and 1.39.0). Now the header's
+  buttons drop their words a step at a time, only as far as needed: first the buttons on the right, then the schedule
+  buttons, then the title shrinks to ✝ and the schedule list narrows. *▶ Screens* keeps its words. If the buttons
+  still don't fit, the header scrolls on its own; the page never does. It adjusts again when the window, the schedule
+  name, the update button or Volunteer mode changes what fits.
+- **Every header button has a name for screen readers and a tooltip.** Six icon-only buttons had none: calendar,
+  search, rename, delete, undo and redo. Stream Overlay, Export and Import gained icons (📡 📤 📥), shown when their
+  words are hidden.
+
+**Tests**
+- The end-to-end check that a background video carries on between slides that share it now says what the video was
+  doing when it fails (paused, position, how much had loaded, errors). It failed once on a stalled GitHub runner
+  during the 1.39.0 release and passed when run again. The check itself is unchanged.
+
+**Tested** (one Windows 11 PC, simulated displays; no physical display was used):
+- Lint 0 errors; unit tests 190 passed; end-to-end tests 99 passed (1 new: the console at 1280 × 720, 1366 × 768,
+  1366 × 768 at 125% scaling and 1920 × 1080).
+  Before the fix the console measured 1,883 pixels wide at 1280 × 720 and 1,391 at 1366 × 768; screenshots of
+  the fix were checked at all four sizes.
+- The installer and the portable copy built, and the release-file check passed on them.
+- No stress test was run for this release: it changes only the console's header (`app.css`, `screens.js`) and one
+  test. Memory, outputs and presentations are as in 1.39.0.
+
 ## 1.39.0: Presentation Designer (20 December 2026)
 
 Design slides of your own. Libraries, settings, layouts and backups from 1.38.2 (and earlier) load unchanged;
