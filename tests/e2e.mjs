@@ -2961,8 +2961,10 @@ test('presentations 1.39: a visual slide is drawn on the screens with every elem
       ref: lay?.querySelector('[data-id="escrip01"] .pdref')?.textContent,
       fits: [...lay.querySelectorAll('.pd-rich .pdin, .pd-scripture .pdin')].every(n => n.firstElementChild.scrollHeight <= n.clientHeight + 2), views: PD_VIEWS.size};
     const bgNode = h.querySelector('.layer.bg .pdbg'), v0 = bgNode.querySelector('video'), t0 = v0.currentTime;
+    const vstate = () => ({paused: v0.paused, ended: v0.ended, t: +v0.currentTime.toFixed(3), ready: v0.readyState, net: v0.networkState, err: v0.error ? v0.error.code + ' ' + (v0.error.message || '') : null, connected: v0.isConnected, src: !!(v0.currentSrc || v0.src)});
+    const vBefore = vstate();
     step(1); const L2 = outPublicLive(livePayload()); await sg.render(L2); ${W(600)}
-    out.next = {sameBg: h.querySelector('.layer.bg .pdbg') === bgNode, playing: !v0.paused && v0.currentTime >= t0, transition: L2.transition, text: h.querySelector('.layer.txt').textContent.trim(), layers: h.querySelectorAll('.layer.txt .pdlayer').length};
+    out.next = {sameBg: h.querySelector('.layer.bg .pdbg') === bgNode, playing: !v0.paused && v0.currentTime >= t0, video: {before: vBefore, after: vstate()}, transition: L2.transition, text: h.querySelector('.layer.txt').textContent.trim(), layers: h.querySelectorAll('.layer.txt .pdlayer').length};
     // clear text: the elements go, the background stays
     live.clearText = true; await sg.render(outPublicLive(livePayload())); ${W(300)} out.clear = {layers: h.querySelectorAll('.layer.txt .pdlayer').length, bg: !!h.querySelector('.layer.bg .pdbg')};
     live.clearText = false;
@@ -2980,7 +2982,7 @@ test('presentations 1.39: a visual slide is drawn on the screens with every elem
   ok(r.drawn.bgVideo && r.drawn.dim, 'video background, dimmed'); ok(r.drawn.noScript, 'text is never HTML'); ok(r.drawn.html.includes('<b>not html</b>'), 'shown as typed');
   eq(r.drawn.list, 2, 'bullets'); eq(r.drawn.svg, [true, true, true, true], 'shapes, arrow, decoration, QR'); ok(r.drawn.img && r.drawn.video, 'picture and video');
   ok(r.drawn.clock && r.drawn.count, 'clock and countdown tick'); eq(r.drawn.ref, 'John 3:16 (KJV)', 'scripture reference'); ok(r.drawn.fits, 'text fits its box');
-  eq(r.next.sameBg, true, 'the shared background is not drawn again'); ok(r.next.playing, 'its video carries on'); eq(r.next.transition, 0, 'the next slide cuts');
+  eq(r.next.sameBg, true, 'the shared background is not drawn again'); ok(r.next.playing, 'its video carries on' + (r.next.playing ? '' : ' (video state ' + JSON.stringify(r.next.video) + ')')); eq(r.next.transition, 0, 'the next slide cuts');
   eq(r.next.text, 'Second', 'the next slide is drawn'); eq(r.next.layers, 1, 'the old slide is gone');
   eq(r.clear, { layers: 0, bg: true }, 'clear text keeps the background'); eq(r.leave, { pdbg: false, words: true }, 'leaving the deck brings back the theme');
   eq(r.after, 0, 'no deck views left after the stage is destroyed');
