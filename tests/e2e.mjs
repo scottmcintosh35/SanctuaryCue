@@ -2274,6 +2274,32 @@ test('layout designer: opens from the header, the Display Manager and Themes; an
   }
 });
 
+test('the console fits common Windows sizes and 125% scaling: nothing scrolls sideways, every header button is in view with its name', async () => {
+  const wasB = await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; return {b: w.getBounds(), max: w.isMaximized(), z: w.webContents.getZoomFactor()}; })()`);
+  try {
+    for (const [w, h, z] of [[1280, 720, 1], [1366, 768, 1], [1366, 768, 1.25], [1920, 1080, 1]]) {
+      await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; if (w.isMaximized()) w.unmaximize(); w.setContentSize(${w}, ${h}); w.webContents.setZoomFactor(${z}); return 1; })()`);
+      await sleep(700);
+      const f = await page.run(`${W(200)} const hd = document.querySelector('header');
+        const btns = [...hd.querySelectorAll('button, select')].filter(b => b.offsetWidth);
+        const out = btns.map(b => { const r = b.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1 ? '' : b.id + ' ' + JSON.stringify([r.left, r.right]); }).filter(Boolean);
+        const unnamed = btns.filter(b => b.tagName === 'BUTTON' && !(b.getAttribute('aria-label') || '').trim() && !/[A-Za-z]{2}/.test(b.innerText)).map(b => b.id);
+        const cols = ['#left', '#center', '#right'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.right <= innerWidth + 1 && r.width > 0; });
+        return {size: [innerWidth, innerHeight], page: document.documentElement.scrollWidth, header: [hd.scrollWidth, hd.clientWidth], out, unnamed, cols,
+          words: getComputedStyle(document.querySelector('#remoteBtn .hl')).display !== 'none', screens: document.querySelector('#openOut').innerText};`);
+      const at = `at ${w} x ${h}, ${z * 100}% (${f.size})`;
+      ok(f.page <= f.size[0], `the page is no wider than the window ${at}: ${f.page}`);
+      ok(f.header[0] <= f.header[1] + 1, `the header fits without scrolling ${at}: ${f.header}`);
+      eq([f.out, f.unnamed, f.cols], [[], [], [true, true, true]], `every header button in view and named, the three columns in the window ${at}`);
+      ok(/screens/i.test(f.screens), `▶ Screens (or ■ Close screens) keeps its words ${at}: ${f.screens}`);
+      if (w === 1920) eq(f.words, true, 'at 1920 the buttons keep their words');
+      if (process.env.PDSHOT) { const s = await page.call('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(path.join(process.env.PDSHOT, `console-${w}x${h}-${z * 100}.png`), Buffer.from(s.result.data, 'base64')); }
+    }
+  } finally {
+    await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; w.webContents.setZoomFactor(${wasB.z}); w.setBounds(${lit(wasB.b)}); if (${wasB.max}) w.maximize(); return 1; })()`);
+  }
+});
+
 test('layout designer: make a layout, add and edit elements, the mouse, layers, undo and redo, keys that leave text fields and the live keys alone; kept after a reload', async () => {
   try {
     await page.run(`if (!screenOpen('output')) openScreen('output'); ${W(1500)} const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); ${W(400)} return 1;`);
