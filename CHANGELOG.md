@@ -28,8 +28,9 @@ the private-content routing and the Foldbacks' hidden start are as they were.
 
 **Tested** (one Windows 11 PC, simulated displays; no physical display was used):
 - Lint 0 errors; unit tests 190 passed; end-to-end tests 99 passed (1 new: the console at 1280 × 720, 1366 × 768,
-  1366 × 768 at 125% scaling and 1920 × 1080; it failed on 1.39.0 at every size but 1920 × 1080), with screenshots
-  checked at each size.
+  1366 × 768 at 125% scaling and 1920 × 1080).
+  Before the fix the console measured 1,883 pixels wide at 1280 × 720 and 1,391 at 1366 × 768; screenshots of
+  the fix were checked at all four sizes.
 - The installer and the portable copy built, and the release-file check passed on them.
 - No stress test was run for this release: it changes only the console's header (`app.css`, `screens.js`) and one
   test. Memory, outputs and presentations are as in 1.39.0.
