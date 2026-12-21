@@ -42,8 +42,11 @@ async function pptxText(f){
 }
 async function deletePres(p){
   if (!p || !confirm(`Remove “${p.title}” from SanctuaryCue?`)) return;
-  for (const x of (p.pptx?.slides || [])) await idb.del(x.mediaId);
+  // a slide picture that a visual presentation uses (made from this deck) stays (1.39)
+  const keep = new Set([...PD_PUB.values()].flatMap(d => pdMediaIds(d)));
+  for (const x of (p.pptx?.slides || [])) if (!keep.has(x.mediaId)) await idb.del(x.mediaId);
   db.presentations = db.presentations.filter(x => x.id !== p.id); db.services.forEach(s => s.items = s.items.filter(i => i.presId !== p.id));
+  if (p.kind === 'visual') await pdRemove(p.id);   // its decks are kept 30 days
   if (ui.preview && ui.preview.presId === p.id) { ui.preview = null; ui.selItemId = null; }
   save(); renderPresGrid(); renderService(); renderSlides();
 }

@@ -1,0 +1,77 @@
+/* Visual presentations (1.39): drawing a slide (presentations/render.js) */
+.pdhost{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.pdcv{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden}
+.pdbgbox,.pdbg{position:absolute;inset:0;overflow:hidden}
+.pddim{position:absolute;inset:0}
+.pdel{position:absolute;transform-origin:50% 50%;box-sizing:border-box}
+.pdin{position:absolute;inset:0;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column}
+.pdtxt{white-space:pre-wrap;overflow-wrap:break-word;width:100%}
+.pdtxt ul,.pdtxt ol{margin:0;padding-left:1.2em}
+.pdtxt .pdp{min-height:1em}
+.pdtxt .pdref{margin-top:.5em;font-size:.6em;opacity:.85}
+.pdel .layph{opacity:.45;font-style:italic}
+.pdel.layhid{opacity:.35!important;outline:2px dashed #e0b84d}
+.pd-shape .pdin,.pd-decor .pdin{overflow:visible}
+.stage .layer.txt>.pdlayer{position:absolute;inset:0}
+
+/* the Presentation Designer (the Layout Designer's look: layouts.css) */
+#pdes{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
+#pdes.open{display:flex}
+html:has(#pdes.open){overflow:hidden}
+body:has(#pdes.open) #modal{z-index:70}
+body:has(#pdes.open) #toast{z-index:80}
+#pdes .ldTop{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#pdes .ldTop label.chk{margin:0;font-size:12px;color:var(--text)}
+#pdes .ldTitle{margin-right:4px;white-space:nowrap}
+#pdName{width:200px}
+#pdes button.on{border-color:var(--acc);color:var(--acc)}
+.pdIns{display:flex;gap:2px;flex-wrap:wrap}.pdIns button{min-width:28px;padding:3px 5px}
+.pdBody{grid-template-columns:220px minmax(0,1fr) 300px}
+.pdCenter{display:flex;flex-direction:column;min-width:0;min-height:0}
+.pdCenter .ldStage{flex:1}
+#pdCv{position:absolute;inset:0}
+#pdCv .pdhost{pointer-events:auto;z-index:1}
+#pdCv .pdel{cursor:move}
+.pdNotes{border-top:1px solid var(--line);background:var(--panel);padding:4px 8px;display:flex;flex-direction:column;gap:2px}
+.pdNotes label{font-size:12px;color:var(--dim);margin:0}
+.pdNotes textarea{height:64px;resize:vertical;width:100%}
+.pdLeftH{padding:6px 8px;border-bottom:1px solid var(--line)}
+.pdLeftBtns{gap:3px;flex-wrap:wrap;align-items:center}.pdLeftBtns select{max-width:90px;font-size:12px}
+.pdCount{font-size:11px;margin-top:3px}
+.pdSlides{overflow:auto;flex:1;padding:6px 8px;outline:none}
+.pdSl{display:grid;grid-template-columns:22px 1fr;gap:2px 4px;padding:4px;border-radius:6px;border:2px solid transparent;cursor:pointer;margin-bottom:4px}
+.pdSl .pdSlN{font-size:11px;color:var(--dim);text-align:right;padding-top:2px}
+.pdSlTh{position:relative;background:#000;border-radius:3px;overflow:hidden}
+.pdSlT{grid-column:2;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}
+.pdSl.sel{background:#1f2a38}.pdSl.on{border-color:var(--acc)}.pdSl.hid .pdSlTh{opacity:.35}.pdSl.drop{border-top-color:#4fa3ff}
+.pdSec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--acc);margin:8px 0 3px 26px}
+.pdGrp{border-bottom:1px solid var(--line);padding:6px 0 8px}.pdGrp>b{display:block;margin-bottom:4px}
+.pdRow{display:block;margin:3px 0;font-size:12px}.pdRow>span{display:block;color:var(--dim);margin-bottom:1px}
+.pdTwo{display:grid;grid-template-columns:1fr 1fr;gap:0 6px;align-items:end}
+.pdBtns{display:flex;gap:2px;flex-wrap:wrap;margin:4px 0}.pdBtns button{min-width:26px;padding:2px 5px}
+#pdProps input[type=color]{width:100%;height:26px;padding:0}
+.pdMGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;max-height:55vh;overflow:auto}
+.pdMItem{display:flex;flex-direction:column;padding:4px;text-align:left;gap:3px}
+.pdMTh{display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;background:#111 center/cover no-repeat;border-radius:4px;font-size:24px}
+.pdMNm{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* editing words on the slide */
+.pdRichWrap{position:absolute;inset:0;z-index:5;pointer-events:none}
+.pdRich{position:absolute;pointer-events:auto;outline:2px solid #4fa3ff;box-sizing:border-box;display:flex;flex-direction:column}
+.pdRich .pdtxt{outline:none;cursor:text;min-height:1em}
+.pdRichBar{position:absolute;pointer-events:auto;display:flex;gap:2px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:6}
+.pdRichBar button{min-width:26px;padding:2px 6px}.pdRichBar select{font-size:12px;max-width:110px}.pdRichBar input[type=color]{width:30px;height:24px;padding:0}
+/* preview */
+.pdPrev{position:fixed;inset:0;z-index:90;background:#000;display:flex;flex-direction:column;outline:none}
+.pdPrevSt{position:relative;flex:1}
+.pdPrevBar{display:flex;gap:10px;align-items:center;padding:6px 12px;background:#111;color:#ddd;font-size:13px}
+/* library cards for visual presentations */
+.card2 .th.pdth{position:relative;background:#000;padding:0}
+@media (max-width:1400px){.pdBody{grid-template-columns:190px minmax(0,1fr) 270px}#pdName{width:150px}}
+@media (max-width:1150px){.pdBody{grid-template-columns:160px minmax(0,1fr) 240px}#pdes .ldTitle{display:none}}
+.pdTpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:60vh;overflow:auto}
+.pdTpl{display:flex;flex-direction:column;gap:2px;text-align:left;padding:6px}
+.pdTpl .muted{font-size:11px}
+.pdTplTh{position:relative;display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:4px;overflow:hidden}
+/* the control strip: a live slide deleted in the designer (1.39) */
+.pdStale{margin:6px 0 0;padding:6px 10px;border-radius:6px;background:#5a3b0a;color:#ffe3a8;font-size:12px}
+#pdState.onair{color:#ff8a80;font-weight:600}

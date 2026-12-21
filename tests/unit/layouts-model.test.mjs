@@ -24,6 +24,7 @@ test('the 21 element types, each cleaned with defaults; unknown types and fields
     assert.equal(e.bind.other, undefined);
   }
   assert.equal(M.slCleanEl({ type: 'script', x: 0 }), null);
+  for (const t of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) assert.equal(M.slCleanEl({ type: t }), null, t + ' is not an element type');   // 1.39
   assert.equal(M.slCleanEl(null), null); assert.equal(M.slCleanEl([1]), null);
 });
 

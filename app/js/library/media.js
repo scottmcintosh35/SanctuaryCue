@@ -61,7 +61,7 @@ function renderMediaGrid(){
   P.querySelectorAll('.m').forEach(el => { const v = el.querySelector('[data-src]'); v.title = 'Click: show it on the screen by itself (click again, or go to any slide, to take it off). To put it behind a song, drag it onto the song.'; v.onclick = () => showMediaNow(el.dataset.id); });
   P.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addToService({type:'media', mediaId: b.dataset.add}));
   P.querySelectorAll('[data-logo]').forEach(b => b.onclick = () => { db.settings.logoMediaId = b.dataset.logo; save(); toast('Logo set: F4 shows the logo screen, F6 the corner brand mark'); broadcast(); });
-  P.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const id = b.dataset.del; if (!confirm('Remove this media file from SanctuaryCue?')) return;
+  P.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const id = b.dataset.del, users = pdMediaUsers(id); if (!confirm('Remove this media file from SanctuaryCue?' + (users.length ? `\n\nIt is used in ${users.length === 1 ? 'a designed presentation' : users.length + ' designed presentations'}: ${users.slice(0, 5).map(p => p.title).join(', ')}${users.length > 5 ? '…' : ''}. There it will show as missing.` : ''))) return;
     await idb.del(id); db.media = db.media.filter(m => m.id !== id); db.services.forEach(s => { s.items = s.items.filter(i => i.mediaId !== id); s.items.forEach(i => { if (i.bgMediaId === id) delete i.bgMediaId; }); });
     if (db.settings.logoMediaId === id) db.settings.logoMediaId = '';
     db.themes.forEach(t => { if (t.bg && t.bg.mediaId === id) t.bg = {kind:'none'}; });

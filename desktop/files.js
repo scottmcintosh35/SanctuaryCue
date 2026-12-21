@@ -7,8 +7,10 @@ const ctx = require('./context');
 const ipc = require('./ipc');
 const ew = require('../easyworship');
 
+const { fileURLToPath } = require('url');
 const ROOT = path.join(__dirname, '..');
-const OPEN_EXT = /\.(sancue|ewsx|ewp|ewpx)$/i;
+const MB = 1024 * 1024;
+const OPEN_EXT = /\.(sancue|sancuepres|ewsx|ewp|ewpx)$/i;
 let pendingOpen = [];
 function fileArgs(argv) { return (argv || []).slice(1).filter(a => OPEN_EXT.test(a) && !a.startsWith('-')); }
 function sendOpenFiles(paths) {
@@ -32,8 +34,8 @@ function register() {
   ipc.handle('save-file', 'main', async (_e, name, bytes, kind) => {
     if (!(bytes instanceof Uint8Array)) return null;
     const png = kind === 'png';
-    const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : png ? [{ name: 'PNG picture', extensions: ['png'] }] : kind === 'text' ? [{ name: 'Text', extensions: ['txt'] }] : [{ name: 'All files', extensions: ['*'] }];
-    const r = await dialog.showSaveDialog(ctx.mainWin, { title: png ? 'Save picture' : kind === 'text' ? 'Save report' : 'Save schedule', defaultPath: path.join(app.getPath(png ? 'pictures' : 'documents'), safeName(name || 'schedule')), filters });
+    const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : kind === 'presentation' ? [{ name: 'SanctuaryCue presentation', extensions: ['sancuepres'] }] : png ? [{ name: 'PNG picture', extensions: ['png'] }] : kind === 'text' ? [{ name: 'Text', extensions: ['txt'] }] : [{ name: 'All files', extensions: ['*'] }];
+    const r = await dialog.showSaveDialog(ctx.mainWin, { title: png ? 'Save picture' : kind === 'text' ? 'Save report' : kind === 'presentation' ? 'Save presentation' : 'Save schedule', defaultPath: path.join(app.getPath(png ? 'pictures' : 'documents'), safeName(name || 'schedule')), filters });
     if (r.canceled || !r.filePath) return null;
     await fs.promises.writeFile(r.filePath, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     return r.filePath;
@@ -53,6 +55,56 @@ function register() {
       return await new Promise(res => w.webContents.print({ printBackground: true }, (ok, why) => res(ok ? { ok: true } : (why && why !== 'cancelled' ? { error: why } : {}))));
     } catch (err) { return { error: err.message }; }
     finally { if (!w.isDestroyed()) w.destroy(); }
+  }, { error: 'not allowed' });
+  // Presentation pictures and PDF (1.39): the slides, drawn by the console as plain HTML, are loaded from a temporary
+  // folder in a hidden window with scripts off that can reach nothing but that folder, then captured or printed.
+  ipc.handle('pd-render', 'main', async (_e, pages, files, o) => {
+    const w = Math.round(+o.w), h = Math.round(+o.h), kind = o.kind;
+    if (!['png', 'jpeg', 'pdf'].includes(kind) || !(w >= 320 && w <= 7680 && h >= 240 && h <= 7680) || !pages.length || pages.length > 1000
+      || pages.some(x => typeof x !== 'string' || x.length > 20 * MB) || typeof o.css !== 'string' || o.css.length > 2 * MB
+      || files.some(f => !f || typeof f.name !== 'string' || !/^m-[\w-]+(-frame)?\.\w{2,4}$/.test(f.name) || !(f.data instanceof Uint8Array))) return { error: 'not allowed' };
+    const name = safeName(typeof o.name === 'string' ? o.name.slice(0, 120) : '') || 'Presentation';
+    let target;
+    if (kind === 'pdf' || pages.length === 1) {
+      const ext = kind === 'jpeg' ? 'jpg' : kind;
+      const r = await dialog.showSaveDialog(ctx.mainWin, { title: kind === 'pdf' ? 'Save PDF' : 'Save picture', defaultPath: path.join(app.getPath(kind === 'pdf' ? 'documents' : 'pictures'), name + '.' + ext),
+        filters: [kind === 'pdf' ? { name: 'PDF', extensions: ['pdf'] } : { name: kind.toUpperCase() + ' picture', extensions: [ext] }] });
+      if (r.canceled || !r.filePath) return { canceled: true }; target = r.filePath;
+    } else {
+      const r = await dialog.showOpenDialog(ctx.mainWin, { title: 'Choose a folder for the pictures', defaultPath: app.getPath('pictures'), properties: ['openDirectory', 'createDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return { canceled: true }; target = r.filePaths[0];
+    }
+    const dir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'sancue-export-'));
+    const ses = session.fromPartition('pd-export'), inside = (dir + path.sep).toLowerCase();
+    ses.webRequest.onBeforeRequest((d, cb) => { let ok = false; try { ok = d.url.startsWith('file:') && path.resolve(fileURLToPath(d.url)).toLowerCase().startsWith(inside); } catch {} cb({ cancel: !ok }); });
+    const head = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'unsafe-inline'; font-src file:">
+      <style>${o.css.replace(/<\/style/gi, '')}</style><style>html,body{margin:0;padding:0;background:#000}@page{size:${w}px ${h}px;margin:0}.pg{width:${w}px;height:${h}px;position:relative;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}</style></head><body>`;
+    const win = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true, paintWhenInitiallyHidden: true,
+      webPreferences: { javascript: false, sandbox: true, contextIsolation: true, session: ses, offscreen: kind !== 'pdf', zoomFactor: 1 } });
+    try {
+      for (const f of files) await fs.promises.writeFile(path.join(dir, f.name), Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength));
+      if (kind === 'pdf') {
+        const file = path.join(dir, 'slides.html');
+        await fs.promises.writeFile(file, head + pages.map(x => `<div class="pg">${x}</div>`).join('') + '</body></html>');
+        await win.loadFile(file);
+        const pdf = await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, margins: { marginType: 'none' } });
+        await fs.promises.writeFile(target, pdf); return { path: target, count: pages.length };
+      }
+      win.setContentSize(w, h);
+      const pad = String(pages.length).length, out = [];
+      for (let i = 0; i < pages.length; i++) {
+        const file = path.join(dir, `slide-${i}.html`);
+        await fs.promises.writeFile(file, head + `<div class="pg">${pages[i]}</div></body></html>`);
+        await win.loadFile(file); await new Promise(r => setTimeout(r, 120));
+        const img = await win.webContents.capturePage({ x: 0, y: 0, width: w, height: h });
+        const sized = img.getSize().width === w ? img : img.resize({ width: w, height: h, quality: 'best' });
+        const bytes = kind === 'jpeg' ? sized.toJPEG(92) : sized.toPNG();
+        const dest = pages.length === 1 ? target : path.join(target, `${name} - ${String(i + 1).padStart(pad, '0')}.${kind === 'jpeg' ? 'jpg' : 'png'}`);
+        await fs.promises.writeFile(dest, bytes); out.push(dest);
+      }
+      return { path: target, count: out.length };
+    } catch (err) { return { error: err.message }; }
+    finally { if (!win.isDestroyed()) win.destroy(); fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
   }, { error: 'not allowed' });
   // Built-in Bible (public-domain KJV)
   ipc.handle('builtin-bible', 'main', () => { try { return fs.readFileSync(path.join(ROOT, 'app', 'bibles', 'kjv.json'), 'utf8'); } catch { return null; } });

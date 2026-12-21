@@ -2869,6 +2869,332 @@ test('IPC: no call the app made during this run was refused for its arguments', 
   eq([...new Set(refused)], [], 'calls refused');
 });
 
+test('presentations 1.39: decks are kept apart from the library, drafts never reach the screens, publishing is atomic and keeps 10 versions, a republished live deck follows the slide showing, and backups carry the decks', async () => {
+  const r = await page.run(`try { await pdLoadAll(); } catch (e) { return e.stack; } const out = {}; try {
+    const deck = pdNewDeck(PD_DECK_ID, 'Test deck'); deck.slides[0].elements = [{id: 'tbody01', type: 'rich', ph: 'body', doc: pdDocFromText('First slide')}];
+    deck.slides.push({...pdNewSlide(deck.masters[0].id, new Set(deck.slides.map(s => s.id))), id: 'ssecond1'}, {...pdNewSlide(deck.masters[0].id, new Set()), id: 'sthird01'});
+    const p = await pdCreate(deck);
+    const entry = JSON.parse(localStorage.getItem('sanctuary-db') || '{}').presentations.find(x => x.id === p.id);
+    out.entry = {kind: entry.kind, rev: entry.rev, slides: entry.slides, small: JSON.stringify(entry).length < 1000, noDeck: !('masters' in entry)};
+    const it = {id: uid(), type: 'presentation', presId: p.id}; svc().items.push(it); save();
+    out.live = slidesFor(it).map(s => [s.id, s.text]);
+    // a draft: saved and opened again, but the screens still show the published deck
+    const o = await pdOpenDeck(p.id); o.deck.slides[0].elements[0].doc = pdDocFromText('Draft words'); await pdSaveDraft(p.id, o.deck);
+    const o2 = await pdOpenDeck(p.id); out.draft = {draft: o2.draft, text: pdSlideText(pdResolve(o2.deck, o2.deck.slides[0])), screens: slidesFor(it)[0].text};
+    // live on the second slide; the deck republished with a slide put before it: the screens stay on the same slide
+    goLive(it.id, 1); const d3 = o2.deck; d3.slides.unshift({...pdNewSlide(d3.masters[0].id, new Set(d3.slides.map(s => s.id))), id: 'snew0001'});
+    await pdPublish(p.id, d3); out.follow = {index: live.index, id: live.slides[live.index].id, text0: slidesFor(it)[1].text, draftGone: !(await pdDb.get(p.id + ':draft'))};
+    // the live slide deleted: it stays on the screens until the operator moves, then the next one is the one after it
+    const d4 = (await pdOpenDeck(p.id)).deck; pdDeleteSlides(d4, ['ssecond1']); await pdPublish(p.id, d4);
+    out.stale = {id: live.slides[live.index].id, stale: !!live.pdStale}; step(1); out.after = {id: live.slides[live.index].id, stale: !!live.pdStale};
+    // 12 more publishes: the last 10 versions are kept
+    for (let i = 0; i < 12; i++) { const d = (await pdOpenDeck(p.id)).deck; d.title = 'Test deck ' + i; await pdPublish(p.id, d); }
+    const vs = await pdVersions(p.id); out.versions = {n: vs.length, newest: vs[0].rev, oldest: vs[vs.length - 1].rev, rev: pdEntry(p.id).rev};
+    // an earlier version becomes the draft, not what the screens show
+    await pdRestoreVersion(p.id, vs[3].rev); out.restore = {draft: (await pdOpenDeck(p.id)).deck.title, screens: PD_PUB.get(p.id).title};
+    // the app stopped after the deck was written but before the library was saved: the newer deck is adopted
+    pdEntry(p.id).rev = 1; pdEntry(p.id).title = 'stale'; PD_PUB.clear(); PD_READY = null; await pdLoadAll();
+    out.adopt = {rev: pdEntry(p.id).rev === PD_PUB.get(p.id).rev, title: pdEntry(p.id).title};
+    // a backup carries the published deck and the draft; restoring puts them back
+    const bk = await pdBackupPayload(); out.backup = {has: !!bk[p.id], draft: !!bk[p.id].draft};
+    await pdDb.del(p.id); await pdDb.del(p.id + ':draft'); out.restored = await pdRestorePayload(JSON.parse(JSON.stringify(bk)));
+    out.afterRestore = {pub: !!(await pdDb.get(p.id)), draft: !!(await pdDb.get(p.id + ':draft')), live: slidesFor(it).length};
+    // removed: the entry goes now, its records 30 days later
+    svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id);
+    await pdPurgeGone(); out.kept = (await pdDb.keys(p.id)).length > 0;
+    await pdPurgeGone(Date.now() + 31 * 86400e3); out.purged = (await pdDb.keys(p.id)).length;
+    // a hostile deck is refused before anything is written
+    try { await pdCreate({format: 'something-else'}); out.hostile = 'accepted'; } catch (e) { out.hostile = 'refused'; }
+    out.leftover = db.presentations.filter(x => x.kind === 'visual').length;
+    } catch (e) { return e.stack; }
+    return out;`, 60000);
+  if (typeof r === "string") throw new Error(r);
+  eq(r.entry, { kind: 'visual', rev: 1, slides: 3, small: true, noDeck: true }, 'the library keeps only a small entry');
+  eq(r.live, [['sfirst01', 'First slide'], ['ssecond1', ''], ['sthird01', '']], 'live slides from the published deck, with their ids');
+  eq(r.draft, { draft: true, text: 'Draft words', screens: 'First slide' }, 'a draft is opened again but never shown');
+  eq(r.follow, { index: 2, id: 'ssecond1', text0: 'Draft words', draftGone: true }, 'republished while live: same slide, new place');
+  eq(r.stale, { id: 'ssecond1', stale: true }, 'a deleted live slide stays until the operator moves');
+  eq(r.after, { id: 'sthird01', stale: false }, 'next goes to the slide after the deleted one');
+  eq(r.versions.n, 10, '10 versions kept'); eq(r.versions.newest, r.versions.rev, 'the newest version is the published one'); eq(r.versions.oldest, r.versions.rev - 9, 'the oldest go');
+  eq(r.restore, { draft: 'Test deck 8', screens: 'Test deck 11' }, 'an earlier version comes back as the draft');
+  eq(r.adopt, { rev: true, title: 'Test deck 11' }, 'a deck newer than its entry is adopted at start');
+  eq(r.backup, { has: true, draft: true }, 'backups carry the deck and its draft'); eq(r.restored, 1, 'restored');
+  eq(r.afterRestore, { pub: true, draft: true, live: 3 }, 'restored deck and draft');
+  ok(r.kept, 'a removed deck is kept for 30 days'); eq(r.purged, 0, 'and then removed');
+  eq(r.hostile, 'refused', 'another format is refused'); eq(r.leftover, 0, 'nothing left behind');
+});
+
+test('presentations 1.39: a visual slide is drawn on the screens with every element type, its background stays (and its video carries on) while the next slide shares it, its transition is its own, and the stream and OBS get its words only', async () => {
+  const r = await page.run(`await importStock(); await pdLoadAll(); const out = {};
+    const pic = db.media.find(m => m.type === 'image'), vid = db.media.find(m => m.type === 'video');
+    const deck = pdNewDeck(PD_DECK_ID, 'Render test'); const M = deck.masters[0].id;
+    const els = [
+      {id: 'erich001', type: 'rich', x: 100, y: 80, w: 1700, h: 200, doc: {paras: [{runs: [{t: 'Welcome ', b: true}, {t: 'home', i: true, color: '#ffcc00'}]}, {list: 'bullet', runs: [{t: 'One'}]}, {list: 'bullet', runs: [{t: '<b>not html</b>'}]}]}, box: {size: 90}},
+      {id: 'escrip01', type: 'scripture', x: 100, y: 300, w: 900, h: 300, doc: pdDocFromText('For God so loved the world'), ref: 'John 3:16', tr: 'KJV'},
+      {id: 'escref01', type: 'scriptureRef', x: 100, y: 620, w: 600, h: 80, doc: pdDocFromText('John 3:16')},
+      {id: 'eimage01', type: 'image', x: 1100, y: 300, w: 400, h: 225, mediaId: pic.id, radius: 20},
+      {id: 'evideo01', type: 'video', x: 1500, y: 300, w: 400, h: 225, mediaId: vid.id},
+      {id: 'eshape01', type: 'shape', shape: 'ellipse', x: 100, y: 720, w: 200, h: 200, fill: '#3366ff'},
+      {id: 'earrow01', type: 'shape', shape: 'arrow', x: 320, y: 800, w: 300, h: 40, stroke: '#ffffff', strokeWidth: 8},
+      {id: 'edecor01', type: 'decor', preset: 'star', x: 650, y: 720, w: 200, h: 200},
+      {id: 'eqrcode1', type: 'qr', x: 900, y: 720, w: 220, h: 220, text: 'https://example.org'},
+      {id: 'elogo001', type: 'logo', x: 1150, y: 720, w: 300, h: 160},
+      {id: 'ecount01', type: 'countdown', x: 1450, y: 720, w: 400, h: 120, mins: 5},
+      {id: 'eclock01', type: 'clock', x: 1450, y: 860, w: 400, h: 100, format: '24'},
+      {id: 'ehidden1', type: 'rich', x: 0, y: 0, w: 300, h: 100, hidden: true, doc: pdDocFromText('Hidden')}];
+    const vbg = {kind: 'video', mediaId: vid.id, dim: 0.3};
+    deck.slides = [{...pdNewSlide(M, new Set()), id: 'sone0001', elements: els, background: vbg, transition: {mode: 'slide-left', ms: 500}, notes: 'Private notes'},
+      {...pdNewSlide(M, new Set()), id: 'stwo0001', elements: [{id: 'erich002', type: 'rich', x: 100, y: 100, w: 1000, h: 200, doc: pdDocFromText('Second')}], background: vbg, transition: {mode: 'cut', ms: 0}}];
+    const p = await pdCreate(deck); const it = {id: uid(), type: 'presentation', presId: p.id}; svc().items.push(it); save();
+    goLive(it.id, 0); const L = livePayload();
+    out.payload = {vis: !!(L.slide && L.slide.vis), transition: L.transition, trMode: L.trMode, words: L.slide.text};
+    const pub = outPublicLive(L); out.pub = {vis: !!pub.slide.vis, notes: pub.slide.notes === undefined, id: pub.slide.id};
+    const st = screenState(pub, 'stream'); out.stream = {vis: st.slide && st.slide.vis === undefined, words: st.slide && st.slide.text};
+    const h = document.createElement('div'); h.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:540px;z-index:-1'; document.body.appendChild(h);
+    const sg = createStage(h, opMediaURL, {yt: 'mute'}); await sg.render(pub); ${W(1500)}
+    const lay = h.querySelector('.layer.txt .pdlayer'), bg = h.querySelector('.layer.bg .pdbg');
+    out.drawn = {layer: !!lay, els: lay ? lay.querySelectorAll('.pdel').length : 0, hidden: !!lay?.querySelector('[data-id="ehidden1"]'),
+      bgVideo: !!bg?.querySelector('video'), dim: !!bg?.querySelector('.pddim'), noScript: !lay?.querySelector('b'), html: lay?.querySelector('[data-id="erich001"]').textContent,
+      list: lay?.querySelectorAll('[data-id="erich001"] li').length, svg: ['eshape01', 'earrow01', 'edecor01', 'eqrcode1'].map(id => !!lay?.querySelector('[data-id="' + id + '"] svg')),
+      img: !!lay?.querySelector('[data-id="eimage01"] img'), video: !!lay?.querySelector('[data-id="evideo01"] video'),
+      clock: /\\d:\\d\\d/.test(lay?.querySelector('[data-id="eclock01"]').textContent || ''), count: /^[45]:\\d\\d$/.test(lay?.querySelector('[data-id="ecount01"]').textContent || ''),
+      ref: lay?.querySelector('[data-id="escrip01"] .pdref')?.textContent,
+      fits: [...lay.querySelectorAll('.pd-rich .pdin, .pd-scripture .pdin')].every(n => n.firstElementChild.scrollHeight <= n.clientHeight + 2), views: PD_VIEWS.size};
+    const bgNode = h.querySelector('.layer.bg .pdbg'), v0 = bgNode.querySelector('video'), t0 = v0.currentTime;
+    step(1); const L2 = outPublicLive(livePayload()); await sg.render(L2); ${W(600)}
+    out.next = {sameBg: h.querySelector('.layer.bg .pdbg') === bgNode, playing: !v0.paused && v0.currentTime >= t0, transition: L2.transition, text: h.querySelector('.layer.txt').textContent.trim(), layers: h.querySelectorAll('.layer.txt .pdlayer').length};
+    // clear text: the elements go, the background stays
+    live.clearText = true; await sg.render(outPublicLive(livePayload())); ${W(300)} out.clear = {layers: h.querySelectorAll('.layer.txt .pdlayer').length, bg: !!h.querySelector('.layer.bg .pdbg')};
+    live.clearText = false;
+    // leaving the deck: what was behind it comes back
+    const song = svc().items.find(i => i.type === 'song'); goLive(song.id, 0); await sg.render(outPublicLive(livePayload())); ${W(700)}
+    out.leave = {pdbg: !!h.querySelector('.layer.bg .pdbg'), words: !!h.querySelector('.layer.txt .slidetext')};
+    sg.destroy(); h.remove(); ${W(100)} out.after = PD_VIEWS.size;
+    svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id);
+    return out;`, 60000);
+  if (typeof r === 'string') throw new Error(r);
+  eq(r.payload, { vis: true, transition: 500, trMode: 'slide-left', words: 'Welcome home\nOne\n<b>not html</b>\nFor God so loved the world\nJohn 3:16' }, 'the live payload carries the slide, its words and transition');
+  eq(r.pub, { vis: true, notes: true, id: 'sone0001' }, 'the screens get the design, never the notes');
+  eq(r.stream, { vis: true, words: r.payload.words }, 'the stream gets the words only');
+  eq(r.drawn.layer, true, 'drawn'); eq(r.drawn.els, 12, 'every visible element'); eq(r.drawn.hidden, false, 'hidden left out');
+  ok(r.drawn.bgVideo && r.drawn.dim, 'video background, dimmed'); ok(r.drawn.noScript, 'text is never HTML'); ok(r.drawn.html.includes('<b>not html</b>'), 'shown as typed');
+  eq(r.drawn.list, 2, 'bullets'); eq(r.drawn.svg, [true, true, true, true], 'shapes, arrow, decoration, QR'); ok(r.drawn.img && r.drawn.video, 'picture and video');
+  ok(r.drawn.clock && r.drawn.count, 'clock and countdown tick'); eq(r.drawn.ref, 'John 3:16 (KJV)', 'scripture reference'); ok(r.drawn.fits, 'text fits its box');
+  eq(r.next.sameBg, true, 'the shared background is not drawn again'); ok(r.next.playing, 'its video carries on'); eq(r.next.transition, 0, 'the next slide cuts');
+  eq(r.next.text, 'Second', 'the next slide is drawn'); eq(r.next.layers, 1, 'the old slide is gone');
+  eq(r.clear, { layers: 0, bg: true }, 'clear text keeps the background'); eq(r.leave, { pdbg: false, words: true }, 'leaving the deck brings back the theme');
+  eq(r.after, 0, 'no deck views left after the stage is destroyed');
+});
+
+test('presentations 1.39: a visual deck times its slides, then stops, loops or goes back to its first slide, as set; its private notes reach only the confidence screens', async () => {
+  const r = await page.run(`await pdLoadAll(); const out = {};
+    const mk = async end => { const d = pdNewDeck(PD_DECK_ID, 'Timing ' + end); d.defaults.end = end; const M = d.masters[0].id;
+      d.slides = ['sa', 'sb', 'sc'].map((x, i) => ({...pdNewSlide(M, new Set()), id: x + 'slide1', notes: 'Notes ' + i, advance: {auto: 1}}));
+      const p = await pdCreate(d), it = {id: uid(), type: 'presentation', presId: p.id}; svc().items.push(it); return [p, it]; };
+    for (const end of ['stop', 'loop', 'first']) { const [p, it] = await mk(end); goLive(it.id, 0); ${W(3400)}
+      out[end] = {index: live.index, timer: !!live.autoEnd}; goLive(it.id, 0, {noAuto: true});
+      svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id); }
+    const [p, it] = await mk('stop'); goLive(it.id, 1, {noAuto: true}); const L = livePayload(), pr = privatePayload(L);
+    out.notes = {fb1: pr.fb1.slideNotes, next: pr.fb1.nextNotes, pub: outPublicLive(L).slide.notes === undefined};
+    svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id); live.itemId = null;
+    return out;`, 60000);
+  eq(r.stop.index, 2, 'stop: stays on the last slide (its timer runs out there, as for any timed item)');
+  ok(r.loop.index < 2 || r.loop.timer, 'loop: goes round again'); eq(r.loop.timer, true, 'loop: still timing');
+  eq(r.first, { index: 0, timer: false }, 'first: back to the first slide, and stops');
+  eq(r.notes, { fb1: 'Notes 1', next: 'Notes 2', pub: true }, 'notes go to Foldback only');
+});
+
+test('presentations 1.39: the designer makes a presentation from a template, edits elements, words and slides with undo, keeps a draft, publishes, and stays quick with 500 slides', async () => {
+  const shot = async name => { if (!process.env.PDSHOT) return; const s = await page.call('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(path.join(process.env.PDSHOT, name + '.png'), Buffer.from(s.result.data, 'base64')); };
+  const views0 = await page.run(`await pdLoadAll(); return PD_VIEWS.size;`);
+  await page.run(`ui.tab = 'pres'; renderLeft(); pdNewVisualUI(); ${W(600)} return 1;`);
+  await shot('pd-templates');
+  const a = await page.run(`const n = document.querySelectorAll('#modal .pdTpl').length; document.querySelector('#modal [data-t="welcome"]').click();
+    for (let i = 0; i < 50 && !pdOpen(); i++) ${W(100)} ${W(800)}
+    return {tpl: n, open: pdOpen(), slides: document.querySelectorAll('#pdSlides [data-sl]').length, els: document.querySelectorAll('#pdCv .pdel').length, title: PD.deck.title, draft: PD.draft};`);
+  await shot('pd-designer');
+  eq(a.tpl, 20, '20 templates'); eq(a.open, true, 'the designer opened'); eq(a.slides, 2, 'the template\'s slides'); ok(a.els >= 3, 'the slide is drawn: ' + a.els); eq(a.draft, false, 'nothing to publish yet');
+  const b = await page.run(`const out = {};
+    document.querySelector('#pdIns [data-pdadd="rich"]').click(); const id = PD.sel[0]; out.added = !!pdEl(id);
+    const sz = document.querySelector('#pdProps [data-k="box.size"]'); sz.value = 99; sz.dispatchEvent(new Event('input')); out.size = pdEl(id).box.size;
+    pdSetEl([id], e => { e.x = 123; e.y = 45; }, 'move'); out.moved = [pdEl(id).x, pdEl(id).y];
+    pdUndo(-1); out.undone = pdEl(id).x; pdUndo(1); out.redone = pdEl(id).x;
+    // words: typed with bold and a pasted tag, read back as rich text (never HTML)
+    pdRichStart(id); out.editing = !!PD.rich; const t = PD.rich.txt; t.innerHTML = '<div>Hello <b>bold</b> <span style="color: rgb(255, 0, 0)">red</span></div><div>&lt;script&gt;x&lt;/script&gt;</div>';
+    pdRichStop(); const doc = pdEl(id).doc; out.runs = doc.paras[0].runs.map(r => [r.t, !!r.b, r.color || '']); out.line2 = pdDocText(doc).split('\\n')[1];
+    out.notHtml = !document.querySelector('#pdCv script');
+    // placeholder on a slide: moving it keeps the master's own place
+    const ph = pdResolved().elements.find(e => e.ph === 'title'); pdSetEl([ph.id], e => { e.y = 10; }, 'ph'); out.phOv = pdPage().elements.find(e => e.id === ph.id).ov.y;
+    out.masterY = PD.deck.masters[0].elements.find(e => e.ph === 'title').y !== 10;
+    // slides: add, duplicate, move, delete
+    pdAddSlide(); out.afterAdd = PD.deck.slides.length; const ns = PD.cur; out.newPh = pdPage().elements.filter(e => e.ph).length;
+    pdDupSlidesUI([ns]); out.afterDup = PD.deck.slides.length;
+    pdMoveSlidesTo([PD.deck.slides[0].id], 3); out.moved0 = PD.deck.slides[3].elements.some(e => e.id === id);
+    const c = window.confirm; window.confirm = () => true; await pdDeleteSlidesUI([PD.cur]); window.confirm = c; out.afterDel = PD.deck.slides.length;
+    out.notes = (() => { const n = document.querySelector('#pdNotesTx'); n.value = 'Only for the speaker'; n.dispatchEvent(new Event('input')); return pdPage().notes; })();
+    await pdSaveNow(); out.draft = PD.draft; out.saved = !!(await pdDb.get(PD.id + ':draft'));
+    out.screens = pdSlidesFor(pdEntry(PD.id)).length;   // still the published deck
+    await pdDoPublish(); out.published = {draft: PD.draft, rev: pdEntry(PD.id).rev, slides: pdSlidesFor(pdEntry(PD.id)).length};
+    return out;`, 60000);
+  if (typeof b === 'string') throw new Error(b);
+  await shot('pd-edited');
+  eq(b.added, true, 'text added'); eq(b.size, 99, 'size from the properties'); eq(b.moved, [123, 45], 'moved'); eq(b.undone !== 123, true, 'undo'); eq(b.redone, 123, 'redo');
+  eq(b.editing, true, 'editing words'); eq(b.runs, [['Hello ', false, ''], ['bold', true, ''], [' ', false, ''], ['red', false, '#ff0000']], 'bold and colour read back as runs');
+  eq(b.line2, '<script>x</script>', 'a tag typed is just words'); ok(b.notHtml, 'nothing becomes HTML');
+  eq(b.phOv, 10, 'a placeholder moved on its slide'); ok(b.masterY, 'the master stays');
+  eq(b.afterAdd, 3, 'slide added'); eq(b.newPh, 2, 'with the master\'s placeholders'); eq(b.afterDup, 4, 'duplicated'); ok(b.moved0, 'moved'); eq(b.afterDel, 3, 'deleted');
+  eq(b.notes, 'Only for the speaker', 'notes'); eq(b.draft, true, 'a draft'); eq(b.saved, true, 'saved as a draft'); eq(b.screens, 2, 'the screens still have the published deck');
+  eq(b.published, { draft: false, rev: 2, slides: 3 }, 'published');
+  // 500 slides: opens quickly, draws only the thumbnails in sight, moves between slides quickly
+  const c = await page.run(`await pdClose(); const d = pdNewDeck(PD_DECK_ID, 'Big'); const M = d.masters[0].id, seen = new Set();
+    d.slides = Array.from({length: 500}, (_, i) => { const s = pdSlideFromMaster(d, M, seen); seen.add(s.id); s.elements.forEach(e => { if (e.ph === 'title') e.doc = pdDocFromText('Slide ' + (i + 1)); if (e.ph === 'body') e.doc = pdDocFromText('Words for slide ' + (i + 1)); }); return s; });
+    const p = await pdCreate(d); const t0 = performance.now(); await openPresDesigner(p.id); ${W(500)} const open = performance.now() - t0;
+    const thumbs = PD_THUMBS.size, t1 = performance.now(); for (let i = 0; i < 40; i++) pdGoSlide(PD.deck.slides[i * 12].id); const nav = (performance.now() - t1) / 40;
+    const t2 = performance.now(); pdSetEl([pdResolved().elements[0].id], e => { e.x += 5; }, 'perf'); const edit = performance.now() - t2;
+    document.querySelector('#pdSlides').scrollTop = 1e6; ${W(500)} const thumbs2 = PD_THUMBS.size;
+    await pdClose(); await pdRemove(p.id); for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); renderPresGrid(); ${W(200)} const left = PD_VIEWS.size;
+    return {open, thumbs, nav, edit, thumbs2, left, slides: d.slides.length};`, 120000);
+  console.log('      500 slides: open ' + c.open.toFixed(0) + ' ms, next slide ' + c.nav.toFixed(1) + ' ms, an edit ' + c.edit.toFixed(1) + ' ms, thumbnails drawn ' + c.thumbs + ' then ' + c.thumbs2);
+  ok(c.open < 3000, 'opens in under 3 s: ' + c.open.toFixed(0)); ok(c.thumbs < 60 && c.thumbs2 < 60, 'only the thumbnails in sight are drawn'); ok(c.nav < 100, 'moving between slides under 100 ms: ' + c.nav.toFixed(1));
+  ok(c.edit < 100, 'an edit under 100 ms: ' + c.edit.toFixed(1)); ok(c.left <= views0, `every view is let go when the designer closes: ${c.left} after, ${views0} before`);
+  await page.run(`for (const p of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(p.id); return 1;`);
+});
+
+test('presentations 1.39: a designed presentation saves to a .sancuepres file and opens as a new one with its pictures, goes in schedule files, and saves as PNG, JPEG and PDF', async () => {
+  const out = fs.mkdtempSync(path.join(PROFILE, 'pdexport-'));
+  const a = await page.run(`await pdLoadAll();
+    const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.fillStyle = '#c03'; g.fillRect(0, 0, 64, 36);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')), mid = 'pdimg' + Date.now(); await idb.put(mid, blob); db.media.push({id: mid, name: 'Red.png', type: 'image'});
+    const d = pdFromTemplate('welcome', {canvas: {w: 1280, h: 720}, title: 'Export me'}); d.slides[0].background = {kind: 'image', mediaId: mid, fit: 'cover'};
+    d.slides[0].notes = 'Private words'; const p = await pdCreate(d, {tags: ['easter']});
+    const r = await pdBuildFile(p.id), f = new File([r.zip], r.name);
+    const before = db.presentations.length; await idb.del(mid); db.media = db.media.filter(m => m.id !== mid);
+    const n = await pdImportFile(f), deck = PD_PUB.get(n.id);
+    // a schedule file with the designed presentation in it opens it on another computer
+    const s = {name: 'With a deck', items: [{id: uid(), type: 'presentation', presId: p.id}]}; const sf = await buildScheduleFile(s);
+    const man = JSON.parse(new TextDecoder().decode((await unzipEntries(new Blob([sf.zip]))).find(e => e.name === 'schedule.json') ? await inflateEntry((await unzipEntries(new Blob([sf.zip]))).find(e => e.name === 'schedule.json')) : new Uint8Array()));
+    const sid = p.id; await pdRemove(sid); db.presentations = db.presentations.filter(x => x.id !== sid); PD_PUB.delete(sid); await pdDb.del(sid);
+    const svc0 = db.currentServiceId; await openScheduleFile(new File([sf.zip], sf.name)); document.querySelectorAll('#modal [data-x]').forEach(b => b.click()); $('#modal').classList.remove('open');
+    const back = pres(sid), it = svc().items[0], shown = slidesFor(it);
+    db.services = db.services.filter(x => x.id !== db.currentServiceId); db.currentServiceId = svc0; save();
+    return {name: r.name, missing: r.missing, added: db.presentations.length - before, kind: n.kind, title: n.title, tags: n.tags, slides: deck.slides.length,
+      bg: deck.slides[0].background.mediaId === mid, blob: !!(await idb.get(mid)), media: !!mediaItem(mid), notes: deck.slides[0].notes,
+      sched: {deck: !!man.decks[sid], media: Object.keys(man.blobs).includes(mid), back: !!back && back.kind === 'visual', slides: shown.length, vis: !!(shown[0] && shown[0].vis)},
+      newId: n.id, srcId: sid};`, 60000);
+  if (typeof a === 'string') throw new Error(a);
+  eq(a.name, 'Export me.sancuepres', 'file name'); eq(a.missing, [], 'nothing missing'); eq(a.added, 1, 'opened as a new presentation');
+  eq([a.kind, a.title, a.tags, a.slides], ['visual', 'Export me (opened ' + a.title.split('(opened ')[1], ['easter'], 2], 'its title, tags and slides');
+  eq([a.bg, a.blob, a.media], [true, true, true], 'its picture came with it'); eq(a.notes, 'Private words', 'notes kept in the file (they are the user\'s own)');
+  eq(a.sched, {deck: true, media: true, back: true, slides: 2, vis: true}, 'schedule files carry designed presentations');
+  // a file that is not a presentation is refused; a damaged deck is refused
+  const bad = await page.run(`const t = async m => { try { await pdImportFile(new File([zipStore([{name: 'presentation.json', data: new TextEncoder().encode(JSON.stringify(m))}])], 'x.sancuepres')); return 'opened'; } catch (e) { return e.message; } };
+    return [await t({format: 'sanctuarycue-schedule'}), await t({format: 'sanctuarycue-presentation', version: 99, deck: {}}), await t({format: 'sanctuarycue-presentation', version: 1, deck: {slides: 'x'}})];`);
+  eq(bad, ['it is not a SanctuaryCue presentation file', 'it was saved by a newer version of SanctuaryCue', 'the presentation in it could not be read'], 'bad files refused');
+  // pictures and PDF: the dialogs answer with a folder in the test profile
+  const pdf = path.join(out, 'deck.pdf'), one = path.join(out, 'one.png');
+  await inMain(`(() => { const d = process.mainModule.require('electron').dialog; globalThis.__dlg = [d.showSaveDialog, d.showOpenDialog];
+    d.showSaveDialog = async (w, o) => ({canceled: false, filePath: /pdf/i.test(o.title) ? ${lit(pdf)} : ${lit(one)}}); d.showOpenDialog = async () => ({canceled: false, filePaths: [${lit(out)}]}); return 1; })()`);
+  try {
+    const r = await page.run(`const id = ${lit(a.newId)}; const s0 = PD_PUB.get(id).slides[0].id;
+      return {pdf: await pdExportPictures(id, 'pdf'), png: await pdExportPictures(id, 'png'), jpeg: await pdExportPictures(id, 'jpeg'), one: await pdExportPictures(id, 'png', s0)};`, 120000);
+    eq([r.pdf.count, r.png.count, r.jpeg.count, r.one.count], [2, 2, 2, 1], 'every slide saved');
+    const files = fs.readdirSync(out).sort();
+    ok(files.includes('deck.pdf') && files.includes('one.png'), 'PDF and one picture: ' + files);
+    const pngs = files.filter(f => /^Export me .* - \d\.png$/.test(f)), jpgs = files.filter(f => /\.jpg$/.test(f));
+    eq([pngs.length, jpgs.length], [2, 2], 'a picture for each slide');
+    if (process.env.PDSHOT) { fs.copyFileSync(path.join(out, pngs[0]), path.join(process.env.PDSHOT, 'export-1.png')); fs.copyFileSync(path.join(out, pngs[1]), path.join(process.env.PDSHOT, 'export-2.png')); }
+    const png = fs.readFileSync(path.join(out, pngs[0])); eq([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 720], 'the slide\'s own size');
+    const pdfText = fs.readFileSync(pdf).toString('latin1'); eq((pdfText.match(/\/Type\s*\/Page[^s]/g) || []).length, 2, 'two PDF pages'); ok(!pdfText.includes('Private words'), 'no notes in the PDF');
+    // the first slide has the red picture behind it: its middle is red-ish in the PNG's raw size test above; the JPEG starts as a JPEG
+    eq(fs.readFileSync(path.join(out, jpgs[0])).subarray(0, 2).toString('hex'), 'ffd8', 'a JPEG');
+  } finally {
+    await inMain(`(() => { const d = process.mainModule.require('electron').dialog; [d.showSaveDialog, d.showOpenDialog] = globalThis.__dlg; return 1; })()`);
+    await page.run(`for (const p of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(p.id); renderAll(); return 1;`);
+  }
+});
+
+test('presentations 1.39: the slide strip draws designed slides in sight only, a deleted live slide is named, the check finds missing pictures and drafts, and the library filters', async () => {
+  const r = await page.run(`await pdLoadAll(); const svc0 = db.currentServiceId;
+    const d = pdFromTemplate('points', {canvas: {w: 1920, h: 1080}, title: 'Strip'}); const M = d.masters[0].id, seen = new Set(pdAllIds(d));
+    for (let i = 0; i < 60; i++) { const s = pdSlideFromMaster(d, M, seen); seen.add(s.id); s.elements.forEach(e => { if (e.ph === 'title') e.doc = pdDocFromText('Point ' + i); }); d.slides.push(s); }
+    d.slides[1].background = {kind: 'image', mediaId: 'gone-picture', fit: 'cover'};
+    const p = await pdCreate(d, {folder: 'Sermons'}); const s = {id: uid(), name: 'Strip test', items: [{id: uid(), type: 'presentation', presId: p.id}]}; db.services.push(s); db.currentServiceId = s.id;
+    ui.selItemId = s.items[0].id; ui.preview = null; renderAll(); ${W(600)}
+    const views = PD_STRIP.views.size, slidesN = document.querySelectorAll('#slides .slide').length, edit = (document.querySelector('#itEdit') || {}).textContent || '';
+    const theme = !!document.querySelector('#itTheme'), timer = !!document.querySelector('#itTime');
+    goLive(s.items[0].id, 2); ${W(200)} const used = pdEntry(p.id).usedAt > 0;
+    const pub = structuredClone(PD_PUB.get(p.id)); pub.slides.splice(2, 1); await pdPublish(p.id, pub); ${W(200)}
+    const stale = (document.querySelector('.pdStale') || {}).textContent || '', still = live.index === 2 && !!live.pdStale;
+    step(1); ${W(200)} const after = live.slides[live.index].id === pub.slides[2].id && !live.pdStale && !document.querySelector('.pdStale');
+    await pdSaveDraft(p.id, {...pub, title: 'Draft'});
+    const ck = await preflight(false); const msgs = ck.items.map(x => x.text).join(' | ');
+    ui.tab = 'pres'; ui.presF = 'f:Sermons'; renderLeft(); const inFolder = document.querySelectorAll('#libMain [data-pdcard], #libMain .card2').length;
+    ui.presF = 'recent'; renderPresGrid(); const recent = document.querySelectorAll('#libMain [data-pdcard], #libMain .card2').length;
+    ui.presF = 'fav'; renderPresGrid(); const fav = document.querySelectorAll('#libMain [data-pdcard], #libMain .card2').length; ui.presF = ''; renderPres();
+    live.itemId = null; live.slides = []; broadcast(); db.services = db.services.filter(x => x.id !== s.id); db.currentServiceId = svc0; ui.selItemId = null; renderAll(); ${W(200)}
+    const left = PD_STRIP.views.size; await pdRemove(p.id); renderAll();
+    return {views, slidesN, edit, theme, timer, used, stale, still, after, msgs, inFolder, recent, fav, left};`, 60000);
+  if (typeof r === 'string') throw new Error(r);
+  ok(r.slidesN >= 60, 'every slide listed: ' + r.slidesN); ok(r.views > 0 && r.views < 40, 'only the slides in sight are drawn: ' + r.views);
+  eq([r.edit, r.theme, r.timer], ['✦ Designer', false, false], 'the designer button; no theme or words-only timer for a designed deck');
+  ok(r.used, 'last used is noted'); ok(r.still && /deleted in the designer/.test(r.stale), 'a deleted live slide stays and is named: ' + r.stale); ok(r.after, 'next goes on from where it was');
+  ok(/missing/.test(r.msgs) && /aren’t published/.test(r.msgs), 'the check names the missing picture and the draft: ' + r.msgs);
+  eq([r.inFolder, r.recent, r.fav], [1, 1, 0], 'folder, recent and favourites filters'); eq(r.left, 0, 'the strip lets its slides go');
+});
+
+test('presentations 1.39: a designed presentation used as a template starts new ones as a copy; removing a picture it uses says so first', async () => {
+  const r = await page.run(`await pdLoadAll(); const d = pdFromTemplate('events', {canvas: {w: 1280, h: 720}, title: 'Our notices'}); const p = await pdCreate(d);
+    p.template = true; save(); const kept = pdCleanEntry(JSON.parse(JSON.stringify(p))).template;
+    ui.tab = 'pres'; renderLeft(); pdNewVisualUI(); ${W(500)}
+    const own = document.querySelectorAll('#modal [data-own]').length; $('#pdNT').value = 'From ours'; document.querySelector('#modal [data-own]').click();
+    for (let i = 0; i < 50 && !(pdOpen() && PD.deck.title === 'From ours'); i++) ${W(100)}
+    const n = pdEntry(PD.id), same = JSON.stringify(PD_PUB.get(n.id).slides.map(s => s.elements.length)) === JSON.stringify(PD_PUB.get(p.id).slides.map(s => s.elements.length));
+    const out = {own, kept, title: n.title, canvas: n.canvas, same, notTpl: !n.template, views: PD_TPL_VIEWS.length};
+    await pdClose();
+    // a picture used by a deck: the confirm names it
+    const mid = 'used' + Date.now(); await idb.put(mid, new Blob([new Uint8Array(10)], {type: 'image/png'})); db.media.push({id: mid, name: 'Used.png', type: 'image'});
+    const pub = structuredClone(PD_PUB.get(n.id)); pub.slides[0].background = {kind: 'image', mediaId: mid}; await pdPublish(n.id, pub);
+    ui.tab = 'media'; ui.mediaF = 'all'; renderLeft(); ${W(200)} let asked = ''; const c = window.confirm; window.confirm = t => { asked = t; return false; };
+    const del = document.querySelector('[data-del="' + mid + '"]'); if (del) del.click(); ${W(100)} window.confirm = c;
+    out.asked = asked; out.stillThere = !!mediaItem(mid);
+    db.media = db.media.filter(m => m.id !== mid); await idb.del(mid); for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); ui.tab = 'pres'; renderAll();
+    return out;`, 60000);
+  if (typeof r === 'string') throw new Error(r);
+  eq([r.kept, r.own, r.title, r.canvas, r.same, r.notTpl, r.views], [true, 1, 'From ours', {w: 1280, h: 720}, true, true, 0], 'a copy of the template, in its own size; the views let go');
+  ok(/used in a designed presentation: From ours/.test(r.asked) && r.stillThere, 'removing a used picture names the presentation first: ' + r.asked);
+});
+
+test('presentations 1.39: the designer keeps every control in reach and its canvas usable at common Windows sizes and 125% scaling', async () => {
+  const shot = async name => { if (!process.env.PDSHOT) return; const s = await page.call('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(path.join(process.env.PDSHOT, name + '.png'), Buffer.from(s.result.data, 'base64')); };
+  const wasB = await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; return {b: w.getBounds(), max: w.isMaximized(), z: w.webContents.getZoomFactor()}; })()`);
+  try {
+    await page.run(`await pdLoadAll(); const p = await pdCreate(pdFromTemplate('sermon', {canvas: {w: 1920, h: 1080}, title: 'Sizes'})); await openPresDesigner(p.id);
+      for (let i = 0; i < 50 && !pdOpen(); i++) ${W(100)} ${W(500)} return 1;`, 30000);
+    for (const [w, h, z] of [[1280, 720, 1], [1366, 768, 1], [1366, 768, 1.25], [1920, 1080, 1]]) {
+      await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; if (w.isMaximized()) w.unmaximize(); w.setContentSize(${w}, ${h}); w.webContents.setZoomFactor(${z}); return 1; })()`);
+      await sleep(700);
+      const f = await page.run(`${W(200)} const inView = s => { const e = document.querySelector(s); if (!e) return s + ' missing'; const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 ? '' : s + ' ' + JSON.stringify([r.left, r.top, r.right, r.bottom]); };
+        const st = document.querySelector('#pdStage').getBoundingClientRect(), cv = document.querySelector('#pdCv').getBoundingClientRect();
+        // nothing wider than the window: no sideways scrolling, which would push the header's start out of sight
+        // (the console underneath may be wider than a small window; the designer covers it and its scrollbars)
+        const wide = [document.querySelector('#pdes'), ...document.querySelectorAll('#pdes *')]
+          .filter(e => e && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'hidden' && !e.closest('#pdCv, #pdStage, #pdSlides'))
+          .map(e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + [...e.classList].join('.')) + ' ' + e.scrollWidth + '>' + e.clientWidth);
+        const scrolled = document.querySelector('#pdes').scrollLeft > 0 || document.documentElement.clientWidth < innerWidth || document.documentElement.clientHeight < innerHeight;
+        return {size: [innerWidth, innerHeight], wide, scrolled, bad: ['#pdPublish', '#pdClose', '#pdUndo', '#pdName', '#pdIns', '#pdSlides', '#pdProps', '#pdStage', '#pdNotesTx', '#pdState'].map(inView).filter(Boolean),
+          stage: [Math.round(st.width), Math.round(st.height)], canvasIn: cv.width > 100 && cv.left >= st.left - 1 && cv.right <= st.right + 1 && cv.top >= st.top - 1 && cv.bottom <= st.bottom + 1};`);
+      eq(f.bad, [], `everything in reach at ${w} x ${h}, ${z * 100}% (${f.size})`);
+      eq([f.wide, f.scrolled], [[], false], `nothing scrolls sideways at ${w} x ${h}, ${z * 100}%`);
+      ok(f.stage[0] >= 320 && f.stage[1] >= 180 && f.canvasIn, `the canvas fits its area at ${w} x ${h}, ${z * 100}%: ${JSON.stringify(f)}`);
+      await shot(`pd-designer-${w}x${h}-${z * 100}`);
+    }
+  } finally {
+    await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; w.webContents.setZoomFactor(${wasB.z}); w.setBounds(${lit(wasB.b)}); if (${wasB.max}) w.maximize(); return 1; })()`);
+    await page.run(`await pdClose(); for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); renderAll(); return 1;`, 30000);
+  }
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);

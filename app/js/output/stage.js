@@ -29,9 +29,12 @@ function createStage(hostEl, mediaURL, opts = {}){
   const ro = new ResizeObserver(fit); ro.observe(hostEl); fit();
   const keys = {}; let timerState = null, vidState = {}, dead = false;
   const curVid = () => { const vs = L('bg').querySelectorAll('video'); return vs[vs.length - 1] || null; };
-  const applySound = v => { if (!v) return; v.muted = ytMode !== 'play' || !!vidState.muted; v.volume = Math.max(0, Math.min(1, vidState.vol ?? 1)); };
+  const applySound = v => { if (!v) return; v.muted = ytMode !== 'play' || !!vidState.muted || v.dataset.mute === '1'; v.volume = Math.max(0, Math.min(1, vidState.vol ?? 1)); };   // 1.39: a slide's muted background video stays muted
 
-  const TR_IN = {slide: 'translateX(7%)', rise: 'translateY(7%)', zoom: 'scale(1.12)'}, TR_OUT = {slide: 'translateX(-7%)', rise: 'translateY(-7%)', zoom: 'scale(.9)'};
+  const TR_IN = {slide: 'translateX(7%)', rise: 'translateY(7%)', zoom: 'scale(1.12)', 'slide-left': 'translateX(100%)', 'slide-right': 'translateX(-100%)', 'slide-up': 'translateY(100%)', 'slide-down': 'translateY(-100%)'},
+    TR_OUT = {slide: 'translateX(-7%)', rise: 'translateY(-7%)', zoom: 'scale(.9)', 'slide-left': 'translateX(-100%)', 'slide-right': 'translateX(100%)', 'slide-up': 'translateY(-100%)', 'slide-down': 'translateY(100%)'};
+  const PUSH = new Set(['slide-left', 'slide-right', 'slide-up', 'slide-down']);   // 1.39: a visual slide pushes the one before it out, without fading
+  const dropView = o => { if (o && o._pdv) { o._pdv.destroy(); o._pdv = null; } };
   function swap(layer, el, dur, mode){
     const olds = [...layer.children], fx = dur ? mode || '' : '';
     if (fx === 'mix' || fx === 'dip') {   // camera transitions: a mix (dissolve) lays the new picture over the old; a dip fades out to black, then in
@@ -39,17 +42,17 @@ function createStage(hostEl, mediaURL, opts = {}){
       if (el) { el.style.opacity = 0; el.style.transition = `opacity ${dur - half}ms ease ${half}ms`; layer.appendChild(el); }
       requestAnimationFrame(() => requestAnimationFrame(() => { if (el) el.style.opacity = 1;
         if (fx === 'dip' || !el) olds.forEach(o => { o.style.transition = `opacity ${half || dur}ms ease`; o.style.opacity = 0; }); }));
-      setTimeout(() => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); o.remove(); }), dur + 60);
+      setTimeout(() => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); dropView(o); o.remove(); }), dur + 60);
       return; }
     const trn = `opacity ${dur}ms, transform ${dur}ms ease, filter ${dur}ms, clip-path ${dur}ms ease-in-out`;
-    if (el) { el.style.opacity = dur && fx !== 'wipe' ? 0 : 1; el.style.transition = trn;
+    if (el) { el.style.opacity = dur && fx !== 'wipe' && !PUSH.has(fx) ? 0 : 1; el.style.transition = trn;
       if (TR_IN[fx]) el.style.transform = TR_IN[fx]; if (fx === 'blur') el.style.filter = 'blur(28px)'; if (fx === 'wipe') el.style.clipPath = 'inset(0 100% 0 0)';
       layer.appendChild(el); }
-    const finish = () => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); if (o.tagName==='VIDEO') o.pause(); o.remove(); });
+    const finish = () => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); if (o.tagName==='VIDEO') o.pause(); dropView(o); o.remove(); });
     if (!dur) return finish();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (el) Object.assign(el.style, {opacity: 1, transform: '', filter: '', clipPath: fx === 'wipe' ? 'inset(0 0 0 0)' : ''});
-      olds.forEach(o => { o.style.transition = trn; if (fx !== 'wipe' || !el) o.style.opacity = 0;
+      olds.forEach(o => { o.style.transition = trn; if ((fx !== 'wipe' && !PUSH.has(fx)) || !el) o.style.opacity = 0;
         if (TR_OUT[fx]) o.style.transform = TR_OUT[fx]; if (fx === 'blur') o.style.filter = 'blur(28px)'; });
       setTimeout(finish, dur + 60);
     }));
@@ -91,6 +94,7 @@ function createStage(hostEl, mediaURL, opts = {}){
       ytInfo = {}; f.onload = () => { ytPost(f, {event: 'listening', id: 'sc', channel: 'widget'}); };
       return f; }
     if (bg.kind === 'color') { const d = document.createElement('div'); d.className='bgfill'; d.style.background = bg.color; return d; }
+    if (bg.kind === 'pdbg') { const d = await pdBgEl(bg.bg, mediaURL, false); d.classList.add('bgfill'); return d; }   // 1.39: a visual slide's background
     if (bg.kind === 'camera' || bg.kind === 'layout') {   // a live camera or a layout of cameras; during a T-bar move, the next one is laid over it (bg.mix)
       const el = srcPicture(bg, {mediaURL, slideS: bg.slide}); await el.ready(); return el; }
     const url = await mediaURL(bg.mediaId); if (!url) return null;
@@ -131,7 +135,7 @@ function createStage(hostEl, mediaURL, opts = {}){
       return v; },
     // 1.38.2: a stage that is thrown away (a preview replaced or closed) stops its timer and observer and lets go of
     // its videos at once, instead of when the page notices it is gone
-    destroy(){ if (dead) return; dead = true; renderGen++; clearInterval(iv); ro.disconnect();
+    destroy(){ if (dead) return; dead = true; renderGen++; clearInterval(iv); ro.disconnect(); stage.querySelectorAll('.pdlayer').forEach(dropView);
       for (const v of stage.querySelectorAll('video')) if (v.getAttribute('src')) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} }
       hostEl.innerHTML = ''; hostEl.classList.remove('host'); },
     yt(func, args){ if (ytMode === 'thumb' || (ytMode === 'mute' && func === 'unMute')) return;
@@ -143,6 +147,10 @@ function createStage(hostEl, mediaURL, opts = {}){
       if ((S.aspect || '16:9') !== aspect) { setAspect(S.aspect || '16:9'); keys.txt = null; }
       timerState = S.timer; tickTimer(); vidState = S.vid || {}; applySound(curVid());
       // a live camera: a new framing, freeze or T-bar position changes the picture already there instead of starting a new one
+      // 1.39: a visual slide brings its own background (in place of the item's or the camera's); what was behind it comes
+      // back when it goes. The same background on the next slide is left as it is: its video carries on.
+      const vis = S.slide && S.slide.vis && S.slide.vis.canvas ? S.slide.vis : null;
+      if (vis && !S.clearBg) S = {...S, bg: {kind: 'pdbg', bg: vis.background || {kind: 'color', color: '#000000'}}};
       const cam = !S.clearBg && S.bg && (S.bg.kind === 'camera' || S.bg.kind === 'layout');
       const bgKey = S.clearBg ? 'x' : cam ? JSON.stringify([srcKey(S.bg), !!S.bg.hold, S.bg.mix ? srcKey(S.bg.mix.src) : '']) : JSON.stringify(S.bg);
       const bdur = S.bgTr ? (S.bgTr.mode === 'cut' ? 0 : +S.bgTr.ms || 0) : dur, bmode = S.bgTr ? S.bgTr.mode : S.trMode;   // camera switches have their own transition
@@ -152,9 +160,16 @@ function createStage(hostEl, mediaURL, opts = {}){
         if (keys.bg === bgKey) { camSet(el); swap(L('bg'), el, bdur, bmode); }
         if (gen !== renderGen) return; }   // the latest framing, also if it changed while the camera started
       else if (cam) camSet(L('bg').lastElementChild);
-      const showTxt = !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
+      if (vis) {   // its elements, drawn over the background with the slide's transition
+        const vk = S.clearText ? 'x' : JSON.stringify(['vis', S.slide.id || '', vis.canvas, vis.elements]);
+        if (keys.txt !== vk) { keys.txt = vk; let el = null;
+          if (!S.clearText) { el = document.createElement('div'); el.className = 'pdlayer';
+            el._pdv = createDeckView(el, {mediaURL, noBackground: true}); el._pdv.render({...vis, background: null}, S.slide.id || ''); }
+          swap(L('txt'), el, dur, S.trMode); }
+      }
+      const showTxt = !vis && !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
       const txtKey = showTxt ? JSON.stringify([S.slide.text, S.slide.text2, S.slide.ref, S.slide.foot, S.slide.cd, S.theme]) : 'x';
-      if (keys.txt !== txtKey) { keys.txt = txtKey;
+      if (!vis && keys.txt !== txtKey) { keys.txt = txtKey;
         if (showTxt) { const t = textEl(S.slide, S.theme || {}); t.d.style.visibility='hidden'; L('txt').appendChild(t.d); autofit(t); t.d.remove(); t.d.style.visibility=''; swap(L('txt'), t.d, dur, S.trMode); }
         else swap(L('txt'), null, dur, S.trMode); }
       const tk = S.ticker && S.ticker.text ? S.ticker : null, tickKey = tk ? tk.text + '|' + tk.speed : '';
