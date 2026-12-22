@@ -8,6 +8,8 @@
 let PD = null;   // {id, deck, pubRev, draft, cur, sel, mode, hist, view, zoom, grid, showGrid, snap, guides, safe, clip, saveT, savedAt, saving}
 const PD_KEYS = [['Ctrl+Z', 'Undo'], ['Ctrl+Y or Ctrl+Shift+Z', 'Redo'], ['Ctrl+C / Ctrl+V', 'Copy / paste elements (or slides, in the slide list)'], ['Ctrl+D', 'Duplicate'],
   ['Delete', 'Delete'], ['Arrows', 'Move 1 pixel'], ['Shift+Arrows', 'Move one grid step'], ['Ctrl+A', 'Select all'], ['Ctrl+G / Ctrl+Shift+G', 'Group / ungroup'],
+  ['Ctrl+X', 'Cut'], ['Ctrl+B / Ctrl+I', 'Bold / italic'], ['Ctrl+Shift+L / E / R', 'Words to the left / centre / right'], ['Ctrl+Shift+. / Ctrl+Shift+,', 'Larger / smaller words'], ['Ctrl+] / Ctrl+[', 'One layer forward / back (with Shift: all the way)'],
+  ['Ctrl+Shift+C / Ctrl+Shift+V', 'Copy a look / give it to other elements'], ['Tab / Shift+Tab', 'Next / previous element'], ['Enter or F2', 'Edit the words, the table or the numbers'], ['Ctrl+S', 'Save the draft now'], ['Ctrl+Enter', 'Play this slide\'s animations'], ['Home / End', 'First / last slide'],
   ['Double-click text', 'Edit the words'], ['Esc', 'Stop editing, then select nothing'], ['Page Up / Page Down', 'Previous / next slide'], ['Ctrl+M', 'New slide'],
   ['Ctrl+wheel', 'Zoom'], ['Shift while resizing', 'Keep proportions'], ['Shift while rotating', '15° steps'], ['Alt while dragging', 'No snapping'], ['F5', 'Preview from this slide']];
 const pdOpen = () => !!(PD && $('#pdes')?.classList.contains('open'));
@@ -61,20 +63,21 @@ async function openPresDesigner(id){
   on('pdZo', () => pdZoomBy(1 / 1.25)); on('pdZi', () => pdZoomBy(1.25)); on('pdZfit', () => pdFit()); on('pdPreview', () => pdPreview(PD.cur)); on('pdMore', pdMoreMenu);
   on('pdMasters', () => pdSetMode(PD.mode === 'masters' ? 'slides' : 'masters'));
   for (const [k, f] of [['pdGridOn', 'showGrid'], ['pdSnapOn', 'snap'], ['pdGuidesOn', 'guides'], ['pdSafeOn', 'safe']]) { const c = $('#' + k, el); c.checked = !!PD[f]; c.onchange = () => { PD[f] = c.checked; pdDrawOverlay(); }; }
+  on('pdShapes', pdShapesUI);
   el.querySelectorAll('[data-pdadd]').forEach(b => b.onclick = () => pdAddElement(b.dataset.pdadd, b.dataset.shape || b.dataset.preset || ''));
   $('#pdName', el).value = PD.deck.title;
   $('#pdName', el).onchange = e => pdChangeDeck(d => { d.title = slLine(e.target.value, PD_LIMITS.name) || 'Presentation'; }, 'title');
   $('#pdNotesTx', el).oninput = e => pdChangePage(s => { s.notes = slStr(e.target.value, PD_LIMITS.notes); }, 'notes', {keepPanels: true});
   pdWireCanvas(); pdWireSlides();
   if (!pdClose.keys) { pdClose.keys = true; document.addEventListener('keydown', pdKey, true); window.addEventListener('resize', () => pdOpen() && pdFit(true)); }
-  PD.view = createDeckView($('#pdCv'), {mediaURL: opMediaURL, preview: true, manual: true, logoId: pdLogoId()});
+  PD.view = createDeckView($('#pdCv'), {mediaURL: opMediaURL, preview: true, manual: true, logoId: pdLogoId(), onFit: pdOverMarks});
   pdRenderAll(); requestAnimationFrame(() => pdFit());
 }
 function pdInsertButtons(){
   const b = (t, ic, n, extra = '') => `<button class="sm" data-pdadd="${t}" ${extra} title="Add: ${n}">${ic}</button>`;
   return b('rich', 'T', 'text') + b('scripture', '✝', 'Scripture text') + b('scriptureRef', '§', 'Scripture reference') + b('image', '🖼', 'picture') + b('video', '🎞', 'video')
-    + b('shape', '▭', 'rectangle', 'data-shape="rect"') + b('shape', '◯', 'ellipse', 'data-shape="ellipse"') + b('shape', '／', 'line', 'data-shape="line"') + b('shape', '➜', 'arrow', 'data-shape="arrow"')
-    + b('decor', '✦', 'decoration', 'data-preset="star"') + b('qr', '▦', 'QR code') + b('logo', '⛪', 'church logo') + b('countdown', '⏳', 'countdown') + b('clock', '🕒', 'clock');
+    + b('shape', '▭', 'rectangle', 'data-shape="rect"') + '<button class="sm" id="pdShapes" title="Shapes, decorations and My elements">◇ Shapes</button>'
+    + b('table', '▤', 'table') + b('chart', '📊', 'chart') + b('qr', '▦', 'QR code') + b('logo', '⛪', 'church logo') + b('countdown', '⏳', 'countdown') + b('clock', '🕒', 'clock');
 }
 // a light undo history: snapshots of references (slides and masters are never changed in place)
 function pdHistory(max = 100, mergeMs = 900){
@@ -118,7 +121,7 @@ function pdChangeDeck(fn, key = ''){
   PD.sel = PD.sel.filter(id => pdEl(id)); pdCommit(key);
 }
 // set an element's field. A placeholder on a slide keeps its geometry and box changes as its own (ov); its words are its own.
-function pdSetEl(ids, fn, key = ''){
+function pdSetEl(ids, fn, key = '', o = {}){
   pdChangePage(p => { let n = 0;
     for (const id of ids) {
       let e = p.elements.find(x => x.id === id);
@@ -128,9 +131,10 @@ function pdSetEl(ids, fn, key = ''){
         e.ov = e.ov || {}; for (const k of PD_GEOM) if (r[k] !== before[k]) e.ov[k] = r[k];
         if (r.box && JSON.stringify(r.box) !== JSON.stringify(before.box)) { e.ov.box = e.ov.box || {}; for (const k of Object.keys(r.box)) if (r.box[k] !== before.box[k]) e.ov.box[k] = r.box[k]; }
         for (const k of PD_CONTENT[e.type] || []) e[k] = r[k];
+        if (JSON.stringify(r.anim) !== JSON.stringify(before.anim)) e.anim = r.anim || {};
       } else fn(e);
       n++; }
-    return n ? undefined : false; }, key);
+    return n ? undefined : false; }, key, o);
 }
 /* --- adding and removing --- */
 function pdAddElement(type, variant = ''){
@@ -145,6 +149,8 @@ function pdAddElement(type, variant = ''){
   if (type === 'scriptureRef') Object.assign(e, {doc: pdDocFromText('John 3:16'), box: {font: f.head || '', size: 56, color: colors[2] || '#ffd166', bold: true}});
   if (type === 'shape') Object.assign(e, {shape: variant || 'rect', fill: variant === 'line' || variant === 'arrow' ? '' : colors[2] || '#d9a441', stroke: variant === 'line' || variant === 'arrow' ? '#ffffff' : '', strokeWidth: variant === 'line' || variant === 'arrow' ? 8 : 0},
     variant === 'line' || variant === 'arrow' ? {h: 40} : {});
+  if (type === 'table') Object.assign(e, {cells: [['Heading', 'Heading', 'Heading'], ['', '', ''], ['', '', '']], headColor: colors[2] || '#ffd166', box: {font: f.body || '', size: 44, color: '#ffffff', align: 'left'}});
+  if (type === 'chart') Object.assign(e, {kind: 'column', title: 'Title', data: {labels: ['One', 'Two', 'Three'], series: [{name: '', values: [30, 45, 60]}]}, box: {font: f.body || '', size: 40, color: '#ffffff'}});
   if (type === 'decor') Object.assign(e, {preset: variant || 'star', fill: colors[2] || '#d9a441'});
   if (type === 'qr') Object.assign(e, {text: (db.settings.brand && db.settings.brand.website) || 'https://', w: Math.min(w, h), h: Math.min(w, h)});
   if (type === 'countdown') Object.assign(e, {box: {font: f.head || '', size: 120, color: '#ffffff', bold: true}});
@@ -152,6 +158,7 @@ function pdAddElement(type, variant = ''){
   pdChangePage(p => { p.elements.push(e); }, 'add');
   PD.sel = [id]; pdPanels(); pdDrawOverlay();
   if (type === 'image' || type === 'video') pdPickMedia(type, id);
+  if (type === 'table') pdTableUI(id); if (type === 'chart') pdChartUI(id);
 }
 function pdDeleteSel(){
   const ids = PD.sel.filter(id => { const e = pdEl(id); return e && !e.master && !e.locked; }); if (!ids.length) return;
@@ -174,9 +181,13 @@ function pdZ(op){ const ids = PD.sel; if (!ids.length) return; pdChangePage(p =>
 function pdGroup(on){ const ids = PD.sel; if (ids.length < (on ? 2 : 1)) return;
   pdChangePage(p => { p.elements = on ? slGroup(p.elements, ids, slNewId('g', pdAllIds(PD.deck))) : slUngroup(p.elements, ids); }, 'group'); }
 function pdAlign(how){ const els = pdSelEls().filter(e => !e.locked && !e.master); if (!els.length) return;
-  const moved = how === 'h' || how === 'v' ? slDistribute(els, how === 'h' ? 'x' : 'y') : slAlign(els, how, PD.deck.canvas);
+  const C = PD.deck.canvas, slide = PD.alignTo === 'slide' && els.length > 1, sp = how === 'h' || how === 'v';
+  if (sp && !slide && els.length < 3) return toast('Select three or more, or line them up with the slide');
+  const moved = sp ? (slide ? pdSpread(els, how === 'h' ? 'x' : 'y', C) : slDistribute(els, how === 'h' ? 'x' : 'y')) : slide ? els.flatMap(e => slAlign([e], how, C)) : slAlign(els, how, C);
   const by = new Map(moved.map(m => [m.id, m]));
   pdSetEl(els.map(e => e.id), e => { const m = by.get(e.id); if (m) { e.x = Math.round(m.x); e.y = Math.round(m.y); } }, 'align'); }
+// 1.44: equal gaps between them and the slide's edges
+function pdSpread(rs, axis, canvas){ const S = axis === 'x' ? 'w' : 'h', order = [...rs].sort((a, b) => a[axis] - b[axis]), gap = (canvas[S] - rs.reduce((s, r) => s + r[S], 0)) / (rs.length + 1), at = new Map(); let p = gap; for (const r of order) { at.set(r.id, Math.round(p)); p += r[S] + gap; } return rs.map(r => ({...r, [axis]: at.get(r.id)})); }
 async function pdPickMedia(type, id){ const m = await pdMediaPicker(type === 'video' ? 'video' : 'image'); if (m) pdSetEl([id], e => { e.mediaId = m.id; }, 'media'); }
 // Choose a picture or video from Media, or add one from a file. Resolves with the media entry, or null.
 function pdMediaPicker(kind, title){
@@ -280,7 +291,7 @@ function pdStateLine(){
   const s = $('#pdState'); if (!s || !PD) return;
   const t = PD.publishing ? 'Publishing…' : PD.saveErr ? `⚠ Your changes are NOT saved: ${PD.saveErr}` : PD.saveT ? 'Saving…' : PD.draft ? `Draft${PD.savedAt ? ' saved ' + new Date(PD.savedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''}: not on the screens until you publish` : `Published (version ${PD.pubRev})`;
   const onAir = typeof live !== 'undefined' && live.itemId && (it => it && it.type === 'presentation' && it.presId === PD.id)(findItem(live.itemId));
-  s.textContent = t + (onAir ? ' · ● on the screens now' : ''); s.classList.toggle('draft', !!PD.draft); s.classList.toggle('onair', !!onAir);
+  s.textContent = s.title = t + (onAir ? ' · ● on the screens now' : ''); s.classList.toggle('draft', !!PD.draft); s.classList.toggle('onair', !!onAir);
   $('#pdUndo').disabled = !PD.hist.canUndo; $('#pdRedo').disabled = !PD.hist.canRedo; $('#pdDiscard').disabled = $('#pdPublish').disabled = !PD.draft || !!PD.publishing;
 }
 // Publish the deck as it is at this moment. Asked again while that runs: nothing more is done. What is changed
@@ -350,7 +361,8 @@ async function pdVersionsUI(){
     try { await pdRestoreVersion(S.id, rev); } catch (e) { S.closed = false; if (PD === S && S.draft) pdQueueSave(); return toast('Not opened: ' + (e && e.message || e)); }
     await openPresDesigner(S.id); if (PD === S) S.closed = false; else toast(`Version ${rev} is now your draft`); });
 }
-function pdCheckUI(){ const r = pdCheck(PD.deck);
+async function pdCheckUI(){ const r = pdCheck(PD.deck), S = PD, over = await pdOverflowSlides(PD.deck); if (PD !== S) return;
+  if (over.length) r.warns.push(`the words don't fit on slide${over.length === 1 ? '' : 's'} ${over.slice(0, 12).join(', ')}${over.length > 12 ? ` and ${over.length - 12} more` : ''}: make the box larger, the words fewer, or their smallest size smaller`);
   modal('Check before Sunday', r.errors.length || r.warns.length ? `<ul>${r.errors.map(x => `<li><b>${esc(x)}</b></li>`).join('')}${r.warns.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>✓ Everything this presentation needs is here.</p>'); }
 function pdSizeUI(){
   const m = modal('Slide size', `<p class="muted">Changing the size keeps every element where it is in pixels; check each slide after.</p><select id="pdSz">${LD_CANVAS_PRESETS.map(([v, n]) => `<option value="${v}" ${v === PD.deck.canvas.w + 'x' + PD.deck.canvas.h ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`, () => {
@@ -363,10 +375,13 @@ function pdDeckTimingUI(){
     <label>Length (milliseconds)<input id="pdTrMs" type="number" min="0" max="${PD_LIMITS.ms}" step="100" value="${t.ms}"></label>
     <label>Advance each slide after (seconds, 0 = by hand)<input id="pdAuto" type="number" min="0" max="${PD_LIMITS.auto}" value="${+D.auto || 0}"></label>
     <label>After the last slide<select id="pdEnd"><option value="stop">Stay on the last slide</option><option value="loop">Start again (loop)</option><option value="first">Go back to the first slide and stop</option></select></label>
+    <label class="chk"><input type="checkbox" id="pdAnOn" ${D.noAnim ? '' : 'checked'}> Play the elements' animations</label>
     <p class="muted">A slide's own timing and transition (in its properties) win over these.</p>`, () => {
-    pdChangeDeck(d => { d.defaults = {...d.defaults, transition: {mode: $('#pdTrM').value, ms: +$('#pdTrMs').value || 0}, auto: +$('#pdAuto').value || 0, end: $('#pdEnd').value}; }, 'timing'); }, 'Apply');
+    pdChangeDeck(d => { d.defaults = {...d.defaults, transition: {mode: $('#pdTrM').value, ms: +$('#pdTrMs').value || 0}, auto: +$('#pdAuto').value || 0, end: $('#pdEnd').value, noAnim: !$('#pdAnOn').checked}; }, 'timing'); }, 'Apply');
   $('#pdEnd', m).value = D.end || 'stop';
 }
+// what a double click or Enter opens: the words, the cells, the numbers, or the picture
+function pdEditSel(id){ const e = pdEl(id); if (!e || e.master) return; if (PD_TYPES[e.type].text && e.type !== 'countdown' && e.type !== 'clock') return pdRichStart(id); if (e.type === 'image' || e.type === 'video') return pdPickMedia(e.type, id); if (e.type === 'table') return pdTableUI(id); if (e.type === 'chart' && e.kind !== 'goal') return pdChartUI(id); }
 /* --- keyboard --- */
 function pdKey(ev){
   if (!pdOpen() || $('#modal')?.classList.contains('open')) return;
@@ -378,6 +393,9 @@ function pdKey(ev){
   if (ctrl && (k === 'z' || k === 'Z')) { stop(); return pdUndo(ev.shiftKey ? 1 : -1); }
   if (ctrl && (k === 'y' || k === 'Y')) { stop(); return pdUndo(1); }
   if (k === 'F5') { stop(); return pdPreview(PD.cur); }
+  if (ctrl && (k === 's' || k === 'S')) { stop(); pdSaveNow().then(ok => ok && toast(PD && PD.draft ? 'Draft saved: publish it to put it on the screens' : 'Everything is saved')); return; }
+  if (ctrl && k === 'Enter') { stop(); return pdPlayAnim(); }
+  if (k === 'Home' || k === 'End') { stop(); const l = pdPageList(); return pdGoSlide(l[k === 'Home' ? 0 : l.length - 1].id); }
   if (k === 'PageDown' || k === 'PageUp') { stop(); const l = pdPageList(), i = l.findIndex(x => x.id === PD.cur), n = l[i + (k === 'PageDown' ? 1 : -1)]; if (n) pdGoSlide(n.id); return; }
   if (ctrl && (k === 'm' || k === 'M')) { stop(); return pdAddSlide(); }
   if (inSlides) {
@@ -388,6 +406,16 @@ function pdKey(ev){
     if (k === 'ArrowDown' || k === 'ArrowUp') { stop(); const l = pdPageList(), i = l.findIndex(x => x.id === PD.cur), n = l[i + (k === 'ArrowDown' ? 1 : -1)]; if (n) pdGoSlide(n.id); return; }
     return;
   }
+  const K = k.toLowerCase();
+  if (ctrl && ev.shiftKey && K === 'c') { stop(); return pdCopyLook(); }
+  if (ctrl && ev.shiftKey && K === 'v') { stop(); return pdPasteLook(); }
+  if (ctrl && K === 'x') { stop(); if (pdCopySel()) pdDeleteSel(); return; }
+  if (ctrl && !ev.shiftKey && (K === 'b' || K === 'i')) { stop(); const f = K === 'b' ? 'bold' : 'italic'; return pdTextKey((b, a) => { b[f] = !a[f]; }); }
+  if (ctrl && ev.shiftKey && ['l', 'e', 'r'].includes(K)) { stop(); return pdTextKey(b => { b.align = {l: 'left', e: 'center', r: 'right'}[K]; }); }
+  if (ctrl && ev.shiftKey && (ev.code === 'Period' || ev.code === 'Comma')) { stop(); const up = ev.code === 'Period'; return pdTextKey(b => { b.size = Math.max(8, Math.min(600, up ? Math.max(b.size + 1, Math.round(b.size * 1.1)) : Math.min(b.size - 1, Math.round(b.size / 1.1)))); }); }
+  if (ctrl && (ev.code === 'BracketRight' || ev.code === 'BracketLeft')) { stop(); const f = ev.code === 'BracketRight'; return pdZ(ev.shiftKey ? (f ? 'front' : 'back') : f ? 'forward' : 'backward'); }
+  if (k === 'Tab' && tg && (tg.id === 'pdStage' || tg === document.body)) { stop(); return pdNextEl(ev.shiftKey ? -1 : 1); }
+  if ((k === 'Enter' || k === 'F2') && PD.sel.length === 1 && (k === 'F2' || (tg && (tg.id === 'pdStage' || tg === document.body)))) { stop(); return pdEditSel(PD.sel[0]); }
   if (ctrl && (k === 'c' || k === 'C')) { stop(); return pdCopySel(); }
   if (ctrl && (k === 'v' || k === 'V')) { stop(); return pdPaste(); }
   if (ctrl && (k === 'd' || k === 'D')) { stop(); return pdDuplicateSel(); }

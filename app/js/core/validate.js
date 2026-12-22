@@ -51,7 +51,7 @@ function libraryProblems(d){
   listProblems(out, d, 'services', {required: true, need: {id: 'id', name: 'text?', items: 'list'}});
   if (Array.isArray(d.services)) d.services.forEach((s, i) => { if (isObj(s) && Array.isArray(s.items)) s.items.forEach((it, j) => {
     if (out.length < 8 && (!isObj(it) || !isIdStr(it.id) || typeof it.type !== 'string')) out.push(`services[${i}].items[${j}] is not a schedule item`); }); });
-  for (const k of ['themes', 'media', 'audio', 'presentations', 'bibles', 'youtube', 'designs', 'cameras', 'layouts', 'scenes', 'svcTemplates', 'sgSpeakers', 'sgPresets']) listProblems(out, d, k, {need: {id: 'id'}});
+  for (const k of ['themes', 'media', 'audio', 'presentations', 'bibles', 'youtube', 'designs', 'cameras', 'layouts', 'scenes', 'svcTemplates', 'sgSpeakers', 'sgPresets', 'pdParts']) listProblems(out, d, k, {need: {id: 'id'}});
   listProblems(out, d, 'screenLayouts', {max: 1000, need: {id: 'id', name: 'text?', elements: 'list'}});   // 1.38
   if (d.ccliLog !== undefined && !Array.isArray(d.ccliLog)) out.push('ccliLog is not a list');
   if (d.settings !== undefined && !isObj(d.settings)) out.push('settings is not a set of settings');

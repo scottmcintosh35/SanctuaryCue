@@ -3073,7 +3073,7 @@ test('presentations 1.39: the designer makes a presentation from a template, edi
     for (let i = 0; i < 50 && !pdOpen(); i++) ${W(100)} ${W(800)}
     return {tpl: n, open: pdOpen(), slides: document.querySelectorAll('#pdSlides [data-sl]').length, els: document.querySelectorAll('#pdCv .pdel').length, title: PD.deck.title, draft: PD.draft};`);
   await shot('pd-designer');
-  eq(a.tpl, 20, '20 templates'); eq(a.open, true, 'the designer opened'); eq(a.slides, 2, 'the template\'s slides'); ok(a.els >= 3, 'the slide is drawn: ' + a.els); eq(a.draft, false, 'nothing to publish yet');
+  eq(a.tpl, 23, '23 templates'); eq(a.open, true, 'the designer opened'); eq(a.slides, 3, 'the template\'s slides'); ok(a.els >= 3, 'the slide is drawn: ' + a.els); eq(a.draft, false, 'nothing to publish yet');
   const b = await page.run(`const out = {};
     document.querySelector('#pdIns [data-pdadd="rich"]').click(); const id = PD.sel[0]; out.added = !!pdEl(id);
     const sz = document.querySelector('#pdProps [data-k="box.size"]'); sz.value = 99; sz.dispatchEvent(new Event('input')); out.size = pdEl(id).box.size;
@@ -3102,9 +3102,9 @@ test('presentations 1.39: the designer makes a presentation from a template, edi
   eq(b.editing, true, 'editing words'); eq(b.runs, [['Hello ', false, ''], ['bold', true, ''], [' ', false, ''], ['red', false, '#ff0000']], 'bold and colour read back as runs');
   eq(b.line2, '<script>x</script>', 'a tag typed is just words'); ok(b.notHtml, 'nothing becomes HTML');
   eq(b.phOv, 10, 'a placeholder moved on its slide'); ok(b.masterY, 'the master stays');
-  eq(b.afterAdd, 3, 'slide added'); eq(b.newPh, 2, 'with the master\'s placeholders'); eq(b.afterDup, 4, 'duplicated'); ok(b.moved0, 'moved'); eq(b.afterDel, 3, 'deleted');
-  eq(b.notes, 'Only for the speaker', 'notes'); eq(b.draft, true, 'a draft'); eq(b.saved, true, 'saved as a draft'); eq(b.screens, 2, 'the screens still have the published deck');
-  eq(b.published, { draft: false, rev: 2, slides: 3 }, 'published');
+  eq(b.afterAdd, 4, 'slide added'); eq(b.newPh, 2, 'with the master\'s placeholders'); eq(b.afterDup, 5, 'duplicated'); ok(b.moved0, 'moved'); eq(b.afterDel, 4, 'deleted');
+  eq(b.notes, 'Only for the speaker', 'notes'); eq(b.draft, true, 'a draft'); eq(b.saved, true, 'saved as a draft'); eq(b.screens, 3, 'the screens still have the published deck');
+  eq(b.published, { draft: false, rev: 2, slides: 4 }, 'published');
   // 500 slides: opens quickly, draws only the thumbnails in sight, moves between slides quickly
   const c = await page.run(`await pdClose(); const d = pdNewDeck(PD_DECK_ID, 'Big'); const M = d.masters[0].id, seen = new Set();
     d.slides = Array.from({length: 500}, (_, i) => { const s = pdSlideFromMaster(d, M, seen); seen.add(s.id); s.elements.forEach(e => { if (e.ph === 'title') e.doc = pdDocFromText('Slide ' + (i + 1)); if (e.ph === 'body') e.doc = pdDocFromText('Words for slide ' + (i + 1)); }); return s; });
@@ -3143,9 +3143,9 @@ test('presentations 1.39: a designed presentation saves to a .sancuepres file an
       newId: n.id, srcId: sid};`, 60000);
   if (typeof a === 'string') throw new Error(a);
   eq(a.name, 'Export me.sancuepres', 'file name'); eq(a.missing, [], 'nothing missing'); eq(a.added, 1, 'opened as a new presentation');
-  eq([a.kind, a.title, a.tags, a.slides], ['visual', 'Export me (opened ' + a.title.split('(opened ')[1], ['easter'], 2], 'its title, tags and slides');
+  eq([a.kind, a.title, a.tags, a.slides], ['visual', 'Export me (opened ' + a.title.split('(opened ')[1], ['easter'], 3], 'its title, tags and slides');
   eq([a.bg, a.blob, a.media], [true, true, true], 'its picture came with it'); eq(a.notes, 'Private words', 'notes kept in the file (they are the user\'s own)');
-  eq(a.sched, {deck: true, media: true, back: true, slides: 2, vis: true}, 'schedule files carry designed presentations');
+  eq(a.sched, {deck: true, media: true, back: true, slides: 3, vis: true}, 'schedule files carry designed presentations');
   // a file that is not a presentation is refused; a damaged deck is refused
   const bad = await page.run(`const t = async m => { try { await pdImportFile(new File([zipStore([{name: 'presentation.json', data: new TextEncoder().encode(JSON.stringify(m))}])], 'x.sancuepres')); return 'opened'; } catch (e) { return e.message; } };
     return [await t({format: 'sanctuarycue-schedule'}), await t({format: 'sanctuarycue-presentation', version: 99, deck: {}}), await t({format: 'sanctuarycue-presentation', version: 1, deck: {slides: 'x'}})];`);
@@ -3157,14 +3157,14 @@ test('presentations 1.39: a designed presentation saves to a .sancuepres file an
   try {
     const r = await page.run(`const id = ${lit(a.newId)}; const s0 = PD_PUB.get(id).slides[0].id;
       return {pdf: await pdExportPictures(id, 'pdf'), png: await pdExportPictures(id, 'png'), jpeg: await pdExportPictures(id, 'jpeg'), one: await pdExportPictures(id, 'png', s0)};`, 120000);
-    eq([r.pdf.count, r.png.count, r.jpeg.count, r.one.count], [2, 2, 2, 1], 'every slide saved');
+    eq([r.pdf.count, r.png.count, r.jpeg.count, r.one.count], [3, 3, 3, 1], 'every slide saved');
     const files = fs.readdirSync(out).sort();
     ok(files.includes('deck.pdf') && files.includes('one.png'), 'PDF and one picture: ' + files);
     const pngs = files.filter(f => /^Export me .* - \d\.png$/.test(f)), jpgs = files.filter(f => /\.jpg$/.test(f));
-    eq([pngs.length, jpgs.length], [2, 2], 'a picture for each slide');
+    eq([pngs.length, jpgs.length], [3, 3], 'a picture for each slide');
     if (process.env.PDSHOT) { fs.copyFileSync(path.join(out, pngs[0]), path.join(process.env.PDSHOT, 'export-1.png')); fs.copyFileSync(path.join(out, pngs[1]), path.join(process.env.PDSHOT, 'export-2.png')); }
     const png = fs.readFileSync(path.join(out, pngs[0])); eq([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 720], 'the slide\'s own size');
-    const pdfText = fs.readFileSync(pdf).toString('latin1'); eq((pdfText.match(/\/Type\s*\/Page[^s]/g) || []).length, 2, 'two PDF pages'); ok(!pdfText.includes('Private words'), 'no notes in the PDF');
+    const pdfText = fs.readFileSync(pdf).toString('latin1'); eq((pdfText.match(/\/Type\s*\/Page[^s]/g) || []).length, 3, 'a PDF page for each slide'); ok(!pdfText.includes('Private words'), 'no notes in the PDF');
     // the first slide has the red picture behind it: its middle is red-ish in the PNG's raw size test above; the JPEG starts as a JPEG
     eq(fs.readFileSync(path.join(out, jpgs[0])).subarray(0, 2).toString('hex'), 'ffd8', 'a JPEG');
   } finally {
@@ -3253,6 +3253,89 @@ test('presentations 1.39: the designer keeps every control in reach and its canv
     await inMain(`(() => { const w = process.mainModule.require('./desktop/context').mainWin; w.webContents.setZoomFactor(${wasB.z}); w.setBounds(${lit(wasB.b)}); if (${wasB.max}) w.maximize(); return 1; })()`);
     await page.run(`await pdClose(); for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); renderAll(); return 1;`, 30000);
   }
+});
+
+/* ---------- 1.44: movement, tables, charts and the designer's tools ---------- */
+test('designer 1.44: elements come in after the slide\'s transition and go out before the next slide; black, words and privacy never wait for them; a slide published anew does not move again', async () => {
+  const r = await page.run(`const out = {}, box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:360px;z-index:999'; document.body.appendChild(box);
+    const st = createStage(box, () => null), wait = ms => new Promise(r => setTimeout(r, ms)), an = (o, w) => ({anim: {[w]: {kind: 'fade', ms: 600, delay: 0}, order: 1}, ...o});
+    const sl = (id, words, more = {}) => { const d = pdClean({slides: [{id, elements: [{id: 'etext001', type: 'rich', x: 100, y: 100, w: 900, h: 200, doc: pdDocFromText(words), ...more}]}]}); return {id, text: words, vis: pdResolve(d, d.slides[0])}; };
+    const S = (slide, o = {}) => ({slide, bg: {kind: 'none'}, transition: 100, timer: {}, logo: {}, bug: {}, vid: {}, ...o}), words = () => [...box.querySelectorAll('.layer.txt .pdtxt, .layer.txt .slidetext')].map(n => n.textContent).join('|'), view = () => box.querySelector('.layer.txt').lastElementChild._pdv, op = () => +getComputedStyle(view().node('etext001').firstChild).opacity;
+    const A = sl('saaaaaaa', 'Alpha', {anim: {in: {kind: 'fade', ms: 400, delay: 0}, out: {kind: 'fade', ms: 600, delay: 0}, order: 1}}), B = sl('sbbbbbbb', 'Beta');
+    st.render(S(A)); await wait(60); out.held = op(); await wait(700); out.there = op(); out.still = view()._stats().moving;
+    // published anew while it shows: no movement
+    const A2 = sl('saaaaaaa', 'Alpha again', {anim: A.vis.elements[0].anim}); st.render(S(A2)); await wait(30); out.anew = [view()._stats().moving, op()]; await wait(200); st.render(S(A)); await wait(200);
+    // the next slide waits for what goes out; a lower third does not
+    st.render(S(B, {lt: {l1: 'Pastor', n: 1}})); await wait(250); out.going = [words(), op() < 1, !!box.querySelector('.ltbox')]; st.render(S(B, {lt: {l1: 'Pastor', n: 1}, message: 'Hello'})); await wait(100); out.msg = box.textContent.includes('Hello') && words() === 'Alpha';
+    await wait(700); out.next = words();
+    // back to A, on to B, and back at once: A is there, whole
+    st.render(S(A)); await wait(800); st.render(S(B)); await wait(150); st.render(S(A)); await wait(150); out.back = [words(), op()];
+    // black, words (a song, the privacy screen) and clearing never wait
+    st.render(S(B)); await wait(100); st.render(S(null, {black: true})); await wait(250); out.black = [words(), box.querySelector('.blackL').style.opacity];
+    st.render(S(A)); await wait(800); st.render(S({text: 'Private'}, {theme: {}})); await wait(250); out.words = words();
+    st.render(S(A)); await wait(800); st.render(S(A, {clearText: true})); await wait(250); out.clear = words();
+    st.render(S(A)); await wait(500); st.render(S(B)); await wait(50); st.destroy(); await wait(800); out.gone = box.childElementCount; box.remove(); return out;`, 30000);
+  ok(r.held < 0.05, 'held back while the slide comes: ' + r.held); eq([r.there, r.still], [1, 0], 'then there, and nothing left running'); eq(r.anew, [0, 1], 'published anew: no movement');
+  eq(r.going, ['Alpha', true, true], 'it goes out first; the lower third is there at once'); eq(r.msg, true, 'a message too'); eq(r.next, 'Beta', 'then the next slide'); eq(r.back, ['Alpha', 1], 'going back at once leaves it whole');
+  eq(r.black, ['', '1'], 'black at once'); eq(r.words, 'Private', 'words at once'); eq(r.clear, '', 'clearing at once'); eq(r.gone, 0, 'a stage taken away while waiting');
+});
+test('designer 1.44: tables and charts are drawn from what is typed or pasted (as words, never HTML), cropped and adjusted pictures, more shapes, and all of it reaches the screens after publishing', async () => {
+  const id = await pdrun(`const c = document.createElement('canvas'); c.width = 80; c.height = 40; c.getContext('2d').fillRect(0, 0, 40, 40); const b = await new Promise(r => c.toBlob(r)); await idb.put('crop1', b); db.media.push({id: 'crop1', name: 'crop.png', type: 'image'});
+    const p = await pdCreate(H.deck('Tools', 'Words')); await openPresDesigner(p.id); return p.id;`);
+  try {
+    const r = await pdrun(`const out = {}, wait = ms => new Promise(r => setTimeout(r, ms)), M = () => document.querySelector('#modal');
+      pdAddElement('table'); const t = PD.sel[0]; out.sheet = M().querySelectorAll('[data-c]').length;
+      const dt = new DataTransfer(); dt.setData('text/plain', 'Day\\tWhat\\tWhen\\tCost\\nFriday\\t<b>Youth</b>\\t6:30 pm\\t$5\\nSunday\\tLunch\\t12:30\\t$12\\nMonday\\t\\t\\t$3\\n');
+      M().querySelector('[data-c="0.0"]').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); out.pasted = M().querySelectorAll('[data-c]').length; M().querySelector('[data-s]').click(); await wait(150);
+      const n = PD.view.node(t); out.cells = [...n.querySelectorAll('.pdcell')].map(x => x.textContent).slice(0, 8); out.html = !!n.querySelector('b'); out.right = n.querySelectorAll('.pdcell')[3].style.textAlign; out.head = getComputedStyle(n.querySelector('.pdcell')).fontWeight;
+      pdAddElement('chart'); const ch = PD.sel[0]; M().querySelector('[data-c="1.1"]').value = '$1,250'; M().querySelector('[data-c="1.1"]').oninput(); M().querySelector('[data-c="2.1"]').value = 'lots'; M().querySelector('[data-c="2.1"]').oninput(); M().querySelector('[data-s]').click(); await wait(100);
+      out.values = pdEl(ch).data.series[0].values; const svg = () => PD.view.node(ch).querySelector('svg'); out.bars = svg().querySelectorAll('path').length; out.aria = svg().getAttribute('aria-label');
+      out.kinds = PD_CHARTS.map(([k]) => { pdSetEl([ch], e => { e.kind = k; e.goal = 2500; }); const s = svg(), B = s.viewBox.baseVal; const bad = [...s.querySelectorAll('text')].filter(x => { const b = x.getBBox(); return b.x < -2 || b.y < -0.2 * b.height || /* the line's box is taller than its letters */ b.x + b.width > B.width + 2 || b.y + b.height > B.height + 2; }).map(x => x.textContent); return [k, s.querySelectorAll('[data-v]').length > 0, bad.join()]; });
+      pdAddElement('image'); M().classList.remove('open'); const im = PD.sel[0]; pdSetEl([im], e => { e.mediaId = 'crop1'; e.w = 400; e.h = 200; }); pdPanels(); await pdCropUI(im); await wait(250);
+      M().querySelector('#pdCrS').value = '1'; M().querySelector('#pdCrS').onchange(); M().querySelector('[data-s]').click(); await wait(150); out.crop = [pdEl(im).crop, pdEl(im).w, pdEl(im).h];
+      pdSetEl([im], e => { e.adj = {gray: 1, flipH: true}; }); await wait(150); const i = PD.view.node(im).querySelector('img'); out.img = [i.style.filter, i.style.transform, i.style.clipPath];
+      // where the picture goes for each way of fitting
+      const c = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); idb.get('crop1').then(b => f.readAsDataURL(b)); }); const hand = async (o) => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;width:300px;height:300px;overflow:hidden'; document.body.appendChild(d); const g = new Image(); g.style.cssText = 'width:100%;height:100%'; pdPictureStyle(g, {w: 300, h: 300, crop: {l: 25, t: 0, r: 25, b: 0}, fit: 'cover', ...o}); d.appendChild(g); g.src = c; await wait(120); const s = g.style, r = [s.left, s.top, s.width, s.height].map(parseFloat).join(); const res = [r, s.clipPath, s.transformOrigin]; d.remove(); return res; };
+      out.hand = [await hand({}), await hand({crop: {l: 50, t: 0, r: 0, b: 50}, fit: 'contain', focusY: 0}), await hand({crop: {l: 0, t: 50, r: 75, b: 0}, fit: 'fill'})];
+      pdAddElement('shape', 'heart'); out.heart = !!PD.view.node(PD.sel[0]).querySelector('path'); await pdDoPublish(); out.schema = PD_PUB.get(PD.id).schema; const s = pdSlidesFor(pdEntry(PD.id))[0]; out.types = s.vis.elements.map(e => e.type); out.words = s.text.includes('Friday · <b>Youth</b> · 6:30 pm · $5'); return out;`);
+    eq([r.sheet, r.pasted], [9, 16], 'pasted cells make the table larger'); eq(r.cells, ['Day', 'What', 'When', 'Cost', 'Friday', '<b>Youth</b>', '6:30 pm', '$5'], 'cells'); eq(r.html, false, 'typed tags stay words'); eq([r.right, r.head], ['right', '700'], 'numbers on the right, the heading bold');
+    eq(r.values, [1250, null, 60], 'numbers as people type them; the rest left out'); eq(r.bars, 2, 'a bar for each number'); ok(r.aria.includes('One: 1,250'), 'the chart in words: ' + r.aria);
+    for (const [k, drawn, bad] of r.kinds) eq([drawn, bad], [true, ''], `the ${k} chart is drawn, its words inside it`);
+    eq(r.crop, [{ l: 25, t: 0, r: 25, b: 0 }, 400, 400], 'cropped square, the box with it'); eq(r.img[0], 'grayscale(1)', 'black and white'); eq(r.img[1], 'scale(-1, 1)', 'mirrored'); ok(/inset\(0%? 25%/.test(r.img[2]), 'the crop is drawn: ' + r.img[2]);
+    eq(r.hand.map(x => x[0]), ['-150,0,600,300', '-300,0,600,300', '0,-300,1200,600'], 'where the picture goes: filling, whole, stretched'); eq([r.hand[0][1], r.hand[0][2]], ['inset(0% 25%)', '300px 150px'], 'only what is left shows; mirrored about its own middle');
+    eq(r.heart, true, 'a heart'); eq(r.schema, 2, 'marked as needing 1.44'); eq(r.types, ['rich', 'table', 'chart', 'image', 'shape'], 'on the screens'); eq(r.words, true, 'its words for the remote');
+  } finally { await pdrun(`await pdClose(); await pdRemove(${lit(id)}); db.media = db.media.filter(m => m.id !== 'crop1'); await H.clean(); return 1;`); }
+});
+test('designer 1.44: animations and their order from the panels, several elements changed at once, lining up, looks, keys, My elements, words that do not fit, and thumbnails that follow the master', async () => {
+  const id = await pdrun(`const d = H.deck('Many', 'Words'); d.slides[0].elements.push({id: 'eshape01', type: 'shape', x: 100, y: 100, w: 200, h: 100, fill: '#112233'}, {id: 'eshape02', type: 'shape', x: 600, y: 300, w: 100, h: 200, fill: '#445566'}, {id: 'eshape03', type: 'shape', x: 900, y: 700, w: 300, h: 60, fill: '#445566'}, {id: 'etext001', type: 'rich', x: 200, y: 800, w: 500, h: 90, doc: pdDocFromText('Some words')});
+    const p = await pdCreate(d); await openPresDesigner(p.id); return p.id;`);
+  try {
+    const r = await pdrun(`const out = {}, wait = ms => new Promise(r => setTimeout(r, ms)), P = s => document.querySelector('#pdProps ' + s), sel = ids => { PD.sel = ids; pdPanels(); pdDrawOverlay(); }, key = (k, o = {}) => { document.querySelector('#pdStage').focus(); document.querySelector('#pdStage').dispatchEvent(new KeyboardEvent('keydown', {key: k, ctrlKey: true, bubbles: true, cancelable: true, ...o})); };
+      const pick = (s, v) => { const x = P(s); x.value = v; x.onchange(); };
+      sel(['eshape01']); pick('[data-an="in.kind"]', 'slide'); pick('[data-an="in.dir"]', 'right'); pick('[data-an="in.ms"]', '300'); sel(['eshape02', 'eshape03']); pick('[data-an="in.kind"]', 'zoom'); out.orders = ['eshape01', 'eshape02', 'eshape03'].map(i => pdEl(i).anim.order);
+      sel([]); out.rows = document.querySelectorAll('#pdAnimL .pdAnR').length; P('[data-ad="0"]').click(); out.moved = pdAnimList().map(e => e.id + e.anim.order); P('[data-aw="1"]').click(); out.with = pdAnimList().map(e => e.anim.order);
+      out.ms = pdPlayAnim(); out.moving = PD.view._stats().moving; await wait(out.ms + 150); out.after = PD.view._stats().moving;
+      // several at once
+      sel(['eshape01', 'eshape02', 'etext001']); const f = P('[data-k="fill"]'); f.value = '#ff0000'; f.oninput(); out.fill = [pdEl('eshape01').fill, pdEl('eshape02').fill, pdEl('etext001').fill || '']; const z = P('[data-k="box.size"]'); z.focus(); z.value = '9'; z.oninput(); z.value = '90'; z.oninput(); out.typing = document.activeElement === z; out.size = pdEl('etext001').box.size;
+      sel(['eshape01', 'eshape02', 'eshape03']); P('[data-align="vmiddle"]').click(); out.middle = new Set(['eshape01', 'eshape02', 'eshape03'].map(i => pdEl(i).y + pdEl(i).h / 2)).size; P('#pdAlTo').value = 'slide'; P('#pdAlTo').onchange(); P('[data-align="h"]').click(); out.spread = ['eshape01', 'eshape02', 'eshape03'].map(i => pdEl(i).x);
+      P('[data-same="w"]').click(); out.same = ['eshape01', 'eshape02', 'eshape03'].map(i => pdEl(i).w);
+      // looks and keys
+      pdSetEl(['eshape01'], e => { e.stroke = '#00ff00'; e.strokeWidth = 7; }); sel(['eshape01']); key('C', {shiftKey: true}); sel(['eshape02']); key('V', {shiftKey: true}); out.look = [pdEl('eshape02').strokeWidth, pdEl('eshape02').w === pdEl('eshape01').w];
+      sel(['etext001']); key('b'); out.bold = pdEl('etext001').box.bold; key('>', {shiftKey: true, code: 'Period'}); out.larger = pdEl('etext001').box.size; key('[', {code: 'BracketLeft', shiftKey: true}); out.back = pdPage().elements[0].id; key('Tab', {ctrlKey: false}); out.tab = PD.sel[0] !== 'etext001'; sel(['eshape01']); const n0 = pdPage().elements.length; key('x'); out.cut = n0 - pdPage().elements.length; key('v'); out.paste = pdPage().elements.length === n0;
+      // My elements
+      sel(['eshape02', 'eshape03']); const kp = pdKeepPart(); await wait(50); document.querySelector('#askIn').value = 'Pair'; document.querySelector('#modal [data-s]').click(); await kp; out.kept = db.pdParts.map(p => [p.name, p.els.length]); pdShapesUI(); await wait(50); const views = PD_VIEWS.size; document.querySelector('#modal [data-pt]').click(); await wait(80); out.part = [PD.sel.length, !!pdEl(PD.sel[0]).group, views - PD_VIEWS.size];
+      // words that don't fit
+      pdSetEl(['etext001'], e => { e.box.size = 80; e.box.minSize = 60; e.w = 300; e.h = 70; e.doc = pdDocFromText('Far too many words for a box as small as this one is'); }); await wait(120); out.over = [PD.over, !!document.querySelector('#pdOv .pdOver'), await pdOverflowSlides(PD.deck)]; sel(['etext001']); out.warned = !P('#pdOverW').hidden; P('[data-act="fitbox"]').click(); await wait(120); out.fits = [PD.over.length, PD.view.sizeOf('etext001')];
+      pdSetEl(['etext001'], e => { e.box.fit = 'grow'; e.box.size = 20; e.w = 900; e.h = 300; e.doc = pdDocFromText('Big'); }); await wait(120); out.grown = PD.view.sizeOf('etext001') > 150;
+      // the thumbnails follow the size of the slides
+      const th = () => { const t = PD_THUMBS.get(PD.cur); return t && t.view._stats && document.querySelector('#pdSlides .pdcv').style.width; }; await wait(200); out.th1 = th(); pdChangeDeck(d => { d.canvas = {w: 1024, h: 768}; }); await wait(400); out.th2 = th(); return out;`, 60000);
+    eq(r.orders, [1, 2, 2], 'one after the other; those chosen together move together'); eq(r.rows, 3, 'listed on the slide'); eq(r.moved, ['eshape021', 'eshape012', 'eshape032'], 'moved later in the list; the row below still goes with the one above it'); eq(r.with, [1, 1, 1], 'together with the one before');
+    ok(r.ms >= 600 && r.moving === 3 && r.after === 0, `played on the canvas, and nothing left: ${r.ms} ms, ${r.moving}, ${r.after}`);
+    eq(r.fill, ['#ff0000', '#ff0000', ''], 'the fill goes to the shapes'); eq([r.typing, r.size], [true, 90], 'the field keeps the cursor while typing'); eq(r.middle, 1, 'in the middle of each other'); eq(r.spread, [330, 860, 1290], 'equal gaps across the slide'); eq(r.same, [200, 200, 200], 'the same width');
+    eq(r.look, [7, true], 'a look copied, its size not'); eq(r.bold, true, 'Ctrl+B'); eq(r.larger, 99, 'larger'); eq(r.back, 'etext001', 'to the back'); eq(r.tab, true, 'Tab'); eq([r.cut, r.paste], [1, true], 'cut and paste');
+    eq(r.kept, [['Pair', 2]], 'kept'); eq(r.part, [2, true, 1], 'put on the slide as a group; the little pictures are let go'); eq([r.over[0], r.over[1], r.over[2]], [['etext001'], true, [1]], 'words that do not fit are pointed out'); eq(r.warned, true, 'also in the panel'); eq(r.fits, [0, 80], 'the box made to fit'); eq(r.grown, true, 'words that fill their box');
+    eq([r.th1, r.th2], ['1920px', '1024px'], 'the thumbnail has the slides\' new size');
+  } finally { await pdrun(`await pdClose(); await pdRemove(${lit(id)}); db.pdParts = []; await H.clean(); return 1;`); }
 });
 
 /* ---------- 1.39.2: presentation data integrity ---------- */

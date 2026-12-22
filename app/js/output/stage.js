@@ -86,6 +86,19 @@ function createStage(hostEl, mediaURL, opts = {}){
     while ((b.offsetHeight > avail || b.scrollWidth > b.clientWidth + 2) && fs > 18) { fs -= fs > 120 ? 6 : 3; b.style.fontSize = fs+'px'; }
   }
   const sgAnim = {ref: 'fade', brand: 'fade'};
+  // 1.44: elements that go out do so before the next designed slide comes. Everything else (graphics, messages, black,
+  // privacy) is drawn at once meanwhile, and anything but that same next slide ends the wait.
+  let visId = null, shown = null, leave = null;
+  const topView = () => { const x = L('txt').lastElementChild; return (x && x._pdv) || null; };
+  function leaving(S){
+    const next = S.slide && S.slide.vis && S.slide.vis.canvas && !S.black && !S.clearText && !S.clearBg && !(S.logo && S.logo.show) ? S.slide.id || '' : null;
+    if (leave) { if (next !== null && next === leave.id) { leave.S = S; return hold(S); } clearTimeout(leave.t); leave = null; const v = topView(); if (v) v.halt(); }
+    else if (next !== null && shown && shown.slide && shown.slide.vis && (shown.slide.id || '') !== next) {
+      const v = topView(), ms = v ? Math.min(PD_LIMITS.exitMs, v.play('out')) : 0;
+      if (ms) { leave = {id: next, S, t: setTimeout(() => { const l = leave; leave = null; if (l && !dead) { shown = l.S; draw(l.S); } }, ms)}; return hold(S); } }
+    shown = S; return S;
+  }
+  const hold = S => ({...S, slide: shown.slide, bg: shown.bg, theme: shown.theme, transition: shown.transition, trMode: shown.trMode, bgTr: shown.bgTr, aspect: shown.aspect});
   let camNow = null, renderGen = 0, lastLtAnim = 'slide';   // the camera background the latest render asked for
   async function bgEl(bg){
     if (!bg || bg.kind === 'none') return null;
@@ -136,12 +149,14 @@ function createStage(hostEl, mediaURL, opts = {}){
       return v; },
     // 1.38.2: a stage that is thrown away (a preview replaced or closed) stops its timer and observer and lets go of
     // its videos at once, instead of when the page notices it is gone
-    destroy(){ if (dead) return; dead = true; renderGen++; clearInterval(iv); ro.disconnect(); stage.querySelectorAll('.pdlayer').forEach(dropView);
+    destroy(){ if (dead) return; dead = true; renderGen++; clearInterval(iv); if (leave) { clearTimeout(leave.t); leave = null; } ro.disconnect(); stage.querySelectorAll('.pdlayer').forEach(dropView);
       for (const v of stage.querySelectorAll('video')) if (v.getAttribute('src')) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} }
       hostEl.innerHTML = ''; hostEl.classList.remove('host'); },
     yt(func, args){ if (ytMode === 'thumb' || (ytMode === 'mute' && func === 'unMute')) return;
       L('bg').querySelectorAll('iframe').forEach(f => ytPost(f, {event: 'command', func, args: args || []})); },
-    async render(S){
+    render(S){ return dead ? undefined : draw(leaving(S)); },
+  };
+  async function draw(S){
       if (dead) return;
       const gen = ++renderGen;   // a render that waited (e.g. for a camera's first frame) stops if a newer one has started, so it can't undo it
       const dur = S.transition ?? 400;
@@ -165,9 +180,12 @@ function createStage(hostEl, mediaURL, opts = {}){
         const vk = S.clearText ? 'x' : JSON.stringify(['vis', S.slide.id || '', vis.canvas, vis.elements]);
         if (keys.txt !== vk) { keys.txt = vk; let el = null;
           if (!S.clearText) { el = document.createElement('div'); el.className = 'pdlayer';
-            el._pdv = createDeckView(el, {mediaURL, noBackground: true}); el._pdv.render({...vis, background: null}, S.slide.id || ''); }
+            el._pdv = createDeckView(el, {mediaURL, noBackground: true}); el._pdv.render({...vis, background: null}, S.slide.id || '');
+            if (S.slide.id !== visId) el._pdv.play('in', dur); }   // 1.44: its elements come in after the slide's transition; not again when the same slide is only published anew
+          visId = S.clearText ? visId : S.slide.id;
           swap(L('txt'), el, dur, S.trMode); }
       }
+      if (!vis) visId = null;
       const showTxt = !vis && !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
       const txtKey = showTxt ? JSON.stringify([S.slide.text, S.slide.text2, S.slide.ref, S.slide.foot, S.slide.cd, S.theme]) : 'x';
       if (!vis && keys.txt !== txtKey) { keys.txt = txtKey;
@@ -216,7 +234,6 @@ function createStage(hostEl, mediaURL, opts = {}){
       const blk = L('blk'); if (!blk.firstChild) blk.innerHTML = '<div class="blackL"></div>';
       blk.firstChild.style.transition = `opacity ${dur || 0}ms`;
       blk.firstChild.style.opacity = S.black ? 1 : 0;
-    }
-  };
+  }
 }
 

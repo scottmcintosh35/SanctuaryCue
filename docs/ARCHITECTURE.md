@@ -283,6 +283,13 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   background layer (an identical background is left alone, so its video carries on) and the elements in the text
   layer with the slide's transition. Republishing while live follows the slide by its id; a deleted live slide stays
   (`live.pdStale`) until the operator moves on.
+- **Animations, tables, charts (1.44):** `pdClean` writes `schema: 2` only for a deck that uses something 1.43 can't draw
+  (`pdNeeds2`), so other decks still open in older versions. `pdAnimPlan` turns `anim` (`in`, `out`, `order`) into
+  delays; `createDeckView().play()` runs them with the Web Animations API and `halt()` ends them. The stage plays *in*
+  after the slide's transition, only when the slide's id changes; it holds the next *designed* slide while the old one
+  goes *out* (three seconds at most), and any other state cancels the hold at once. `draw.js` makes tables, charts
+  (SVG) and shapes with DOM calls: nothing typed is ever parsed as HTML. `designer-tools.js` has the designer's side.
+  My elements are `db.pdParts`, cleaned in `migrate()`, counted by `mediaUses`.
 - **Views are let go:** every `createDeckView` is in `PD_VIEWS`; the designer, the slide strip, cards and template
   thumbnails destroy theirs (the strip and the designer's thumbnails draw only what is in sight), and a view whose
   host leaves the page destroys itself. Tests and the stress run check the count.

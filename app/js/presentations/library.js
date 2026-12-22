@@ -15,7 +15,7 @@ const PD_CARD_VIEWS = [];   // the cards' small slides: let go each time the gri
 function pdWireCards(M){
   for (const v of PD_CARD_VIEWS.splice(0)) v.destroy();
   M.querySelectorAll('[data-pdth]').forEach(el => { const d = PD_PUB.get(el.dataset.pdth); if (!d || !d.slides.length) return;
-    const s = d.slides.find(x => !x.hidden) || d.slides[0], v = createDeckView(el, {mediaURL: opMediaURL, logoId: pdLogoId()}); v.render(pdResolve(d, s), s.id); PD_CARD_VIEWS.push(v); });
+    const s = d.slides.find(x => !x.hidden) || d.slides[0], v = createDeckView(el, {mediaURL: opMediaURL, logoId: pdLogoId(), still: true}); v.render(pdResolve(d, s), s.id); PD_CARD_VIEWS.push(v); });
   M.querySelectorAll('[data-pdes]').forEach(b => b.onclick = () => openPresDesigner(b.dataset.pdes));
   M.querySelectorAll('[data-pconv]').forEach(b => b.onclick = () => pdConvertUI(b.dataset.pconv));
   M.querySelectorAll('[data-pdmore]').forEach(b => b.onclick = () => pdCardMenu(b.dataset.pdmore));
@@ -59,7 +59,7 @@ function pdStripThumbs(grid, slides){
   if (PD_STRIP.io) { PD_STRIP.io.disconnect(); PD_STRIP.io = null; }
   if (!grid || !slides || !slides.some(s => s.vis)) return;
   const draw = el => { const sl = slides[+el.closest('.slide').dataset.i]; if (!sl || !sl.vis || PD_STRIP.views.has(el)) return;
-    const v = createDeckView(el, {mediaURL: opMediaURL, logoId: pdLogoId()}); v.render(sl.vis, sl.id || ''); PD_STRIP.views.set(el, v); };
+    const v = createDeckView(el, {mediaURL: opMediaURL, logoId: pdLogoId(), still: true}); v.render(sl.vis, sl.id || ''); PD_STRIP.views.set(el, v); };
   const drop = el => { const v = PD_STRIP.views.get(el); if (v) { v.destroy(); PD_STRIP.views.delete(el); } };
   PD_STRIP.io = new IntersectionObserver(es => { for (const e of es) (e.isIntersecting ? draw : drop)(e.target); }, {root: null, rootMargin: '200px'});
   grid.querySelectorAll('.slide .vis').forEach(el => { el.textContent = ''; el.style.position = 'relative'; el.style.background = '#000'; PD_STRIP.io.observe(el); });

@@ -99,10 +99,10 @@ end-to-end suite passes; then it is committed and this file updated.
 - [x] Checks: missing media, formats, fonts, audio, displays, OBS, cameras, storage, backup, unpublished changes, performance
 
 ### 1.44.0 Presentation Designer
-- [ ] Fade, slide and zoom in and out · [ ] length and delay · [ ] order · [ ] preview
-- [ ] Crop · [ ] image adjustments · [ ] groups · [ ] shape presets · [ ] tables · [ ] charts · [ ] format several · [ ] align and distribute
-- [ ] Overflow warnings · [ ] text fitting · [ ] shortcuts · [ ] thumbnails
-- [ ] Templates: Worship, Sermon, Announcements, Communion, Baptism, Funeral, Wedding, Christmas, Easter, Youth, Children, Missions, Offering, Special event
+- [x] Fade, slide and zoom in and out · [x] length and delay · [x] order · [x] preview
+- [x] Crop · [x] image adjustments · [x] groups · [x] shape presets · [x] tables · [x] charts · [x] format several · [x] align and distribute
+- [x] Overflow warnings · [x] text fitting · [x] shortcuts · [x] thumbnails
+- [x] Templates: Worship, Sermon, Announcements, Communion, Baptism, Funeral, Wedding, Christmas, Easter, Youth, Children, Missions, Offering, Special event
 
 ### 1.45.0 Volunteers and accessibility
 - [ ] Workspace, large controls, current and next, quick buttons, touch, permissions, emergency controls, live status
@@ -149,4 +149,6 @@ i7-13700T, 32 GB, Intel UHD 770; `node tests/stress.mjs --minutes 60 --outputs 6
 
 1.41.0 is written; its own end-to-end tests and all unit tests pass (whole suite: see section 8). 1.42.0 is
 written the same way (`app/js/audio/`, `video/sound.js`). 1.43.0 is written
-(`app/js/planning/`, `app/js/rehearsal/`, `features/readiness.js`). Next: 1.44.0.
+(`app/js/planning/`, `app/js/rehearsal/`, `features/readiness.js`). 1.44.0 is written
+(`presentations/draw.js`, `designer-tools.js`, the stage's hold for what goes out). Next: 1.45.0. The rows of
+`RELEASE_CHECKLIST.md` for 1.41 to 1.46 are written together in the last phase.

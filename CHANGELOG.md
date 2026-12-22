@@ -4,6 +4,28 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.44.0: More for the Presentation Designer (part of 1.46.0; not released on its own)
+
+**New**
+- **Animations:** elements fade, slide or zoom in and out, with length, delay and order, and **▶ Play** on the canvas.
+  Black, Clear, Privacy and songs never wait for them.
+- **Tables and charts** (columns, bars, lines, ring, goal), typed or pasted from a spreadsheet.
+- **Pictures:** crop, flip, brightness, contrast, colour, blur, black and white. The file itself is not changed.
+- **◇ Shapes:** 16 more, and **My elements** to use your own groups again in any presentation.
+- **Several elements at once:** fonts, colours, sizes and animations together; line up with each other or the slide;
+  equal gaps; same width or height; copy a look.
+- **Words that don't fit** are marked on the canvas, in the layers and in *Check before Sunday*. Words can also grow to
+  fill their box. More keyboard shortcuts.
+- **Templates:** Wedding, Special event and Church report are new; most others now have several slides.
+- New guide: [Animations, tables, charts and pictures](docs/PRESENTATION_ANIMATIONS.md).
+
+A presentation that uses these needs 1.44 or newer; older versions say so. Others still open in older versions.
+
+**Fixed**
+- *↕ Middle* for several elements did nothing.
+- Number fields and sliders on the right lost the cursor after each key.
+- The little slide pictures were not redrawn after a change to a master or the slide size.
+
 ## 1.43.0: Planning and rehearsing a service (part of 1.46.0; not released on its own)
 
 **New**

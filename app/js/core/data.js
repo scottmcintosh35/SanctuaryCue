@@ -129,7 +129,7 @@ function migrate(d){
   d.people = peopleClean(d.people); d.recur = recurClean(d.recur); for (const s of [...d.services, ...d.svcTemplates]) planCleanService(s);   // 1.43: planning
   // 1.41: the livestream's graphics, speakers, timed lower thirds, output presets, and the OBS rules, checked
   { const st = d.settings; if (st.mix !== undefined) st.mix = mixClean(st.mix); d.mixPresets = mixCleanPresets(d.mixPresets);   // 1.42: the sound mixer
-    st.sg = sgClean(st.sg); d.sgSpeakers = sgCleanSpeakers(d.sgSpeakers); d.sgPresets = sgCleanPresets(d.sgPresets);
+    st.sg = sgClean(st.sg); d.sgSpeakers = sgCleanSpeakers(d.sgSpeakers); d.sgPresets = sgCleanPresets(d.sgPresets); d.pdParts = pdCleanParts(d.pdParts);
     if (st.obs !== undefined) { const o = obsClean(st.obs); if (o) st.obs = o; else delete st.obs; }
     for (const s of d.services) if (s && s.ltCues !== undefined) { s.ltCues = ltCuesClean(s.ltCues); if (!s.ltCues.length) delete s.ltCues; }
     if (!st.sgBoxV1) { st.sgBoxV1 = true; if (!(st.obs && st.obs.on) && !st.streamFull) { const p = st.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('strm')) p.hidden.push('strm'); } } }   // the Livestream box starts hidden for churches that don't stream

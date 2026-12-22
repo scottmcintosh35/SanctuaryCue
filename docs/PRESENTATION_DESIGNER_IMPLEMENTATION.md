@@ -100,7 +100,7 @@ A 500-slide deck with drafts and a version history would not fit. So, as Bibles 
 `model.js` (data, checks, migration) · `resolve.js` (masters and placeholders → what is drawn) · `store.js`
 (IndexedDB, drafts, versions, recovery) · `designer.js` (window, state, keyboard, actions) · `slides-panel.js`
 (thumbnails: lazy, virtualised, drag to reorder, multi-select, sections, hidden) · `props-panel.js` (element, slide,
-background, layers, transition, timing, notes) · `richtext.js` (the text editor) · `templates.js` (20 original
+background, layers, transition, timing, notes) · `richtext.js` (the text editor) · `templates.js` (23 original
 templates) · `exchange.js` (import and export) · `library.js` (the Presentations library changes) · CSS in
 `app/css/presentations.css`. The shared canvas controller moves to `layouts/canvas-control.js`.
 

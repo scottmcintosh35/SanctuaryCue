@@ -9,7 +9,8 @@ function pdThumbsDrop(){ for (const t of PD_THUMBS.values()) t.view && t.view.de
 const pdThumbVis = p => (PD.mode === 'masters' ? {canvas: PD.deck.canvas, background: p.background || pdCleanBg({kind: 'color', color: '#000000'}), elements: p.elements.filter(e => !e.hidden)} : pdResolve(PD.deck, p));
 function pdThumb(id){
   const t = PD_THUMBS.get(id); if (!t || !t.view) return;
-  const p = pdPageList().find(x => x.id === id); if (!p || t.key === p) return; t.key = p;
+  // drawn again when the slide, the masters, the size or the animations setting changed (1.44: not only the slide)
+  const p = pdPageList().find(x => x.id === id), D = PD.deck; if (!p || (t.key === p && t.masters === D.masters && t.canvas === D.canvas)) return; t.key = p; t.masters = D.masters; t.canvas = D.canvas;
   t.view.render(pdThumbVis(p), id);
 }
 function pdScrollThumb(id){ const n = $(`#pdSlides [data-sl="${CSS.escape(id)}"]`); if (n) n.scrollIntoView({block: 'nearest'}); }
@@ -22,14 +23,14 @@ function pdSlidesPanel(){
         <span class="grow"></span><button class="sm" id="pdDupS" title="Duplicate (Ctrl+D)">⧉</button><button class="sm" id="pdHidS" title="Hide or show on the screens">👁</button><button class="sm" id="pdDelS" title="Delete (Delete)">✕</button></div>
       <div class="muted pdCount">${list.length} slide${list.length === 1 ? '' : 's'}${sel.size > 1 ? ` · ${sel.size} selected` : ''}</div>`;
   // the list itself is drawn again only when its slides or order change (thumbnails update one by one)
-  const sig = JSON.stringify([PD.mode, list.map(s => [s.id, s.hidden, s.section, s.title, s.name])]);
+  const sig = JSON.stringify([PD.mode, PD.deck.canvas, list.map(s => [s.id, s.hidden, s.section, s.title, s.name])]);
   if (box.dataset.sig !== sig) { box.dataset.sig = sig; pdThumbsDrop();
     let lastSec = null;
     box.innerHTML = list.map((s, i) => { const sec = !masters && s.section && s.section !== lastSec ? `<div class="pdSec" data-sec="${i}">${esc(s.section)}</div>` : ''; if (!masters) lastSec = s.section || lastSec;
       return `${sec}<div class="pdSl${s.hidden ? ' hid' : ''}" data-sl="${s.id}" draggable="true" role="option" tabindex="-1"><span class="pdSlN">${i + 1}</span><div class="pdSlTh" style="aspect-ratio:${PD.deck.canvas.w}/${PD.deck.canvas.h}"></div>
         <span class="pdSlT" title="${esc(masters ? s.name : s.title || '')}">${esc(masters ? s.name : s.title || '')}${s.hidden ? ' · hidden' : ''}</span></div>`; }).join('');
     PD_IO = new IntersectionObserver(ents => { for (const en of ents) { const id = en.target.dataset.sl, t = PD_THUMBS.get(id);
-      if (en.isIntersecting && !t) { const v = createDeckView($('.pdSlTh', en.target), {mediaURL: opMediaURL, logoId: pdLogoId()}); PD_THUMBS.set(id, {view: v, key: null}); pdThumb(id); }
+      if (en.isIntersecting && !t) { const v = createDeckView($('.pdSlTh', en.target), {mediaURL: opMediaURL, logoId: pdLogoId(), still: true}); PD_THUMBS.set(id, {view: v, key: null}); pdThumb(id); }
       else if (!en.isIntersecting && t) { t.view.destroy(); PD_THUMBS.delete(id); } } }, {root: box, rootMargin: '300px 0px'});
     box.querySelectorAll('[data-sl]').forEach(n => PD_IO.observe(n));
   }
@@ -74,16 +75,16 @@ const PD_FONTS = [['', 'Theme font'], ['"Segoe UI", Arial, sans-serif', 'Segoe U
 function pdFontOpts(v){ const l = [...PD_FONTS]; for (const f of [PD.deck.defaults.fonts.head, PD.deck.defaults.fonts.body, v]) if (f && !l.some(x => x[0] === f)) l.push([f, f.split(',')[0].replace(/"/g, '')]);
   if (typeof db !== 'undefined' && Array.isArray(db.fonts)) for (const f of db.fonts) { const n = typeof f === 'string' ? f : f && f.family; if (n && !l.some(x => x[0] === `"${n}"`)) l.push([`"${n}"`, n]); }
   return l; }
-function pdBoxForm(b){
-  return `<div class="pdGrp"><b>Text</b>
+function pdBoxForm(b, more = ''){
+  return `<div class="pdGrp"><b>Text${more}</b>
     ${pdRow('Font', pdSel('box.font', b.font || '', pdFontOpts(b.font)))}
     <div class="pdTwo">${pdRow('Size', pdNum('box.size', b.size, 8, 600))}${pdRow('Colour', pdColor('box.color', b.color))}</div>
     <div class="pdBtns"><button class="sm${b.bold ? ' on' : ''}" data-tog="box.bold" title="Bold"><b>B</b></button><button class="sm${b.italic ? ' on' : ''}" data-tog="box.italic" title="Italic"><i>I</i></button>
       ${['left', 'center', 'right', 'justify'].map(a => `<button class="sm${b.align === a ? ' on' : ''}" data-set="box.align" data-v="${a}" title="Align ${a}">${{left: '⯇', center: '≡', right: '⯈', justify: '☰'}[a]}</button>`).join('')}
       ${['top', 'middle', 'bottom'].map(a => `<button class="sm${b.valign === a ? ' on' : ''}" data-set="box.valign" data-v="${a}" title="${a}">${{top: '⤒', middle: '⇕', bottom: '⤓'}[a]}</button>`).join('')}</div>
-    <div class="pdTwo">${pdRow('Letters', pdSel('box.case', b.case, [['none', 'As typed'], ['upper', 'CAPITALS'], ['lower', 'lower case']]))}${pdRow('Fit', pdSel('box.fit', b.fit, [['shrink', 'Shrink to fit'], ['none', 'Fixed size']]))}</div>
+    <div class="pdTwo">${pdRow('Letters', pdSel('box.case', b.case, [['none', 'As typed'], ['upper', 'CAPITALS'], ['lower', 'lower case']]))}${pdRow('Fit', pdSel('box.fit', b.fit, [['shrink', 'Shrink to fit'], ['grow', 'Fill the box'], ['none', 'Fixed size']]))}</div>
     <div class="pdTwo">${pdRow('Line spacing', pdNum('box.line', b.line, 0.5, 4, 0.05))}${pdRow('Letter spacing', pdNum('box.letter', b.letter, -20, 100))}</div>
-    <div class="pdTwo">${pdRow('Padding', pdNum('box.padding', b.padding, 0, 400))}${pdRow('Smallest', pdNum('box.minSize', b.minSize, 8, 600), 'Shrinking stops at this size')}</div>
+    <div class="pdTwo">${pdRow('Padding', pdNum('box.padding', b.padding, 0, 400))}${pdRow('Smallest', pdNum('box.minSize', b.minSize, 8, 600), 'Shrinking stops at this size')}</div>${b.fit === 'grow' ? pdRow('Largest', pdNum('box.maxSize', b.maxSize, 8, 600), 'Growing stops at this size') : ''}
     <div class="pdTwo">${pdChk('box.shadow', b.shadow, 'Shadow')}${pdRow('Outline', pdNum('box.outline', b.outline, 0, 20))}</div>
     ${+b.outline ? pdRow('Outline colour', pdColor('box.outlineColor', b.outlineColor, '#000000')) : ''}
     <div class="pdTwo">${pdRow('Box', `<span class="row" style="gap:4px">${pdChk('box.hasFill', !!b.fill, '')}${pdColor('box.fill', b.fill, '#000000')}</span>`)}${pdRow('Box opacity', pdNum('box.fillOpacity', b.fillOpacity, 0, 1, 0.05))}</div>
@@ -119,11 +120,9 @@ function pdProps(){
       <div class="pdGrp"><b>Transition and timing</b>
         ${pdRow('Transition', pdSel('tr.mode', tr ? tr.mode : '', PD_TRANSITIONS))}
         ${tr && tr.mode !== 'cut' ? pdRow('Length (ms)', pdNum('tr.ms', tr.ms, 0, PD_LIMITS.ms, 50)) : ''}
-        ${pdRow('Advance after (seconds)', `<input type="number" data-k="adv" min="0" max="${PD_LIMITS.auto}" value="${adv ? adv.auto : ''}" placeholder="Presentation: ${+PD.deck.defaults.auto || 'by hand'}">`, 'Empty: the presentation\'s timing. 0: by hand.')}</div>`;
+        ${pdRow('Advance after (seconds)', `<input type="number" data-k="adv" min="0" max="${PD_LIMITS.auto}" value="${adv ? adv.auto : ''}" placeholder="Presentation: ${+PD.deck.defaults.auto || 'by hand'}">`, 'Empty: the presentation\'s timing. 0: by hand.')}</div>${pdAnimOrderForm()}`;
   } else if (sel.length > 1) {
-    P.innerHTML = `<div class="pdGrp"><b>${sel.length} elements</b>
-      <div class="ldBtnGrid">${[['left', '⇤ Left'], ['hcenter', '↔ Centre'], ['right', '⇥ Right'], ['top', '⤒ Top'], ['vcenter', '↕ Middle'], ['bottom', '⤓ Bottom'], ['h', '⇹ Spread across'], ['v', '⇳ Spread down']].map(([a, n]) => `<button class="sm" data-align="${a}">${n}</button>`).join('')}</div>
-      <div class="ldBtnGrid"><button class="sm" data-act="group">Group (Ctrl+G)</button><button class="sm" data-act="ungroup">Ungroup</button><button class="sm" data-act="dup">Duplicate</button><button class="sm" data-act="del">Delete</button></div></div>`;
+    P.innerHTML = pdMultiForm(sel);
   } else {
     const e = sel[0], T = PD_TYPES[e.type], ro = e.master;
     let f = '';
@@ -135,8 +134,10 @@ function pdProps(){
       ${pdRow('Fit', pdSel('fit', e.fit, [['cover', 'Fill (crop)'], ['contain', 'Fit (whole)'], ['fill', 'Stretch']]))}
       <div class="pdTwo">${pdRow('Corners', pdNum('radius', e.radius, 0, 2000))}${pdRow('Border', pdNum('border', e.border, 0, 60))}</div>${+e.border ? pdRow('Border colour', pdColor('borderColor', e.borderColor)) : ''}
       <div class="pdTwo">${pdRow('Focus across', pdNum('focusX', e.focusX, 0, 100))}${pdRow('Focus down', pdNum('focusY', e.focusY, 0, 100))}</div>
-      ${e.type === 'video' ? pdChk('loop', e.loop !== false, 'Loop') : ''}`;
-    if (e.type === 'shape') f += pdRow('Shape', pdSel('shape', e.shape, [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow']]))
+      ${e.type === 'video' ? pdChk('loop', e.loop !== false, 'Loop') : ''}${pdPictureForm(e)}`;
+    if (e.type === 'table') f += pdTableForm(e);
+    if (e.type === 'chart') f += pdChartForm(e);
+    if (e.type === 'shape') f += pdRow('Shape', pdSel('shape', e.shape, PD_SHAPES.map(s => [s, PD_SHAPE_NAMES[s]])))
       + (e.shape === 'line' || e.shape === 'arrow' ? '' : `<div class="pdTwo">${pdRow('Fill', `<span class="row" style="gap:4px">${pdChk('hasFill', !!e.fill, '')}${pdColor('fill', e.fill, '#d9a441')}</span>`)}${pdRow('Fill opacity', pdNum('fillOpacity', e.fillOpacity, 0, 1, 0.05))}</div>`)
       + `<div class="pdTwo">${pdRow(e.shape === 'line' || e.shape === 'arrow' ? 'Colour' : 'Outline', pdColor('stroke', e.stroke))}${pdRow('Thickness', pdNum('strokeWidth', e.strokeWidth, 0, 60))}</div>`
       + (e.shape === 'rect' ? pdRow('Corners', pdNum('radius', e.radius, 0, 2000)) : '') + (e.shape === 'arrow' ? `<div class="pdTwo">${pdChk('arrowStart', e.arrowStart, 'Head at the start')}${pdChk('arrowEnd', e.arrowEnd !== false, 'Head at the end')}</div>` : '');
@@ -150,18 +151,20 @@ function pdProps(){
     P.innerHTML = `<div class="pdGrp"><b>${esc(T.n)}${e.ph ? ` <span class="ldBadge" title="Its place and look come from the master; its words are this slide's">${esc(e.ph)} placeholder</span>` : ''}${ro ? ' <span class="ldBadge">from the master</span>' : ''}</b>
         ${ro ? '<p class="muted">On every slide with this master: change it in Masters.</p>' : ''}
         ${!ro ? `<div class="ldGeo">${['x', 'y', 'rot'].map(k => pdRow(k === 'rot' ? '↻°' : k.toUpperCase(), pdNum(k, Math.round(e[k] || 0), -20000, 20000))).join('')}${['w', 'h'].map(k => pdRow(k.toUpperCase(), pdNum(k, Math.round(e[k]), 4, 20000))).join('')}${pdRow('Opacity', pdNum('opacity', e.opacity ?? 1, 0, 1, 0.05))}</div>
-        <div class="pdTwo">${pdChk('locked', e.locked, 'Locked')}${pdChk('hidden', e.hidden, 'Hidden')}</div>${pdChk('aspect', e.aspect, 'Keep proportions when resizing')}` : ''}</div>
+        <div class="pdTwo">${pdChk('locked', e.locked, 'Locked')}${pdChk('hidden', e.hidden, 'Hidden')}</div>${pdChk('aspect', e.aspect, 'Keep proportions when resizing')}
+          <div class="pdBtns" title="Put it at an edge or in the middle of the slide">${[['left', '⇤'], ['hcenter', '↔'], ['right', '⇥'], ['top', '⤒'], ['vmiddle', '↕'], ['bottom', '⤓']].map(([a, i]) => `<button class="sm" data-align="${a}" aria-label="To the slide's ${{hcenter: 'centre', vmiddle: 'middle'}[a] || a}">${i}</button>`).join('')}</div>` : ''}</div>
       ${!ro ? `<div class="pdGrp">${f}</div>${PD_BOXED.has(e.type) && e.type !== 'logo' ? pdBoxForm(e.box || {}) : ''}
-      <div class="ldBtnGrid"><button class="sm" data-z="front">⇈ To front</button><button class="sm" data-z="back">⇊ To back</button><button class="sm" data-act="dup">Duplicate</button><button class="sm" data-act="del">${e.ph && !masters ? 'Remove' : 'Delete'}</button>
+      ${T.text && e.type !== 'countdown' && e.type !== 'clock' ? `<div class="pdGrp"><div class="warn" id="pdOverW" ${(PD.over || []).includes(e.id) ? '' : 'hidden'}>⚠ These words don't fit, even at their smallest size.</div><button class="sm" data-act="fitbox" title="As tall as the words need at their full size">⇕ Fit the box to the words</button></div>` : ''}${pdAnimForm([e])}
+      <div class="ldBtnGrid"><button class="sm" data-z="front">⇈ To front</button><button class="sm" data-z="back">⇊ To back</button><button class="sm" data-act="dup">Duplicate</button><button class="sm" data-act="del">${e.ph && !masters ? 'Remove' : 'Delete'}</button><button class="sm" data-act="keep" title="Use it again in any presentation">☆ Keep in My elements…</button>
         ${e.ph && !masters ? '<button class="sm" data-act="reset" title="Its place and look as on the master again">↺ Reset to master</button>' : ''}</div>` : ''}`;
   }
   pdWireProps(P, sel);
 }
 function pdWireProps(P, sel){
-  const ids = sel.map(e => e.id), val = x => x.type === 'checkbox' ? x.checked : x.type === 'number' ? (x.value === '' ? '' : +x.value) : x.value;
+  const all = sel.map(e => e.id), val = x => x.type === 'checkbox' ? x.checked : x.type === 'number' || x.type === 'range' ? (x.value === '' ? '' : +x.value) : x.value;
   const setPath = (o, path, v) => { const ks = path.split('.'); let t = o; for (const k of ks.slice(0, -1)) t = t[k] = t[k] && typeof t[k] === 'object' ? t[k] : {}; t[ks[ks.length - 1]] = v; };
   P.querySelectorAll('[data-k]').forEach(x => {
-    const k = x.dataset.k, live = x.type === 'color' || x.type === 'number' || x.tagName === 'INPUT' && x.type !== 'checkbox';
+    const k = x.dataset.k, ids = pdFor(k, sel).map(e => e.id), live = x.type === 'color' || x.type === 'number' || x.tagName === 'INPUT' && x.type !== 'checkbox';
     const apply = () => { const v = val(x);
       if (k.startsWith('page.')) { const f = k.slice(5); return pdChangePage(p => { p[f] = f === 'hidden' ? !!v : v; }, 'page-' + f, {keepPanels: x.type !== 'checkbox' && f !== 'masterId'}); }
       if (k === 'addph') { if (!v) return; const m = pdPage(), C = PD.deck.canvas, f = PD.deck.defaults.fonts, id = slNewId('e', pdAllIds(PD.deck));
@@ -174,20 +177,30 @@ function pdWireProps(P, sel){
       if (k.startsWith('tr.')) return pdChangePage(p => { const f = k.slice(3); if (f === 'mode') p.transition = v ? {mode: v, ms: (p.transition && p.transition.ms) || PD.deck.defaults.transition.ms || 600} : null; else if (p.transition) p.transition.ms = v; }, 'tr', {keepPanels: k !== 'tr.mode'});
       if (k === 'adv') return pdChangePage(p => { p.advance = v === '' ? null : {auto: +v}; }, 'adv', {keepPanels: true});
       if (k === 'box.hasFill') return pdSetEl(ids, e => { e.box.fill = v ? e.box.fill || '#000000' : ''; }, 'fill');
+      if (k.startsWith('has.')) { const f = k.slice(4); return pdSetEl(ids, e => { e[f] = v ? e[f] || P.querySelector(`[data-k="${f}"]`).value : ''; }, 'fill'); }
       if (k === 'hasFill') return pdSetEl(ids, e => { e.fill = v ? e.fill || '#d9a441' : ''; }, 'fill');
-      pdSetEl(ids, e => { setPath(e, k, v === '' ? undefined : v); }, 'prop-' + k);
+      pdSetEl(ids, e => { setPath(e, k, v === '' ? undefined : v); }, 'prop-' + k, {keepPanels: live});   // while typing or dragging, the field stays as it is (1.44)
       if (x.tagName === 'SELECT' || x.type === 'checkbox') pdPanels();
     };
     if (live) x.oninput = apply; else x.onchange = apply;
     if (live && x.tagName === 'INPUT') x.onchange = () => pdPanels();
   });
-  P.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const k = b.dataset.tog; pdSetEl(ids, e => { setPath(e, k, !k.split('.').reduce((o, f) => o && o[f], e)); }, 'tog'); });
-  P.querySelectorAll('[data-set]').forEach(b => b.onclick = () => pdSetEl(ids, e => { setPath(e, b.dataset.set, b.dataset.v); }, 'set'));
+  const get = (e, k) => k.split('.').reduce((o, f) => o && o[f], e);   // several: all of them become what the first one was not
+  P.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const k = b.dataset.tog, l = pdFor(k, sel), v = l.length && !get(l[0], k); pdSetEl(l.map(e => e.id), e => { setPath(e, k, v); }, 'tog'); });
+  P.querySelectorAll('[data-an]').forEach(x => x.onchange = () => { if (x.type === 'number' && x.value === '') return pdPanels(); pdSetAnim(all, x.dataset.an, x.type === 'number' ? +x.value : x.value); });
+  P.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { PD.sel = [b.dataset.as]; pdPanels(); pdDrawOverlay(); }); P.querySelectorAll('[data-aw]').forEach(b => b.onclick = () => pdAnimWith(+b.dataset.aw));
+  P.querySelectorAll('[data-au]').forEach(b => b.onclick = () => pdAnimMove(+b.dataset.au, +b.dataset.au - 1)); P.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => pdAnimMove(+b.dataset.ad, +b.dataset.ad + 1));
+  P.querySelectorAll('[data-same]').forEach(b => b.onclick = () => pdSameSize(b.dataset.same)); { const t = P.querySelector('#pdAlTo'); if (t) t.onchange = () => { PD.alignTo = t.value; }; }
+  P.querySelectorAll('[data-cw]').forEach(x => x.onchange = () => pdSetEl(all, e => { e.colW[+x.dataset.cw] = +x.value || 1; }, 'colw')); P.querySelectorAll('[data-ser]').forEach(x => x.oninput = () => pdSetEl(all, e => { e.data.series[+x.dataset.ser].color = x.value; }, 'ser' + x.dataset.ser));
+  { const g = P.querySelector('[data-goalv]'), l = P.querySelector('[data-goall]'); if (g) g.onchange = () => pdSetEl(all, e => { e.data.series[0].values[0] = +g.value || 0; }, 'goalv'); if (l) l.onchange = () => pdSetEl(all, e => { e.data.labels[0] = l.value; }, 'goall'); }
+  P.querySelectorAll('[data-set]').forEach(b => b.onclick = () => pdSetEl(pdFor(b.dataset.set, sel).map(e => e.id), e => { setPath(e, b.dataset.set, b.dataset.v); }, 'set'));
   P.querySelectorAll('[data-align]').forEach(b => b.onclick = () => pdAlign(b.dataset.align));
   P.querySelectorAll('[data-z]').forEach(b => b.onclick = () => pdZ(b.dataset.z));
-  P.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { const a = b.dataset.act;
+  P.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { const a = b.dataset.act, ids = all;
     if (a === 'del') return pdDeleteSel(); if (a === 'dup') return pdDuplicateSel(); if (a === 'group') return pdGroup(true); if (a === 'ungroup') return pdGroup(false);
     if (a === 'edit') return pdRichStart(ids[0]); if (a === 'media') return pdPickMedia(sel[0].type, ids[0]);
+    if (a === 'play') return pdPlayAnim(); if (a === 'keep') return pdKeepPart(); if (a === 'crop') return pdCropUI(ids[0]); if (a === 'fitbox') return pdFitBox(ids[0]); if (a === 'cells') return pdEditSel(ids[0]);
+    if (a === 'noadj') return pdSetEl(ids, e => { e.adj = null; }, 'noadj'); if (a === 'serdef') return pdSetEl(ids, e => { e.data.series.forEach(s => { s.color = ''; }); }, 'serdef');
     if (a === 'reset') return pdChangePage(p => { const e = p.elements.find(x => x.id === ids[0]); if (e) e.ov = {}; }, 'reset');
     if (a === 'bgmedia') { const kind = (pdPage().background || {}).kind === 'video' ? 'video' : 'image', m = await pdMediaPicker(kind); if (m) pdChangePage(p => { p.background = {...(p.background || pdResolved().background), mediaId: m.id}; }, 'bgmedia'); return; }
     if (a === 'verse') return pdFillVerse(ids[0]);
@@ -205,7 +218,7 @@ async function pdFillVerse(id){
 function pdLayers(){
   const L = $('#pdLayers'); if (!L || !PD) return; const els = (pdResolved()?.elements || []).slice().reverse();
   L.innerHTML = els.map(e => `<div class="ldLayer${PD.sel.includes(e.id) ? ' on' : ''}${e.hidden ? ' hid' : ''}" data-lid="${e.id}" role="option" aria-selected="${PD.sel.includes(e.id)}" tabindex="0">
-      <span class="grow ldLname">${e.master ? '▣ ' : ''}${e.group ? '⧉ ' : ''}${esc(e.name || PD_TYPES[e.type].n)}${e.ph ? ' <span class="muted">(' + esc(e.ph) + ')</span>' : ''}</span>
+      <span class="grow ldLname">${e.master ? '▣ ' : ''}${e.group ? '⧉ ' : ''}${(PD.over || []).includes(e.id) ? '<span title="These words don\'t fit">⚠ </span>' : ''}${esc(pdElName(e))}${e.anim ? ` <span class="muted" title="${esc(pdAnimText(e.anim))}">✧${e.anim.order}</span>` : ''}${e.ph ? ' <span class="muted">(' + esc(e.ph) + ')</span>' : ''}</span>
       ${e.master ? '' : `<button class="ldIco" data-lh="${e.id}" title="${e.hidden ? 'Show' : 'Hide'}">${e.hidden ? '◌' : '👁'}</button><button class="ldIco" data-ll="${e.id}" title="${e.locked ? 'Unlock' : 'Lock'}">${e.locked ? '🔒' : '🔓'}</button>`}</div>`).join('') || '<p class="muted">Nothing on this slide yet: add text, pictures or shapes from the toolbar.</p>';
   L.querySelectorAll('[data-lid]').forEach(n => n.onclick = ev => { if (ev.target.closest('button')) return; const id = n.dataset.lid; if (pdEl(id)?.master) return;
     PD.sel = ev.shiftKey || ev.ctrlKey ? (PD.sel.includes(id) ? PD.sel.filter(x => x !== id) : [...PD.sel, id]) : [id]; pdPanels(); pdDrawOverlay(); });

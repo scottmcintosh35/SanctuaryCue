@@ -8,14 +8,14 @@ const src = f => fs.readFileSync(new URL('../../app/js/' + f, import.meta.url), 
 vm.runInContext(['layouts/model.js', 'presentations/model.js'].map(src).join('\n') + `
 ;globalThis.M = {PD_LIMITS, PD_TYPES, PD_SCHEMA, PD_FORMAT, pdClean, pdCleanEl, pdCleanDoc, pdDocFromText, pdDocText, pdNewDeck, pdResolve, pdSlideText, pdLiveSlides,
   pdMediaIds, pdFonts, pdDuplicateSlides, pdMoveSlides, pdDeleteSlides, pdFromTextPres, pdFromPptPres, pdCleanEntry, pdTags, pdTrMs, pdTrMode, pdPrune,
-  pdSlideFromMaster, pdAllIds, pdRecordProblem, pdSameDeck, pdCheckDecks, pdProblemText, mediaIdsIn, mediaRemap};`, ctx);
+  pdSlideFromMaster, pdAllIds, pdRecordProblem, pdSameDeck, pdCheckDecks, pdProblemText, mediaIdsIn, mediaRemap, pdAnimPlan, pdCleanAnim, pdCleanCrop, pdCleanAdj, pdCleanCells, pdCleanData, pdCleanParts, pdPartFrom, pdPartEls, pdChartText, pdTableText};`, ctx);
 const M = ctx.M;
 const plain = v => JSON.parse(JSON.stringify(v));
 const deq = (a, b, m) => assert.deepEqual(plain(a), plain(b), ...(m ? [m] : []));
 const deck = (slides, more = {}) => M.pdClean({ id: 'd1', title: 'T', canvas: { w: 1920, h: 1080 }, masters: [], slides, ...more });
 
 test('every element type is cleaned with defaults; unknown types and fields are dropped', () => {
-  assert.equal(Object.keys(M.PD_TYPES).length, 11);
+  assert.equal(Object.keys(M.PD_TYPES).length, 13);
   for (const t of Object.keys(M.PD_TYPES)) {
     const e = M.pdCleanEl({ type: t, x: 1, y: 2, w: 30, h: 40, evil: '<script>', onclick: 'x()', box: { size: 99999, evil: 1 } });
     assert.ok(e, t); assert.equal(e.evil, undefined); assert.equal(e.onclick, undefined);
@@ -44,7 +44,7 @@ test('a deck: limits on slides, elements, masters; ids made unique; newer schema
   assert.equal(new Set(many.slides.map(s => s.id)).size, many.slides.length);
   const dup = M.pdClean({ slides: [{ id: 'saaaaaaa' }, { id: 'saaaaaaa' }, { id: 'BAD ID' }] });
   assert.equal(new Set(dup.slides.map(s => s.id)).size, 3); assert.equal(dup.slides[0].id, 'saaaaaaa');
-  assert.equal(M.pdClean({ schema: 2, slides: [] }), null, 'made by a newer version');
+  assert.equal(M.pdClean({ schema: 3, slides: [] }), null, 'made by a newer version');
   assert.equal(M.pdClean({ format: 'something-else' }), null);
   assert.equal(M.pdClean([]), null); assert.equal(M.pdClean('x'), null);
   assert.equal(M.pdClean({}).slides.length, 1, 'a deck always has a slide');
@@ -154,4 +154,39 @@ test('1.39.2: media ids are found and changed wherever they are, and nothing els
   const o = { items: [{ mediaId: 'a', bgMediaId: 'b' }, { audioId: 'c', title: 'a' }], playlist: { mediaIds: ['a', 'd'] }, bg: { kind: 'image', mediaId: 'a' }, brand: { logoMediaId: 'e' }, id: 'a', mediaIdX: 'z', none: null, empty: { mediaId: '' } };
   deq([...M.mediaIdsIn(o)].sort(), ['a', 'b', 'c', 'd', 'e']);
   deq(M.mediaRemap(o, new Map([['a', 'N'], ['c', 'M']])), { items: [{ mediaId: 'N', bgMediaId: 'b' }, { audioId: 'M', title: 'a' }], playlist: { mediaIds: ['N', 'd'] }, bg: { kind: 'image', mediaId: 'N' }, brand: { logoMediaId: 'e' }, id: 'a', mediaIdX: 'z', none: null, empty: { mediaId: '' } });
+});
+
+// 1.44
+test('1.44: a deck is schema 2 only when it uses something new, and what older decks have is unchanged', () => {
+  const old = deck([{ elements: [{ type: 'rich', doc: M.pdDocFromText('Hi') }, { type: 'shape', shape: 'ellipse' }, { type: 'image', mediaId: 'm1' }] }]);
+  assert.equal(old.schema, 1); for (const e of old.slides[0].elements) for (const k of ['anim', 'crop', 'adj']) assert.equal(k in e, false, k);
+  for (const e of [{ type: 'table' }, { type: 'chart' }, { type: 'shape', shape: 'heart' }, { type: 'image', crop: { l: 10 } }, { type: 'image', adj: { gray: 1 } }, { type: 'rich', box: { fit: 'grow' } }, { type: 'rich', anim: { in: { kind: 'fade' } } }])
+    assert.equal(deck([{ elements: [e] }]).schema, 2, JSON.stringify(e));
+  assert.equal(deck([{ elements: [{ type: 'image', crop: { l: 0 }, adj: { brightness: 1 }, anim: { in: { kind: 'spin' } } }] }]).schema, 1, 'nothing that changes anything');
+  const twice = deck([{ elements: [{ type: 'table', cells: [['a']] }] }]); deq(M.pdClean(plain(twice)), twice, 'cleaning again changes nothing');
+});
+test('1.44: movement: checked, in turn by order, together when the order is the same; a placeholder takes its master\'s unless the slide has its own; it can be switched off for a deck', () => {
+  deq(M.pdCleanAnim({ in: { kind: 'slide', dir: 'sideways', ms: 1e9, delay: -5 }, out: { kind: 'evil' }, order: 999 }), { in: { kind: 'slide', dir: 'left', ms: 5000, delay: 0 }, order: 50 });
+  for (const x of [null, 1, {}, { in: 'fade' }, { order: 2 }]) assert.equal(M.pdCleanAnim(x), null);
+  const a = (id, order, ms, delay = 0) => ({ id, anim: { in: { kind: 'fade', ms, delay }, order } }), p = M.pdAnimPlan([a('c', 7, 100), a('a', 1, 500), a('b', 1, 200, 600), { id: 'x' }, { ...a('h', 1, 9000), hidden: true }]);
+  deq(p.items.map(i => [i.id, i.delay]), [['a', 0], ['b', 600], ['c', 800]]); assert.equal(p.total, 900); deq(M.pdAnimPlan([a('a', 1, 500)], 'out'), { items: [], total: 0 });
+  const m = { id: 'mmaster1', elements: [{ id: 'ephtitle', type: 'rich', ph: 'title', anim: { in: { kind: 'fade' }, order: 1 } }] }, mk = (e, more) => { const d = deck([{ masterId: 'mmaster1', elements: [{ type: 'rich', ph: 'title', doc: M.pdDocFromText('T'), ...e }] }], { masters: [m], ...more }); return M.pdResolve(d, d.slides[0]).elements[0].anim; };
+  assert.equal(mk({}).in.kind, 'fade'); assert.equal(mk({ anim: { in: { kind: 'zoom' } } }).in.kind, 'zoom'); assert.equal(mk({ anim: {} }), undefined, 'none on this slide'); assert.equal(mk({}, { defaults: { noAnim: true } }), undefined);
+});
+test('1.44: crop, adjustments, tables and charts are checked and limited', () => {
+  deq(M.pdCleanCrop({ l: 80, r: 80, t: -4, b: '10' }), { l: 80, t: 0, r: 15, b: 10 }); assert.equal(M.pdCleanCrop({ l: 'x' }), null);
+  deq(M.pdCleanAdj({ brightness: 99, blur: 3, gray: 0, flipH: 'yes', flipV: true, url: 'x' }), { brightness: 2, blur: 3, flipV: true });
+  deq(M.pdCleanCells([['a'], ['b', 5, null], 'no']), [['a', '', ''], ['b', '5', '']]); deq(M.pdCleanCells(null), [['']]);
+  const big = M.pdCleanCells(Array.from({ length: 99 }, () => Array(99).fill('x'.repeat(999)))); deq([big.length, big[0].length, big[0][0].length], [30, 12, 300]);
+  const c = M.pdCleanData({ labels: ['A', 'B'], series: [{ name: 'S', color: 'red', values: ['3', 'x', 9] }, null, { values: 'no' }] }); deq(c, { labels: ['A', 'B'], series: [{ name: 'S', color: '', values: [3, null] }, { name: '', color: '', values: [null, null] }] });
+  const e = M.pdCleanEl({ type: 'chart', kind: 'evil', data: { labels: ['Jan', 'Feb'], series: [{ values: [1200, null] }] }, pre: '$', title: 'Giving' }); assert.equal(e.kind, 'column'); assert.equal(M.pdChartText(e), 'Giving\nJan: $1,200');
+  const d = deck([{ elements: [{ type: 'table', y: 500, cells: [['Day', 'Time'], ['Sunday', '10 am']] }, { type: 'rich', y: 10, doc: M.pdDocFromText('This week') }] }]); assert.equal(M.pdSlideText(M.pdResolve(d, d.slides[0])), 'This week\nDay · Time\nSunday · 10 am', 'its words, for the remote and the words-only screens');
+});
+test('1.44: My elements: checked, kept from their own corner, and put on another slide size as one group with new ids', () => {
+  assert.equal(M.pdCleanParts([null, { els: [] }, { els: [{ type: 'evil' }] }]).length, 0);
+  const els = M.pdClean({ canvas: { w: 1920, h: 1080 }, slides: [{ elements: [{ id: 'eaaaaaaa', type: 'shape', x: 500, y: 300, w: 400, h: 200, strokeWidth: 10 }, { id: 'ebbbbbbb', type: 'rich', x: 520, y: 320, w: 360, h: 160, box: { size: 80 } }] }] }).slides[0].elements;
+  const p = M.pdPartFrom(els, 'Name plate', new Set()); deq([p.w, p.h, p.els[1].x, p.els[1].y], [400, 200, 20, 20]); deq(M.pdCleanParts([p]), [p]);
+  const same = M.pdPartEls(p, { w: 1920, h: 1080 }, new Set(['eaaaaaaa'])); assert.equal(same[0].w, 400); assert.equal(same[0].x, 760); assert.ok(same[0].group && same[0].group === same[1].group); assert.notEqual(same[0].id, 'eaaaaaaa');
+  const small = M.pdPartEls(p, { w: 200, h: 200 }, new Set()); assert.equal(small[0].w, 180); assert.equal(small[1].box.size, 36);
+  deq([...M.mediaIdsIn([{ els: [{ type: 'image', mediaId: 'pic1' }] }])], ['pic1'], 'its pictures are kept with the library');
 });
