@@ -15,7 +15,8 @@ html.ctl{color-scheme:dark}.ctl [hidden]{display:none!important}
 .ctl body.prod{height:calc(100vh / var(--uiz))}.ctl #qs .box{max-height:calc(76vh / var(--uiz));max-width:calc(94vw / var(--uiz))}
 #modal .card.wide{width:min(960px,94vw)}
 /* less movement: this window only */
-.lessmo *,.lessmo *::before,.lessmo *::after{transition-duration:.01ms!important;scroll-behavior:auto!important}
+/* none, not a very short one: that would give every change a transition, and words would be measured at their old size */
+.lessmo *,.lessmo *::before,.lessmo *::after{transition:none!important;scroll-behavior:auto!important}
 .lessmo #app>header *,.lessmo #left *,.lessmo #lib *,.lessmo #modal .card>.foot *,.lessmo #toast{animation-duration:.01ms!important;animation-iteration-count:1!important}
 /* high contrast */
 .hc{--bg:#000;--panel:#000;--panel2:#0c0c0c;--line:#a8a8a8;--text:#fff;--dim:#e2e2e2;--acc:#ffd54a;--live:#b80000;--ok:#38d977}

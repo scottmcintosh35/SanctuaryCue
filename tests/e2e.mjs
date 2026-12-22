@@ -3915,6 +3915,13 @@ test('accessibility 1.45: everything has a name, can be reached without a mouse 
   await look('simple screen', `shut(); ${VOLQ} volEnter(true); volMore(true);`); await look('emergency', `volMore(false); volEmergency(true);`); await look('high contrast', `volEmergency(false); a11ySet({contrast: 'high'});`); await page.run(`${volReset} for (const s of ['#pdes', '#laydes', '#studio', '#editor']) document.querySelector(s)?.classList.remove('open'); return 1;`); await page.run(`SONG_SEL.clear(); MEDIA_SEL.clear(); ui.tab = 'songs'; renderAll(); return 1;`); eq(bad, [], 'names, keyboard and contrast');
 });
 
+test('accessibility 1.46: with less motion (also when Windows has animations off) words still fit their boxes, at once', async () => {
+  const r = await page.run(`const was = A11Y.motion, one = () => { const b = document.createElement('div'); b.style.cssText = 'position:fixed;left:0;top:0;width:1920px;height:1080px;visibility:hidden'; document.body.append(b); const v = createDeckView(b, {mediaURL: () => null, still: true, noBackground: true}), box = (id, y, size, min) => ({id, type: 'rich', x: 0, y, w: 300, h: 70, rot: 0, opacity: 1, doc: pdDocFromText('Far too many words for a box as small as this one is'), box: {size, minSize: min}});
+    v.render({canvas: {w: 1920, h: 1080}, background: {kind: 'none'}, elements: [box('efits001', 0, 80, 8), box('eover001', 200, 80, 60)]}, 'x'); v.refit(); const o = [v.overflow(), v.sizeOf('efits001')]; v.destroy(); b.remove(); return o; };
+    try { a11ySet({motion: 'system'}); const a = one(); a11ySet({motion: 'less'}); ${W(100)} return {on: document.documentElement.classList.contains('lessmo'), a, b: one()}; } finally { a11ySet({motion: was}); }`);
+  ok(r.on, 'less motion is on'); eq(r.b[0], ['eover001'], 'the one that does not fit'); ok(r.b[1] < 40, 'made smaller: ' + r.b[1]); eq(r.b, r.a, 'the same as with motion');
+});
+
 test('accessibility 1.45: larger text keeps the console and its editors whole and exact, stays on this computer, and never reaches the screens', async () => {
   const out = await page.run(`if (!anyScreenOpen()) { openScreens(); ${W(1500)} } return 1;`) && await output(), html = () => out.run(`const s = document.documentElement; return [s.className, getComputedStyle(s).getPropertyValue('--uiz').trim(), getComputedStyle(document.body).zoom, getComputedStyle(s).colorScheme, !!document.querySelector('style[data-hc]')];`), before = await html();
   try { for (const [w, h, z] of [[1280, 720, 125], [1366, 768, 100], [1920, 1080, 150]]) { await page.call('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
