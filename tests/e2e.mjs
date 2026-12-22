@@ -49,7 +49,9 @@ async function connect(match, timeout = 30000) {
     if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' ')); };
-  const call = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  // a page that has closed never answers: say so, rather than wait for ever
+  let gone = false; ws.onclose = () => { gone = true; for (const r of pend.values()) r({ error: 'the page has closed' }); pend.clear(); };
+  const call = (method, params = {}) => new Promise(r => { if (gone) return r({ error: 'the page has closed' }); const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   await call('Runtime.enable');
   // Run an async function body in the page and return its (JSON-able) result.
   const run = async (body, timeoutMs = 20000) => {
