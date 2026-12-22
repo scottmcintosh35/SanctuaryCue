@@ -185,7 +185,7 @@ function handleKey(e){
   if (volOn() && (e.ctrlKey || e.metaKey) && /^[zyk]$/i.test(e.key)) { e.preventDefault(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !inField && /^[zy]$/i.test(e.key)) { e.preventDefault(); return undoRedo(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K') && !$('#editor')?.classList.contains('open')) { e.preventDefault(); return openQuickSearch(); }
-  if (inField) return;
+  if (inField || e.defaultPrevented) return;
   if (hymnKey(e)) return;
   if ($('#modal')?.classList.contains('open') || $('#editor')?.classList.contains('open') || $('#studio')?.classList.contains('open')) return;
   const k = e.key;
@@ -198,10 +198,10 @@ function handleKey(e){
   else if (k === 'F4') { e.preventDefault(); toggle('logo'); }
   else if (k === 'F6') { e.preventDefault(); toggle('bug'); }
   else if (k === 'b' || k === 'B' || k === '.') toggle('black');
-  else if (k === 't' || k === 'T') timerToggle();
-  else if (k === 'n' || k === 'N') notesShow(!live.notesOn);
-  else if (k === ']') notesPage(1);
-  else if (k === '[') notesPage(-1);
+  else if (k === 't' || k === 'T') { if (!volNo('timer')) timerToggle(); }
+  else if (k === 'n' || k === 'N') { if (!volNo('notes')) notesShow(!live.notesOn); }
+  else if (k === ']') { if (volMay('notes')) notesPage(1); }
+  else if (k === '[') { if (volMay('notes')) notesPage(-1); }
   else if (k === '?') openHelp();
 }
 function toggle(key){ live[key] = !live[key]; broadcast(); }

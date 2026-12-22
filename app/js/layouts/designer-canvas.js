@@ -14,7 +14,7 @@ function ldFit(onlyIfAuto){
 function ldZoomTo(scale, px, py){ if (!LD.l) return; const B = ldStageBox(); LD.zoom = {...slZoomAt(LD.zoom, px ?? B.w / 2, py ?? B.h / 2, scale), auto: false}; ldApplyZoom(); }
 const ldZoomBy = (f, px, py) => LD.zoom && ldZoomTo(LD.zoom.scale * f, px, py);
 function ldApplyZoom(){ if (!LD.view || !LD.zoom) return; LD.view.setView(LD.zoom.scale, LD.zoom.ox, LD.zoom.oy); ldDrawOverlay(); ldTop(); }
-const ldPt = ev => { const r = ldStageBox().r; return {x: ev.clientX - r.left, y: ev.clientY - r.top}; };
+const ldPt = ev => { const {r, w} = ldStageBox(), z = w && r.width ? w / r.width : 1; return {x: (ev.clientX - r.left) * z, y: (ev.clientY - r.top) * z}; };   // z: larger text (1.45)
 
 function ldDrawOverlay(){
   const ov = $('#ldOv'); if (!ov || !LD) return; if (!LD.l || !LD.zoom) { ov.innerHTML = ''; return; }

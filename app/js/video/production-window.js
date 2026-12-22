@@ -41,19 +41,20 @@ function runProduction(){
   // the bottom row off the window. Narrow them until everything fits, keeping one whole row of cameras, names included
   // (1.42: before, 120 px was kept, which cut the names off).
   const fitMon = () => {
-    document.body.classList.toggle('pdcompact', window.innerHeight < 1000);   // smaller buttons and T-bar in the middle
-    document.body.classList.toggle('pdtight', window.innerHeight < 800);      // …side by side (1.42)
-    const scr = [$p('#pvScr'), $p('#pgScr')], grid = $p('#pdGrid'), col = scr[0].parentElement.getBoundingClientRect().width;
-    const others = [...document.body.children].filter(e => e !== grid && getComputedStyle(e).position !== 'fixed' && getComputedStyle(e).display !== 'none').reduce((a, e) => a + e.getBoundingClientRect().height, 0);
-    const row = Math.max(120, ...[...grid.querySelectorAll('.pdcam')].slice(0, 12).map(t => Math.ceil(t.getBoundingClientRect().height) + 12)); grid.style.minHeight = row + 'px';
-    const h = scr[0].getBoundingClientRect().height, over = others + row + 2 - window.innerHeight;   // 2: rounding must not bring up a scroll bar
+    const z = uiz(), box = e => { const r = e.getBoundingClientRect(); return {width: r.width / z, height: r.height / z, top: r.top / z, bottom: r.bottom / z}; }, winH = window.innerHeight / z;   // z: larger text (1.45)
+    document.body.classList.toggle('pdcompact', winH < 1000);   // smaller buttons and T-bar in the middle
+    document.body.classList.toggle('pdtight', winH < 800);      // …side by side (1.42)
+    const scr = [$p('#pvScr'), $p('#pgScr')], grid = $p('#pdGrid'), col = box(scr[0].parentElement).width;
+    const others = [...document.body.children].filter(e => e !== grid && getComputedStyle(e).position !== 'fixed' && getComputedStyle(e).display !== 'none').reduce((a, e) => a + box(e).height, 0);
+    const row = Math.max(120, ...[...grid.querySelectorAll('.pdcam')].slice(0, 12).map(t => Math.ceil(box(t).height) + 12)); grid.style.minHeight = row + 'px';
+    const h = box(scr[0]).height, over = others + row + 2 - winH;   // 2: rounding must not bring up a scroll bar
     // never smaller than the middle column's height allows: the row is that tall anyway (on a very short window the page scrolls)
-    const mon = scr[0].parentElement, ctl = $p('.pdctl'), hOf = e => e.getBoundingClientRect().height;
+    const mon = scr[0].parentElement, ctl = $p('.pdctl'), hOf = e => box(e).height;
     const around = [...mon.children].filter(e => e !== scr[0]).reduce((a, e) => a + hOf(e), 0) + 12;   // the label and the presets, with the gaps
-    const at = [...ctl.children].map(e => e.getBoundingClientRect()), ctlH = Math.max(...at.map(r => r.bottom)) - Math.min(...at.map(r => r.top));
+    const at = [...ctl.children].map(e => box(e)), ctlH = Math.max(...at.map(r => r.bottom)) - Math.min(...at.map(r => r.top));
     const floor = Math.max(240, (ctlH - around) * 16 / 9);
     const w = Math.max(floor, Math.min(col, (h - over) * 16 / 9));
-    if (Math.abs(w - scr[0].getBoundingClientRect().width) > 2) scr.forEach(s => { s.parentElement.style.setProperty('--monw', w + 'px'); });
+    if (Math.abs(w - box(scr[0]).width) > 2) scr.forEach(s => { s.parentElement.style.setProperty('--monw', w + 'px'); });
   };
   window.addEventListener('resize', fitMon);
   const ro = new ResizeObserver(() => requestAnimationFrame(fitMon));

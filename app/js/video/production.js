@@ -17,6 +17,7 @@ const prodState = () => { const P = live.prod ||= {preview: null, program: null,
 const pvFrame = (P, id) => P.pvFrames[id] || P.frames[id] || null;
 const prodWinOpen = () => { const w = winByName['sanctuary-prod']; return !!(w && !w.closed); };
 function openProduction(){
+  if (volNo('setup')) return;
   const w = winByName['sanctuary-prod'];
   if (w && !w.closed) { w.focus(); return; }
   openWin('prod', 'sanctuary-prod', 'width=1440,height=900');

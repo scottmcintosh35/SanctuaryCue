@@ -85,7 +85,7 @@ function dsHit(px, py){
 function dsWireStage(){
   const ov = $('#dsOv');
   ov.onpointerdown = ev => {
-    const r = ov.getBoundingClientRect(), k = DS.k, px = (ev.clientX - r.left) / k, py = (ev.clientY - r.top) / k, h = ev.target.dataset.h;
+    const r = ov.getBoundingClientRect(), k = DS.k * (ov.offsetWidth ? r.width / ov.offsetWidth : 1), px = (ev.clientX - r.left) / k, py = (ev.clientY - r.top) / k, h = ev.target.dataset.h;
     const e = h ? dsEl(DS.sel) : dsHit(px, py);
     if (!e) { DS.sel = null; dsOverlay(); dsProps(); return; }
     if (DS.sel !== e.id) { DS.sel = e.id; dsProps(); if (DS.tool === 'layers') dsPane(); }

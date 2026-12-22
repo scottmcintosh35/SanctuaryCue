@@ -8,7 +8,7 @@ const SCHEMAS = {
   'remote-retire-pin': [], 'remote-newkey': ['str'], 'remote-set': ['obj'],
   // windows and screens
   'screens-config': ['obj'], 'displays': [], 'identify-displays': [], 'raise-main': [], 'raise-back': [], 'close-ready': [],
-  'rehearsal-open': ['str'],
+  'rehearsal-open': ['str', 'bool?'],
   // the Display Manager (1.37)
   'outputs-config': ['arr'], 'output-open': ['str', 'bool?'], 'output-close': ['str'], 'output-place': [], 'display-state': [],
   'display-assign': ['str', 'str', 'str?'], 'display-rename': ['str', 'str'], 'display-forget': ['str'], 'display-confirm': ['str', 'str'], 'display-use': ['str', 'str'],

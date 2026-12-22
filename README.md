@@ -138,7 +138,9 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Big libraries:** stays quick with thousands of songs. The song list shows 200 at a time and loads more as you scroll, and search finds any song by number, title, author or lyrics.
 - **☀ Sunday check:** one button opens the screens, shows a test slide (then puts back what was showing), plays a test sound, checks the schedule, the library and backup, and the remote, step by step.
 - **🩺 Diagnostics:** the computer, screens, cameras, sound, recording, library and remote, measured live, with warning levels you can set. See [Diagnostics](docs/DIAGNOSTICS.md) and [Troubleshooting](docs/TROUBLESHOOTING.md).
-- **Volunteer mode:** a simpler screen with only the controls for running the service, and an optional PIN to leave it.
+- **Volunteer mode:** a simple screen with large buttons, what is live and what comes next, your own quick buttons, an emergency panel, permissions, and an optional PIN to leave it. **🎓 Practise** teaches it with a coach, away from the screens. See [Volunteers](docs/VOLUNTEER_TRAINING.md).
+- **Set up step by step:** eight guides that look at your computer and say what is done.
+- **Accessibility:** everything works from the keyboard, names for screen readers, larger text, high contrast, less movement.
 - **Lower thirds:** a name and title, or a Bible reference, in a band at the bottom of the screen over whatever is showing; saved for next week, styled, and on the livestream too.
 - **Media playlists:** pictures and videos that play by themselves, chosen one by one or everything with a tag, for pre-service loops and lobby screens.
 - **Service timing:** a start time and planned length for each item; during the service the Live panel and foldback show the time left and whether you're ahead or behind.

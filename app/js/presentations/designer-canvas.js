@@ -14,7 +14,7 @@ function pdFit(onlyIfAuto){
 function pdZoomTo(scale, px, py){ if (!PD.zoom) return; const B = pdStageBox(); PD.zoom = {...slZoomAt(PD.zoom, px ?? B.w / 2, py ?? B.h / 2, scale), auto: false}; pdApplyZoom(); }
 const pdZoomBy = (f, px, py) => PD.zoom && pdZoomTo(PD.zoom.scale * f, px, py);
 function pdApplyZoom(){ if (!PD || !PD.view || !PD.zoom) return; PD.view.setView(PD.zoom.scale, PD.zoom.ox, PD.zoom.oy); pdDrawOverlay(); pdRichPlace(); const z = $('#pdZv'); if (z) z.textContent = Math.round(PD.zoom.scale * 100) + '%'; }
-const pdPt = ev => { const r = pdStageBox().r; return {x: ev.clientX - r.left, y: ev.clientY - r.top}; };
+const pdPt = ev => { const {r, w} = pdStageBox(), z = w && r.width ? w / r.width : 1; return {x: (ev.clientX - r.left) * z, y: (ev.clientY - r.top) * z}; };   // z: larger text (1.45)
 const pdMovable = e => e && !e.locked && !e.master;
 function pdDrawOverlay(){
   const ov = $('#pdOv'); if (!ov || !PD) return; if (!PD.zoom) { ov.innerHTML = ''; return; }

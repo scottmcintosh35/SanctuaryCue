@@ -254,6 +254,22 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   console's side, which checks the measured times and asks before using them.
 - `features/readiness.js`: files that open, OBS, cameras, disk and memory, for ✓ Check and ☀ Sunday check.
 
+## Volunteers and accessibility (1.45)
+- `volunteer/model.js` (pure, before `core/data.js`): `settings.vol` = `view`, `perms`, `quick`, `call`; `volClean` checks
+  it. No `settings.vol` in a library that used volunteer mode before means Classic with every set-up button, as it was.
+- `volMay(key)` is the one question "may this be done now?" (always yes outside volunteer mode). Hiding is only the look:
+  every window that sets something up starts with `if (volNo('setup')) return`, and keys and drops ask as well.
+- `volunteer/workspace.js` **moves** the console's own preview, next slide and time bar into the simple screen and back;
+  it never makes a second one, so there is one renderer and one state.
+- `volunteer/training.js` runs in the rehearsal window (`training=1`), so `rehearsal/guard.js` isolates it. The coach only
+  looks at the live state; an exercise is done when the state says so.
+- `control/access.js`: `A11Y` is in `localStorage` (`sanctuary-a11y`), per computer, never in the library. A
+  `MutationObserver` gives names to controls and makes things with a click handler reachable (`data-ak`, one Tab stop in
+  each list). `a11yKey` acts only while the focus ring shows, so Space after a click is still the next slide.
+- **Text size** is CSS `zoom` on the console's page. Mouse positions are then in screen pixels but `clientWidth` and styles
+  are not: divide by `uiz()`, or use ratios of `getBoundingClientRect`. Heights in `vh` need `/ var(--uiz)`.
+- `tests/a11y-audit.mjs` finds controls without a name, things only a mouse reaches, and contrast below 4.5:1.
+
 ## Designed presentations (1.39)
 
 - **Files** (`app/js/presentations/`): `model.js` (the deck: canvas, defaults, masters with placeholders, slides,

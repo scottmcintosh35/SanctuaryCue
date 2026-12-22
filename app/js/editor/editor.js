@@ -14,7 +14,7 @@ function parseArrangements(text, old){
     id: (old || []).find(a => a.name === name.trim())?.id || uid(), name: name.trim(), order: order.split(',').map(x => x.trim()).filter(Boolean)}));
 }
 
-function openEditor(kind, ref, opts = {}){
+function openEditor(kind, ref, opts = {}){ if (volNo('setup')) return;
   const src = kind === 'song' ? (ref ? song(ref) : null) : kind === 'pres' ? (ref ? pres(ref) : null) : ref;
   if (ref && !src) return;
   const blank = kind === 'song' ? {title:'', author:'', copyright:'', ccli:'', themeId:'', lines:'', arrangements:[], text:'[Verse 1]\n\n\n[Chorus]\n'}

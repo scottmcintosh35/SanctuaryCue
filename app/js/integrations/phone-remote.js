@@ -1,6 +1,7 @@
 "use strict";
 /* --- phone remote --- */
 async function openRemote(){
+  if (volNo('setup')) return;
   if (!host) return modal('Phone remote', '<p>The phone remote is available in the SanctuaryCue desktop app.</p>');
   const m = modal('Phone remote', '<p class="muted">Loading…</p>');
   const draw = info => {

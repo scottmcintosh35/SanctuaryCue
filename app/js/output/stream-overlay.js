@@ -1,6 +1,7 @@
 "use strict";
 /* --- Stream overlay: the Stream window (words over green, or the full service), or a see-through Browser Source for OBS --- */
 async function openStreamOverlay(){
+  if (volNo('setup')) return;
   const m = modal('Stream overlay', '<div id="soBody"><p class="muted">Loading…</p></div>');
   const draw = info => {
     const full = db.settings.streamFull === true;

@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('sanctuaryHost', {
   remoteRetirePin: () => ipcRenderer.invoke('remote-retire-pin'),
   remoteNewKey: which => ipcRenderer.invoke('remote-newkey', which),
   remoteSet: o => ipcRenderer.invoke('remote-set', o),
-  rehearsalOpen: svcId => ipcRenderer.invoke('rehearsal-open', String(svcId || '')),
+  rehearsalOpen: (svcId, training) => ipcRenderer.invoke('rehearsal-open', String(svcId || ''), !!training),
   screensConfig: cfg => ipcRenderer.send('screens-config', cfg),
   displays: () => ipcRenderer.invoke('displays'),
   identifyDisplays: () => ipcRenderer.invoke('identify-displays'),

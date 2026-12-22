@@ -76,6 +76,7 @@ function camShowBox(){ const c = panelCfg(); if (c.hidden.includes('cam')) { c.h
 
 /* the Cameras window: add cameras, name them, choose size and frame rate, frame the picture and save presets */
 async function openCameras(selId){
+  if (volNo('setup')) return;
   const E = {sel: selId || db.cameras[0]?.id || null, fr: {z: 1, x: 0, y: 0}, devs: []};
   const m = modal('📷 Cameras', `<div class="camwin"><div class="camleft"><div class="side-h" style="margin-top:0">Your cameras</div><div id="cmList"></div>
       <div class="side-h">On this computer <button class="sm" id="cmScan" title="Look for cameras again">↻</button></div><div id="cmDevs" class="muted">Looking…</div>

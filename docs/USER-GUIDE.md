@@ -222,8 +222,22 @@ Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`
 ## Sunday check
 Click **☀ Sunday check** at the top when you arrive. It counts the displays, opens the screens, shows a test slide to read from the back (then puts back what was showing), plays a test sound, runs ✓ Check, checks that the library is being saved and backed up, checks the phone remote, and shows when the service starts. **↻ Run again** repeats it after a fix.
 
-## Volunteer mode
-**⚙ Settings → 🔒 Volunteer mode…** switches to a simpler screen for volunteers: the schedule, slides and live controls, alerts, lower thirds and the timer, without the library, editing or settings. Set an optional PIN to leave it, and choose whether SanctuaryCue always starts this way. Click **🔒 Volunteer mode** at the top to go back to the full app.
+## Volunteer mode (1.45)
+**⚙ Settings → 🔒 Volunteer mode…** switches to a screen for whoever runs the service, without the library, editing or settings. Click **🔒 Volunteer mode** at the top to go back; a PIN can be asked for.
+
+![The simple volunteer screen](screenshots/volunteer.png)
+
+- **Simple:** large buttons for touch, **LIVE NOW** and **NEXT** side by side, signs at the top that say what is on, your own buttons, and **🚨 Emergency**. **Classic** is the usual window with less on it.
+- **What volunteers may do:** switch parts off, or allow changing the order and correcting a spelling mistake.
+- **🎓 Practise:** a sample service in a window of its own with a coach. Nothing in it reaches the screens or the library.
+- **🖨 Quick-reference guide:** one page for the desk, made from your choices.
+
+More, with a plan for a training evening: [Volunteers: the simple screen, practising and training](VOLUNTEER_TRAINING.md).
+
+## Setting up step by step, and accessibility (1.45)
+- **⚙ Settings → 🧭 Set up step by step…**: eight guides (first start, main displays, foldback, OBS, USB audio, cameras, branding, backups) that look at your computer and say what is done.
+- **⚙ Settings → ♿ Accessibility…**: text and buttons up to 150%, high contrast, less movement. This changes this computer's console, never the screens.
+- **Keyboard:** Tab goes from part to part, the arrows inside a list, Space presses, Enter is like a double-click, Alt + ↑ ↓ moves an item, Esc closes a window without saving. **Shift + F1** opens help about the part you are in, beside your work. The **?** in a window does the same.
 
 ## 📷 Live cameras
 Show a camera live behind the words on the Output, the Alternate output or the Stream window: a USB webcam, an HDMI capture card, a Logitech Mevo Start in webcam mode, or an NDI camera through NDI Tools' free Webcam Input.

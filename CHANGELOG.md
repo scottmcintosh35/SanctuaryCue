@@ -4,6 +4,27 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.45.0: Volunteers and accessibility (part of 1.46.0; not released on its own)
+
+**New**
+- **Volunteer mode → Simple:** large buttons, what is live and what comes next, signs that say what is on, up to eight
+  buttons of your own, **More** for the other boxes, and **🚨 Emergency**. The earlier look is still there as Classic.
+- **What volunteers may do:** 15 rights, among them changing the order and correcting a spelling mistake.
+- **🎓 Practise:** a sample service with a coach and 17 exercises, in a window that reaches nothing outside it.
+- **🧭 Set up step by step:** eight guides that check the computer as you go.
+- **🖨 Quick-reference guide** for the desk, made from your choices.
+- **♿ Accessibility:** the whole console works from the keyboard, with a visible ring; names for screen readers; text and
+  buttons up to 150%; high contrast; less movement. Windows' own settings are followed.
+- **Help beside your work** (Shift + F1, or **?** in a window). Messages about a mistake stay in the window.
+- New guide: [Volunteers](docs/VOLUNTEER_TRAINING.md).
+
+**Changed**
+- Esc closes a window without saving. It did nothing before.
+- Grey words, red signs and a few buttons have more contrast.
+
+**Fixed**
+- In the Production window the names under the cameras were cut off at the bottom.
+
 ## 1.44.0: More for the Presentation Designer (part of 1.46.0; not released on its own)
 
 **New**

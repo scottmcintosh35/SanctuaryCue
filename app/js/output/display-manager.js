@@ -8,6 +8,7 @@
 let DM = null;   // {m, sel, st, pv, pvTimer, groupEdit}
 const DM_TARGET_NOTE = 'Auto puts it on the next free display that isn’t your main one.';
 async function openDisplayManager(sel){
+  if (volNo('setup')) return;
   if (!host || !host.displayState) return toast('The Display Manager works in the SanctuaryCue desktop app');
   syncScreens();
   const m = modal('Display Manager', '<div class="dm" id="dm"><p class="muted">Looking at the displays…</p></div>');

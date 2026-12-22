@@ -4,6 +4,7 @@ const obsDatalist = () => `<datalist id="obsScenes">${OBSC.scenes.map(s => `<opt
 // scenes the rules and the livestream screens name that OBS doesn't have
 function obsMissingScenes(){ const r = obsCfg().rules || {}, want = new Set([r.video, r.other, r.clear, ...Object.values(r.type || {}), ...Object.values(sgCfg().screens).map(s => s.obs)].filter(Boolean)); return OBSC.ok ? [...want].filter(s => !OBSC.scenes.includes(s)) : []; }
 function openObsSetup(){
+  if (volNo('setup')) return;
   const c = obsClean({url: OBS_URL, ...obsCfg()}) || obsClean({}), r = c.rules, sel = (k, v, ph) => `<input data-rule="${k}" list="obsScenes" value="${esc(v || '')}" placeholder="${ph}">`;
   const m = modal('OBS scene switching', `
     <p class="muted" style="margin-top:0">SanctuaryCue can switch OBS Studio’s scenes for your livestream. In OBS: <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, and copy the password from <b>Show Connect Info</b>. OBS 28 and later have this built in. <button class="sm" id="obWiz">🧭 Set it up step by step…</button></p>
@@ -55,6 +56,7 @@ async function obsAddSource(scene, url){
   return here ? 'updated' : 'added'; }
 const OBS_STEPS = ['Find OBS', 'Connect', 'Picture', 'Scenes', 'Check'];
 function openObsWizard(step = 0){
+  if (volNo('setup')) return;
   const m = modal('Connect OBS, step by step', `<ol class="steps" aria-label="Steps">${OBS_STEPS.map((s, i) => `<li ${i === step ? 'aria-current="step" class="now"' : i < step ? 'class="done"' : ''}>${s}</li>`).join('')}</ol><div id="wzB"></div><div class="row" style="margin-top:14px"><button id="wzP" ${step ? '' : 'hidden'}>◀ Back</button><span class="grow"></span><button class="acc" id="wzN">${step === 4 ? 'Finish' : 'Next ▶'}</button></div>`, null), B = $('#wzB', m), N = $('#wzN', m);
   $('#wzP', m).onclick = () => openObsWizard(step - 1); N.onclick = () => step === 4 ? m.classList.remove('open') : openObsWizard(step + 1);
   const st = db.settings, here = () => B.isConnected && $('#wzB') === B;

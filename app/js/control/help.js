@@ -5,6 +5,7 @@ const K = k => `<kbd>${k}</kbd>`;
 const HELP = [
  ['start', 'Getting started', `<h3>Getting started</h3>
   <p>SanctuaryCue shows song lyrics, Bible verses, pictures, videos and announcements on the screens in your church while you control everything from this window.</p>
+  <div class="tip">Setting up for the first time? <b>⚙ Settings → 🧭 Set up step by step…</b> looks at what is there and leads you through the rest. See <a href="#" data-help="guides">Set up step by step</a>.</div>
   <h4>Your first Sunday in five steps</h4><ol>
    <li><b>Connect the projector or TV</b> as a second display, then click <b>🖥 Displays</b> to choose which screen shows the Output (Auto picks the next free display).</li>
    <li><b>Build the schedule</b> (the order of service, top-left): drag songs, scriptures, media and presentations from the library at the bottom into it, or select one and click <b>＋</b>.</li>
@@ -172,12 +173,44 @@ const HELP = [
    <li><b>This computer:</b> room on the disk, free memory and the graphics chip.</li>
    <li><b>Cameras, OBS and sound inputs:</b> what is set up but isn't there.</li></ul>
   <p><b>↻ Run again</b> repeats the automatic steps after you fix something.</p>`],
- ['volunteer', 'Volunteer mode', `<h3>🔒 Volunteer mode</h3><ul>
-   <li>A simpler screen for whoever runs the service: the schedule, the slides, Live, audio, alerts, lower thirds, the timer, ☀ Sunday check, ✓ Check and the run sheet.</li>
-   <li>It hides the library, editing, settings, Displays, export and import, and you can't drag, add or remove schedule items, so nothing gets changed by accident.</li>
-   <li>Turn it on in <b>⚙ Settings → 🔒 Volunteer mode…</b>. You can set a <b>PIN</b> that's needed to leave it, and choose to <b>always start</b> SanctuaryCue in volunteer mode.</li>
-   <li>To go back to the full app, click <b>🔒 Volunteer mode</b> at the top (and type the PIN, if there is one).</li>
-   <li>The PIN prevents accidents; it isn't a security lock for the computer. The phone remote and Stream Deck buttons keep working.</li></ul>`],
+ ['volunteer', 'Volunteer mode', `<h3>🔒 Volunteer mode</h3>
+   <p>A screen for whoever runs the service. The library, editing, settings, Displays, export and import are hidden, so nothing gets changed by accident. Turn it on in <b>⚙ Settings → 🔒 Volunteer mode…</b>.</p>
+   <h4>The simple screen</h4><ul>
+   <li><b>The signs at the top</b> say what is going on: <i>Screens on</i>, <i>BLACK</i>, <i>Alert is showing</i>, <i>Livestream is on</i>. A sign with ✕ is switched off by pressing it.</li>
+   <li><b>LIVE NOW</b> is what everyone sees. <b>NEXT</b> is what the Next button will show.</li>
+   <li>Press <b>▶</b> next to an item to show it. Press a slide in the middle to show that slide.</li>
+   <li><b>Back</b>, <b>Next</b>, <b>Clear</b> (words off, background stays), <b>Black</b> and <b>Logo</b> are at the bottom, then the buttons you chose, then <b>More</b>: audio, alerts, lower thirds, the timer and the rest.</li>
+   <li><b>🚨 Emergency</b>: everything black, hide the livestream, stop all sound, and who to ask for help.</li></ul>
+   <h4>For the person who sets it up</h4><ul>
+   <li><b>Simple or Classic</b>: Classic is the usual window with less on it.</li>
+   <li><b>What volunteers may do</b>: switch parts off, or allow changing the order of the schedule and correcting a spelling mistake. The words are corrected in the library too, everywhere that line stands in the item.</li>
+   <li><b>Their own buttons</b>: up to eight, such as an alert, a name, a song from Audio, a five-minute timer, a livestream screen, a camera scene. A button works even if you switched that part off.</li>
+   <li><b>PIN</b>: needed to go back to the full app with <b>🔒 Volunteer mode</b> at the top. It prevents accidents; it isn't a security lock for the computer. The phone remote and Stream Deck buttons keep working.</li>
+   <li><b>🖨 Quick-reference guide</b>: one page to print for the desk, made from what you chose here.</li></ul>
+   <p>New volunteers: see <a href="#" data-help="training">Practising</a>.</p>`],
+ ['training', 'Practising: 🎓', `<h3>🎓 Practising</h3><ul>
+   <li><b>🎓 Practise</b> (at the top in volunteer mode, or in Settings → 🔒 Volunteer mode…) opens a window with a sample service and the volunteer's screen.</li>
+   <li>A coach asks for one thing at a time: start the service, go on, go back, jump to a slide, take the words off, show an alert, start a timer, put a mistake right, handle an emergency. <b>Show me</b> points at what to press, <b>Skip</b> goes on.</li>
+   <li>Nothing in that window reaches the screens, the livestream, OBS or your library, so it can be done at any time, even during a service on the same computer.</li>
+   <li><b>Practise with</b> your own schedule opens it without the coach. To go through a service with timing and OBS, use <a href="#" data-help="rehearse">Rehearsing a service</a>.</li>
+   <li>What was done is remembered on this computer only. <b>Start over for someone new</b> clears it.</li></ul>`],
+ ['guides', '🧭 Set up step by step', `<h3>🧭 Set up step by step</h3><ul>
+   <li><b>⚙ Settings → 🧭 Set up step by step…</b> has a guide for the first start, the main displays, foldback monitors, OBS, USB audio, cameras, branding and backups.</li>
+   <li>Each step looks at your computer and says what it found: a green ✓ is done. The button opens the window where you do it, and <b>🧭 Back to…</b> at the bottom brings you back to the guide.</li>
+   <li>Steps marked <i>if you want</i> can be left out.</li></ul>`],
+ ['access', '♿ Accessibility', `<h3>♿ Accessibility</h3><p><b>⚙ Settings → ♿ Accessibility…</b>. These change this window and the Production window on this computer, never the screens or the livestream.</p><ul>
+   <li><b>Size of the text and buttons</b>: 100, 110, 125 or 150%, as far as the window has room.</li>
+   <li><b>High contrast</b>, and <b>less movement</b>. Windows' own contrast themes and <i>Animation effects</i> are followed too.</li></ul>
+   <h4>Without a mouse</h4><table>
+   <tr><td>${K('Tab')}, ${K('Shift')}+${K('Tab')}</td><td>From part to part. A yellow ring shows where you are</td></tr>
+   <tr><td>${K('↑')} ${K('↓')} ${K('←')} ${K('→')} ${K('Home')} ${K('End')}</td><td>Inside a list: the schedule, the slides, songs, pictures</td></tr>
+   <tr><td>${K('Space')}</td><td>Press it: choose the item, show the slide</td></tr>
+   <tr><td>${K('Enter')}</td><td>The same as a double-click: show the item, add the song to the schedule</td></tr>
+   <tr><td>${K('Alt')}+${K('↑')} ${K('↓')}</td><td>Move an item in the schedule</td></tr>
+   <tr><td>${K('Esc')}</td><td>Close a window without saving. With no window open: clear the screens</td></tr>
+   <tr><td>${K('Shift')}+${K('F1')}</td><td>Help about the part you are in</td></tr></table>
+   <p>While the ring is on something, ${K('Space')}, ${K('Enter')} and the arrows belong to it. Click anywhere with the mouse, or use ${K('Page Down')} and ${K('Page Up')}, and they run the service again.</p>
+   <p>Every button and field has a name for screen readers (Narrator, NVDA). What is on the screens is said when it changes in the simple volunteer screen.</p>`],
  ['lowerthird', 'Lower thirds: names and references', `<h3>Lower thirds: names and references</h3><ul>
    <li>The <b>Lower third</b> box on the right puts a name and a second line (a title, a Bible reference) in a band at the bottom of the screen, over whatever is showing. The slide stays as it is.</li>
    <li>Type the two lines, choose how long (or <i>Until hidden</i>) and click <b>Show</b>. <b>📖</b> fills them in from what's on screen: the Bible reference, or the song and its author.</li>
@@ -426,7 +459,7 @@ const HELP = [
    <tr><td>${K('N')}</td><td>Show or hide the sermon notes on the foldback</td></tr>
    <tr><td>${K('[')} / ${K(']')}</td><td>Sermon notes: previous / next page</td></tr>
    <tr><td>${K('Ctrl')} + mouse wheel</td><td>Over the slides: slide size · over the Schedule: picture size</td></tr>
-   <tr><td>${K('?')}</td><td>This help</td></tr>
+   <tr><td>${K('?')} · ${K('Shift')}+${K('F1')}</td><td>This help · help about the part you are in</td></tr>
    <tr><td>${K('F')} or double-click</td><td>Full screen (on an Output window)</td></tr></table>`]];
 function openHelp(topic){
   const m = modal('SanctuaryCue Help', `<div class="help"><nav><input id="hQ" placeholder="🔍 Search help"><div id="hList"></div></nav><article id="hBody"></article></div>`);

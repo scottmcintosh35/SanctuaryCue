@@ -36,6 +36,7 @@ function renderScreensBtn(){ const b = $('#openOut'); if (!b) return; const on =
   b.dataset.on = String(on); b.textContent = on ? '■ Close screens' : '▶ Screens'; b.classList.toggle('acc', !on); b.classList.toggle('closing', on);
   b.title = on ? 'Close the Output, Alternate output and Foldback windows' : 'Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays'; }
 async function openDisplays(){
+  if (volNo('setup')) return;
   const sc = db.settings.screens; const list = host && host.displays ? await host.displays() : [];
   const dispOpts = cur => [['auto', 'Auto (next free display)'], ...list.map(d => [d.id, `Display ${d.n}${d.primary ? ' (main)' : ''}: ${d.name ? d.name + ' · ' : ''}${d.width}×${d.height}${d.label && d.label !== d.name ? ' · ' + d.label : ''}`]), ['window', 'In a window']]
     .map(([v, n]) => `<option value="${esc(v)}" ${String(cur) === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -104,6 +105,7 @@ function buildControl(){
       <button id="exportBtn" title="Export: a backup of the whole library, or songs to share" aria-label="Export"><span class="ic">📤</span><span class="hl">Export</span></button><button id="importBtn" title="Import songs, presentations, pictures, videos, audio or a backup" aria-label="Import"><span class="ic">📥</span><span class="hl">Import</span></button>
       <button id="updBtn" hidden></button>
       <button id="volExit" title="Volunteer mode: only the controls for running the service. Click to go back to the full app">🔒 Volunteer mode</button>
+      <button id="volTrainB" title="Practise running a service, away from the screens">🎓<span class="hl"> Practise</span></button>
       <button id="helpBtn" title="How to use SanctuaryCue (?)" aria-label="Help">❓<span class="hl"> Help</span></button>
       <input type="file" id="importFile" accept=".sancue,.sancuepres,.ewsx,.ewp,.ewpx,.json,.txt,.usr,.cho,.crd,.pro,.chopro,.chordpro,.xml,.zip,.pptx,.ppt,.pptm,.ppsx,.pps,.odp,image/*,video/*,audio/*,.wma,.aif,.aiff,.aifc,.ac3,.eac3,.amr,.ape,.wv,.mp2,.caf,.mka,.dts,.opus,.flac" multiple hidden>
     </header>
@@ -182,7 +184,7 @@ function buildControl(){
       </section>
     </main>
   </div>
-  <div id="editor"></div><div id="modal"></div><div id="toast"></div>`;
+  <div id="editor"></div><div id="modal"></div><div id="toast" role="status"></div>`;
 
   previewStage = createStage($('#preview'), opMediaURL);
   cueStage = createStage($('#cueView'), opMediaURL);
@@ -208,7 +210,7 @@ function buildControl(){
     download(`sanctuarycue-library-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({...db, _backup: {saved: new Date().toISOString(), decks}}, null, 2), 'application/json');
     if (problems.length) modal('Exported, but not everything', `<p>These designed presentations are not complete in the file:</p><p>${esc(pdProblemText(problems, 20))}</p>`); else toast('Exported library (media files are not included)'); };
   $('#importBtn').onclick = () => $('#importFile').click();
-  $('#sunBtn').onclick = openSundayCheck; $('#volExit').onclick = volLeave; volApply(); if (db.settings.volStart && !db.settings.volOn) volEnter(true);
+  $('#sunBtn').onclick = openSundayCheck; $('#volExit').onclick = volLeave; $('#volTrainB').onclick = () => openTraining(); volApply(); if (db.settings.volStart && !db.settings.volOn) volEnter(true);
   $('#svcPrint').onclick = () => openRunSheet(); $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
   $('#svcSave').onclick = () => saveScheduleFile().catch(e => modal('Could not save the schedule', `<p>${esc(e.message)}</p>`));
   $('#svcOpen').onclick = () => $('#svcFile').click();
@@ -226,10 +228,10 @@ function buildControl(){
   $('#sthDown').onclick = () => setSthW((db.settings.schedThumb || 72) - 24); $('#sthUp').onclick = () => setSthW((db.settings.schedThumb || 72) + 24);
   $('#svcPane').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setSthW((db.settings.schedThumb || 72) + (e.deltaY < 0 ? 16 : -16)); }, {passive: false});
   // Schedule column width: drag its right edge
-  const setLeftW = w => { w = Math.round(Math.max(200, Math.min(Math.min(700, window.innerWidth - 400 - 320), w))); db.settings.leftWidth = w; mainEl.style.setProperty('--leftw', w + 'px'); };
+  const setLeftW = w => { w = Math.round(Math.max(200, Math.min(Math.min(700, window.innerWidth / uiz() - 400 - 320), w))); db.settings.leftWidth = w; mainEl.style.setProperty('--leftw', w + 'px'); };
   setLeftW(db.settings.leftWidth || 320);
   $('#splitV').onmousedown = e => { e.preventDefault(); const x0 = e.clientX, w0 = db.settings.leftWidth || 320; $('#splitV').classList.add('drag'); document.body.classList.add('resizing');
-    const mv = ev => setLeftW(w0 + ev.clientX - x0);
+    const mv = ev => setLeftW(w0 + (ev.clientX - x0) / uiz());
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); $('#splitV').classList.remove('drag'); document.body.classList.remove('resizing'); save(); };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); };
   $('#splitV').ondblclick = () => { setLeftW(320); save(); };
@@ -242,7 +244,7 @@ function buildControl(){
   $('#slides').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setSlideW((db.settings.slideSize || 210) + (e.deltaY < 0 ? 20 : -20)); }, {passive: false});
   window.addEventListener('resize', () => setLeftW(db.settings.leftWidth || 320));
   $('#split').onmousedown = e => { e.preventDefault(); const y0 = e.clientY, h0 = db.settings.libHeight || 340;
-    const mv = ev => { const h = Math.max(160, Math.min(window.innerHeight - 260, h0 - (ev.clientY - y0))); db.settings.libHeight = h; mainEl.style.setProperty('--libh', h + 'px'); };
+    const mv = ev => { const h = Math.max(160, Math.min(window.innerHeight / uiz() - 260, h0 - (ev.clientY - y0) / uiz())); db.settings.libHeight = h; mainEl.style.setProperty('--libh', h + 'px'); };
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); save(); };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); };
 
@@ -262,7 +264,7 @@ function buildControl(){
     const row = e.target.closest?.('.it'); if (!row) return;
     row.classList.add(bgDropOn(row, e) ? 'bgover' : 'dragover'); };
   box.ondragleave = e => { if (!box.contains(e.relatedTarget)) { box.classList.remove('dropping'); document.querySelectorAll('#svcList .dragover, #svcList .bgover').forEach(x => x.classList.remove('dragover', 'bgover')); } };
-  box.ondrop = e => { box.classList.remove('dropping'); if (volOn()) { e.preventDefault(); return; } const row = e.target.closest?.('.it'); row?.classList.remove('dragover', 'bgover');
+  box.ondrop = e => { box.classList.remove('dropping'); if (volOn() && !(volMay('order') && [...e.dataTransfer.types].includes('text/x-sanctuary-move'))) { e.preventDefault(); return; } const row = e.target.closest?.('.it'); row?.classList.remove('dragover', 'bgover');
     if (row && bgDropOn(row, e)) { e.preventDefault(); e.stopPropagation(); setItemBg(svc().items.find(i => i.id === row.dataset.id), bgDragMedia()); return; }
     if (handleScheduleDrop(e.dataTransfer, row?.dataset.id || null)) { e.preventDefault(); e.stopPropagation(); } };
   document.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
@@ -270,7 +272,7 @@ function buildControl(){
   libEl.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) libEl.classList.add('filedrop'); });
   libEl.addEventListener('dragleave', e => { if (!libEl.contains(e.relatedTarget)) libEl.classList.remove('filedrop'); });
   document.addEventListener('drop', () => libEl.classList.remove('filedrop'), true);
-  document.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); importFiles(e.dataTransfer.files); } });
+  document.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); if (!volNo('setup')) importFiles(e.dataTransfer.files); } });
 
   // right column
   document.querySelectorAll('[data-clr]').forEach(b => b.onclick = () => b.dataset.clr === 'all' ? clearAll() : toggle(b.dataset.clr));
@@ -387,7 +389,7 @@ function renderHeader(){
   $('#svcSel').title = cur.date ? `${cur.name}, ${fmtDay(cur.date, true)}` : cur.name;
 }
 function renderRightState(){
-  renderVidBar(); renderAltBar();
+  renderVidBar(); renderAltBar(); volDraw();
   if ($('#outToggle')) { $('#outToggle').textContent = live.outputOff ? 'Output: OFF' : 'Output: ON'; $('#outToggle').classList.toggle('on', live.outputOff);
     $('#offBadge').hidden = !live.outputOff; $('#preview').classList.toggle('off', live.outputOff); }
   document.querySelectorAll('[data-clr]').forEach(b => { const k = b.dataset.clr; b.classList.toggle('on', k !== 'all' && !!live[k]); });
@@ -410,7 +412,7 @@ function renderCue(){
   $('#cueTitle').textContent = ui.cue ? 'Cued — review' : 'Next up';
   $('#cueLabel').textContent = sl ? `${itemTitle(it)} · ${p.index + 1}${sl.label ? ' · ' + sl.label : ''}` : '— end of schedule —';
   const bg = sl?.yt ? {kind: 'youtube', vid: sl.yt.vid} : sl?.media ? {kind: sl.media.type, mediaId: sl.media.id, fit: sl.media.fit} : (it?.bgMediaId && mediaItem(it.bgMediaId) ? {kind: mediaItem(it.bgMediaId).type, mediaId: it.bgMediaId} : (themeBg(it) || (live.bg.deck ? (live.clearBg ? null : live.deckPrev) || {kind: 'none'} : live.clearBg ? {kind: 'none'} : live.bg)));
-  cueStage.render({slide: sl && !sl.media ? sl : null, theme: itemTheme(it), bg, clearBg: false, transition: 0, timer: {showOnOutput: false}, logo: {}, bug: {}, aspect: db.settings.screens.output.aspect});
+  cueStage.render({slide: sl && !sl.media ? sl : null, theme: itemTheme(it), bg, clearBg: false, transition: 0, timer: {showOnOutput: false}, logo: {}, bug: {}, aspect: db.settings.screens.output.aspect}); volDraw();
 }
 function renderLeft(){
   document.querySelectorAll('#libTabs [data-tab]').forEach(b => b.classList.toggle('sel', b.dataset.tab === ui.tab));

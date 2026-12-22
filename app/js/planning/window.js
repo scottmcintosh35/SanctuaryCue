@@ -17,6 +17,7 @@ const planOptions = (l, v) => l.map(([k, n]) => `<option value="${k}" ${k === v 
 const planDot = s => { const g = planProgress(s.plan), k = !g ? 'none' : g.no ? 'no' : g.status; return `<i class="pdot ${k}" title="${esc(g ? planProgressText(g) : 'Nothing planned yet')}"></i>`; };
 
 function openPlan(tab = planTab, svcId){
+  if (volNo('setup')) return;
   const s = db.services.find(x => x.id === svcId) || svc(), current = s === svc(); planTab = PLAN_TABS.some(t => t[0] === tab) ? tab : 'order';
   const m = modal(`📋 Plan · ${s.name}`, `<div class="plhead"><label>Date <input type="date" id="plDate" value="${esc(s.date || '')}"></label><label title="Without a start time, times count from when the first item goes live">Starts at <input type="time" id="tmStart" value="${esc(s.start || '')}"></label>
       <label>Preparation <select id="plStatus">${planOptions(PLAN_STATUS, s.plan ? s.plan.status : 'plan')}</select></label><span class="muted grow" id="plSum" role="status"></span>

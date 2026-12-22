@@ -30,6 +30,7 @@ function layPush(id){   // send changes to the screens (at most 20 times a secon
   layPushT = setTimeout(() => { layPushT = 0; broadcast(); }, 50);
 }
 function openLayouts(selId){
+  if (volNo('setup')) return;
   const E = {sel: selId || db.layouts[0]?.id || null, box: 0};
   const m = modal('▦ Layouts', `<div class="camwin"><div class="camleft"><div class="side-h" style="margin-top:0">Your layouts</div><div id="lyList"></div>
       <div class="side-h">New layout</div><div id="lyNew"></div></div><div class="camright" id="lyDetail"></div></div>`);

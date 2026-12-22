@@ -150,5 +150,6 @@ i7-13700T, 32 GB, Intel UHD 770; `node tests/stress.mjs --minutes 60 --outputs 6
 1.41.0 is written; its own end-to-end tests and all unit tests pass (whole suite: see section 8). 1.42.0 is
 written the same way (`app/js/audio/`, `video/sound.js`). 1.43.0 is written
 (`app/js/planning/`, `app/js/rehearsal/`, `features/readiness.js`). 1.44.0 is written
-(`presentations/draw.js`, `designer-tools.js`, the stage's hold for what goes out). Next: 1.45.0. The rows of
+(`presentations/draw.js`, `designer-tools.js`, the stage's hold for what goes out). 1.45.0 is written
+(`app/js/volunteer/`, `control/access.js`, `css/access.css`). Next: 1.46.0. The rows of
 `RELEASE_CHECKLIST.md` for 1.41 to 1.46 are written together in the last phase.

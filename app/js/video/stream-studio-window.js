@@ -6,6 +6,7 @@ const sgOpt = (l, v) => l.map(([k, n]) => `<option value="${esc(k)}" ${k === v ?
 const sgChk = (id, on, t, hint) => `<label class="chk" style="font-size:14px;margin:6px 0"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> <span>${t}${hint ? `<br><span class="muted">${hint}</span>` : ''}</span></label>`;
 const sgMediaOpts = (v, none) => `<option value="">${none}</option>` + db.media.filter(m => m.type === 'image' || m.type === 'video').map(m => `<option value="${m.id}" ${m.id === v ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
 function openStreamStudio(tab){
+  if (volNo('setup')) return;
   if (tab) sgTab = tab; if (sgStage) { sgStage.destroy(); sgStage = null; }
   const m = modal('Livestream graphics', `<div class="tabs" role="tablist" aria-label="Livestream graphics">${SG_TABS.map(([k, n]) => `<button class="sm" role="tab" aria-selected="${k === sgTab}" data-sgt="${k}">${n}</button>`).join('')}</div>
     <div class="sgwin"><div id="sgF" role="tabpanel"></div><div class="sgpv"><div class="host" id="sgPv"></div><p class="muted" id="sgPvT">Only the livestream shows this. The room’s screens don’t change.</p></div></div>`, null);

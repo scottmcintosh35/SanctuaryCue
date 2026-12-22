@@ -11,6 +11,7 @@ async function awListen(){ awStop(); const need = AW.pair * 2; AW.st = await nav
 const awLevels = () => AW.an.map(a => { const b = awLevels.b ||= new Float32Array(8192); a.getFloatTimeDomainData(b); let p = 0; for (const v of b) p = Math.max(p, Math.abs(v)); return p > .001 ? 20 * Math.log10(p) : -60; });
 const awMeter = n => `<div class="awm" role="img" aria-label="${n}"><span>${n}</span><div><i></i></div><b></b></div>`;
 async function openAudioWizard(step = 0){
+  if (volNo('setup')) return;
   awStop(); if (!step) Object.assign(AW, {dev: null, ch: 'st', pair: 1, name: ''}); await mxDevices();
   const m = modal('Add a sound source', `<ol class="steps" aria-label="Steps">${AW_STEPS.map((s, i) => `<li ${i === step ? 'aria-current="step" class="now"' : i < step ? 'class="done"' : ''}>${s}</li>`).join('')}</ol><div id="awB"></div><div class="row" style="margin-top:14px"><button id="awP" ${step ? '' : 'hidden'}>◀ Back</button><span class="grow"></span><button class="acc" id="awN">${step === 4 ? 'Add to the mixer' : 'Next ▶'}</button></div>`, null), B = $('#awB', m), N = $('#awN', m);
   const gone = new MutationObserver(() => { if (!m.classList.contains('open') || !B.isConnected) { gone.disconnect(); if (!$('#awB')) awStop(); else if (!m.classList.contains('open')) awStop(); } }); gone.observe(m, {attributes: true, attributeFilter: ['class'], childList: true, subtree: true});

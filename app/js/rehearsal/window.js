@@ -7,6 +7,7 @@ function rhListen(){
   if (rhBC || REHEARSAL || !('BroadcastChannel' in window)) return; rhBC = new BroadcastChannel('sanctuary-rehearsal');
   rhBC.onmessage = e => { const d = e.data; if (!d || typeof d !== 'object') return;
     if (d.type === 'hello') rhBC.postMessage({type: 'obs', ok: OBSC.ok, scenes: OBSC.ok ? OBSC.scenes.slice(0, 500) : null});
+    else if (d.type === 'trained') trainKeep(d.id);
     else if (d.type === 'times') rhTakeTimes(d); };
 }
 async function openRehearsal(){

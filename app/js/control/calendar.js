@@ -29,6 +29,7 @@ function deleteSchedule(id){
   save(); renderAll(); return true;
 }
 function openNewSchedule(date, fromId){
+  if (volNo('setup')) return;
   const g = svcGroups(), cur = svc(), last = [...g.past][0];
   const srcs = [['', 'An empty schedule'], ['s:' + cur.id, `A copy of the schedule that's open: “${cur.name}”${cur.date ? ` (${fmtDay(cur.date)})` : ''}`]];
   if (last && last.id !== cur.id) srcs.push(['s:' + last.id, `A copy of the last service: “${last.name}” (${fmtDay(last.date)})`]);
@@ -58,6 +59,7 @@ function openNewSchedule(date, fromId){
 const CAL = {tab: 'month', day: null};
 const CAL_TABS = [['month', 'Month'], ['week', 'Week'], ['regular', 'Regular services'], ['tpl', 'Templates'], ['people', 'People'], ['arch', 'Archive']];
 function openCalendar(tab){
+  if (volNo('setup')) return;
   if (CAL_TABS.some(t => t[0] === tab)) CAL.tab = tab;
   CAL.day = (d => new Date(d.getFullYear(), d.getMonth(), d.getDate()))(CAL.day || (svc().date && !svc().archived ? dayOf(svc().date) : new Date()));
   const m = modal('Schedules', `<div class="tabs" role="tablist" aria-label="Schedules">${CAL_TABS.map(([k, n]) => `<button class="sm" role="tab" data-calt="${k}">${n}</button>`).join('')}</div><div id="calBody" role="tabpanel"></div>`);

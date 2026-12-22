@@ -115,6 +115,7 @@ async function scanBackup(){
 }
 function renderBackupInfo(){ const e = $('#bkStatus'); if (e) e.textContent = backupStatus(); const f = $('#bkFull'); if (f) f.textContent = db.settings.backupRoot ? 'Backup folder ' + fullCheckStatus() : ''; }
 function openBackups(){
+  if (volNo('setup')) return;
   const st = db.settings, can = !!(host && host.backupLibrary);
   const m = modal('Backups', `<p class="muted" style="margin-top:0">Every day, and again when you close SanctuaryCue after making changes, it copies your songs, schedules, presentations, themes and settings to a folder you choose, ideally a <b>USB stick</b> or a <b>OneDrive / Google Drive</b> folder, so a broken computer can't take them with it. Pictures, videos, audio and imported Bibles are copied once each. The last ${+st.backupKeep || 14} days are kept.</p>
     ${can ? '' : '<p><b>Backups need the SanctuaryCue desktop app.</b></p>'}

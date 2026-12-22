@@ -10,6 +10,7 @@ const mxInputs = () => mxDevs.filter(d => d.kind === 'audioinput' && d.deviceId 
 const mxMeters = () => diag.meters && Date.now() - diag.meters.at < 1500 ? diag.meters : null;
 const mxOutOpts = (id, label, none) => { const l = mxOutputs(), cur = id && mixFind(mxDevs, id, label, 'audiooutput'); return `<option value="">${none}</option>` + l.map(d => `<option value="${esc(d.deviceId)}" ${cur && cur.deviceId === d.deviceId ? 'selected' : ''}>${esc(mixLabel(d.label) || 'Speakers')}</option>`).join('') + (id && !cur ? `<option value="${esc(id)}" selected>${esc(mixLabel(label) || 'Chosen output')} (not connected)</option>` : ''); };
 async function openMixer(sel){
+  if (volNo('setup')) return;
   if (sel != null) mxSel = sel; await mxDevices();
   const m = modal('🎚 Sound mixer', `<div class="row mxtop"><button class="sm acc" id="mxAdd">＋ Add a source…</button><select id="mxPre" aria-label="Mixer preset"></select><button class="sm" id="mxPreS" title="Save every level, setting and route under a name">★ Save as…</button><button class="sm" id="mxPreD" aria-label="Remove this preset">✕</button><span class="grow"></span><button class="sm" id="mxTest" title="Records 8 seconds of the finished stream mix and plays them back to you">🎧 Record and listen</button></div>
     <div id="mxNote" role="status"></div><div class="mxwrap"><div class="mxstrips" id="mxStrips"></div><div class="mxdet" id="mxDet"></div></div>`, null);
