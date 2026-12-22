@@ -4,7 +4,11 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## Unreleased
+## 1.40.0: The full service on the livestream (22 December 2026)
+
+One new choice for the Stream window. Libraries, settings, layouts, presentations and backups from 1.39.2 (and
+earlier) load unchanged. The main process, display placement, display authorization, the private-content routing and
+the Foldbacks' hidden start were not touched.
 
 **New**
 - **Full service on the livestream.** **Stream Overlay → Full service** makes the Stream window show everything the
@@ -14,6 +18,15 @@ earlier releases are summarised at the end.
   the Stream window, as before. A camera chosen for the Stream window still wins, drawn as before.
 - *Words only* stays the default, so nothing changes until you choose it. The OBS Browser Source and the church's own
   livestream outputs are unchanged.
+
+**Tested** (one Windows 11 PC, simulated displays; no physical display was used):
+- Lint 0 errors; unit tests 194 passed (1 new); QR, security and release-file tests passed; end-to-end tests 111 passed
+  (1 new: the Stream window compared with the Output for a song, a picture, a video, a designed slide, alert, lower
+  third, timer, logo, Black and Output OFF; then Privacy, a camera, and a console reload).
+- The installer and the portable copy built, hold exactly this version's files, and passed the release-file check. The
+  unpacked app and the portable copy were started once; the installer was not run.
+- Not tested: OBS itself, imported PowerPoint slides and YouTube items in this window, a real projector. No stress run
+  was made. The slow memory growth in long runs ([issue 13](https://github.com/scottmcintosh35/SanctuaryCue/issues/13)) is still open.
 
 ## 1.39.2: Designed presentations kept safe (22 December 2026)
 
