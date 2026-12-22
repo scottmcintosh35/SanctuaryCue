@@ -192,6 +192,5 @@ BACKUP_RECOVERY.md):
 | An imported picture with the number of another one here was replaced by the one here | Contents are compared; the import gets its own copy |
 | Removing media named only published presentations; removing a PowerPoint deleted pictures a draft used | Drafts, versions, removed presentations, templates and brand count too |
 
-Limits: earlier versions (⋯ → Earlier versions) stay on this computer and are not in backups. A publish is not undone with the
-console's Ctrl+Z: use Earlier versions. A file removed from Media after the warning is deleted at once; Ctrl+Z brings
-back its entry, not the file. The tests make storage fail by aborting real transactions; a failing disk and a power cut were not tried.
+Limits: earlier versions (⋯ → Earlier versions) are in backups since 1.46, not in presentation or schedule files. A publish is not undone with the
+console's Ctrl+Z: use Earlier versions. A file removed from Media goes to the recycle bin (1.46). The tests make storage fail by aborting real transactions; a failing disk and a power cut were not tried.

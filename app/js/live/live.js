@@ -105,6 +105,8 @@ async function obsSendMedia(id){
   finally { obsSending.delete(id); }
 }
 if (VIEW === 'control' && host && host.onObsMediaNeed) host.onObsMediaNeed(id => obsSendMedia(String(id)));
+// 1.46: when a file was last shown or played (saved with the next change)
+function mediaUsed(id){ const m = mediaItem(id) || audioItem(id); if (m && !REHEARSAL && Date.now() - (m.used || 0) > 60000) m.used = Date.now(); }
 const opMediaCache = {};
 async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return opMediaCache[id]; const b = await idb.get(id); return b ? (opMediaCache[id] = URL.createObjectURL(b)) : null; }
 function onReceiverMsg(d){
@@ -125,7 +127,8 @@ function goLive(itemId, index, o = {}){   // o.noAuto: no slide timer (1.39: a v
   if (it.type === 'audio') { playAudio(it.audioId, {restart: true, loop: !!it.loop}); ui.selItemId = it.id; renderService(); renderSlides(); return; }
   const slides = slidesFor(it); if (!slides.length) return;
   index = Math.max(0, Math.min(index, slides.length - 1));
-  if (it.type === 'presentation') { const p = pres(it.presId); if (p && p.kind === 'visual' && Date.now() - (p.usedAt || 0) > 60000) p.usedAt = Date.now(); }   // 1.39: Recent
+  if (it.type === 'media' || it.type === 'audio') mediaUsed(it.mediaId || it.audioId);
+  if (it.type === 'presentation') { const p = pres(it.presId); if (p && Date.now() - (p.usedAt || 0) > 60000) p.usedAt = Date.now(); }   // 1.39: Recent
   if (pdOpen()) setTimeout(pdStateLine);   // 1.39: the designer says whether its presentation is on the screens
   if (live.itemId !== itemId) { live.itemSince = Date.now(); planStart(itemId); armStop(it); if (live.ticker && live.ticker.auto && live.itemId && live.ticker.itemId !== itemId) live.ticker = null; }
   live.itemId = itemId; live.slides = slides; live.index = index; live.pdStale = null;

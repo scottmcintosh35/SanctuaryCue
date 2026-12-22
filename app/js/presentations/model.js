@@ -428,6 +428,8 @@ function pdCheckDecks(entries, decks){
     if (why) { problems.push({id: p.id, title: p.title, why}); continue; }
     const g = {id: p.id, title: p.title, pub: {...pdClean(x.pub), id: p.id}, draft: null};
     if (x.draft) { if (typeof x.draft === 'object' && !pdRecordProblem(x.draft.deck)) g.draft = {deck: {...pdClean(x.draft.deck), id: p.id}, saved: +x.draft.saved || 0}; else problems.push({id: p.id, title: p.title, why: 'damaged', draft: true}); }
+    // 1.46: earlier versions, only whole ones (the presentation is whole without them)
+    if (Array.isArray(x.vers)) g.vers = x.vers.slice(0, PD_LIMITS.versions).filter(v => !pdRecordProblem(v)).map(v => ({...pdClean(v), id: p.id}));
     good.push(g);
   }
   return {good, problems};

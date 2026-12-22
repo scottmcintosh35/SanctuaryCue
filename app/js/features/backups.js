@@ -30,7 +30,7 @@ async function runBackupNow(manual){
     // the library is taken at the same moment as its decks: what is made while the media are read is in the next backup
     const {decks, problems} = await pdBackupPayload(), lib = JSON.stringify(db);
     // 1.39.2: PowerPoint slides' pictures too, and any picture or video only a deck or its draft uses
-    const blobs = {}, sizes = {}, ids = new Set([...db.media.map(m => m.id), ...db.audio.map(a => a.id), ...mediaIdsIn(db.presentations), ...mediaIdsIn(decks)]);
+    const blobs = {}, sizes = {}, ids = new Set([...db.media.map(m => m.id), ...db.audio.map(a => a.id), ...db.mediaBin.map(b => b.id), ...mediaIdsIn(db.presentations), ...mediaIdsIn(decks)]);
     for (const id of ids) { const b = await idb.get(id); if (b) { blobs[id] = b.type || 'application/octet-stream'; sizes[id] = b.size; } }
     // stored again since the last backup (edited or replaced under the same id): sent again whatever the folder has
     let changed = {}; try { changed = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}') || {}; } catch {}

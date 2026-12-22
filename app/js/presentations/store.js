@@ -182,11 +182,14 @@ async function pdRemove(id){ db.presentations = db.presentations.filter(p => p.i
 async function pdDuplicate(id){ const p = pdEntry(id), d = PD_PUB.get(id); if (!p || !d) return null;
   return pdCreate({...structuredClone(d), title: d.title + ' (copy)'}, {tags: [...(p.tags || [])], folder: p.folder || ''}); }
 /* Backups (backups.js): each visual presentation's published deck and draft travel inside the backup's library file
-   (_backup.decks), so the backup folder's layout and checks are unchanged. Versions stay on this computer.
+   (_backup.decks), so the backup folder's layout and checks are unchanged. Since 1.46 its earlier versions too (`vers`, newest first,
+   up to PD_VERS_MAX in all): one that can't be read is left out and noted in the log, as the presentation itself is whole.
    Returns {decks, problems}: nothing is left out silently (1.39.2). A record that can't be read is read again, then
    the copy in memory (what the screens show) is used; what is still missing, damaged or unread is a problem, and the
    backup says so and is not counted as a good one. */
+const PD_VERS_MAX = 48 * 1048576;
 async function pdBackupPayload(again = 3){
+  let room = PD_VERS_MAX;
   if (PD_READY) await PD_READY.catch(() => {});
   await pdQueue(() => {});   // a publish or a new presentation still being written: after it
   const decks = {}, problems = [], gen = db.deckGen;
@@ -201,6 +204,9 @@ async function pdBackupPayload(again = 3){
     if (why) { host?.log?.('warn', `presentation “${p.title}”: its published record was ${why}; written again from ${mem ? 'memory' : 'its versions'}`);
       try { await pdQueue(() => pdDb.tx('readwrite', s => s.put({...pub, id: p.id}, p.id))); } catch { bad('unread'); } }
     if (rec[1]) { if (pdRecordProblem(rec[1].deck)) bad('damaged', true); else decks[p.id].draft = rec[1]; }
+    try { const revs = (await pdDb.keys(p.id + ':v:')).map(k => +String(k).split(':v:')[1]).filter(r => Number.isFinite(r) && r !== pub.rev).sort((a, b) => b - a), vers = [];
+      for (const r of revs) { const v = await pdDb.get(`${p.id}:v:${r}`); if (!v || pdRecordProblem(v)) { host?.log?.('warn', `backup: version ${r} of “${p.title}” could not be read and is left out`); continue; } const n = JSON.stringify(v).length; if (n > room) break; room -= n; vers.push(v); }
+      if (vers.length) decks[p.id].vers = vers; } catch (e) { host?.log?.('warn', `backup: the earlier versions of “${p.title}” could not be read: ${e && e.message || e}`); }
   }
   // one made, or a backup restored, while this ran: once more, so that every entry in the library file has its deck
   if (again > 1 && (gen !== db.deckGen || pdEntries().some(p => !decks[p.id] && !problems.some(x => x.id === p.id)))) return pdBackupPayload(again - 1);
@@ -227,14 +233,16 @@ function pdRestoreDecks(good, from, to){
   const now = new Map(), ids = good.map(g => g.id);
   return pdQueue(() => pdDb.tx('readwrite', s => pdCollect(s, ids, recs => {
     s.put({ids, recs, at: Date.now()}, '~set:' + from); s.put({cur: to}, '~gen');
-    for (const {id, pub, draft} of good) {
+    for (const {id, pub, draft, vers} of good) {
       const revs = Object.keys(recs).filter(k => k.startsWith(id + ':v:')).map(k => +k.slice(id.length + 3)).filter(Number.isFinite);
       // earlier versions on this computer are kept: a restored deck that isn't one of them gets the next number
       const top = Math.max(0, (recs[id] || {}).rev || 0, ...revs), same = [recs[id], recs[`${id}:v:${pub.rev}`]].find(x => x && x.rev === pub.rev && pdSameDeck(x, pub));
       const d = {...pub, rev: same || top < pub.rev ? pub.rev : top + 1};
       s.put(d, id); s.put(d, `${id}:v:${d.rev}`); s.delete(id + ':gone');
       if (draft) s.put({...draft, base: d.rev}, id + ':draft'); else s.delete(id + ':draft');
-      for (const r of pdPrune([...revs, d.rev], PD_LIMITS.versions)) if (r !== d.rev) s.delete(`${id}:v:${r}`);
+      // 1.46: its earlier versions, those this computer doesn't have; the numbers here stay what they are
+      const more = (vers || []).filter(v => v.rev < d.rev && !revs.includes(v.rev)); for (const v of more) s.put({...v, id}, `${id}:v:${v.rev}`);
+      for (const r of pdPrune([...revs, ...more.map(v => v.rev), d.rev], PD_LIMITS.versions)) if (r !== d.rev) s.delete(`${id}:v:${r}`);
       now.set(id, d);
     }
   }))).then(() => { pdChanged(); return now; });
@@ -297,40 +305,12 @@ function pdEachRecord(fn){
     if (String(k.key).startsWith('~set:')) { for (const [kk, v] of Object.entries(k.value.recs || {})) one(kk, v); } else if (k.key !== '~gen') one(k.key, k.value); k.continue(); }; });
 }
 const pdUsesLogo = d => [d.masters, d.slides].some(l => Array.isArray(l) && l.some(x => x && Array.isArray(x.elements) && x.elements.some(e => e && e.type === 'logo' && !e.mediaId)));   // (a damaged record too)
-// The designed presentations that need it: published, draft, earlier versions, their masters, templates, and the church
-// logo where a slide shows it. [{id, title, where: ['published', 'draft', 'version'], template, removed}]
-async function pdMediaUsers(mediaId){
-  const by = new Map(), logo = pdLogoId() === mediaId;
-  await pdEachRecord((id, kind, d) => { if (!d || !(mediaIdsIn(d).has(mediaId) || (logo && pdUsesLogo(d)))) return;
-    const p = pdEntry(id); if (p && kind === 'version' && d.rev === p.rev) return;   // the published version's own record: not an earlier one
-    const u = by.get(id) || {id, title: (p && p.title) || d.title || 'Presentation', where: [], template: !!(p && p.template), removed: !p}; if (!u.where.includes(kind)) u.where.push(kind); by.set(id, u); });
-  return [...by.values()];
-}
 const PD_WHERE = {published: 'published', draft: 'its draft', version: 'an earlier version'};
-// Everything in SanctuaryCue that uses a picture, video or audio file, in words ([]: nothing does).
-async function mediaUses(id){
-  const out = [], n = (k, one, many) => k && out.push(k === 1 ? one : `${k} ${many}`), B = db.settings.brand || {}, P = db.settings.prod || {}, has = o => mediaIdsIn(o).has(id);
-  for (const u of await pdMediaUsers(id)) out.push(`the designed ${u.template ? 'template' : 'presentation'} “${u.title}” (${u.removed ? 'removed, but it can still be brought back' : u.where.map(w => PD_WHERE[w]).join(', ')})`);
-  if (db.settings.logoMediaId === id) out.push('the logo screen');
-  if (B.logoMediaId === id) out.push('the brand kit’s logo');
-  if (has(db.settings.privacy)) out.push('the stream’s privacy screen');
-  { const G = db.settings.sg || {}; if (G.brand && G.brand.mediaId === id) out.push('the livestream’s church branding'); for (const [k, n] of SG_SCREENS) if (has((G.screens || {})[k])) out.push(`the livestream screen “${n}”`);
-    for (const p of db.sgPresets || []) if (has(p)) out.push(`the livestream preset “${p.name}”`); }   // 1.41
-  for (const p of db.pdParts || []) if (has(p)) out.push(`“${p.name}” in My elements`);   // 1.44
-  if (P.fallback && P.fallback.media === id) out.push('the standby picture for cameras');
-  for (const t of db.themes) if (has(t)) out.push(`the theme “${t.name}”`);
-  for (const p of db.presentations) if (p.kind !== 'visual' && has(p)) out.push(`the presentation “${p.title}”`);
-  n((db.screenLayouts || []).filter(has).length, 'a screen layout', 'screen layouts');
-  n((db.layouts || []).filter(l => JSON.stringify(l).includes(`"${'media:' + id}"`) || has(l)).length, 'a camera layout', 'camera layouts');
-  n((db.designs || []).filter(d => d.mediaId !== id && has(d)).length, 'a Studio design', 'Studio designs');
-  n(db.songs.filter(has).length, 'a song’s background', 'songs’ backgrounds');
-  n(db.services.filter(s => has(s.items)).length, 'a schedule', 'schedules');
-  return out;
-}
+// (what uses a file, in words: library/uses.js)
 // Asked before a picture, video or audio file is removed: names what needs it. If that can't be found out, says so.
 async function confirmMediaDelete(id, q){
   let uses = null; try { uses = await mediaUses(id); } catch (e) { host?.log?.('error', 'media use could not be checked: ' + (e && e.message || e)); }
-  return confirm(q + (!uses ? '\n\n⚠ Whether a designed presentation uses it could not be checked just now.' : uses.length ? `\n\n⚠ It is used in:\n• ${uses.slice(0, 8).join('\n• ')}${uses.length > 8 ? `\n• and ${uses.length - 8} more` : ''}\n\nThere it will be missing, and Ctrl+Z doesn't bring the file back.` : ''));
+  return confirm(q + (!uses ? '\n\n⚠ Whether a designed presentation uses it could not be checked just now.' : uses.length ? `\n\n⚠ It is used in:\n• ${uses.slice(0, 8).join('\n• ')}${uses.length > 8 ? `\n• and ${uses.length - 8} more` : ''}\n\nThere it will be missing until you restore it.` : ''));
 }
 /* A PowerPoint presentation's slide pictures aren't deleted with it (1.39.2: undo couldn't bring them back). They are
    noted, and go at the next start if nothing needs them then: not the library, nor any deck record. */
@@ -339,7 +319,7 @@ const mediaTrashList = () => { try { const l = JSON.parse(localStorage.getItem(M
 function mediaTrash(ids){ if (ids.length) try { localStorage.setItem(MEDIA_TRASH, JSON.stringify([...new Set([...mediaTrashList(), ...ids])])); } catch {} }
 async function mediaTrashEmpty(){
   const list = mediaTrashList(); if (!list.length || DB_DAMAGED) return 0;
-  const lib = mediaIdsIn(db); for (const m of [...db.media, ...db.audio]) lib.add(m.id);
+  const lib = mediaIdsIn(db); for (const m of [...db.media, ...db.audio, ...db.mediaBin]) lib.add(m.id);
   const decks = new Set(); await pdEachRecord((id, kind, d) => mediaIdsIn(d, decks));   // can't be read: nothing goes
   const left = []; let n = 0;
   for (const id of list) { if (lib.has(id)) continue; if (decks.has(id)) { left.push(id); continue; } try { await idb.del(id); n++; } catch { left.push(id); } }

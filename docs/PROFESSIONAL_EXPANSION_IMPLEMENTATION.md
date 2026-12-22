@@ -52,7 +52,7 @@ and limits values; it runs on migration, on restore and on file import.
 | People, plan notes, status, recurrence, archive | `db.people`, `service.plan`, `db.recur`, `service.archived` | 1.43 |
 | Animations, tables, charts, groups | deck elements (decks keep their own format check) | 1.44 |
 | Volunteer workspace, training, accessibility | `settings.vol*`, `settings.a11y`; training progress on this computer only | 1.45 |
-| Folders, collections, favourites, retention | `db.mediaFolders`, `db.mediaCols`, fields on media entries, `settings.trashDays` | 1.46 |
+| Folders, collections, favourites, retention | `db.mediaFolders`, `db.mediaCols`, fields on media entries, `settings.binDays` | 1.46 |
 
 ## 4. Security boundaries
 
@@ -105,18 +105,18 @@ end-to-end suite passes; then it is committed and this file updated.
 - [x] Templates: Worship, Sermon, Announcements, Communion, Baptism, Funeral, Wedding, Christmas, Easter, Youth, Children, Missions, Offering, Special event
 
 ### 1.45.0 Volunteers and accessibility
-- [ ] Workspace, large controls, current and next, quick buttons, touch, permissions, emergency controls, live status
-- [ ] Guides: first start, main display, foldback, OBS, USB audio, cameras, branding, backups
-- [ ] Training mode, sample schedules, exercises, help in place, printable quick guide
-- [ ] Keyboard, screen reader labels, high contrast, text size, visible focus, contrast, reduced motion, error messages
-- [ ] 1280×720, 1366×768, 1920×1080 and common Windows scaling
+- [x] Workspace, large controls, current and next, quick buttons, touch, permissions, emergency controls, live status
+- [x] Guides: first start, main display, foldback, OBS, USB audio, cameras, branding, backups
+- [x] Training mode, sample schedules, exercises, help in place, printable quick guide
+- [x] Keyboard, screen reader labels, high contrast, text size, visible focus, contrast, reduced motion, error messages
+- [x] 1280×720, 1366×768, 1920×1080 and common Windows scaling
 
 ### 1.46.0 Media and library
-- [ ] Folders, collections, categories and tags, favourites, recent, search, sorting, multi-select, bulk tags, bulk import and export
-- [ ] Previews, duplicates by content, missing files, unsupported formats, file information
-- [ ] Recycle bin, retention, restore, permanent deletion, dependencies, unused media, cleanup, backups
-- [ ] Same search in each section, bulk songs and presentations, presentation folders, integrity check, import conflicts
-- [ ] Version history in backups, portable collections, optional offline media packs
+- [x] Folders, collections, categories and tags, favourites, recent, search, sorting, multi-select, bulk tags, bulk import and export
+- [x] Previews, duplicates by content, missing files, unsupported formats, file information
+- [x] Recycle bin, retention, restore, permanent deletion, dependencies, unused media, cleanup, backups
+- [x] Same search in each section, bulk songs and presentations, presentation folders, integrity check, import conflicts
+- [x] Version history in backups, portable collections, optional offline media packs
 
 ### Performance, tests, documents
 - [ ] Bounded caches and complete cleanup reviewed · [ ] 60-minute runs with and without presentations and layouts
@@ -151,5 +151,6 @@ i7-13700T, 32 GB, Intel UHD 770; `node tests/stress.mjs --minutes 60 --outputs 6
 written the same way (`app/js/audio/`, `video/sound.js`). 1.43.0 is written
 (`app/js/planning/`, `app/js/rehearsal/`, `features/readiness.js`). 1.44.0 is written
 (`presentations/draw.js`, `designer-tools.js`, the stage's hold for what goes out). 1.45.0 is written
-(`app/js/volunteer/`, `control/access.js`, `css/access.css`). Next: 1.46.0. The rows of
+(`app/js/volunteer/`, `control/access.js`, `css/access.css`). 1.46.0 is written
+(`app/js/library/`: model, uses, info, media, media-manage, media-pack, manage). Next: performance. The rows of
 `RELEASE_CHECKLIST.md` for 1.41 to 1.46 are written together in the last phase.

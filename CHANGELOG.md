@@ -4,6 +4,27 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.46.0: Media and library
+
+**New**
+- **Media:** folders, collections, categories, ★ favourites and recently used beside the tags; order; a search that takes
+  several words and questions such as `tag:christmas` or `is:unused`; changes to many files at once.
+- **🔍 Preview** for you alone, with size, length, kind and what uses the file.
+- **🗑 Recycle bin:** deleted files wait 30 days (you choose) and come back whole. A file that something still uses is never
+  deleted by itself.
+- **✓ Check and clean up:** missing files, files this computer can't show, exact duplicates, files nothing uses.
+- **⇪ Export** a selection, folder or collection as one file for another computer, and **Media packs** for the seasons.
+- **Songs and presentations:** several at once, tags and favourites for all, folders for every kind of presentation.
+- **Songs that come in twice** are not added again; for the same title with other words you are asked.
+- **✓ Check the library** finds links that lead nowhere and puts them right.
+- Backups have the earlier versions of designed presentations and what is in the recycle bin.
+- New guide: [Managing your media](docs/MEDIA_LIBRARY.md).
+
+**Changed**
+- Deleting media no longer removes the file at once. Ctrl+Z brings back the file as well.
+- The Media and Presentations tabs draw small pictures, only for the cards in sight, and use less memory.
+- Adding a file that is in Media already doesn't add it twice.
+
 ## 1.45.0: Volunteers and accessibility (part of 1.46.0; not released on its own)
 
 **New**

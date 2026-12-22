@@ -83,7 +83,7 @@ const dsBlob = async d => { const c = await dsRender(d); return new Promise(r =>
 async function dsSaveToMedia(d, tags){
   const blob = await dsBlob(d); let m = d.mediaId && mediaItem(d.mediaId);
   if (m) { await idb.put(m.id, blob); m.name = d.name; if (opMediaCache[m.id]) { URL.revokeObjectURL(opMediaCache[m.id]); delete opMediaCache[m.id]; } send({type: 'forget', id: m.id}); }
-  else { m = {id: uid(), name: d.name, type: 'image', tags: ['Studio']}; await idb.put(m.id, blob); db.media.push(m); d.mediaId = m.id; }
+  else { m = {id: uid(), name: d.name, type: 'image', tags: ['Studio'], added: Date.now()}; await idb.put(m.id, blob); db.media.push(m); d.mediaId = m.id; }
   m.designId = d.id; if (tags) m.tags = [...new Set([...(m.tags || []), ...tags])];
   DS_BMP.delete(m.id);
   const i = db.designs.findIndex(x => x.id === d.id); const copy = structuredClone(d); copy.saved = Date.now();

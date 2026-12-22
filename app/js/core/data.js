@@ -25,7 +25,7 @@ const idb = {
     t.oncomplete = () => res(r && r.result); t.onerror = fail; t.onabort = fail; }); },
   // every put is remembered for the next backup (1.36): a picture, drawing, audio file or Bible stored again under the
   // same id (edited, replaced) is sent again even though the backup folder already has a file of that name
-  put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store).then(r => { bkMarkChanged(store === 'bibles' ? `bibles/${k}.json` : `media/${k}`); return r; }); },
+  put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store).then(r => { bkMarkChanged(store === 'bibles' ? `bibles/${k}.json` : `media/${k}`); if (store !== 'bibles' && typeof miForget === 'function') miForget(k); return r; }); },
   get(k, store){ return this.tx('readonly', s => s.get(k), store); },
   del(k, store){ return this.tx('readwrite', s => s.delete(k), store); },
   // several files, all or none (1.39.2: importing a file); [{id, blob}]
@@ -126,6 +126,7 @@ function migrate(d){
     if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
+  mlClean(d);   // 1.46: folders, collections, the recycle bin
   d.people = peopleClean(d.people); d.recur = recurClean(d.recur); for (const s of [...d.services, ...d.svcTemplates]) planCleanService(s);   // 1.43: planning
   // 1.41: the livestream's graphics, speakers, timed lower thirds, output presets, and the OBS rules, checked
   { const st = d.settings; { const v = volClean(st.vol, {old: !!(st.volOn || st.volStart || st.volPin)}); if (v) st.vol = v; else delete st.vol; }   // 1.45: the volunteer screen
@@ -229,7 +230,7 @@ function itemTitle(it){
   if (!it) return '';
   if (it.type === 'song') { const s = song(it.songId); if (!s) return '(missing song)'; const a = (s.arrangements||[]).find(a => a.id === it.arrangementId); return s.title + (a ? ` (${a.name})` : ''); }
   if (it.type === 'presentation') return pres(it.presId)?.title || '(missing presentation)';
-  if (it.type === 'media') return mediaItem(it.mediaId)?.name || '(missing media)';
+  if (it.type === 'media') return mediaItem(it.mediaId)?.name || (db.mediaBin.some(b => b.id === it.mediaId) ? `${db.mediaBin.find(b => b.id === it.mediaId).item.name} (in the recycle bin)` : '(missing media)');
   if (it.type === 'audio') return audioItem(it.audioId)?.name || '(missing audio)';
   if (it.type === 'youtube') return ytItem(it.ytId)?.title || '(missing video)';
   if (it.type === 'countdown') return it.mode === 'time' ? 'Countdown to ' + clock12(it.time) : fmtTime((+it.mins || 0) * 60000) + ' countdown';

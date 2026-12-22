@@ -404,7 +404,7 @@ function showMediaNow(id){
   const m = mediaItem(id); if (!m) return;
   if (live.bg.deck && live.bg.mediaId === id && !live.clearBg) { live.bg = live.deckPrev || {kind: 'none'}; live.clearText = false; broadcast(); return; }
   if (!live.bg.deck) live.deckPrev = live.bg;
-  live.bg = {kind: m.type, mediaId: m.id, deck: true, loop: true}; live.clearBg = false; live.clearText = true; live.black = false; broadcast();
+  mediaUsed(id); live.bg = {kind: m.type, mediaId: m.id, deck: true, loop: true}; live.clearBg = false; live.clearText = true; live.black = false; broadcast();
 }
 function renderCue(){
   if (!cueStage) return;

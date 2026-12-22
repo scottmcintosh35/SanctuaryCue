@@ -60,9 +60,9 @@ function libraryProblems(d){
 // Things in a library that don't add up, without stopping it being used: ids used twice, schedule items, songs,
 // scenes and settings pointing at songs, media, themes, cameras that aren't there, and item kinds this version doesn't
 // know. `extra` adds what a schedule file brings with it. Returns {count, list (the first 12, in words), kinds}.
-function libraryIntegrity(d, extra = {}){
+function libraryIntegrity(d, extra = {}, most = 12){
   const list = [], kinds = {}; let count = 0;
-  const add = (kind, text) => { count++; kinds[kind] = (kinds[kind] || 0) + 1; if (list.length < 12) list.push(text); };
+  const add = (kind, text) => { count++; kinds[kind] = (kinds[kind] || 0) + 1; if (list.length < most) list.push(text); };
   if (!isObj(d)) return {count: 0, list, kinds};
   const arr = k => [...(Array.isArray(d[k]) ? d[k] : []), ...(Array.isArray(extra[k]) ? extra[k] : [])].filter(isObj);
   const ids = k => new Set(arr(k).map(x => x.id));

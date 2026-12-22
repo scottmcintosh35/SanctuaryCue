@@ -204,7 +204,7 @@ function pdMediaPicker(kind, title){
       g.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { $('#modal').classList.remove('open'); fin(db.media.find(x => x.id === b.dataset.m) || null); }); };
     $('#pdMQ', m).oninput = draw; $('#pdMFile', m).onclick = () => $('#pdMIn', m).click();
     $('#pdMIn', m).onchange = async e => { const f = e.target.files[0]; if (!f) return; const id = uid(), type = f.type.startsWith('video') ? 'video' : 'image';
-      try { await idb.put(id, f); const x = {id, name: f.name, type}; db.media.push(x); save(); $('#modal').classList.remove('open'); fin(x); } catch (err) { toast('Not added: ' + (err && err.message || err)); } };
+      try { await idb.put(id, f); const x = {id, name: f.name, type, added: Date.now()}; db.media.push(x); save(); $('#modal').classList.remove('open'); fin(x); } catch (err) { toast('Not added: ' + (err && err.message || err)); } };
     m.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', () => fin(null)));
     draw();
   });

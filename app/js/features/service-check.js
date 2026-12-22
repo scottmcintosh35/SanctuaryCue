@@ -28,6 +28,7 @@ async function preflight(full){
       if (k) add('bad', `${q}: ${k} slide picture${k === 1 ? ' is' : 's are'} missing. Import the PowerPoint again.`, it.id); }
     if (it.type === 'playlist') { const ms = playlistMedia(it); if (!ms.length) add('warn', `${q}: the playlist is empty${it.tag ? ` (nothing is tagged “${it.tag}”)` : ''}.`, it.id);
       else { let miss = 0; for (const x of ms) if (!(await hasBlob(x.id))) miss++; if (miss) add('bad', `${q}: ${miss} of its pictures or videos ${miss === 1 ? 'is' : 'are'} missing. Fix them in Media (✎ → Replace file…).`, it.id); } }
+    if ((it.type === 'media' || it.type === 'audio') && mediaBinned(it.mediaId || it.audioId)) { add('bad', `${q}: it is in the recycle bin, so nothing will show. Restore it in Media → Recycle bin.`, it.id); continue; }
     if (it.type === 'media' && !(await hasBlob(it.mediaId))) add('bad', `${q}: the picture or video file is missing.`, it.id, mediaItem(it.mediaId) && {kind: 'media', id: it.mediaId});
     for (const [si, acts] of Object.entries(it.actions || {})) for (const a of acts) if (a.a === 'audio' && !(await hasBlob(a.audioId)))
       add('bad', `${q}: slide ${+si + 1} plays audio (⚡) that is missing.`, it.id, audioItem(a.audioId) && {kind: 'audio', id: a.audioId});
@@ -141,7 +142,7 @@ function openSettings(focusTheme){
       <div><label>&nbsp;</label><label class="chk"><input type="checkbox" id="stShowCc" ${st.showCcli?'checked':''}> Show song credit / CCLI on first slide</label></div>
       <div><label>&nbsp;</label><label class="chk" title="The words clear after the last verse; the background stays"><input type="checkbox" id="stBlank" ${st.blankEnd?'checked':''}> Add a blank slide after the last slide of every song</label></div>
     </div>
-    <div class="row" style="margin-top:10px"><button id="stBk" title="Automatic daily backups to a USB stick or cloud folder">🛟 Backups…</button><button id="stGuide" title="Displays, foldback, OBS, sound, cameras, branding and backups, one step at a time">🧭 Set up step by step…</button> <button id="stAcc" title="Larger text, high contrast, less movement, and using SanctuaryCue without a mouse">♿ Accessibility…</button> <button id="stVol" title="A simpler screen for volunteers: only the controls for running the service, with an optional PIN to leave it">🔒 Volunteer mode…</button><button id="stCcli">Export CCLI usage report (${db.ccliLog.length} entries)</button><button id="stCcliClr" class="sm">Clear log</button></div>
+    <div class="row" style="margin-top:10px"><button id="stBk" title="Automatic daily backups to a USB stick or cloud folder">🛟 Backups…</button><button id="stLib" title="Links that lead nowhere, things that are in it twice, how full it is, and the media files">✓ Check the library…</button> <button id="stGuide" title="Displays, foldback, OBS, sound, cameras, branding and backups, one step at a time">🧭 Set up step by step…</button> <button id="stAcc" title="Larger text, high contrast, less movement, and using SanctuaryCue without a mouse">♿ Accessibility…</button> <button id="stVol" title="A simpler screen for volunteers: only the controls for running the service, with an optional PIN to leave it">🔒 Volunteer mode…</button><button id="stCcli">Export CCLI usage report (${db.ccliLog.length} entries)</button><button id="stCcliClr" class="sm">Clear log</button></div>
     <label>Alert templates (one per line; {word} = blank to fill in)</label><textarea id="stTpl" rows="4">${esc(st.msgTemplates.join('\n'))}</textarea>
     ${host && host.updateCheck ? `<h2 style="margin-top:18px">Updates and troubleshooting</h2>
     <div class="row" style="align-items:center;flex-wrap:wrap"><span>You have version <b id="stVer">…</b></span><span class="muted" id="updInfo"></span></div>
@@ -159,7 +160,7 @@ function openSettings(focusTheme){
     save(); renderAll(); renderTemplates(); refreshLive(); });
   m.querySelector('[data-x]').addEventListener('click', () => { renderAll(); refreshLive(); });
   $('#stScG', m).onclick = e => { e.preventDefault(); m.classList.remove('open'); openScriptureThemes(); };
-  $('#stCcli', m).onclick = exportCcli; $('#stBk', m).onclick = openBackups; $('#stGuide', m).onclick = openGuides; $('#stAcc', m).onclick = openAccess; $('#stVol', m).onclick = () => { m.classList.remove('open'); openVolunteer(); };
+  $('#stCcli', m).onclick = exportCcli; $('#stBk', m).onclick = openBackups; $('#stGuide', m).onclick = openGuides; $('#stLib', m).onclick = openLibraryCheck; $('#stAcc', m).onclick = openAccess; $('#stVol', m).onclick = () => { m.classList.remove('open'); openVolunteer(); };
   if ($('#stUpd', m)) {
     host.updateState().then(s => { $('#stVer', m).textContent = s.current; renderUpd(s); });
     $('#stUpd', m).onchange = e => { db.settings.autoUpdate = e.target.checked; save(); };

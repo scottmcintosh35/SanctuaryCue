@@ -10,7 +10,7 @@ const ew = require('../easyworship');
 const { fileURLToPath } = require('url');
 const ROOT = path.join(__dirname, '..');
 const MB = 1024 * 1024;
-const OPEN_EXT = /\.(sancue|sancuepres|ewsx|ewp|ewpx)$/i;
+const OPEN_EXT = /\.(sancue|sancuepres|sancuemedia|ewsx|ewp|ewpx)$/i;
 let pendingOpen = [];
 function fileArgs(argv) { return (argv || []).slice(1).filter(a => OPEN_EXT.test(a) && !a.startsWith('-')); }
 function sendOpenFiles(paths) {
@@ -34,8 +34,8 @@ function register() {
   ipc.handle('save-file', 'main', async (_e, name, bytes, kind) => {
     if (!(bytes instanceof Uint8Array)) return null;
     const png = kind === 'png';
-    const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : kind === 'presentation' ? [{ name: 'SanctuaryCue presentation', extensions: ['sancuepres'] }] : png ? [{ name: 'PNG picture', extensions: ['png'] }] : kind === 'text' ? [{ name: 'Text', extensions: ['txt'] }] : [{ name: 'All files', extensions: ['*'] }];
-    const r = await dialog.showSaveDialog(ctx.mainWin, { title: png ? 'Save picture' : kind === 'text' ? 'Save report' : kind === 'presentation' ? 'Save presentation' : 'Save schedule', defaultPath: path.join(app.getPath(png ? 'pictures' : 'documents'), safeName(name || 'schedule')), filters });
+    const filters = kind === 'schedule' ? [{ name: 'SanctuaryCue schedule', extensions: ['sancue'] }] : kind === 'presentation' ? [{ name: 'SanctuaryCue presentation', extensions: ['sancuepres'] }] : kind === 'media' ? [{ name: 'SanctuaryCue media', extensions: ['sancuemedia'] }] : kind === 'zip' ? [{ name: 'ZIP file', extensions: ['zip'] }] : png ? [{ name: 'PNG picture', extensions: ['png'] }] : kind === 'text' ? [{ name: 'Text', extensions: ['txt'] }] : [{ name: 'All files', extensions: ['*'] }];
+    const r = await dialog.showSaveDialog(ctx.mainWin, { title: png ? 'Save picture' : kind === 'text' ? 'Save report' : kind === 'presentation' ? 'Save presentation' : kind === 'schedule' ? 'Save schedule' : 'Save', defaultPath: path.join(app.getPath(png ? 'pictures' : 'documents'), safeName(name || 'schedule')), filters });
     if (r.canceled || !r.filePath) return null;
     await fs.promises.writeFile(r.filePath, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     return r.filePath;

@@ -94,7 +94,7 @@ async function pdImportFile(f, notes = []){
   deck.title = db.presentations.some(p => p.title === title) ? `${title} (opened ${new Date().toLocaleDateString()})` : title;
   // all of it checked: now it is written, and taken away again if the presentation can't be
   const ids = plan.put.map(x => x.id), added = new Set(items.map(x => x.id)); mediaTrash(ids);   // (stopped half way: the next start removes what nothing uses)
-  let p; try { await idb.putAll(plan.put); db.media.push(...items); p = await pdCreate(deck, {tags: pdTags(Array.isArray(m.tags) ? m.tags : [])}); }
+  let p; try { await idb.putAll(plan.put); db.media.push(...items); mlClean(db); p = await pdCreate(deck, {tags: pdTags(Array.isArray(m.tags) ? m.tags : [])}); }
   catch (e) { db.media = db.media.filter(x => !added.has(x.id)); saveNoUndo(); await idb.delAll(ids).catch(() => {}); throw e; }
   notes.push(...planNotes(plan, list)); if (gone) notes.push(`“${title}”: ${gone} picture${gone === 1 ? ' or video is' : 's or videos are'} not in the file and not here`);
   save(); renderAll();

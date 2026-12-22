@@ -108,8 +108,19 @@ const HELP = [
    <li>Video sound plays <b>only from the Output screen</b> (the projector), so open the screens to hear it. The previews in this window, the Alternate output and the foldback stay silent.</li>
    <li>While a video is live, the bar under the Live preview controls it on every screen: <b>⏸ / ▶</b> pause and play, <b>⏮</b> start again, drag the position slider to jump, <b>🔊 / 🔇</b> sound on or off, and the volume slider.</li>
    <li><b>L</b> on a picture makes it your logo: ${K('F4')} shows the logo screen and ${K('F6')} a small brand mark in the corner.</li>
-   <li><b>✎</b> on a picture or video changes its name and its <b>tags</b>, such as <i>Christmas</i>, <i>Easter</i> or <i>countdown</i>. Tags appear under <b>Tags</b> in the Media list on the left; click one to show only those. Searching (and ${K('Ctrl+K')}) finds tags too.</li>
+   <li><b>✎</b> on a picture or video changes its name, folder, category, <b>tags</b> and where it is from. More: <i>Folders, recycle bin and cleaning up</i>.</li>
    <li>If a file goes missing, its thumbnail says so. <b>Replace file…</b> (there, in ✎, or in <b>✓ Check</b>) picks the file again, or a new one, and every schedule, theme and song that used it gets it. For audio, use <b>⇄</b>.</li></ul>`],
+ ['medialib', 'Folders, recycle bin and cleaning up', `<h3>Folders, recycle bin and cleaning up</h3><ul>
+   <li><b>At the side of Media:</b> favourites, recently used, folders, collections, categories and tags. Click one; click it again to stop. Drag cards onto a folder.</li>
+   <li><b>Several at once:</b> tick the boxes on the cards (${K('Shift')} + click for all between). The bar above them changes tags, folder and more, exports, or deletes. While something is ticked, a click only chooses: nothing goes on the screens.</li>
+   <li><b>Search</b> takes words in any order. Also: <i>"two words"</i> together, <i>-easter</i> to leave out, <i>tag:christmas</i>, <i>is:favourite</i>, <i>is:unused</i>, <i>is:missing</i>, <i>size&gt;20mb</i>, <i>longer&gt;3:00</i>.</li>
+   <li><b>🔍</b> shows or plays a file for you alone, and says what uses it.</li>
+   <li><b>Deleted files</b> wait in the <b>🗑 Recycle bin</b> for 30 days (you can change that there). <b>Restore</b> brings one back, and all that used it works again. A file that something still uses is never deleted by itself.</li>
+   <li><b>✓ Check and clean up…</b> finds missing files, files this computer can't show, exact duplicates and files nothing uses.</li>
+   <li><b>⇪ Export…</b> makes one file with pictures, videos and audio for another computer. Drop it on SanctuaryCue there.</li>
+   <li><b>Media packs…</b> has backgrounds for Christmas, Easter, Communion and more. They need no internet and are free to use.</li>
+   <li><b>Songs and presentations</b> have boxes too, for tags, favourites, export and delete. <b>⋯</b> on a presentation sets its folder.</li>
+   <li><b>⚙ Settings → ✓ Check the library…</b> finds links that lead nowhere and puts them right.</li></ul>`],
  ['audio', 'Audio', `<h3>Audio</h3><ul>
    <li>Media → <b>♪ Audio</b>: add MP3, WAV, M4A, FLAC, OGG and more. Click ▶ to play; the <b>Audio</b> box on the right has volume, seek, loop and fade out.</li>
    <li>Drag audio into the schedule to play it as part of the service. It plays without changing the screens.</li>

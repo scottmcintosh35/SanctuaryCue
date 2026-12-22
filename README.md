@@ -113,7 +113,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Countdown** to a time of day or for a number of minutes. At zero it can hold, show a message, or go to the next item.
 - **Pictures and videos** as backgrounds or full-screen slides. 12 free backgrounds and 6 seamless 1080p video loops are included.
 - **Video controls** under the Live preview: pause, restart, jump to any point, sound on/off and volume. Video sound plays only from the projector screen, never twice.
-- **Tags** on pictures and videos (Christmas, Easter, countdown…) to filter the Media library.
+- **Media library:** folders, collections, tags, favourites, search and changes to many files at once; a **recycle bin**; what uses each file; duplicates and unused files; one file to take media to another computer; seasonal background packs. See [Managing your media](docs/MEDIA_LIBRARY.md).
 - **Replace a missing file** once and every schedule, theme and song that used it is fixed; ✓ Check offers it too.
 - **YouTube** videos play full screen with sound (needs internet), with start and stop times.
 - **Audio** playback with fade out and loop, for walk-in music.

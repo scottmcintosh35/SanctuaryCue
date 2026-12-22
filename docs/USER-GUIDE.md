@@ -152,6 +152,7 @@ A **screen layout** places what an output shows anywhere on its screen: the word
 Press **Ctrl+K** or click **🔍** and type: song titles, hymn numbers, authors and lyrics, Bible references (*jn 3:16*), pictures and videos (and their tags), audio, YouTube, presentations, schedules and help. **↑ ↓** choose, **Enter** opens, **Ctrl+Enter** or **＋** adds to the schedule, **Esc** closes.
 
 ## Songs
+- **Several at once (1.46):** tick the boxes for tags, favourites, a theme, export or delete. Songs that come in twice are not added again; for the same title with other words you are asked.
 - **Big libraries:** the song list shows 200 songs at a time and loads more as you scroll down (or click **Show more**). Search always looks through every song.
 - **Editor side panel (1.6):** **Slide** (choose a theme from pictures, show/hide the words, song credit, background: theme / none / colour / gradient / image or video) · **Text** (any font installed on this computer, searchable, with recently used at the top; size **Auto** fills the slide or **Fixed**; colour, line spacing, alignment, bold, CAPS, shadow, outline, text box, margin) · **Transition** (Cut, Fade, Push, Rise, Zoom, Blur, Wipe, with duration and preview; advance on click or automatically) · **Layout** (aspect ratio, lines per slide, loop) · **Info**. Tick **Apply changes to items in schedules** before OK to make schedule items drop their own theme and lines-per-slide.
 - **Online → SongSelect** (Songs tab): **Open SongSelect in my web browser** opens CCLI's SongSelect site in your normal browser. Sign in with your CCLI account there, find a song and choose **Download → Lyrics**: when the file lands in your Downloads folder it is added to the library straight away, with title, authors, copyright, CCLI # and sections (SanctuaryCue watches for 3 hours after you click). Downloading a song again updates it. Needs a SongSelect subscription; SanctuaryCue never sees your password.
@@ -185,8 +186,11 @@ Press **Ctrl+K** or click **🔍** and type: song titles, hymn numbers, authors 
 - Tick **sound** (top right of the middle panel) to start a video with its sound on.
 - While a video is live, the bar under the **Live** preview controls it on every screen: **⏸ / ▶** pause and play, **⏮** start again, the position slider to jump to any point, **🔊 / 🔇** sound on or off, and the volume slider (remembered).
 
-## Media tags and missing files
-- **✎** on a picture or video changes its name and **tags** (Christmas, Easter, countdown…). Click a tag under **Tags** in the Media list to show only those; search and Ctrl+K find tags too.
+## Media: folders, tags, recycle bin and missing files (1.46)
+- **Folders, collections, categories, tags and ★ favourites** are at the side of Media. Tick the boxes on several cards to change them all at once. **✎** changes one.
+- **Deleted files wait in the 🗑 Recycle bin** for 30 days. Restore one and everything that used it works again.
+- **✓ Check and clean up…** finds missing, damaged, double and unused files. **⇪ Export…** takes media to another computer. **Media packs…** adds seasonal backgrounds.
+- All of it, with what you can type in the search: [Managing your media, songs and presentations](MEDIA_LIBRARY.md).
 - If a file goes missing, its thumbnail says so. **Replace file…** (on the thumbnail, in ✎, or in **✓ Check**) picks it again, or a new file, and every schedule, theme and song that used it is fixed. For audio, use **⇄**.
 
 ## Arranging the window
@@ -376,6 +380,8 @@ Click a line to jump to that schedule item. The check also runs by itself at sta
 - SanctuaryCue keeps a **diagnostic log** of start-ups, screens, displays connecting and disconnecting, crashes and errors (never song words or anything you type). If something goes wrong, ⚙ Settings → **Save the log to send…** saves a copy to send to whoever is helping you, or to attach to a GitHub issue.
 
 ## Backup
+Backups (⚙ Settings → 🛟 Backups…) have everything, media included; since 1.46 also the earlier versions of designed presentations and what is in the recycle bin.
+
 **Export** saves your songs, schedules, themes and settings as JSON. **Import** reads it back. Media files aren't included in the backup; to move one schedule with its media, use **💾 Save**.
 
 ## Developing

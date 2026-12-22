@@ -36,7 +36,7 @@ const A11Y_FOCUS = 'a[href],button,input,select,textarea,summary,[tabindex],[con
 const A11Y_AREA = '#modal,#slides,#svcBox,#libMain,#hBody,#helpSide,.pdPrev,#pdStage,#ldStage,#dsOv,[data-area],body,html,video,canvas,.pdel';   // surfaces with a handler of their own, not buttons
 const A11Y_ROWS = '#libMain tr[data-song],#libMain tr[data-aid]';
 const a11yWords = s => /[\p{L}\p{N}]/u.test(s || ''), a11yFirst = s => String(s || '').split('\n')[0].trim();
-const A11Y_NAMES = {szRange: 'Slide size', soUrl: 'Address for OBS', audSeek: 'Position in the audio', audVol: 'Volume', msgTpl: 'Alert templates', ltTpl: 'Saved lower thirds', itTheme: 'Theme for this item', ltDur: 'Hide the lower third after', msgDur: 'Hide the alert after', tkSpeed: 'Ticker speed', vbSeek: 'Position in the video', dmAdd: 'Add an output', dmTarget: 'Display', thSel: 'Theme to change', edBgType: 'Background', edZoom: 'Zoom'};
+const A11Y_NAMES = {szRange: 'Slide size', soUrl: 'Address for OBS', audSeek: 'Position in the audio', audVol: 'Volume', msgTpl: 'Alert templates', ltTpl: 'Saved lower thirds', itTheme: 'Theme for this item', ltDur: 'Hide the lower third after', msgDur: 'Hide the alert after', tkSpeed: 'Ticker speed', vbSeek: 'Position in the video', dmAdd: 'Add an output', dmTarget: 'Display', thSel: 'Theme to change', edBgType: 'Background', edZoom: 'Zoom', mCat: 'Category', mbDays: 'Keep deleted files for'};
 // a label that stands just before a field, as most of the dialogs have them
 function a11yLabelOf(el){
   for (let n = el, up = 0; n && up < 3; n = n.parentElement, up++) { let p = n.previousElementSibling; while (p && !a11yWords(p.textContent)) p = p.previousElementSibling;
@@ -129,7 +129,7 @@ function openAccess(){
 }
 
 /* ---- help in place: a panel at the side that leaves the dialog under it as it is ---- */
-const HELP_FOR = [[/^📋 Plan/, 'plan'], [/when it goes live$/, 'actions'], [/^Sermon notes/, 'notes'], [/^Rehearsal/, 'rehearse'], [/your own layout$/, 'fblayout'], [/Diagnostics/, 'updates'], [/Volunteer mode/, 'volunteer'], [/Stream privacy|Livestream graphics|Is the livestream ready/, 'obs'], [/^📷 Cameras/, 'cameras'],
+const HELP_FOR = [[/^📋 Plan/, 'plan'], [/^Check and clean up|^Media packs|^Export \d+ file|the library|^Library checked/i, 'medialib'], [/when it goes live$/, 'actions'], [/^Sermon notes/, 'notes'], [/^Rehearsal/, 'rehearse'], [/your own layout$/, 'fblayout'], [/Diagnostics/, 'updates'], [/Volunteer mode/, 'volunteer'], [/Stream privacy|Livestream graphics|Is the livestream ready/, 'obs'], [/^📷 Cameras/, 'cameras'],
   [/Scripture themes|^Choose a theme|^Settings/, 'themes'], [/Sound mixer|Add a sound source/, 'audio'], [/Sunday check/, 'sunday'], [/^▦ Layouts/, 'layouts'], [/^Stream overlay|OBS/, 'obs'], [/^Phone remote/, 'remote'], [/^Shapes and My|^Crop$|^Slide size|^Timing and trans|^New designed|^Presentation$|chart’s numbers|^The table/, 'pdes'],
   [/^Schedules$|^New schedule/, 'calendar'], [/^Pre-service check/, 'check'], [/^Paste a licensed/, 'bible'], [/matching set/, 'studio'], [/^Lower third/, 'lowerthird'], [/EasyWorship/, 'easyworship'], [/^Displays$|^Display Manager/, 'dm'], [/ackup/, 'backup'], [/^Arrange boxes/, 'arrange'], [/Accessibility/, 'access'], [/Practise|Training/, 'training'], [/step by step/, 'guides']];
 const HELP_PANEL = {live: 'live', audio: 'audio', next: 'live', alert: 'alerts', lt: 'lowerthird', ticker: 'alerts', stage: 'alerts', notes: 'notes', timer: 'countdown', strm: 'obs', cam: 'cameras'};

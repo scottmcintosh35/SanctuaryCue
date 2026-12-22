@@ -93,7 +93,7 @@ async function openScheduleFile(f){
   try { await idb.putAll(plan.put); if (jobs.size) await pdPublishAll([...jobs.values()]); }
   catch (e) { await idb.delAll(ids).catch(() => {}); throw e; }
   // written: now the library, at one go
-  db.media.push(...media); db.audio.push(...audio);
+  db.media.push(...media); db.audio.push(...audio); mlClean(db);   // (one that was in the recycle bin leaves it)
   for (const x of m.youtube || []) if (!db.youtube.some(y => y.id === x.id)) db.youtube.push(x);
   for (const x of m.themes || []) if (!db.themes.some(t => t.id === x.id)) db.themes.push(x);
   const norm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim(), n = {added: 0, updated: 0, same: 0}, songMap = {}, presMap = {};

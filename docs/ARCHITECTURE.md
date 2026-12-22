@@ -289,7 +289,7 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   decks, the records they replace (`~set:<before>`) and `~gen` in one transaction, then the library; a failure, an undo
   and a start after an interruption swap the sets back (`pdSwitchGen`, `pdReconcile`). The sets go at the next start,
   when nothing can be undone. Undo never takes back a publish: entries are set from what is published (`pdSyncEntries`).
-- **Media (1.39.2):** `mediaUses` finds what needs a file: published decks, drafts, versions, removed ones (30 days), masters,
+- **Media (1.39.2, in `library/uses.js` since 1.46):** `mediaUses` finds what needs a file: published decks, drafts, versions, removed ones (30 days), masters,
   templates, brand, themes, layouts and the rest. Pictures of a removed PowerPoint are noted (`mediaTrash`) and deleted
   at the next start if nothing needs them. Imports (`planImportMedia`) check every file's CRC and compare contents
   before writing: the same id with other contents gets a new id, changed everywhere in the import (`mediaRemap`).
@@ -358,6 +358,21 @@ Privacy replaces the livestream (the Stream window, therefore its recordings, an
 ## Library data
 
 The library lives in the page's `localStorage` (`sanctuary-db`), media in IndexedDB. `migrate()` (`app/js/core/data.js`) brings any older library up to the current format (`dbv`); `tests/fixtures/libraries/` holds libraries in earlier versions' shapes, and the end-to-end tests check each one loads, keeps everything and migrates the same twice. A stored library that can't be read is kept under `sanctuary-db-damaged-<time>` before the app starts with a fresh one, and the operator is told how to restore.
+
+### Media library (1.46)
+- `library/model.js` (pure, before `core/data.js`): folders, tags, search (`mlQuery`, `mlMatch`), order, the bin's days,
+  duplicate groups, media files' lists, `songsPlan`, `libraryRepair`. New in the library: `folder`, `cat`, `fav`, `used`,
+  `added`, `licence` on an entry; `mediaFolders`, `mediaCols`, `mediaBin`; `settings.binDays`. All optional: a library
+  without them is unchanged, and an older version ignores them (it would show binned files as missing).
+- `uses.js`: **`mediaUseIndex()` is the one answer to "what needs this file?"**. A new place that holds a media id must be
+  read there. If it throws, nothing may be deleted.
+- `info.js`: size, length, kind, checksum and a small picture of each file, in an IndexedDB of its own
+  (`sanctuary-media-info`). It can be thrown away: it is made again. One file is read at a time, only for cards in sight;
+  at most 120 small pictures have an address at once. `idb.put` forgets what was known of a file.
+- `media-manage.js`: the bin. `mediaDelete` moves the entry to `mediaBin` and leaves the file; `mediaPurge` removes the file
+  and every link to it; `mediaBinSweep` purges what is over its days **and** not in the index.
+- `media-pack.js`: `.sancuemedia` files (ZIP with `media.json`, each file's CRC checked before anything is written) and
+  the packs, drawn on a canvas.
 
 Backups, schedule files (`.sancue`) and dropped library files are checked by `app/js/core/validate.js` before use (shape, sizes, no prototype keys, kinds of schedule item this version knows). Imports read whole are limited (`IMPORT_MAX`: text 5 MB, JSON and XML 100 MB), as is what a zip entry may unpack to; a zip whose directory claims more than the file holds is refused. Backups: see [BACKUP_RECOVERY.md](BACKUP_RECOVERY.md) (verified writes, checksums, manifests, one operation at a time, verification before restore).
 
