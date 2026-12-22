@@ -504,7 +504,7 @@ body.pdcompact .pdtbar,body.pdcompact .pdtbar input{height:64px}body.pdcompact .
 .dmcols{display:grid;grid-template-columns:minmax(250px,1fr) minmax(250px,1fr) minmax(330px,1.35fr);gap:14px;align-items:start}
 .dmcols>section{min-width:0}
 .dmd{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--panel2)}
-.dmd.missing{opacity:.75;border-style:dashed}
+.dmd.missing{background:transparent;border-style:dashed}
 .dmd.ambiguous{border-color:var(--acc)}
 .dmd input.grow{min-width:0;padding:3px 6px}
 .dmn{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:5px;background:var(--acc);color:#1a1206;font-weight:700;font-size:13px}

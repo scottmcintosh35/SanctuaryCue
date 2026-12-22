@@ -21,6 +21,10 @@ earlier releases are summarised at the end.
 - New guide: [Managing your media](docs/MEDIA_LIBRARY.md). All seven guides can be printed: [docs/pdf](docs/pdf).
 
 **Changed**
+- **Diagnostics shows the real processor use.** It divided by the number of processors twice, so "of the computer" was far
+  too low (24 times on a computer with 24), and its warning hardly ever came. The figures "about 1.2 %" in earlier notes
+  on this page were really about 29 % of the test computer, with six outputs, cameras and a recording.
+- What the Livestream window has to say about a sound device (stopped, back) is in the log.
 - Deleting media no longer removes the file at once. Ctrl+Z brings back the file as well.
 - The Media and Presentations tabs draw small pictures, only for the cards in sight, and use less memory.
 - Adding a file that is in Media already doesn't add it twice.

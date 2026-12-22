@@ -138,7 +138,7 @@ i7-13700T, 32 GB, Intel UHD 770; `node tests/stress.mjs --minutes 60 --outputs 6
 
 | Measure | 1.40.0 |
 | --- | --- |
-| CPU, whole computer | 1.2 % on average, 1.3 % at most |
+| CPU, whole computer | about 29 % on average, 31 % at most (the report said 1.2 and 1.3: it divided by the 24 processors twice, put right in 1.46) |
 | Memory, all processes | 4035 → 4374 MB, at most 4869 MB; first half +752, second half -511 MB/h |
 | Main process: JavaScript · native | 8 → 7 MB · first half +69, second half +24 MB/h (issue 13) |
 | Console process | first half +422, second half +13 MB/h; JavaScript -5 MB/h |

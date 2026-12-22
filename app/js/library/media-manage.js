@@ -42,7 +42,7 @@ const binSays = () => `\n\nIt goes to the recycle bin${db.settings.binDays ? ` a
 function mediaRestore(ids){ const s = new Set(ids), back = db.mediaBin.filter(b => s.has(b.id)); for (const b of back) { const l = b.kind === 'audio' ? db.audio : db.media; if (!l.some(m => m.id === b.id)) l.push(b.item); } db.mediaBin = db.mediaBin.filter(b => !s.has(b.id)); save(); if (ui.tab === 'media') renderMedia(); renderService(); renderSlides(); return back.length; }
 // For good. The files first: an entry whose file is still there can be tried again.
 async function mediaPurge(ids){
-  const out = []; for (const id of ids) try { await idb.del(id); out.push(id); if (opMediaCache[id]) { URL.revokeObjectURL(opMediaCache[id]); delete opMediaCache[id]; } send({type: 'forget', id}); } catch (e) { host?.log?.('warn', 'a file in the recycle bin could not be deleted: ' + (e && e.message || e)); }
+  const out = []; for (const id of ids) try { await idb.del(id); out.push(id); if (opMediaCache[id]) { URL.revokeObjectURL(opMediaCache[id]); delete opMediaCache[id]; } sendForget(id); } catch (e) { host?.log?.('warn', 'a file in the recycle bin could not be deleted: ' + (e && e.message || e)); }
   mediaForget(out); miForget(out); const s = new Set(out); db.mediaBin = db.mediaBin.filter(b => !s.has(b.id)); host?.log?.('info', `recycle bin: ${mlPlural(out.length, 'file')} deleted for good`); return out.length;
 }
 // At the start and twice a day: those whose days are over, unless something uses them.

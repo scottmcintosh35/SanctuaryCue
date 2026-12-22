@@ -40,7 +40,7 @@ function replaceMediaFile(kind, id){
           await idb.put(id, f); it.type = f.type.startsWith('video') ? 'video' : 'image';
         }
         if (opMediaCache[id]) { URL.revokeObjectURL(opMediaCache[id]); delete opMediaCache[id]; }
-        send({type: 'forget', id}); save(); renderLeft(); renderService(); renderSlides(); renderCue(); preflightBadge();
+        sendForget(id); save(); renderLeft(); renderService(); renderSlides(); renderCue(); preflightBadge();
         host && host.log && host.log('info', `replaced the file for ${kind} “${it.name}” with ${f.name}`);
         toast(`“${it.name}” now uses ${f.name}`); res(true);
       } catch (e) { toast('Could not use that file: ' + (e.message || e)); res(false); }

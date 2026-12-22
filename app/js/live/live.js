@@ -1,7 +1,9 @@
 "use strict";
 /* --- live output plumbing --- */
 const outWins = new Set();
-function send(msg){ if (msg.type === 'forget' && host && host.obsMediaForget) host.obsMediaForget(String(msg.id)); try { bc && bc.postMessage(msg); } catch {} for (const w of outWins) { if (w.closed) outWins.delete(w); else try { w.postMessage(msg, '*'); } catch {} } }
+function send(msg){ try { bc && bc.postMessage(msg); } catch {} for (const w of outWins) { if (w.closed) outWins.delete(w); else try { w.postMessage(msg, '*'); } catch {} } }
+// a file was replaced or deleted: the screens and the OBS page let go of the old one
+function sendForget(id){ if (host && host.obsMediaForget) host.obsMediaForget(String(id)); send({type: 'forget', id}); }
 function vidPayload(){ const b = live.bg;
   if (!b || b.kind !== 'video') { live.vid = null; return null; }
   const k = JSON.stringify(b); if (!live.vid || live.vid.k !== k) live.vid = {k, muted: !b.audio, paused: false};

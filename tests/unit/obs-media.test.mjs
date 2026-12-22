@@ -43,7 +43,7 @@ test('only pictures and videos; pieces in order; big pieces refused; the folder 
   await rig(async ({ M, get, dir }) => { M.setLive({ bg: { mediaId: 'a' } });
     let p = get('a'); await new Promise(r => setTimeout(r, 40)); assert.equal(M.piece('a', 1, 'image/png', new Uint8Array(1), true), false, 'out of order'); assert.equal((await p).status, 404);
     p = get('a'); await new Promise(r => setTimeout(r, 40)); assert.equal(M.piece('a', 0, 'image/png', new Uint8Array(PIECE + 1), true), false); assert.equal((await p).status, 404); assert.equal(M.piece('zz', 0, 'image/png', new Uint8Array(1), true), false, 'never asked for');
-    M.clear(); assert.ok(!fs.existsSync(path.join(dir, 'x'))); }, { lie: 'silent' });
+    M.clear(); assert.deepEqual(fs.readdirSync(dir), []); }, { lie: 'silent' });
 });
 test('finding OBS: whether its server is on, and never its password', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-obsd-')); try {

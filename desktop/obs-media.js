@@ -33,7 +33,7 @@ function createObsMedia({ dir, ask, log = () => {}, now = () => Date.now() }) {
   const files = new Map();            // id -> {file, type, size, at}
   const coming = new Map();           // id -> {fd, file, type, size, seq, waiters, timer}
   const open = new Map();             // response -> id
-  let n = 0;
+  let n = 0, home = '';              // home: this run's folder, made when first needed, with a name nobody can guess
   const ok = id => { const u = allowed.get(id); return u !== undefined && u > now(); };
   function setLive(state) {
     const ids = state && !state.privacy ? mediaIds(state) : new Set(), t = now(), next = new Map();
@@ -67,7 +67,7 @@ function createObsMedia({ dir, ask, log = () => {}, now = () => Date.now() }) {
     const c = coming.get(id); if (!c) return false;
     if (!ok(id) || seq !== c.seq || (seq === 0 && !TYPE.test(type)) || bytes.byteLength > PIECE || c.size + bytes.byteLength > FILE_BYTES) { fail(id, seq === 0 && !TYPE.test(type) ? 'not a picture or video' : ''); return false; }
     try {
-      if (seq === 0) { fs.mkdirSync(dir, { recursive: true }); c.file = path.join(dir, `m${++n}`); c.type = type; c.fd = fs.openSync(c.file, 'w'); }
+      if (seq === 0) { if (!home) home = fs.mkdtempSync(dir + '-'); c.file = path.join(home, `m${++n}`); c.type = type; c.fd = fs.openSync(c.file, 'wx', 0o600); }
       const b = Buffer.from(bytes.buffer || bytes, bytes.byteOffset || 0, bytes.byteLength);
       if (b.length) fs.writeSync(c.fd, b); c.size += b.length; c.seq++;
       if (!last) { c.arm(); return true; }
@@ -90,7 +90,7 @@ function createObsMedia({ dir, ask, log = () => {}, now = () => Date.now() }) {
     const end = () => { open.delete(res); s.destroy(); }; res.on('close', end); s.on('error', () => res.destroy()); s.pipe(res);
   }
   function forget(id) { drop(id); }   // the file was replaced: asked for again next time
-  function clear() { allowed = new Map(); for (const id of [...coming.keys()]) fail(id, ''); for (const r of open.keys()) r.destroy(); open.clear(); files.clear(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+  function clear() { allowed = new Map(); for (const id of [...coming.keys()]) fail(id, ''); for (const r of open.keys()) r.destroy(); open.clear(); files.clear(); if (home) try { fs.rmSync(home, { recursive: true, force: true }); } catch {} home = ''; }
   return { setLive, piece, forget, serve, clear, stats: () => ({ files: files.size, bytes: [...files.values()].reduce((a, f) => a + f.size, 0), coming: coming.size, open: open.size, allowed: [...allowed.keys()].filter(ok) }) };
 }
 module.exports = { createObsMedia, mediaIds, byteRange, PIECE };
