@@ -81,9 +81,8 @@ function drawItemThumbs(P){
     if (!bg) return;
     if (bg.kind === 'color') { el.style.background = bg.color; return; }
     if (bg.kind === 'yt') { el.style.background = '#600'; el.textContent = '▶'; el.style.fontSize = '16px'; return; }
-    const u = await opMediaURL(bg.mediaId); if (!u) return;
-    if (bg.kind === 'video') el.insertAdjacentHTML('afterbegin', `<video src="${u}#t=1" muted preload="metadata"></video>`);
-    else { el.style.backgroundImage = `url("${u}")`; if (sl?.media?.fit === 'contain') el.style.backgroundSize = 'contain'; }
+    const u = await mediaPic(bg.mediaId); if (!u) return;
+    { el.style.backgroundImage = `url("${u}")`; if (sl?.media?.fit === 'contain') el.style.backgroundSize = 'contain'; }
   });
 }
 function editItemNote(it){

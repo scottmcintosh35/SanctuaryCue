@@ -108,7 +108,8 @@ if (VIEW === 'control' && host && host.onObsMediaNeed) host.onObsMediaNeed(id =>
 // 1.46: when a file was last shown or played (saved with the next change)
 function mediaUsed(id){ const m = mediaItem(id) || audioItem(id); if (m && !REHEARSAL && Date.now() - (m.used || 0) > 60000) m.used = Date.now(); }
 const opMediaCache = {};
-async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return opMediaCache[id]; const b = await idb.get(id); return b ? (opMediaCache[id] = URL.createObjectURL(b)) : null; }
+async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return urlTouch(opMediaCache, id); const b = await idb.get(id); if (!b) return null;
+  if (!opMediaCache[id]) { opMediaCache[id] = URL.createObjectURL(b); urlTrim(opMediaCache, 150, [typeof AP !== 'undefined' && AP.el ? AP.el.getAttribute('src') : '']); } return opMediaCache[id]; }
 function onReceiverMsg(d){
   if (d.type === 'perf' || d.type === 'meters') return diagMsg(d);
   if (d.type === 'mixTest') return void (mxTestMix.done && d.blob && mxTestMix.done(d.blob));
@@ -229,7 +230,7 @@ function exportCcli(){
   const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
   download(`ccli-usage-${new Date().toISOString().slice(0,10)}.csv`, csv, 'text/csv');
 }
-function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); }
+function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
 /* --- alerts --- */
 let msgTimer = null;

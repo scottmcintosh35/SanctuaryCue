@@ -4,11 +4,11 @@
 /* ------------------------------------------------------------------ */
 function receiverMedia(){
   const cache = {}, waiting = {};
-  function onMedia(id, blob){ if (!cache[id] && blob) cache[id] = URL.createObjectURL(blob); (waiting[id]||[]).forEach(r => r(cache[id] || null)); delete waiting[id]; }
+  function onMedia(id, blob){ if (!cache[id] && blob) { cache[id] = URL.createObjectURL(blob); urlTrim(cache, 120); } (waiting[id]||[]).forEach(r => r(cache[id] || null)); delete waiting[id]; }
   function forget(id){ if (cache[id]) { URL.revokeObjectURL(cache[id]); delete cache[id]; } }
   function mediaURL(id){
     if (!id) return Promise.resolve(null);
-    if (cache[id]) return Promise.resolve(cache[id]);
+    if (cache[id]) return Promise.resolve(urlTouch(cache, id));
     return new Promise(res => { (waiting[id] ||= []).push(res); rsend({type:'need', id}); setTimeout(() => { if (waiting[id]) { waiting[id].forEach(r=>r(null)); delete waiting[id]; } }, 8000); });
   }
   return {mediaURL, onMedia, forget};

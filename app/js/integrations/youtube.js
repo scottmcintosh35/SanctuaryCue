@@ -170,11 +170,10 @@ function renderSlides(){
     el.ondblclick = () => goLive(it.id, +el.dataset.i);
   });
   const ibg = takesBg(it) && it.bgMediaId && mediaItem(it.bgMediaId);
-  if (ibg) opMediaURL(ibg.id).then(u => { if (!u) return; grid.querySelectorAll('.vis:not([data-media])').forEach(v => {
-    if (ibg.type === 'video') { v.style.position = 'relative'; v.insertAdjacentHTML('afterbegin', `<video src="${u}#t=1" muted preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0"></video>`);
-      v.style.isolation = 'isolate'; [...v.childNodes].filter(n => n.nodeType === 3).forEach(n => { const sp = document.createElement('span'); sp.style.cssText = 'position:relative;z-index:1'; sp.textContent = n.textContent; n.replaceWith(sp); }); }
-    else { v.style.backgroundImage = `url("${u}")`; v.style.backgroundSize = 'cover'; v.style.backgroundPosition = 'center'; } }); });
-  grid.querySelectorAll('[data-media]').forEach(async el => { const m = slides[+el.closest('.slide').dataset.i]?.media; if (!m) return; const u = await opMediaURL(m.id); if (!u) return; el.style.backgroundSize = m.fit === 'contain' ? 'contain' : 'cover'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat';
-    if (m.type === 'video') el.innerHTML = `<video src="${u}#t=1" muted preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`; else el.style.backgroundImage = `url("${u}")`; });
+  // A video shows its small picture here (1.46): a player for each slide of a song filled the graphics memory of small
+  // computers. It moves in the previews and on the screens.
+  const bgPic = m => m.type === 'video' ? mediaPic(m.id) : opMediaURL(m.id), put = (v, u, fit) => { v.style.backgroundImage = `url("${u}")`; v.style.backgroundSize = fit; v.style.backgroundPosition = 'center'; v.style.backgroundRepeat = 'no-repeat'; };
+  if (ibg) bgPic(ibg).then(u => { if (u) grid.querySelectorAll('.vis:not([data-media])').forEach(v => put(v, u, 'cover')); });
+  grid.querySelectorAll('[data-media]').forEach(async el => { const m = slides[+el.closest('.slide').dataset.i]?.media, u = m && await bgPic(m); if (u) put(el, u, m.fit === 'contain' ? 'contain' : 'cover'); });
 }
 

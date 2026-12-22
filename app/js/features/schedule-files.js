@@ -57,7 +57,7 @@ async function saveScheduleFile(){
   const {zip, missing, name} = await buildScheduleFile(s), mb = (zip.length / 1048576).toFixed(zip.length > 1048576 ? 0 : 1);
   if (host && host.saveFile) { const where = await host.saveFile(name, zip, 'schedule'); if (!where) return;
     toast(`Saved ${where.replace(/^.*[\\/]/, '')} (${mb} MB)`); }
-  else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([zip], {type: 'application/octet-stream'})); a.download = name; a.click(); }
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([zip], {type: 'application/octet-stream'})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   if (missing.length) modal('Saved, but some media was missing', `<p>These files weren’t found on this computer, so they aren’t in the schedule file:</p><ul>${missing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
 }
 const asBlob = f => f instanceof Blob ? f : new Blob([f.bytes]);

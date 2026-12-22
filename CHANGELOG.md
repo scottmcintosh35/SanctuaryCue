@@ -24,6 +24,8 @@ earlier releases are summarised at the end.
 - Deleting media no longer removes the file at once. Ctrl+Z brings back the file as well.
 - The Media and Presentations tabs draw small pictures, only for the cards in sight, and use less memory.
 - Adding a file that is in Media already doesn't add it twice.
+- **Less memory and graphics work:** a video background shows as a picture in the slide list, the schedule and the
+  choosers. Each slide had a video player of its own before. The Studio lets go of its pictures when it closes.
 
 ## 1.45.0: Volunteers and accessibility (part of 1.46.0; not released on its own)
 

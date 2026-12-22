@@ -56,6 +56,11 @@ const LAYVID = LAYOUTS && process.argv.includes('--layout-video');
 // --no-presentations (1.39): no designed presentation; by default one of 40 slides (pictures, a muted video background,
 // pushes) goes live every few cycles, and now and then is edited in the Presentation Designer and published while live
 const DECKS = !process.argv.includes('--no-presentations');
+// --livestream (1.46): a livestream's own work as well: a sound mix of three sources, each with equalizer, gate and
+// compressor, a limiter on the mix, and the levels moved every cycle; livestream lower thirds, reference, branding,
+// standby screens and livestream black in turn; and the Media, Songs and Presentations tabs browsed and searched. Off by
+// default, so runs stay comparable with earlier versions
+const LIVESTREAM = process.argv.includes('--livestream');
 const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs', 'layouts', 'decks'];
 const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
 if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
@@ -230,6 +235,10 @@ if (NOUTS) {
     ${W(3000)} return ids;`, 120000);
   log(`outputs: ${outIds.length} opened${LAYOUTS ? ', every other one with a screen layout' : ''}${LAYVID ? ' (the audience layout shows a video twice)' : ''}`);
 }
+if (LIVESTREAM) { const n = await page.run(`await mxDevices(); const ai = mxInputs(); db.settings.mix = undefined; if (!ai.length) return 0;
+    for (const [name, ch] of [['Desk left', 'l'], ['Desk right', 'r']]) mixCmd({op: 'add', deviceId: ai[0].deviceId, label: ai[0].label, set: {name, ch}}); if (ai[1]) mixCmd({op: 'add', deviceId: ai[1].deviceId, label: ai[1].label, set: {name: 'Room microphone'}});
+    for (const s of mixCfg().sources) { const set = (field, value) => mixCmd({op: 'set', id: s.id, field, value}); set('eq.b', [{f: 100, g: -3}, {f: 400, g: -2, q: 1}, {f: 2500, g: 3, q: 1}, {f: 8000, g: 1}]); set('eq.on', true); set('gate.th', -50); set('gate.on', true); set('comp.on', true); set('cut', 90); set('delay', 40); }
+    mixCmd({op: 'master', field: 'lim.on', value: true}); return mixCfg().sources.length;`, 60000); log(`livestream: a sound mix of ${n} sources with their processing, graphics, and the library browsed`); }
 const outsOpen = () => inMain(`(() => process.mainModule.require('electron').BrowserWindow.getAllWindows().filter(w => !w.isDestroyed() && w.webContents.getURL().includes('view=out&id=')).length)()`);
 const outWin = {};   // DevTools connections to the outputs, made as needed
 // how long the console takes to answer, in ms
@@ -261,7 +270,9 @@ async function sample() {
     dom: await w.run(`return document.getElementsByTagName('*').length;`, 8000),
     waiters: await w.run(`return typeof camWaiters === 'undefined' ? null : camWaiters.size;`, 8000), ...(extra ? await w.run(extra, 8000) : {}) }; } catch { return null; } };
   const feeds = `return {feeds: typeof netFeeds === 'undefined' ? {} : Object.fromEntries([...netFeeds.entries()].map(([k, v]) => [k, v.frames]))};`;
-  const ctl = await win(page, `return {pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size};`);
+  // (the simulated microphone beeps about once a second, so the mix is listened to for 2.5 s)
+  const ctl = await win(page, `let snd = null; if (${LIVESTREAM}) for (let i = 0; i < 25; i++) { const b = diag.meters && diag.meters.bus && diag.meters.bus.stream; if (b) snd = Math.max(snd ?? -99, b.l, b.r); ${W(100)} }
+    return {pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size, urls: typeof opMediaCache === 'undefined' ? null : Object.keys(opMediaCache).length + Object.keys(MI_PICS).length + MI.urls.size, snd};`);
   const out = await win(output, `const v = [...document.querySelectorAll('video')].find(v => v.src && !v.paused); return {bgTime: v ? v.currentTime : -1, pd: typeof PD_VIEWS === 'undefined' ? null : PD_VIEWS.size, pdBg: !!document.querySelector('.pdlayer') && !document.querySelector('.pdbg video')};`);
   const pr = await win(prod, feeds);   // the Production window shows every camera
   const top = `const c = {}; for (const e of document.getElementsByTagName('*')) c[e.tagName] = (c[e.tagName] || 0) + 1; return {top: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5)};`;
@@ -298,6 +309,9 @@ try {
     if (deckItem && cycle % 20 === 11) await page.run(`const it = findItem('${deckItem}'); await openPresDesigner(it.presId); ${W(800)}
       const s = PD.deck.slides[${cycle} % PD.deck.slides.length]; pdGoSlide(s.id); ${W(300)} const e = pdResolved().elements.find(x => x.ph === 'title');
       if (e) pdSetEl([e.id], x => { x.y = 100 + (${cycle} % 5) * 10; }, 'stress'); await pdSaveNow(); await pdPublish(PD.id, PD.deck); await pdClose(); ${W(300)} return 1;`, 60000).catch(e => event('presentation edit failed: ' + e.message));
+    if (LIVESTREAM) await page.run(`const c = ${cycle}, S = mixCfg().sources, s = S[c % Math.max(1, S.length)]; if (s) { mixCmd({op: 'set', id: s.id, field: 'gain', value: -(c % 7)}); mixCmd({op: 'set', id: s.id, field: 'pan', value: (c % 5) * 20 - 40}); }
+      if (c % 3 === 0) sltShow('Speaker ' + c, 'Guest', 4); if (c % 5 === 0) streamRef(c % 10 === 0); if (c % 7 === 0) streamBrand(c % 14 === 0); if (c % 8 === 0) { streamScreen('standby', true); ${W(1200)} streamScreen('standby', false); } if (c % 11 === 0) { streamBlack(true); ${W(600)} streamBlack(false); }
+      if (c % 4 === 1) { ui.tab = ['media', 'songs', 'pres', 'themes'][(c >> 2) % 4]; ui.mediaQ = c % 8 === 1 ? 'picture ' + (c % 9) : ''; ui.mediaF = 'all'; renderLeft(); ${W(500)} $('#libMain').scrollTop = 1e6; } return 1;`, 30000).catch(e => event('livestream step failed: ' + e.message));
     // production: cut or mix to another camera
     if (ONLY.has('cams')) await page.run(`const ids = db.cameras.map(c => c.id); prodCmd({cmd: ${cycle % 2 ? "'cut'" : "'auto'"}, cam: ids[${cycle} % ids.length]}); return 1;`).catch(e => event('camera change failed: ' + e.message));
     // a remote command (as a Stream Deck would send)
@@ -417,6 +431,10 @@ if (NOUTS) {
 if (deckItem) { const pc = S.filter(s => s.ctl && s.ctl.pd != null), po = S.filter(s => s.out && s.out.pd != null);
   check('designed-slide views do not pile up', pc.length > 0 && pc.every(s => s.ctl.pd <= 80) && po.every(s => s.out.pd <= 3),
     `console at most ${Math.max(0, ...pc.map(s => s.ctl.pd))}, Output at most ${Math.max(0, ...po.map(s => s.out.pd))}; ${events.filter(e => /presentation/.test(e.what)).length} presentation problems`); }
+if (LIVESTREAM) { const v = S.filter(s => s.ctl && s.ctl.snd != null), u = S.map(s => s.ctl && s.ctl.urls).filter(x => x != null);
+  check('the sound mix kept playing', v.length >= S.length * .8 && v.filter(s => s.ctl.snd > -50).length >= v.length * .9, `${v.filter(s => s.ctl.snd > -50).length} of ${S.length} samples had sound in the mix (${Math.round(Math.min(...v.map(s => s.ctl.snd)))} to ${Math.round(Math.max(...v.map(s => s.ctl.snd)))} dB)`);
+  check('addresses of files do not pile up (console)', u.length > 0 && Math.max(...u) <= 700, `at most ${Math.max(0, ...u)}`);
+  check('livestream graphics and library steps all ran', !events.some(e => /livestream step failed/.test(e.what)), `${events.filter(e => /livestream step failed/.test(e.what)).length} failed`); }
 check('windows closed again at the end', left.windows === 1, `${left.windows} window(s) left (the console only expected)`);
 check('cameras released at the end', left.nc.every(n => !n.pid && !n.shownIn), `after ${left.releasedIn} s: ${JSON.stringify(left.nc)}`);
 check('timers and connections back down at the end', left.res.timers <= (S[0]?.main.res.timers ?? 0) + 5, `timers ${left.res.timers} (at the first sample ${S[0]?.main.res.timers}), connections ${left.res.sockets}, in all ${left.res.total}`);
@@ -447,7 +465,7 @@ made by the recording's own limits. No real camera, capture card, display, netwo
 **Load:** ${setup.songs} songs, ${setup.media} media, a looping motion background, a song or Scripture change with three slide
 changes every cycle, a production cut or mix every cycle, the Output, Production and Stream windows open, the Stream window
 recording, a remote command every cycle. The Output closed and reopened every 12 cycles, a camera unplugged for 8 s every 15,
-a window blocked for 2 s every 9.
+a window blocked for 2 s every 9.${LIVESTREAM ? ' Livestream work: a sound mix with processing moved every cycle, livestream graphics in turn, the library browsed.' : ''}
 
 ## Result: ${checks.every(c => c.pass !== false) ? 'PASS' : `CHECK (${checks.filter(c => c.pass === false).length} of ${checks.length})`}
 

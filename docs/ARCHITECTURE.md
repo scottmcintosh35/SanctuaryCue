@@ -369,6 +369,9 @@ The library lives in the page's `localStorage` (`sanctuary-db`), media in Indexe
 - `info.js`: size, length, kind, checksum and a small picture of each file, in an IndexedDB of its own
   (`sanctuary-media-info`). It can be thrown away: it is made again. One file is read at a time, only for cards in sight;
   at most 120 small pictures have an address at once. `idb.put` forgets what was known of a file.
+- **Pictures in lists:** use `mediaPic(id)` (320 pixels wide, also for a video). `opMediaURL(id)` is the file itself, for
+  previews and screens. Both keep a bounded number of addresses (`urlTrim`, `core/basics.js`), never dropping one an
+  element still shows. No `<video>` in a list: each one is a decoder.
 - `media-manage.js`: the bin. `mediaDelete` moves the entry to `mediaBin` and leaves the file; `mediaPurge` removes the file
   and every link to it; `mediaBinSweep` purges what is over its days **and** not in the index.
 - `media-pack.js`: `.sancuemedia` files (ZIP with `media.json`, each file's CRC checked before anything is written) and

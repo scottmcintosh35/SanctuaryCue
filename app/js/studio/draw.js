@@ -1,9 +1,10 @@
 "use strict";
 /* --- Drawing --- */
 const DS_BMP = new Map();
-async function dsBitmap(id){ if (!id) return null; if (DS_BMP.has(id)) return DS_BMP.get(id);
+// Decoded pictures (8 MB for a full-HD one): the 12 used last, and none once the Studio is closed (1.46).
+async function dsBitmap(id){ if (!id) return null; if (DS_BMP.has(id)) { const p = DS_BMP.get(id); DS_BMP.delete(id); DS_BMP.set(id, p); return p; }
   const p = (async () => { try { const b = await idb.get(id); return b && b.type && b.type.startsWith('image') ? await createImageBitmap(b) : null; } catch { return null; } })();
-  DS_BMP.set(id, p); return p; }
+  DS_BMP.set(id, p); while (DS_BMP.size > 12) DS_BMP.delete(DS_BMP.keys().next().value); return p; }
 function dsFont(e, size){ return `${e.italic ? 'italic ' : ''}${e.bold ? 'bold ' : ''}${Math.max(4, size || +e.size || 60)}px ${fontCss(e.font || 'Segoe UI')}`; }
 /* Text shrinks (never grows) until it fits its box, so a longer title still fits. */
 function dsFit(ctx, e){ let size = Math.max(4, +e.size || 60), lines, n = 0;

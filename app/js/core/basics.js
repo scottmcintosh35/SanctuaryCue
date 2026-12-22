@@ -1,4 +1,14 @@
 "use strict";
+// Addresses of files (blob:), kept by id with the one used last at the end, at most about `most` of them (1.46). Letting
+// one go that an element still shows could stop a video, so those are kept, and so are the newest ones, which may be on
+// their way to an element.
+function urlTouch(cache, id){ const u = cache[id]; if (u) { delete cache[id]; cache[id] = u; } return u; }
+function urlTrim(cache, most, alsoUsed = []){
+  const ids = Object.keys(cache); if (ids.length <= most) return 0; const used = new Set(alsoUsed); let n = 0;
+  for (const e of document.querySelectorAll('[src^="blob:"],[style*="blob:"]')) { const s = e.getAttribute('src'); if (s) used.add(s.split('#')[0]); for (const m of (e.getAttribute('style') || '').matchAll(/blob:[^"')\s]+/g)) used.add(m[0]); }
+  for (const id of ids.slice(0, -30)) { if (ids.length - n <= most * .75) break; const u = cache[id]; if (used.has(u)) continue; URL.revokeObjectURL(u); delete cache[id]; n++; }
+  return n;
+}
 const VIEW = REHEARSAL ? 'control' : location.protocol.startsWith('http') && location.pathname === '/obs' ? 'obs' : new URLSearchParams(location.search).get('view') || 'control';
 // sliders: keep the coloured fill in step with the dot, also when code sets the value
 { const vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');

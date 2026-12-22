@@ -15,9 +15,15 @@ const miDb = {
 const mediaInfo = id => MI.map.get(id) || {};
 function miLoad(){ return MI.ready ||= miDb.tx('readonly', s => { const c = s.openCursor(); c.onsuccess = () => { const k = c.result; if (!k) return; if (k.value && k.value.v === MI_VERSION && !MI.map.has(k.key)) MI.map.set(k.key, k.value); k.continue(); }; }).catch(() => {}); }
 const miKeep = (id, r) => { MI.map.set(id, r); return miDb.tx('readwrite', s => s.put(r, id)).catch(() => {}); };   // (a rehearsal only reads)
-function miForget(ids){ for (const id of [].concat(ids)) { MI.map.delete(id); const u = MI.urls.get(id); if (u) { URL.revokeObjectURL(u); MI.urls.delete(id); } } return miDb.tx('readwrite', s => { for (const id of [].concat(ids)) s.delete(id); }).catch(() => {}); }
+function miForget(ids){ for (const id of [].concat(ids)) { MI.map.delete(id); const u = MI.urls.get(id); if (u) { URL.revokeObjectURL(u); MI.urls.delete(id); } if (MI_PICS[id]) { URL.revokeObjectURL(MI_PICS[id]); delete MI_PICS[id]; } } return miDb.tx('readwrite', s => { for (const id of [].concat(ids)) s.delete(id); }).catch(() => {}); }
 // The small picture's address. Those of a page of the library are let go when it is drawn again (miUrlsDrop).
 function miThumb(id){ const r = MI.map.get(id); if (!r || !r.thumb) return ''; let u = MI.urls.get(id); if (!u) MI.urls.set(id, u = URL.createObjectURL(r.thumb)); return u; }
+// The same for places outside the library's own pages (the schedule, slides, choosers): the address stays while it is shown.
+const MI_PICS = {};
+async function mediaPic(id){
+  if (!id) return ''; if (MI_PICS[id]) return urlTouch(MI_PICS, id); const m = mediaItem(id), r = await miWant(id, m ? m.type : 'image', false); if (!r || !r.thumb) return '';
+  if (!MI_PICS[id]) { MI_PICS[id] = URL.createObjectURL(r.thumb); urlTrim(MI_PICS, 300); } return MI_PICS[id];
+}
 function miUrlsDrop(){ for (const u of MI.urls.values()) URL.revokeObjectURL(u); MI.urls.clear(); }
 const miSmall = (src, w, h) => { const k = Math.min(1, MI_W / Math.max(1, w)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   return new Promise(res => c.toBlob(b => { c.width = c.height = 0; res(b); }, 'image/webp', .82)); };

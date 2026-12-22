@@ -198,9 +198,9 @@ function pdMediaPicker(kind, title){
         <input type="file" id="pdMIn" accept="${kind === 'video' ? 'video/*' : kind === 'any' ? 'image/*,video/*' : 'image/*'}" hidden><input id="pdMQ" type="search" placeholder="Search…" class="grow"></div>
       <div class="pdMGrid" id="pdMGrid"></div>`);
     const draw = () => { const q = ($('#pdMQ', m).value || '').toLowerCase(), g = $('#pdMGrid', m);
-      g.innerHTML = list.filter(x => !q || (x.name || '').toLowerCase().includes(q)).map(x => `<button class="pdMItem" data-m="${esc(x.id)}" title="${esc(x.name || '')}"><span class="pdMTh" data-th="${esc(x.id)}" data-v="${x.type === 'video' ? 1 : ''}">${x.type === 'video' ? '🎞' : ''}</span><span class="pdMNm">${esc(x.name || x.id)}</span></button>`).join('')
+      g.innerHTML = list.filter(x => !q || (x.name || '').toLowerCase().includes(q)).map(x => `<button class="pdMItem" data-m="${esc(x.id)}" title="${esc(x.name || '')}"><span class="pdMTh" data-th="${esc(x.id)}">${x.type === 'video' ? '🎞' : ''}</span><span class="pdMNm">${esc(x.name || x.id)}</span></button>`).join('')
         || '<p class="muted">Nothing in Media yet: add one from a file.</p>';
-      g.querySelectorAll('[data-th]').forEach(async t => { if (t.dataset.v) return; const u = await opMediaURL(t.dataset.th); if (u) t.style.backgroundImage = `url("${u}")`; });
+      g.querySelectorAll('[data-th]').forEach(async t => { const u = await mediaPic(t.dataset.th); if (u) t.style.backgroundImage = `url("${u}")`; });
       g.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { $('#modal').classList.remove('open'); fin(db.media.find(x => x.id === b.dataset.m) || null); }); };
     $('#pdMQ', m).oninput = draw; $('#pdMFile', m).onclick = () => $('#pdMIn', m).click();
     $('#pdMIn', m).onchange = async e => { const f = e.target.files[0]; if (!f) return; const id = uid(), type = f.type.startsWith('video') ? 'video' : 'image';
