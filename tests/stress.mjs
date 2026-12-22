@@ -168,7 +168,8 @@ process.on('SIGINT', () => process.exit(130));
 
 const isMain = u => u.startsWith('file:') && u.includes('index.html') && !u.includes('view=');
 let page = await connect(isMain, 60000);
-await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) ${W(100)} return 1;`);
+// (asked again if the page was still loading: the first start of a new copy is slower)
+for (let i = 0; ; i++) try { await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) ${W(100)} return 1;`); break; } catch (e) { if (i > 10) throw e; await sleep(1000); }
 await sleep(2000);
 
 // The test card for the cameras, as JPEG, drawn by the page
