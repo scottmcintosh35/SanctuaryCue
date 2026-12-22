@@ -324,7 +324,13 @@ const HELP = [
    <li>OBS on another computer works too: use the address with this computer's network number, and allow SanctuaryCue through the Windows firewall on <b>Private networks</b>.</li>
    <li>The address carries its own key (not the phone remote's PIN). <b>New key</b> in Stream Overlay makes a new address; paste it into OBS.</li>
    <li>Only the words travel to OBS: no sermon notes, pictures or videos.</li></ul>
-  <h4>Green-screen window</h4><ul><li>For vMix and other programs: <b>Stream Overlay → Open the green-screen window</b>, capture the window and key out the green.</li></ul>
+  <h4>The whole service on the stream</h4><ol>
+   <li>Click <b>Stream Overlay</b> and choose <b>Full service</b>. SanctuaryCue remembers it.</li>
+   <li>Click <b>Open the Stream window</b>, and capture that window in OBS (<b>Sources → ＋ → Window Capture</b>). There is no green to key out.</li></ol>
+  <ul><li>It shows what the room sees: backgrounds, pictures, videos, designed slides, the logo, alerts and lower thirds. <b>Privacy</b> covers it, and Output OFF makes it black.</li>
+   <li>Videos are silent in this window: take their sound from the computer or the soundboard.</li>
+   <li>A camera chosen for the <b>Stream window</b> is shown instead, with the words over it. The Browser Source above stays words only.</li></ul>
+  <h4>Green-screen window</h4><ul><li>For vMix and other programs: <b>Stream Overlay → Words only → Open the green-screen window</b>, capture the window and key out the green.</li></ul>
   <h4>Switching OBS scenes</h4><ul>
    <li>In OBS (version 28 or later): <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, and copy the password from <b>Show Connect Info</b>.</li>
    <li>In SanctuaryCue: <b>Stream Overlay → Set up OBS scene switching…</b>, tick <b>Connect to OBS</b>, paste the password and click <b>Connect now</b>. It shows <i>Connected</i> and your scenes.</li>

@@ -301,7 +301,8 @@ Media → **▶ YouTube**. Click **＋ Add a YouTube link** (or press Ctrl+V on 
 - **Cut / Fade**: switch instantly between hard cuts and fades.
 - **Brand**: shows your logo (Media → **L**), or the church name, in the corner.
 - **Stream Overlay** → **OBS Browser Source** (recommended): tick *Send the words to OBS as a Browser Source*, then in OBS add **Sources → ＋ → Browser** with the address shown (**Copy**), Width 1920, Height 1080. The lyrics are see-through over your camera feed, with no chroma key. The address carries its own key (**New key** makes a new one). OBS on another computer can use the network address.
-- **Stream Overlay → Open the green-screen window**: for vMix and others, capture the window and add a *Chroma Key* filter.
+- **Stream Overlay → Full service**: the Stream window shows everything the room sees (backgrounds, pictures, videos, designed slides, the logo, alerts and lower thirds), so the whole schedule is on the livestream. Choose it once; it is remembered after a restart. Then **Open the Stream window** and capture it in OBS with *Window Capture*; there is no green to key out. Privacy covers it, and Output OFF makes it black. Videos are silent in this window: take their sound from the computer or the soundboard. A camera chosen for the Stream window is shown instead, with the words over it. The OBS Browser Source stays words only.
+- **Stream Overlay → Words only → Open the green-screen window**: for vMix and others, capture the window and add a *Chroma Key* filter.
 - **OBS scene switching**: in OBS 28+, *Tools → WebSocket Server Settings → Enable*, and copy the password from *Show Connect Info*. In SanctuaryCue, **Stream Overlay → Set up OBS scene switching…**: tick *Connect to OBS*, paste the password, and choose scenes for *when a video goes live*, *when anything else goes live* and *when the screens are cleared*.
 
 ## Slide actions (⚡)

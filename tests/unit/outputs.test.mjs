@@ -340,3 +340,21 @@ test('1.38.2: livestream outputs allow a layout to show the live timer; the stre
   assert.ok(!O.screenState(L(), 'custom', oc('audience')).timer.onStream, 'not on audience outputs');
   assert.equal(O.slUnderLayout(O.screenState(L(), 'stream'), { background: { kind: 'none' } }, true).timer.showOnOutput, false, 'under a layout the stage draws no timer');
 });
+
+test('Full service: the Stream window shows the room’s picture; Privacy, Output off and a camera win; the OBS page and livestream outputs are unchanged', () => {
+  const full = (o = {}) => { const l = L(o); return { ...l, cams: {}, aspect: '4:3', notes: { text: 'NOTES' }, stageMsg: 'STAGE', vid: { muted: false, paused: true }, bg: { kind: 'video', mediaId: 'v' }, logo: { show: true, text: 'Church' },
+    slide: { text: 'Words', foot: 'CCLI', vis: { canvas: {} } }, stream: { ...l.stream, full: true }, ...o }; };
+  const off = o => { const l = full(o); return { ...l, stream: { ...l.stream, full: false } }; };
+  const S = plain(O.screenState(full(), 'stream')), room = plain(O.screenState(full(), 'main'));
+  for (const k of ['slide', 'theme', 'bg', 'logo', 'bug', 'timer', 'aspect', 'message', 'lt', 'black', 'clearText', 'clearBg']) assert.deepEqual(S[k], room[k], 'as the room: ' + k);
+  assert.deepEqual([S.vid.muted, S.vid.paused], [true, true], 'silent, but paused with the Output'); assert.ok(!/NOTES|STAGE/.test(JSON.stringify(S)), 'nothing private');
+  assert.equal(O.screenState(full({ black: true }), 'stream').black, true, 'Black');
+  const o = plain(O.screenState(full({ outputOff: true }), 'stream'));
+  assert.equal(o.black, true); assert.ok(!o.slide && !o.bg && !o.message && !o.lt, 'Output off: black, nothing of the service');
+  const p = plain(O.screenState(full({ privacy: { text: 'Back soon', bg: { kind: 'color', color: '#000' }, theme: {} } }), 'stream'));
+  assert.equal(p.slide.text, 'Back soon'); assert.ok(!/Words|CCLI|Church/.test(JSON.stringify(p)), 'Privacy covers it');
+  for (const c of [{ dev: { id: 'c1' } }, { layout: { boxes: [] } }, { black: true }])
+    assert.deepEqual(plain(O.screenState(full({ cams: { stream: c } }), 'stream')), { ...plain(O.screenState(off({ cams: { stream: c } }), 'stream')), stream: plain(full().stream) }, 'a camera choice draws as before: ' + JSON.stringify(c));
+  assert.equal(O.screenState(full({ cams: { main: { dev: { id: 'c1' } } } }), 'stream').bg.kind, 'video', 'the Output’s camera is not the stream’s');
+  for (const [v, c] of [['obs'], ['custom', oc('stream')], ['main'], ['alt']]) { const a = plain(O.screenState(full(), v, c)), b = plain(O.screenState(off(), v, c)); delete a.stream; delete b.stream; assert.deepEqual(a, b, v + ' unchanged'); }
+});

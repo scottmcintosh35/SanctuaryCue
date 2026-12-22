@@ -44,6 +44,11 @@ function listen(fn){
 //           turns it off) and is not turned off by Backgrounds off; Black and Output off always win
 //   video:  the Output's video controls (play, pause, seek) reach an output only while it shows the same video as the
 //           Output; an output showing its own item or its own theme's video keeps playing on its own
+// Full service (db.settings.streamFull): the Stream window shows the room's whole picture (backgrounds, pictures, videos,
+// designed slides, logo, timer) in the room's look and shape, instead of the words over the key colour. Privacy covers
+// it as before; Output off is black, not the key colour. A camera, camera layout or fade to black chosen for the
+// Stream window still wins and is drawn as before. The OBS page and livestream outputs don't have it.
+function streamFull(L){ const c = L.cams && L.cams.stream; return !!(L.stream && L.stream.full) && !(c && (c.dev || c.layout || c.black)); }
 function screenState(L, variant, oc){
   const custom = variant === 'custom';
   if (custom && !oc) return {transition: 0, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
@@ -51,6 +56,8 @@ function screenState(L, variant, oc){
   // stream privacy: the livestream shows the privacy screen (the OBS page shows nothing); the room's screens carry on
   if (L.privacy && stream) return obs ? {transition: L.transition, bg: {kind: 'color', color: 'transparent'}, slide: null, timer: {showOnOutput: false}, logo: {}, bug: {}}
     : {aspect: (custom && oc.aspect) || '16:9', transition: L.transition, bg: L.privacy.bg, clearBg: false, slide: {text: L.privacy.text}, theme: L.privacy.theme, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
+  if (variant === 'stream' && L.stream.full && L.outputOff) return {transition: L.transition, aspect: L.aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
+  if (variant === 'stream' && streamFull(L)) return {...L, notes: null, stageMsg: '', vid: {...L.vid, muted: true}};
   let S = L; const ly = custom ? oc.layers || {} : null;
   const a = custom ? {showBg: ly.bg !== false, showAlerts: ly.alerts !== false, showLogo: ly.logo !== false, showTimer: ly.timer !== false} : (S.screens && S.screens.alt) || {};
   const own = custom ? oc.own : S.altOwn, altTheme = custom ? oc.theme : S.altTheme;
@@ -119,7 +126,8 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
   document.body.className = obs ? 'out obs' : 'out';
   const hostEl = document.createElement('div'); document.body.appendChild(hostEl);
   const hint = document.createElement('div'); hint.className='outhint';
-  hint.textContent = stream && !custom ? 'Stream overlay — capture this window in OBS / vMix and chroma-key the green' : 'Double-click (or press F) for full screen';
+  const hintText = full => { const t = !stream || custom ? 'Double-click (or press F) for full screen' : full ? 'Full service — capture this window in OBS / vMix as it is (no green to key out)' : 'Stream overlay — capture this window in OBS / vMix and chroma-key the green'; if (hint.textContent !== t) hint.textContent = t; };
+  hintText(false);
   document.body.appendChild(hint); setTimeout(() => hint.style.opacity = 0, 5000);
   const m = obs ? {mediaURL: () => Promise.resolve(null), onMedia(){}, forget(){}} : receiverMedia();
   let ytLast = 0, ytLastState;   // only the main Output plays YouTube sound and reports progress
@@ -148,6 +156,7 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     ownNow = !!(custom ? oc && oc.own : alt && d.live.altOwn);
     const S = screenState(d.live, variant, oc);
     followsLive = !ownNow && sameVideo(S.bg, d.live.bg);
+    if (variant === 'stream') hintText(!!d.live.stream.full);
     if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here
     SND.recSize = d.live.recSize || '1080';   // the Output can be recorded too (picture only)   // the stream's sound mix plays and records here
     const lay = layId ? slLayoutFor(d.live, layId) : null, isStream = stream || !!(custom && oc && oc.kind === 'stream');

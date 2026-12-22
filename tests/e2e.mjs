@@ -3198,6 +3198,52 @@ test('presentations 1.39: the designer keeps every control in reach and its canv
 });
 
 // Last of all: it closes the app.
+test('Full service: chosen in Stream Overlay, the Stream window shows what the Output shows, silently; Privacy covers it, Output off is black, a camera still wins, and it is remembered after a reload', async () => {
+  const win = async v => connect(u => u.includes('view=' + v));
+  const look = `const L = n => document.querySelector('body > .host > .stage > .layer.' + n), b = L('bg').lastElementChild;
+    return {bg: b ? b.tagName + '.' + b.className + '|' + (b.style.background || '').slice(0, 20) : '', words: L('txt').textContent.trim(), deck: L('txt').querySelectorAll('.pdel').length, logo: !!L('logo').firstChild,
+      timer: !!L('tmr').textContent, msg: L('msg').textContent.trim(), lt: L('lt3').textContent.trim(), black: L('blk').firstChild.style.opacity, shape: L('bg').parentElement.style.width};`;
+  const ids = await page.run(`await importStock(); await pdLoadAll(); live.cams = {}; live.prod = null; live.privacy = false; live.privacyLock = false; live.outputOff = false; live.message = ''; live.lt = null; live.ticker = null;
+    const pic = db.media.find(m => m.type === 'image'), vid = db.media.find(m => m.type === 'video'), deck = pdNewDeck(PD_DECK_ID, 'Full service deck');
+    deck.slides = [{...pdNewSlide(deck.masters[0].id, new Set()), id: 'sfull001', background: {kind: 'color', color: '#204060'}, elements: [{id: 'erichf01', type: 'rich', x: 100, y: 100, w: 1500, h: 300, doc: pdDocFromText('Designed words')}]}];
+    const p = await pdCreate(deck), add = it => { const x = {id: uid(), ...it}; svc().items.push(x); return x.id; };
+    const song = svc().items.find(i => i.type === 'song'); const r = {song: song.id, was: song.bgMediaId || '', pic: add({type: 'media', mediaId: pic.id}), vid: add({type: 'media', mediaId: vid.id}), deck: add({type: 'presentation', presId: p.id})};
+    song.bgMediaId = pic.id; save(); openWin('output', 'sanctuary-output', 'width=960,height=540');
+    document.querySelector('#openStream').click(); ${W(700)} r.def = [document.querySelector('#soWords').checked, document.querySelector('#soFull').checked];
+    goLive(song.id, 0); document.querySelector('#soWin').click(); ${W(2500)} return r;`);
+  eq(ids.def, [true, false], 'words only is the default');
+  let st = await win('stream'), out = await win('output');
+  let s = await st.run(look); ok(/rgb\(0, 177, 64\)/.test(s.bg) && s.words, 'by default: words over the key colour ' + JSON.stringify(s));
+  await page.run(`document.querySelector('#openStream').click(); ${W(700)} document.querySelector('#soFull').click(); ${W(1200)} return 1;`);
+  eq(await page.run(`return [document.querySelector('#soFull').checked, document.querySelector('#soWin').textContent, db.settings.streamFull];`), [true, 'Open the Stream window', true], 'chosen');
+  await page.run(`document.querySelector('#modal').classList.remove('open'); return 1;`);
+  const same = async (what, check) => { await sleep(1800); const a = await st.run(look), b = await out.run(look); eq(a, b, what + ': the Stream window shows what the Output shows'); ok(check(a), what + ': ' + JSON.stringify(a)); };
+  await same('song', a => a.words && /bgfill/.test(a.bg) && !/rgb/.test(a.bg));
+  await page.run(`goLive('${ids.pic}', 0); return 1;`); await same('picture', a => /^DIV\.bgfill/.test(a.bg) && !/rgb/.test(a.bg));
+  await page.run(`goLive('${ids.vid}', 0); return 1;`); await same('video', a => /^VIDEO/.test(a.bg));
+  await page.run(`vidCmd('sound', {muted: false, vol: 1}); return 1;`); await sleep(400);
+  eq(await st.run(`const v = document.querySelector('.layer.bg video'); return [v.muted, v.paused];`), [true, false], 'the video plays, silently');
+  await page.run(`goLive('${ids.deck}', 0); return 1;`); await same('designed slide', a => a.deck === 1 && /Designed words/.test(a.words));
+  await page.run(`live.message = 'Car lights'; live.lt = {l1: 'Sam Lee', l2: 'Pastor', n: 1}; live.timer.showOnOutput = true; broadcast(); return 1;`);
+  await same('alert, lower third and timer', a => a.msg === 'Car lights' && /Sam Lee/.test(a.lt) && a.timer);
+  await page.run(`live.message = ''; live.lt = null; live.timer.showOnOutput = false; live.logo = true; broadcast(); return 1;`); await same('logo', a => a.logo);
+  await page.run(`live.logo = false; live.black = true; broadcast(); return 1;`); await same('Black', a => a.black === '1');
+  await page.run(`live.black = false; live.outputOff = true; broadcast(); return 1;`); await same('Output off', a => a.black === '1' && !/rgb\(0, 177, 64\)/.test(a.bg));
+  await page.run(`live.outputOff = false; privCfg().text = 'Back soon'; privacySet(true); return 1;`); await sleep(1500);
+  s = await st.run(look); ok(s.words === 'Back soon' && !s.deck, 'Privacy covers the stream ' + JSON.stringify(s)); ok(/Designed words/.test((await out.run(look)).words), 'and the room carries on');
+  await page.run(`privacySet(false); const d = (await camDevices())[0]; db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
+    prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'cut', cam: 'c1'}); return 1;`); await sleep(3000);
+  s = await st.run(look); ok(/campic/.test(s.bg) && !s.deck && /Designed words/.test(s.words), 'a camera on the Stream window: the camera with the words, as before ' + JSON.stringify(s));
+  await page.run(`live.cams = {}; live.prod = null; db.settings.prod = undefined; db.cameras = []; save(); broadcast(); return 1;`); await same('camera taken off', a => a.deck === 1);
+  st.close(); await page.run(`['sanctuary-stream', 'sanctuary-output'].forEach(n => winByName[n] && winByName[n].close()); save(); ${W(1500)} return 1;`); out.close();
+  await reloadMain();
+  await page.run(`goLive('${ids.pic}', 0); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); return 1;`); await sleep(3000); st = await win('stream');
+  s = await st.run(look); ok(/bgfill/.test(s.bg) && !/rgb/.test(s.bg), 'after a reload the stream still has the whole picture ' + JSON.stringify(s));
+  eq(st.errors, [], 'no errors in the Stream window'); st.close();
+  await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.streamFull = false; const sv = svc(); sv.items = sv.items.filter(i => !${JSON.stringify([ids.pic, ids.vid, ids.deck])}.includes(i.id));
+    const so = sv.items.find(i => i.id === '${ids.song}'); if (so) so.bgMediaId = '${ids.was}' || undefined; goLive(so.id, 0); save(); broadcast(); return 1;`);
+});
+
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
   const rec = await page.run(`const a = await host.recStart(); ${W(2500)} return a;`);
