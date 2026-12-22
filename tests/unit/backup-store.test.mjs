@@ -316,3 +316,11 @@ test('1.36: the last full check is kept in checksums.json and read back', async 
   const back = await store.readSums(r);
   assert.equal(back.lastFullCheck.ok, true); assert.equal(back.lastFullCheck.files, 1); assert.ok(Date.now() - back.lastFullCheck.at < 60e3);
 });
+
+test('1.39.2: a backup without some presentations is incomplete, by its manifest, and its problem list is checked', async () => {
+  const r = tmp(), name = 'library-2026-12-02.json', s = await store.readSums(r); await store.writeLibrary(r, name, lib(2));
+  await store.publishManifest(r, name, { problems: ['“Welcome” (missing)'] }, s);
+  let v = await store.verifyBackup(r, name); assert.deepEqual([v.health, v.problems, v.library, v.missing], ['incomplete', ['“Welcome” (missing)'], 'ok', []]);
+  await store.publishManifest(r, name, {}, s); v = await store.verifyBackup(r, name); assert.deepEqual([v.health, v.problems], ['healthy', []]);
+  const m = await store.readManifest(r, name); for (const problems of ['x', [1], ['y'.repeat(400)]]) assert.ok(store.checkManifest({ ...m, problems }, name).invalid);
+});

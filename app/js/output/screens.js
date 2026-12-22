@@ -202,7 +202,10 @@ function buildControl(){
   $('#svcDel').onclick = () => deleteSchedule(svc().id);
   $('#settingsBtn').onclick = () => openSettings();
   $('#helpBtn').onclick = () => openHelp();
-  $('#exportBtn').onclick = () => { download(`sanctuarycue-library-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(db, null, 2), 'application/json'); toast('Exported library (media files are not included)'); };
+  // with the designed presentations' decks (1.39.2; before, only their names were in it)
+  $('#exportBtn').onclick = async () => { const {decks, problems} = await pdBackupPayload();
+    download(`sanctuarycue-library-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({...db, _backup: {saved: new Date().toISOString(), decks}}, null, 2), 'application/json');
+    if (problems.length) modal('Exported, but not everything', `<p>These designed presentations are not complete in the file:</p><p>${esc(pdProblemText(problems, 20))}</p>`); else toast('Exported library (media files are not included)'); };
   $('#importBtn').onclick = () => $('#importFile').click();
   $('#sunBtn').onclick = openSundayCheck; $('#volExit').onclick = volLeave; volApply(); if (db.settings.volStart && !db.settings.volOn) volEnter(true);
   $('#svcPrint').onclick = openRunSheet; $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
@@ -336,9 +339,22 @@ function renderAll(){ renderHeader(); renderService(); renderLeft(); renderSlide
 function undoRedo(dir){
   const from = dir < 0 ? UNDO.past : UNDO.future, to = dir < 0 ? UNDO.future : UNDO.past;
   if ($('#modal.open')) return;
+  if (UNDO.busy) return;
   if (!from.length) return toast(dir < 0 ? 'Nothing to undo' : 'Nothing to redo');
+  const j = from[from.length - 1]; let nd; try { nd = migrate(JSON.parse(j)); } catch { return; }
+  const was = db.deckGen || '', gen = nd.deckGen || '';
+  if (was === gen) return undoApply(dir, from, to, nd);
+  // across a restore: the designed presentations' decks first (1.39.2). If they can't be put back, nothing changes.
+  const cur = UNDO.cur, done = dir < 0 ? 'undone' : 'redone'; UNDO.busy = true;
+  return pdSwitchGen(gen).then(async now => {
+    if (UNDO.cur !== cur) { await pdSwitchGen(was); return toast(`Not ${done}: something changed meanwhile. Try again.`); }
+    pdTake(now); undoApply(dir, from, to, nd);
+  }).catch(e => { host?.log?.('error', 'undo across a restore: ' + (e && e.message || e));
+    toast(`Not ${done}: the designed presentations could not be put back (${e && e.message || e}). ${dir < 0 ? 'Restore “Before a restore” in 🛟 Backups instead.' : ''}`); }).finally(() => { UNDO.busy = false; });
+}
+function undoApply(dir, from, to, nd){
   to.push(UNDO.cur); const j = from.pop();
-  try { db = migrate(JSON.parse(j)); } catch { return; }
+  db = pdSyncEntries(nd);   // published versions stay as they are: the entries say what is published now
   UNDO.applying = true; UNDO.cur = j; save(); UNDO.applying = false; UNDO.t = 0;
   if (ui.selItemId && !findItem(ui.selItemId)) ui.selItemId = null;
   renderAll(); renderCue(); if (live.itemId && findItem(live.itemId)) refreshLive(); else broadcast();

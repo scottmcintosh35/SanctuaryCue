@@ -2896,8 +2896,8 @@ test('presentations 1.39: decks are kept apart from the library, drafts never re
     pdEntry(p.id).rev = 1; pdEntry(p.id).title = 'stale'; PD_PUB.clear(); PD_READY = null; await pdLoadAll();
     out.adopt = {rev: pdEntry(p.id).rev === PD_PUB.get(p.id).rev, title: pdEntry(p.id).title};
     // a backup carries the published deck and the draft; restoring puts them back
-    const bk = await pdBackupPayload(); out.backup = {has: !!bk[p.id], draft: !!bk[p.id].draft};
-    await pdDb.del(p.id); await pdDb.del(p.id + ':draft'); out.restored = await pdRestorePayload(JSON.parse(JSON.stringify(bk)));
+    const bk = (await pdBackupPayload()).decks; out.backup = {has: !!bk[p.id], draft: !!bk[p.id].draft};
+    await pdDb.del(p.id); await pdDb.del(p.id + ':draft'); out.restored = (await pdReplaceLibrary(structuredClone(db), JSON.parse(JSON.stringify(bk)))).problems.length;
     out.afterRestore = {pub: !!(await pdDb.get(p.id)), draft: !!(await pdDb.get(p.id + ':draft')), live: slidesFor(it).length};
     // removed: the entry goes now, its records 30 days later
     svc().items = svc().items.filter(x => x.id !== it.id); await pdRemove(p.id);
@@ -2918,7 +2918,7 @@ test('presentations 1.39: decks are kept apart from the library, drafts never re
   eq(r.versions.n, 10, '10 versions kept'); eq(r.versions.newest, r.versions.rev, 'the newest version is the published one'); eq(r.versions.oldest, r.versions.rev - 9, 'the oldest go');
   eq(r.restore, { draft: 'Test deck 8', screens: 'Test deck 11' }, 'an earlier version comes back as the draft');
   eq(r.adopt, { rev: true, title: 'Test deck 11' }, 'a deck newer than its entry is adopted at start');
-  eq(r.backup, { has: true, draft: true }, 'backups carry the deck and its draft'); eq(r.restored, 1, 'restored');
+  eq(r.backup, { has: true, draft: true }, 'backups carry the deck and its draft'); eq(r.restored, 0, 'restored, nothing left out');
   eq(r.afterRestore, { pub: true, draft: true, live: 3 }, 'restored deck and draft');
   ok(r.kept, 'a removed deck is kept for 30 days'); eq(r.purged, 0, 'and then removed');
   eq(r.hostile, 'refused', 'another format is refused'); eq(r.leftover, 0, 'nothing left behind');
@@ -3163,7 +3163,7 @@ test('presentations 1.39: a designed presentation used as a template starts new 
     return out;`, 60000);
   if (typeof r === 'string') throw new Error(r);
   eq([r.kept, r.own, r.title, r.canvas, r.same, r.notTpl, r.views], [true, 1, 'From ours', {w: 1280, h: 720}, true, true, 0], 'a copy of the template, in its own size; the views let go');
-  ok(/used in a designed presentation: From ours/.test(r.asked) && r.stillThere, 'removing a used picture names the presentation first: ' + r.asked);
+  ok(/used in:\n• the designed presentation “From ours” \(published\)/.test(r.asked) && r.stillThere, 'removing a used picture names the presentation first: ' + r.asked);
 });
 
 test('presentations 1.39: the designer keeps every control in reach and its canvas usable at common Windows sizes and 125% scaling', async () => {
@@ -3197,19 +3197,275 @@ test('presentations 1.39: the designer keeps every control in reach and its canv
   }
 });
 
+/* ---------- 1.39.2: presentation data integrity ---------- */
+// A designed presentation with one slide saying `words`; helpers put on the page for the tests below.
+const PD_HELP = `await pdLoadAll(); await PD_TIDY; window.H = {
+  deck: (title, words) => { const d = pdNewDeck(PD_DECK_ID, title); d.slides[0].elements = [{id: 'tbody01', type: 'rich', ph: 'body', doc: pdDocFromText(words)}]; return d; },
+  words: d => d ? pdSlideText(pdResolve(d, d.slides[0])) : null,
+  say: (d, words) => { const c = structuredClone(d); c.slides[0].elements[0].doc = pdDocFromText(words); return c; },
+  edit: words => pdChangePage(s => { s.elements[0].doc = pdDocFromText(words); }),
+  msg: () => (document.querySelector('#modal.open') || {}).textContent || '', shut: () => $('#modal').classList.remove('open'),
+  clean: async () => { for (const x of db.presentations.filter(x => x.kind === 'visual')) await pdRemove(x.id); H.shut(); renderAll(); },
+  yes: async fn => { const c = window.confirm; let q = ''; window.confirm = t => { q += t + '\\n'; return true; }; try { const r = await fn(); return {r, q}; } finally { window.confirm = c; } },
+  // storage that fails: writes are aborted by the real transaction (so what was asked in it is undone by the browser)
+  failWrites: async (when, fn) => { const real = pdDb.tx; pdDb.tx = function (mode, f, a) { return real.call(this, mode, mode === 'readwrite' && when() ? (s, l) => { const r = f(s, l); s.transaction.abort(); return r; } : f, a); }; try { return await fn(); } finally { pdDb.tx = real; } },
+  // storage that is slow: writes wait until go() is called
+  slowWrites: () => { const real = pdDb.tx; let go; const gate = new Promise(r => { go = r; }); pdDb.tx = async function (mode, f, a) { if (mode === 'readwrite') await gate; return real.call(this, mode, f, a); }; return {go: () => { pdDb.tx = real; go(); }}; },
+  last: () => JSON.parse(localStorage.getItem('sanctuary-backup-last')), read: async n => host.backupRead(db.settings.backupRoot, n)};
+  db.settings.backupRoot = ${JSON.stringify(BKDIR)};`;
+const pdrun = async (body, t = 60000) => { const r = await page.run(`${PD_HELP} try { ${body} } catch (e) { return 'THREW ' + (e && e.stack || e); }`, t); if (typeof r === 'string' && r.startsWith('THREW')) throw new Error(r); return r; };
+
+test('presentations 1.39.2: a backup that could not read a presentation is never called good, names it, and keeps the earlier backup that has it', async () => {
+  const r = await pdrun(`const lib = 'library-' + localDay() + '.json', out = {};
+    const a = await pdCreate(H.deck('Alpha notices', 'Alpha words')), b = await pdCreate(H.deck('Beta notices', 'Beta words'));
+    await runBackup(true); out.good = {ok: H.last().ok, health: H.last().health, both: (d => !!d[a.id].pub && !!d[b.id].pub)(JSON.parse((await H.read(lib)).text)._backup.decks)};
+    // the published record can't be read, but it is in memory: saved from there; whether there is a draft isn't known, so the backup isn't a good one
+    const many = pdDb.many; pdDb.many = function (k) { return k[0] === b.id ? Promise.reject(new Error('read failed')) : many.call(this, k); };
+    try { await runBackup(true); out.mem = {last: H.last(), dirty: localStorage.getItem('sanctuary-backup-dirty'), msg: H.msg(), pub: H.words(JSON.parse((await H.read(lib)).text)._backup.decks[b.id].pub)}; H.shut();
+      // not in memory either: left out, and said
+      const keep = PD_PUB.get(b.id); PD_PUB.delete(b.id); await runBackup(true); PD_PUB.set(b.id, keep);
+      const list = await host.backupList(db.settings.backupRoot), one = list.find(x => x.name === lib), kept = list.filter(x => /-kept-/.test(x.name));
+      out.lost = {last: H.last(), msg: H.msg(), status: backupStatus(), health: one.health, problems: one.problems, verify: (await host.backupVerify(db.settings.backupRoot, lib)).health,
+        alpha: !!JSON.parse((await H.read(lib)).text)._backup.decks[a.id], kept: kept.length, keptHas: kept.length && !!JSON.parse((await H.read(kept[0].name)).text)._backup.decks[b.id].pub};
+      restoreBackup(); ${W(400)} out.listed = H.msg(); H.shut();
+    } finally { pdDb.many = many; }
+    // the record gone from storage but in memory: put back, and the backup is good
+    await pdDb.del(b.id); await runBackup(true); out.healed = {ok: H.last().ok, back: H.words(await pdDb.get(b.id))};
+    // gone from storage and memory: its version record is used; without that either, it is missing
+    await pdDb.del(b.id); PD_PUB.delete(b.id); await runBackup(true); out.version = {ok: H.last().ok, back: H.words(await pdDb.get(b.id))};
+    for (const k of await pdDb.keys(b.id)) await pdDb.del(k); await runBackup(true); out.missing = {ok: H.last().ok, error: H.last().error, health: H.last().health}; H.shut();
+    // a damaged record: named as such
+    await pdDb.put(b.id, {format: 'junk', slides: 5}); await runBackup(true); out.damaged = H.last().error; H.shut();
+    // one made while a backup is reading the media: not in that backup at all, instead of there without its slides
+    const get = idb.get; let made = null; idb.get = async function (...a) { if (!made) made = pdCreate(H.deck('Meanwhile', 'x')); await made; return get.apply(this, a); }; if (!db.media.length) { await idb.put('mwpic', new Blob(['x'])); db.media.push({id: 'mwpic', name: 'x', type: 'image'}); }
+    try { await runBackup(true); } finally { idb.get = get; } H.shut(); const mb = JSON.parse((await H.read(lib)).text); out.meanwhile = [!!made, mb.presentations.filter(x => x.kind === 'visual' && x.id !== b.id && !mb._backup.decks[x.id]).length];
+    db.media = db.media.filter(x => x.id !== 'mwpic'); await idb.del('mwpic');
+    await H.clean(); await runBackup(true); out.after = H.last().ok; return out;`, 90000);
+  for (const f of fs.readdirSync(BKDIR).filter(f => f.includes('-kept-'))) fs.rmSync(path.join(BKDIR, f));
+  eq(r.good, {ok: true, health: 'healthy', both: true}, 'a whole backup is healthy');
+  eq([r.mem.last.ok, r.mem.last.health, r.mem.dirty, r.mem.pub], [false, 'incomplete', '1', 'Beta words'], 'a failed read: not a good backup, tried again, the published deck saved from memory');
+  ok(/Beta notices.*its unpublished changes could not be read/.test(r.mem.msg), 'said: ' + r.mem.msg.slice(0, 200));
+  eq([r.lost.last.ok, r.lost.health, r.lost.problems, r.lost.verify, r.lost.alpha], [false, 'incomplete', 1, 'incomplete', true], 'left out: incomplete in the list and when verified, the rest saved');
+  ok(/not complete/.test(r.lost.msg) && /Beta notices/.test(r.lost.msg) && /not complete.*Beta notices/.test(r.lost.status), 'named in the message and the status: ' + r.lost.status);
+  ok(r.lost.kept >= 1 && r.lost.keptHas, 'the earlier backup that has it is kept'); ok(/1 presentation not complete/.test(r.listed), 'and the list says which is not complete');
+  eq(r.healed, {ok: true, back: 'Beta words'}, 'a record missing from storage is written again from memory'); eq(r.version, {ok: true, back: 'Beta words'}, 'or from its version record');
+  eq([r.missing.ok, r.missing.health], [false, 'incomplete'], 'nothing left of it: not a good backup'); ok(/Beta notices” \(missing\)/.test(r.missing.error), r.missing.error); ok(/Beta notices” \(damaged\)/.test(r.damaged), r.damaged);
+  eq(r.meanwhile, [true, 0], 'no presentation in a backup without its slides'); ok(r.after, 'and good again once it is gone from the library');
+});
+
+test('presentations 1.39.2: backups carry PowerPoint slide pictures and pictures only a draft uses, and bring them back', async () => {
+  const r = await pdrun(`const lib = 'library-' + localDay() + '.json', png = n => new Blob([new Uint8Array([n, n, n])], {type: 'image/png'});
+    await idb.put('pptpic1', png(1)); await idb.put('draftpic1', png(2)); const pp = {id: uid(), title: 'From PowerPoint', themeId: '', text: '', pptx: {slides: [{mediaId: 'pptpic1', text: 'x', notes: '', adv: 0}], loop: false, mode: 'off'}}; db.presentations.push(pp); save();
+    const p = await pdCreate(H.deck('Pics', 'Words')); const o = await pdOpenDeck(p.id); o.deck.slides[0].background = {kind: 'image', mediaId: 'draftpic1', fit: 'cover'}; await pdSaveDraft(p.id, o.deck);
+    await runBackup(true); const names = Object.keys(JSON.parse((await H.read(lib)).text)._backup.blobs);
+    await idb.del('pptpic1'); await idb.del('draftpic1'); await H.yes(async () => restoreFrom(await H.read(lib)));
+    const back = [await idb.get('pptpic1'), await idb.get('draftpic1')].map(b => b && b.size); H.shut();
+    db.presentations = db.presentations.filter(x => x.id !== pp.id); await H.clean(); await idb.del('pptpic1'); await idb.del('draftpic1'); await runBackup(true); return {has: ['pptpic1', 'draftpic1'].map(x => names.includes(x)), back};`, 60000);
+  eq(r, {has: [true, true], back: [3, 3]}, 'in the backup, and restored');
+});
+
+test('presentations 1.39.2: a restore brings back every deck and draft or changes nothing: failed writes, a full library, damaged records, and what the message says', async () => {
+  const r = await pdrun(`const lib = 'library-' + localDay() + '.json', out = {}; const snap = async p => ({title: pdEntry(p.id) && pdEntry(p.id).title, rev: pdEntry(p.id) && pdEntry(p.id).rev, pub: H.words(await pdDb.get(p.id)), draft: H.words((await pdDb.get(p.id + ':draft') || {}).deck), live: H.words(PD_PUB.get(p.id)), song: db.songs[0].title});
+    const p = await pdCreate(H.deck('Restore me', 'Backed up')); await pdSaveDraft(p.id, H.say(PD_PUB.get(p.id), 'Backed up draft')); const song0 = db.songs[0].title; await runBackup(true);
+    await pdPublish(p.id, H.say(PD_PUB.get(p.id), 'Newer')); db.songs[0].title = 'Newer song'; const extra = {id: 'rsblob', name: 'x.png', type: 'image'}; save(); const now = await snap(p), text = (await H.read(lib)).text;
+    const go = async (t = text) => { const x = await H.yes(async () => restoreFrom({...await H.read(lib), text: t, name: t === text ? lib : 'edited.json', check: 'none'})); const m = H.msg(); H.shut(); return {ok: x.r, q: x.q, m}; };
+    // the decks can't be written: nothing changes, and it isn't called restored; a picture it had already added goes again
+    const d1 = JSON.parse(text); d1._backup.blobs.rsblob = 'image/png'; const get = host.backupGet, gets = {...host}; void gets;
+    let k = 0; const f1 = await H.failWrites(() => true, () => go()); out.fail = {ok: f1.ok, said: f1.m.slice(0, 200), same: JSON.stringify(await snap(p)) === JSON.stringify(now)};
+    // the library doesn't fit (storage full): the decks go back too
+    const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'sanctuary-db' && JSON.parse(v).songs[0].title === song0) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+    try { const f2 = await go(); out.full = {ok: f2.ok, said: f2.m.slice(0, 200), snap: await snap(p), stored: JSON.parse(localStorage.getItem('sanctuary-db')).songs[0].title, err: SAVE_ERROR}; } finally { Storage.prototype.setItem = set; }
+    // a real one
+    const g = await go(); out.good = {ok: g.ok, said: g.m.slice(0, 40), snap: await snap(p), song: db.songs[0].title === song0, versions: (await pdVersions(p.id)).length};
+    // records missing and damaged in the backup: named before, and the end doesn't say "Backup restored"
+    const dd = JSON.parse(text); dd.presentations.push({...dd.presentations.find(x => x.id === p.id), id: 'ghostdeck', title: 'Ghost'}); dd._backup.decks[p.id].draft.deck.slides = 'x';
+    const b = await go(JSON.stringify(dd)); out.part = {ok: b.ok, q: b.q, said: b.m, broken: !!pdEntry('ghostdeck').broken};
+    // a backup from 1.39.0 that silently left a deck out: the one here stays, and is named
+    const de = JSON.parse(text); delete de._backup.decks[p.id]; const e = await go(JSON.stringify(de)); out.old = {said: e.m, live: H.words(PD_PUB.get(p.id))};
+    db.presentations = db.presentations.filter(x => x.id !== 'ghostdeck'); db.songs[0].title = song0; await H.clean(); await runBackup(true); return {...out, now};`, 90000);
+  eq([r.fail.ok, r.fail.same], [false, true], 'failed writes: library, published deck and draft as they were'); ok(/was not restored/.test(r.fail.said) && /as they were/.test(r.fail.said), r.fail.said);
+  eq([r.full.ok, r.full.stored, r.full.err], [false, 'Newer song', ''], 'the library could not be stored: the old one is stored again'); eq(r.full.snap, r.now, 'with its decks'); ok(/was not restored/.test(r.full.said), r.full.said);
+  eq([r.good.ok, r.good.song, r.good.snap.pub, r.good.snap.live, r.good.snap.draft], [true, true, 'Backed up', 'Backed up', 'Backed up draft'], 'a restore brings back the deck and its draft'); ok(/^Backup restored/.test(r.good.said), r.good.said);
+  ok(r.good.versions >= 2, 'the newer version published here is still in Earlier versions');
+  ok(/Ghost” \(missing\)/.test(r.part.q) && /Restore me” \(its unpublished changes damaged\)/.test(r.part.q), 'named before anything changes: ' + r.part.q.slice(0, 400));
+  ok(/^Not everything was restored/.test(r.part.said) && /Ghost/.test(r.part.said) && r.part.broken, 'and after: ' + r.part.said.slice(0, 200));
+  ok(/^Not everything was restored/.test(r.old.said) && /still as it was on this computer/.test(r.old.said) && r.old.live === 'Backed up', r.old.said.slice(0, 300));
+});
+
+test('presentations 1.39.2: a restore stopped half way is taken back at the next start', async () => {
+  const id = await pdrun(`const p = await pdCreate(H.deck('Interrupted', 'Before')); await pdSaveDraft(p.id, H.say(PD_PUB.get(p.id), 'Before draft')); saveFlush();
+    // the decks of a restore written, and then the app stops before the library is
+    await pdRestoreDecks([{id: p.id, title: 'x', pub: H.say(PD_PUB.get(p.id), 'Half restored'), draft: null}], db.deckGen || '', 'halfwaygen'); return p.id;`);
+  await reloadMain();
+  const r = await pdrun(`const id = ${lit(id)}, g = await pdDb.get('~gen'); const out = {pub: H.words(await pdDb.get(id)), live: H.words(PD_PUB.get(id)), draft: H.words((await pdDb.get(id + ':draft')).deck), rev: pdEntry(id).rev === PD_PUB.get(id).rev,
+      gen: g.cur === (db.deckGen || ''), sets: (await pdDb.keys('~set:')).length}; await H.clean(); return out;`);
+  eq(r, {pub: 'Before', live: 'Before', draft: 'Before draft', rev: true, gen: true, sets: 0}, 'the deck and draft from before it, matching the library');
+});
+
+test('presentations 1.39.2: undo and redo keep the library and the stored decks together, also across a restore', async () => {
+  const r = await pdrun(`const lib = 'library-' + localDay() + '.json', out = {}, both = async id => [pdEntry(id) ? H.words(PD_PUB.get(id)) : 'none', H.words(await pdDb.get(id)), pdEntry(id) ? pdEntry(id).rev === (await pdDb.get(id)).rev && pdEntry(id).title === (await pdDb.get(id)).title : null];
+    const p = await pdCreate(H.deck('Undo me', 'Version A')); await runBackup(true);
+    // a change to the library, then a publish: undoing the change leaves the entry saying what is published
+    UNDO.t = 0; const s0 = db.songs[0].title; db.songs[0].title = 'Changed'; save(); await pdPublish(p.id, {...H.say(PD_PUB.get(p.id), 'Version B'), title: 'Undo me B'});
+    undoRedo(-1); ${W(200)} out.undo = [db.songs[0].title === s0, ...await both(p.id)]; undoRedo(1); ${W(200)} out.redo = [db.songs[0].title, ...await both(p.id)];
+    await pdSaveDraft(p.id, H.say(PD_PUB.get(p.id), 'Draft C')); const q = await pdCreate(H.deck('Made after', 'Q words'));
+    // restore, undo, redo
+    await H.yes(async () => restoreFrom(await H.read(lib))); H.shut(); out.restored = [...await both(p.id), !!pdEntry(q.id), !!(await pdDb.get(p.id + ':draft'))];
+    await undoRedo(-1); ${W(200)} out.back = [db.songs[0].title, ...await both(p.id), H.words((await pdDb.get(p.id + ':draft')).deck), ...await both(q.id)];
+    await undoRedo(1); ${W(200)} out.again = [...await both(p.id), !!pdEntry(q.id), !!(await pdDb.get(p.id + ':draft'))];
+    // the decks can't be put back: the undo doesn't happen at all
+    await H.failWrites(() => true, () => undoRedo(-1)); ${W(200)} out.failed = [db.songs[0].title === s0, ...await both(p.id), UNDO.busy];
+    await undoRedo(-1); ${W(200)} out.last = [db.songs[0].title, ...await both(p.id)];
+    // removed, and brought back with undo
+    await pdRemove(p.id); undoRedo(-1); ${W(200)} out.removed = await both(p.id);
+    db.songs[0].title = s0; await H.clean(); await runBackup(true); return out;`, 90000);
+  eq(r.undo, [true, 'Version B', 'Version B', true], 'undo leaves the published version and says so in the library'); eq(r.redo, ['Changed', 'Version B', 'Version B', true], 'redo too');
+  eq(r.restored, ['Version A', 'Version A', true, false, false], 'restored: the deck from the backup'); eq(r.back, ['Changed', 'Version B', 'Version B', true, 'Draft C', 'Q words', 'Q words', true], 'undone: library, published deck, draft and the later presentation');
+  eq(r.again, ['Version A', 'Version A', true, false, false], 'redone'); eq(r.failed, [true, 'Version A', 'Version A', true, false], 'an undo that can’t bring the decks back changes nothing'); eq(r.last, ['Changed', 'Version B', 'Version B', true], 'and works the next time');
+  eq(r.removed, ['Version B', 'Version B', true], 'a removed presentation comes back whole');
+});
+
+test('presentations 1.39.2: publishing takes exactly the version it was asked for: edits meanwhile stay a draft, double clicks publish once, a failed one keeps the draft', async () => {
+  const r = await pdrun(`const out = {}, p = await pdCreate(H.deck('Publish me', 'One')), stored = async () => H.words((await pdDb.get(p.id + ':draft') || {}).deck); await openPresDesigner(p.id);
+    // edited while it is being published
+    H.edit('Two'); let w = H.slowWrites(); const a = pdDoPublish(), b = pdDoPublish(); $('#pdPublish').click(); const during = [$('#pdPublish').disabled, $('#pdState').textContent]; H.edit('Three'); w.go(); await a; await b;
+    out.during = during; out.edited = {screens: H.words(PD_PUB.get(p.id)), deck: H.words(PD.deck), draft: PD.draft, rev: pdEntry(p.id).rev, button: $('#pdPublish').disabled}; ${W(1000)} out.edited.stored = await stored();
+    // an autosave asked for while the same version is being published doesn't bring it back as a draft
+    w = H.slowWrites(); const c = pdDoPublish(), s = pdSaveNow(); w.go(); await c; await s; ${W(100)} out.auto = {draft: PD.draft, stored: await stored(), screens: H.words(PD_PUB.get(p.id)), rev: pdEntry(p.id).rev};
+    // an autosave already on its way when publishing starts is written first
+    H.edit('Four'); w = H.slowWrites(); const s2 = pdSaveNow(); const c2 = pdDoPublish(); w.go(); await s2; await c2; out.before = {draft: PD.draft, stored: await stored(), screens: H.words(PD_PUB.get(p.id))};
+    // failed: the screens and the draft stay, and the draft is stored
+    H.edit('Five'); const f = await H.failWrites(() => true, () => pdDoPublish()); ${W(1000)} out.fail = {f, draft: PD.draft, stored: await stored(), screens: H.words(PD_PUB.get(p.id)), rev: pdEntry(p.id).rev, v: (await pdVersions(p.id)).length, button: $('#pdPublish').disabled};
+    // cancelled at the warning: the draft's own save still happens
+    pdChangeDeck(d => { d.slides[0].hidden = true; }); H.edit('Six'); const cf = window.confirm; window.confirm = () => false; const x = await pdDoPublish(); window.confirm = cf; ${W(1000)} out.cancel = {x, draft: PD.draft, stored: await stored(), screens: H.words(PD_PUB.get(p.id))};
+    // straight to the store, several at once: one after another, each its own version, the last one shown
+    await H.yes(pdDiscard); const base = PD_PUB.get(p.id), r0 = base.rev; const all = await Promise.all(['a', 'b', 'c'].map(t => pdPublish(p.id, H.say(base, t)))); out.many = {revs: all.map(d => d.rev - r0), screens: H.words(PD_PUB.get(p.id)), stored: H.words(await pdDb.get(p.id)), rev: pdEntry(p.id).rev - r0};
+    await pdClose(); await H.clean(); return out;`, 60000);
+  ok(r.during[0] && /Publishing/.test(r.during[1]), 'the button is off and the state says so: ' + r.during);
+  eq(r.edited, {screens: 'Two', deck: 'Three', draft: true, rev: 2, button: false, stored: 'Three'}, 'the version asked for is published once; the edit is a draft, stored');
+  eq(r.auto, {draft: false, stored: null, screens: 'Three', rev: 3}, 'no stray draft'); eq(r.before, {draft: false, stored: null, screens: 'Four'}, 'the earlier autosave goes with the publish');
+  eq(r.fail, {f: false, draft: true, stored: 'Five', screens: 'Four', rev: 4, v: 4, button: false}, 'a failed publish'); eq(r.cancel, {x: false, draft: true, stored: 'Six', screens: 'Four'}, 'a cancelled publish');
+  eq(r.many, {revs: [1, 2, 3], screens: 'c', stored: 'c', rev: 3}, 'overlapping publishes');
+});
+
+test('presentations 1.39.2: closing, discarding, opening an earlier version and renaming never lose or bring back the wrong draft', async () => {
+  const r = await pdrun(`const out = {}, p = await pdCreate(H.deck('Close me', 'One')), stored = async () => H.words((await pdDb.get(p.id + ':draft') || {}).deck); await openPresDesigner(p.id);
+    H.edit('Two'); await pdClose(); out.close = [pdOpen(), await stored()];
+    await openPresDesigner(p.id); H.edit('Three'); const w = H.slowWrites(); const a = pdDoPublish(); H.edit('Four'); const c = pdClose(); w.go(); await a; await c; out.closing = [pdOpen(), H.words(PD_PUB.get(p.id)), await stored()];
+    // the draft can't be stored: closing asks, and No keeps the designer open with the changes
+    await openPresDesigner(p.id); H.edit('Five'); const cf = window.confirm; let q = ''; window.confirm = t => { q = t; return false; }; await H.failWrites(() => true, () => pdClose()); window.confirm = cf;
+    out.refused = [pdOpen(), H.words(PD.deck), /could not be saved/.test(q), /NOT saved/.test($('#pdState').textContent)]; await pdSaveNow(); out.later = [await stored(), /NOT saved/.test($('#pdState').textContent)];
+    // discarded while an autosave is on its way: it doesn't come back
+    H.edit('Six'); const w2 = H.slowWrites(); const s = pdSaveNow(); const d = H.yes(pdDiscard); H.edit('Seven'); w2.go(); await s; await d; ${W(1000)} out.discard = [await stored(), PD.draft, H.words(PD.deck)];
+    // discarding fails: the changes stay
+    H.edit('Eight'); await pdSaveNow(); await H.failWrites(() => true, () => H.yes(pdDiscard)); out.discardFail = [PD.draft, H.words(PD.deck), await stored()];
+    // an earlier version opened over a draft asks first
+    const v1 = (await pdVersions(p.id)).pop().rev; pdVersionsUI(); ${W(300)} const cf2 = window.confirm; window.confirm = () => false; document.querySelector('[data-rev="' + v1 + '"]').click(); ${W(200)} out.verNo = await stored(); window.confirm = () => true; document.querySelector('[data-rev="' + v1 + '"]').click(); ${W(500)} window.confirm = cf2; out.verYes = [await stored(), PD.draft];
+    await pdClose();
+    // renamed from its card: published under the new name, the draft still a draft
+    const as = window.ask; pdCardMenu(p.id); ${W(100)} document.querySelector('#modal [data-a=ren]').click(); ${W(300)} const inp = document.querySelector('#modal input'); if (inp) { inp.value = 'New name'; (document.querySelector('#modal [data-s]') || document.querySelector('#modal .acc')).click(); } ${W(600)} void as;
+    out.rename = [pdEntry(p.id).title, PD_PUB.get(p.id).title, await stored(), ((await pdDb.get(p.id + ':draft')) || {deck: {}}).deck.title]; H.shut(); await H.clean(); return out;`, 60000);
+  eq(r.close, [false, 'Two'], 'closing stores the last change'); eq(r.closing, [false, 'Three', 'Four'], 'closing while publishing waits for it, and keeps the later change');
+  eq(r.refused, [true, 'Five', true, true], 'closing with changes that can’t be stored'); eq(r.later, ['Five', false], 'stored when storage works again');
+  eq(r.discard, [null, false, 'Three'], 'discarded for good'); eq(r.discardFail, [true, 'Eight', 'Eight'], 'a failed discard'); eq(r.verNo, 'Eight', 'saying no keeps the draft'); eq(r.verYes, ['One', true], 'yes opens the version');
+  eq(r.rename, ['New name', 'New name', 'One', 'New name'], 'renaming keeps the draft');
+});
+
+test('presentations 1.39.2: an imported file with a picture that has the number of another one here: both are kept, the import uses its own; the same picture is used again; a failed import leaves nothing', async () => {
+  const r = await pdrun(`const out = {}, bytes = async id => { const b = await idb.get(id); return b ? [...new Uint8Array(await b.arrayBuffer())].join() : null; }, blob = (...n) => new Blob([new Uint8Array(n)], {type: 'image/png'});
+    const put = async (id, name, ...n) => { await idb.put(id, blob(...n)); db.media.push({id, name, type: 'image'}); };
+    await put('clash1', 'Theirs.png', 1, 1, 1); await put('same1', 'Same.png', 5, 5);
+    const d = H.deck('Clash', 'Words'); d.masters[0].background = {kind: 'image', mediaId: 'clash1', fit: 'cover'}; d.slides[0].background = {kind: 'image', mediaId: 'same1', fit: 'cover'};
+    d.slides[0].elements.push({id: 'epic0001', type: 'image', x: 0, y: 0, w: 100, h: 100, mediaId: 'clash1'}); const p = await pdCreate(d), f = new File([(await pdBuildFile(p.id)).zip], 'c.sancuepres');
+    // here, clash1 is now another picture
+    await idb.put('clash1', blob(2, 2, 2)); mediaItem('clash1').name = 'Ours.png'; const n0 = db.media.length, notes = [];
+    const a = await pdImportFile(f, notes), da = PD_PUB.get(a.id), nid = da.masters[0].background.mediaId;
+    out.first = {ours: await bytes('clash1'), oursName: mediaItem('clash1').name, isNew: nid !== 'clash1', theirs: await bytes(nid), el: da.slides[0].elements.find(e => e.type === 'image').mediaId === nid, same: da.slides[0].background.mediaId, added: db.media.length - n0, name: (mediaItem(nid) || {}).name, notes};
+    // opened again: the copy added the first time is used
+    const b = await pdImportFile(f, []); out.second = {id: PD_PUB.get(b.id).masters[0].background.mediaId === nid, added: db.media.length - n0};
+    // a file with a damaged picture in it, and storage that fails: nothing is left behind
+    const count = async () => [db.media.length, db.presentations.length, (await idb.tx('readonly', s => s.getAllKeys())).length, (await pdDb.keys()).filter(k => !String(k).endsWith(':gone')).length].join(), c0 = await count();
+    await idb.put('clash1', blob(3, 3, 3)); const z = new Uint8Array(await f.arrayBuffer()), at = z.findIndex((x, i) => x === 1 && z[i + 1] === 1 && z[i + 2] === 1 && String.fromCharCode(...z.slice(i - 6, i)) === 'clash1'); z[at] = 9;
+    try { await pdImportFile(new File([z], 'bad.sancuepres')); out.bad = 'opened'; } catch (e) { out.bad = e.message; } out.badLeft = await count() === c0;
+    for (const x of db.media.filter(x => x.id === nid)) await idb.del(nid); db.media = db.media.filter(x => x.id !== nid); const c1 = await count();
+    try { await H.failWrites(() => true, () => pdImportFile(f, [])); out.fail = 'opened'; } catch (e) { out.fail = 'refused'; } out.failLeft = await count() === c1;
+    db.media = db.media.filter(x => !['clash1', 'same1', nid].includes(x.id)); for (const k of ['clash1', 'same1', nid]) await idb.del(k); await H.clean(); return out;`, 60000);
+  eq([r.first.ours, r.first.oursName, r.first.isNew, r.first.theirs, r.first.el, r.first.same, r.first.added, r.first.name], ['2,2,2', 'Ours.png', true, '1,1,1', true, 'same1', 1, 'Theirs.png'], 'ours kept; the master and the slide use the added one; the same picture used again');
+  ok(r.first.notes.length === 1 && /Theirs\.png.*yours was kept/.test(r.first.notes[0]), 'said: ' + r.first.notes); eq(r.second, {id: true, added: 1}, 'no second copy');
+  ok(/damaged/.test(r.bad), 'a damaged file is refused: ' + r.bad); eq([r.badLeft, r.fail, r.failLeft], [true, 'refused', true], 'and nothing is left behind');
+});
+
+test('presentations 1.39.2: schedule files keep their themes and YouTube entries, resolve picture conflicts everywhere, and leave a local draft alone', async () => {
+  const r = await pdrun(`const out = {}, blob = (...n) => new Blob([new Uint8Array(n)], {type: 'image/png'}), bytes = async id => [...new Uint8Array(await (await idb.get(id)).arrayBuffer())].join(), cur0 = db.currentServiceId;
+    await idb.put('sclash', blob(1, 2, 3)); db.media.push({id: 'sclash', name: 'Theirs.png', type: 'image'}); await idb.put('sppt', blob(4, 4)); await idb.put('saudio', blob(7, 7)); db.audio.push({id: 'saudio', name: 'Theirs.mp3', file: 'a.mp3'});
+    db.themes.push({...structuredClone(db.themes[0]), id: 'sth', name: 'File theme', bg: {kind: 'image', mediaId: 'sclash'}}); db.youtube.push({id: 'syt', title: 'A video', vid: 'abcdefghijk'});
+    const d = H.deck('In a schedule', 'V1'); d.slides[0].background = {kind: 'image', mediaId: 'sclash', fit: 'cover'}; const p = await pdCreate(d); await pdPublish(p.id, H.say(PD_PUB.get(p.id), 'V2'));
+    const pp = {id: 'spp', title: 'PP', themeId: '', text: '', pptx: {slides: [{mediaId: 'sppt', text: '', notes: '', adv: 0}], loop: false, mode: 'off'}}; db.presentations.push(pp);
+    const s = {name: 'Conflicts', items: [{id: 'i1', type: 'media', mediaId: 'sclash'}, {id: 'i2', type: 'text', title: 'T', text: 'x', themeId: 'sth', bgMediaId: 'sclash'}, {id: 'i3', type: 'youtube', ytId: 'syt'}, {id: 'i4', type: 'presentation', presId: p.id}, {id: 'i5', type: 'presentation', presId: 'spp'}, {id: 'i6', type: 'audio', audioId: 'saudio'}]};
+    const sf = await buildScheduleFile(s), man = JSON.parse(new TextDecoder().decode(await inflateEntry((await unzipEntries(new Blob([sf.zip]))).find(e => e.name === 'schedule.json')))); out.file = [man.themes.map(t => t.id), man.youtube.map(y => y.id)];
+    // another computer: the same numbers are other pictures; the presentation is an older version, with a draft
+    await idb.put('sclash', blob(9)); await idb.put('sppt', blob(8)); await idb.put('saudio', blob(6)); db.themes = db.themes.filter(t => t.id !== 'sth'); db.youtube = db.youtube.filter(y => y.id !== 'syt'); db.presentations = db.presentations.filter(x => x.id !== 'spp');
+    const v1 = await pdDb.get(p.id + ':v:1'); await pdDb.put(p.id, v1); await pdDb.del(p.id + ':v:2'); PD_PUB.set(p.id, pdClean(v1)); PD_PUB.get(p.id).id = p.id; pdEntry(p.id).rev = 1; await pdSaveDraft(p.id, H.say(v1, 'My draft')); save();
+    const open = async () => { await openScheduleFile(new File([sf.zip], sf.name)); const m = H.msg(); H.shut(); return m; }; const said = await open(), it = svc().items, nid = it[0].mediaId, th = db.themes.find(t => t.id === 'sth');
+    out.open = {said, ours: await bytes('sclash'), isNew: nid !== 'sclash', theirs: await bytes(nid), text: it[1].bgMediaId === nid, theme: th && th.bg.mediaId === nid, yt: db.youtube.some(y => y.id === 'syt'), deck: H.words(PD_PUB.get(p.id)), bg: PD_PUB.get(p.id).slides[0].background.mediaId === nid,
+      rev: pdEntry(p.id).rev, draft: H.words((await pdDb.get(p.id + ':draft')).deck), ppt: await bytes(pres('spp').pptx.slides[0].mediaId), pptOurs: await bytes('sppt'), audio: await bytes(it[5].audioId), audioOurs: await bytes('saudio')};
+    const n = [db.media.length, db.audio.length]; db.services = db.services.filter(x => x.id !== svc().id); db.currentServiceId = cur0; await open(); out.twice = [db.media.length - n[0], db.audio.length - n[1], pdEntry(p.id).rev, svc().items[0].mediaId === nid];
+    db.services = db.services.filter(x => x.id !== svc().id); db.currentServiceId = cur0; const ids = [nid, it[5].audioId, pres('spp').pptx.slides[0].mediaId, 'sclash', 'sppt', 'saudio']; for (const k of ids) await idb.del(k);
+    db.media = db.media.filter(x => !ids.includes(x.id)); db.audio = db.audio.filter(x => !ids.includes(x.id)); db.themes = db.themes.filter(t => t.id !== 'sth'); db.youtube = db.youtube.filter(y => y.id !== 'syt'); db.presentations = db.presentations.filter(x => x.id !== 'spp'); await H.clean(); return out;`, 60000);
+  eq(r.file, [['sth'], ['syt']], 'the file has the themes and YouTube entries');
+  const {said, ...o} = r.open; eq(o, {ours: '9', isNew: true, theirs: '1,2,3', text: true, theme: true, yt: true, deck: 'V2', bg: true, rev: 2, draft: 'My draft', ppt: '4,4', pptOurs: '8', audio: '7,7', audioOurs: '6'}, 'every reference moved to the added files; ours kept; the draft kept');
+  ok(/Theirs\.png/.test(said) && /yours was kept/.test(said), 'said: ' + said); eq(r.twice, [0, 0, 2, true], 'opened again: nothing more is added');
+});
+
+test('presentations 1.39.2: removing a picture names drafts, earlier versions, masters, templates and the brand that need it; a removed PowerPoint keeps the pictures still needed', async () => {
+  const r = await pdrun(`const out = {}, blob = n => new Blob([new Uint8Array([n])], {type: 'image/png'}); for (const k of ['uDraft', 'uOld', 'uMaster', 'uGone', 'uLogo', 'uFree', 'uP1', 'uP2', 'uP3', 'uP4']) await idb.put(k, blob(1)); for (const k of ['uDraft', 'uOld', 'uMaster', 'uGone', 'uLogo', 'uFree']) db.media.push({id: k, name: k, type: 'image'});
+    const bg = (d, id) => { const c = structuredClone(d); c.slides[0].background = {kind: 'image', mediaId: id, fit: 'cover'}; return c; };
+    const a = await pdCreate(bg(H.deck('Has versions', 'x'), 'uOld')); await pdPublish(a.id, H.deck('Has versions', 'y')); await pdSaveDraft(a.id, bg(PD_PUB.get(a.id), 'uDraft'));
+    const t = H.deck('Our template', 'x'); t.masters[0].background = {kind: 'image', mediaId: 'uMaster', fit: 'cover'}; const b = await pdCreate(t); b.template = true; const g = await pdCreate(bg(H.deck('Removed one', 'x'), 'uGone')); await pdRemove(g.id);
+    db.settings.brand = {...(db.settings.brand || {}), logoMediaId: 'uLogo'}; save();
+    ui.tab = 'media'; ui.mediaF = 'all'; ui.mediaQ = ''; ui.mediaTag = ''; renderLeft(); ${W(200)} const c = window.confirm; for (const k of ['uDraft', 'uOld', 'uMaster', 'uGone', 'uLogo', 'uFree']) { let q = ''; window.confirm = x => { q = x; return false; }; document.querySelector('[data-del="' + k + '"]').click(); for (let i = 0; i < 40 && !q; i++) ${W(50)} out[k] = q; } window.confirm = c;
+    // a PowerPoint whose pictures a draft, an earlier version and nothing else use
+    const pp = {id: 'upp', title: 'PP', themeId: '', text: '', pptx: {slides: ['uP1', 'uP2', 'uP3', 'uP4'].map(x => ({mediaId: x, text: '', notes: '', adv: 0})), loop: false, mode: 'off'}}; db.presentations.push(pp); save();
+    const e = await pdCreate(bg(H.deck('Designed copy', 'x'), 'uP1')); await pdPublish(e.id, H.deck('Designed copy', 'y')); await pdSaveDraft(e.id, bg(PD_PUB.get(e.id), 'uP2')); await pdRemove(e.id); await H.yes(() => deletePres(pp)); out.undoable = !!(await idb.get('uP3')); saveFlush(); return out;`, 60000);
+  await reloadMain();
+  const s = await pdrun(`const has = {}; for (const k of ['uP1', 'uP2', 'uP3', 'uP4']) has[k] = !!(await idb.get(k)); const trash = mediaTrashList().filter(k => /^uP/.test(k)).sort();   // (earlier tests’ removed presentations may hold others)
+
+    db.settings.brand.logoMediaId = ''; for (const k of ['uDraft', 'uOld', 'uMaster', 'uGone', 'uLogo', 'uFree', 'uP1', 'uP2']) await idb.del(k); db.media = db.media.filter(m => !/^u[A-Z]/.test(m.id)); localStorage.setItem('sanctuary-media-trash', '[]'); ui.tab = 'songs'; await H.clean(); return {has, trash};`);
+  ok(/“Has versions” \(its draft\)/.test(r.uDraft), 'a draft: ' + r.uDraft); ok(/“Has versions” \(an earlier version\)/.test(r.uOld), 'an earlier version: ' + r.uOld); ok(/template “Our template”/.test(r.uMaster), 'a template’s master: ' + r.uMaster);
+  ok(/“Removed one” \(removed, but it can still be brought back\)/.test(r.uGone), 'a removed presentation: ' + r.uGone); ok(/brand kit/.test(r.uLogo), 'the brand: ' + r.uLogo); ok(r.uFree && !/used in/.test(r.uFree), 'nothing: ' + r.uFree);
+  ok(r.undoable, 'removing the PowerPoint deletes nothing at once, so undo works'); eq(s, {has: {uP1: true, uP2: true, uP3: false, uP4: false}, trash: ['uP1', 'uP2']}, 'at the next start only the pictures nothing needs are gone');
+});
+
+test('presentations 1.39.2: Export has the designed presentations, and importing that file brings them back or changes nothing', async () => {
+  const r = await pdrun(`const out = {}, p = await pdCreate(H.deck('Exported', 'Export words')), dl = window.download; let text = ''; window.download = (n, t) => { text = t; };
+    try { await $('#exportBtn').onclick(); } finally { window.download = dl; } const s0 = db.songs[0].title; db.songs[0].title = 'After export'; save(); await pdPublish(p.id, H.say(PD_PUB.get(p.id), 'Later words'));
+    const imp = async t => { const x = await H.yes(() => importFiles([new File([t], 'lib.json')])); const m = H.msg(); H.shut(); return m; };
+    const m1 = await H.failWrites(() => true, () => imp(text)); out.fail = [/your library is as it was/.test(m1), db.songs[0].title, H.words(await pdDb.get(p.id))];
+    const m2 = await imp(text); out.done = [m2, db.songs[0].title === s0, H.words(await pdDb.get(p.id)), H.words(PD_PUB.get(p.id)), '_backup' in db];
+    await undoRedo(-1); ${W(200)} out.undo = [db.songs[0].title, H.words(PD_PUB.get(p.id))];
+    // a file exported before 1.39.2 has only the names: what is here stays, and it says so
+    const old = JSON.parse(text); delete old._backup; const m3 = await imp(JSON.stringify(old)); out.old = [/Exported.*stays as it was on this computer/.test(m3), H.words(PD_PUB.get(p.id))];
+    db.songs[0].title = s0; await H.clean(); return out;`);
+  eq(r, {fail: [true, 'After export', 'Later words'], done: ['', true, 'Export words', 'Export words', false], undo: ['After export', 'Later words'], old: [true, 'Later words']}, 'export and import');
+});
+
 // Last of all: it closes the app.
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {
   await page.run(`db.songs[0].title = 'Saved when closing'; save(); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`);
+  // the designer open with a change made a moment ago: it is in the backup too (1.39.2)
+  await pdrun(`const p = await pdCreate(H.deck('Open at closing', 'x')); await openPresDesigner(p.id); return 1;`);
   const rec = await page.run(`const a = await host.recStart(); ${W(2500)} return a;`);
   ok(rec.ok, 'recording before closing: ' + JSON.stringify(rec));
   // the backup is named for the day it is made: closing just after midnight writes a new day's file (CI failed so once)
   const days = () => fs.readdirSync(BKDIR).filter(n => /^library-\d{4}-\d\d-\d\d\.json$/.test(n)).map(n => ({ n, t: fs.statSync(path.join(BKDIR, n)).mtimeMs }));
   const before = Math.max(...days().map(d => d.t));
+  await page.run(`H.edit('Typed just before closing'); return 1;`);
   const said = await inMain(`(() => { const w = process.mainModule.require('electron').BrowserWindow.getAllWindows().find(x => /Worship Presentation/.test(x.getTitle())); if (!w) return 'none'; w.close(); return 'ok'; })()`);
   eq(said, 'ok', 'console window found');
   const end = Date.now() + 25000; let txt = '';
   while (Date.now() < end) { await sleep(300); try { const d = days().find(x => x.t > before); if (d) { await sleep(300); txt = fs.readFileSync(path.join(BKDIR, d.n), 'utf8'); if (txt.includes('Saved when closing')) break; } } catch {} }
   ok(txt.includes('Saved when closing'), 'the backup made when closing has the latest change');
+  ok(txt.includes('Typed just before closing'), 'and the designer’s last change, as a draft');
   let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
   ok(gone, 'the app closed after the backup');
   const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');

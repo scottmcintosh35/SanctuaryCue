@@ -168,7 +168,7 @@ Done differently from the plan:
   `canvas-control.js`: the Presentation Designer has its own `designer-canvas.js` on the same pure `geometry.js`
   helpers, so the Layout Designer is untouched.
 - **Exchange file:** media keep their ids. One already here (the same id) is used as it is; the others are added.
-  There is no matching by hash and no remapping.
+  There is no matching by hash and no remapping. (Changed in 1.39.2, below.)
 - **Pictures and PDF:** media go beside the page as files in a temporary folder (not data URLs), and the hidden
   window may load nothing outside that folder.
 - **Library:** no multi-select and no sort control (the order is the library's own; *recently used* sorts by last use).
@@ -176,3 +176,22 @@ Done differently from the plan:
 Not in 1.39.0: element entrance and exit animations; editable PowerPoint content; unsupported-media detection in the
 Pre-service Check (missing files are found); any physical hardware check (the release checklist's manual section).
 
+## 11. 1.39.2: data integrity
+
+What 1.39.0 and 1.39.1 got wrong, and what is done now (how: ARCHITECTURE.md, *Designed presentations*;
+BACKUP_RECOVERY.md):
+
+| Before | Now |
+|---|---|
+| A backup left out a presentation it couldn't read, and was called healthy | Recovered from memory or its versions; else the backup is *not complete* and names it |
+| A restore replaced the library first; slides that couldn't be written were only logged | All or nothing, taken back after an interruption, and what isn't back is named |
+| A change made while publishing was marked as published, and its draft deleted | It stays a draft; a second click does nothing; a failed publish keeps the draft |
+| Closing, discarding or opening a version didn't wait for a save on its way, and closing lost a change that couldn't be saved | Each waits; closing asks when the last change can't be stored |
+| Renaming from the card deleted the draft | The draft stays, with the new name |
+| Undo of a restore brought back the library, not the slides | Both, or neither |
+| An imported picture with the number of another one here was replaced by the one here | Contents are compared; the import gets its own copy |
+| Removing media named only published presentations; removing a PowerPoint deleted pictures a draft used | Drafts, versions, removed presentations, templates and brand count too |
+
+Limits: earlier versions (⋯ → Earlier versions) stay on this computer and are not in backups. A publish is not undone with the
+console's Ctrl+Z: use Earlier versions. A file removed from Media after the warning is deleted at once; Ctrl+Z brings
+back its entry, not the file. The tests make storage fail by aborting real transactions; a failing disk and a power cut were not tried.

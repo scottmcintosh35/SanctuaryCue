@@ -122,7 +122,7 @@ function wireAudioList(P){
   P.querySelectorAll('[data-aadd]').forEach(b => b.onclick = () => addToService({type: 'audio', audioId: b.dataset.aadd}));
   P.querySelectorAll('[data-aren]').forEach(b => b.onclick = async () => { const a = audioItem(b.dataset.aren); const n = await ask('Audio title', a.name); if (n && n.trim()) { a.name = n.trim(); save(); renderMediaGrid(); renderService(); renderAudioBar(); } });
   P.querySelectorAll('[data-arep]').forEach(b => b.onclick = () => replaceMediaFile('audio', b.dataset.arep));
-  P.querySelectorAll('[data-adel]').forEach(b => b.onclick = async () => { const id = b.dataset.adel; if (!confirm('Remove this audio file from SanctuaryCue?')) return;
+  P.querySelectorAll('[data-adel]').forEach(b => b.onclick = async () => { const id = b.dataset.adel; if (!await confirmMediaDelete(id, 'Remove this audio file from SanctuaryCue?')) return;
     if (AP.id === id) { stopAudio(); AP.el.removeAttribute('src'); AP.el.load(); AP.id = null; }
     await idb.del(id); db.audio = db.audio.filter(a => a.id !== id); db.services.forEach(s => s.items = s.items.filter(i => i.audioId !== id));
     save(); renderMediaGrid(); renderService(); renderAudioBar(); });
@@ -140,13 +140,13 @@ async function audioSettingsHTML(){
     ${host && host.ffmpegChoose ? `<button class="sm" id="ffPick">${ff ? 'Change FFmpeg…' : 'Find ffmpeg.exe…'}</button>` : ''}`;
 }
 async function importFilesNow(files){
-  let songs = 0, media = 0, audio = 0, decks = 0; const bibles = [], failed = [];
+  let songs = 0, media = 0, audio = 0, decks = 0; const bibles = [], failed = [], notes = [];
   const big = (f, max) => f.size > max && (failed.push(`${f.name}: too large to import (${Math.round(f.size / 1048576)} MB; the limit for this kind of file is ${Math.round(max / 1048576)} MB)`), true);
   const bibleFrom = async (bytes, name) => { try { bibles.push((await importBibleBytes(bytes, name)).abbr); } catch (e) { failed.push(`${name.replace(/^.*[\\/]/, '')}: ${e.message}`); } };
   for (const f of files) {
     const n = f.name.toLowerCase();
     if (n.endsWith('.sancue')) { try { await openScheduleFile(f); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
-    if (n.endsWith('.sancuepres')) { try { const p = await pdImportFile(f); decks++; toast(`Opened “${p.title}”`); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
+    if (n.endsWith('.sancuepres')) { try { const p = await pdImportFile(f, notes); decks++; toast(`Opened “${p.title}”`); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (/\.(ewsx|ewp|ewpx)$/.test(n)) { try { await importEasyWorship(f); } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (PPT_EXT.test(n)) { try { await importPowerPoint(f); decks++; } catch (e) { failed.push(`${f.name}: ${e.message}`); } continue; }
     if (/\.(xml|json|txt|usr|cho|crd|pro|chopro|chordpro)$/.test(n) && big(f, n.endsWith('.json') ? IMPORT_MAX.json : n.endsWith('.xml') ? IMPORT_MAX.xml : IMPORT_MAX.text)) continue;
@@ -161,15 +161,19 @@ async function importFilesNow(files){
     else if (n.endsWith('.json')) { try { const d = cleanJSON(JSON.parse(await f.text())), probs = libraryProblems(d);
         if (probs.length) { failed.push(`${f.name}: not a SanctuaryCue backup that can be used (${probs[0]})`); continue; }
         const nd = (d.songs || []).length, ns = (d.services || []).length;
-        if (confirm(`Replace your whole library (${db.songs.length} songs, ${db.services.length} schedules) with this backup (${nd} songs, ${ns} schedules)?${nd + ns < (db.songs.length + db.services.length) / 2 ? '\n\n⚠ The backup has far less in it than your library now.' : ''}\n\nOK = replace everything (Ctrl+Z undoes it) · Cancel = just add its songs`)) db = migrate(d);
+        if (confirm(`Replace your whole library (${db.songs.length} songs, ${db.services.length} schedules) with this backup (${nd} songs, ${ns} schedules)?${nd + ns < (db.songs.length + db.services.length) / 2 ? '\n\n⚠ The backup has far less in it than your library now.' : ''}\n\nOK = replace everything (Ctrl+Z undoes it until you close SanctuaryCue) · Cancel = just add its songs`)) {
+          // 1.39.2: with its designed presentations, all of it or none
+          const decks = d._backup && d._backup.decks; delete d._backup; let r; try { r = await pdReplaceLibrary(migrate(d), decks); } catch (e) { failed.push(`${f.name}: not imported, your library is as it was (${e && e.message || e})`); continue; }
+          for (const x of r.problems) failed.push(`${f.name}: ${pdProblemText([x])}${x.kept ? ', so it stays as it was on this computer' : ''}`); }
         else for (const s of d.songs || []) if (!song(s.id)) { db.songs.push(s); songs++; }
-        db = migrate(db); } catch { toast('Not a valid SanctuaryCue backup'); } }
+        db = migrate(db); } catch { failed.push(`${f.name}: not a valid SanctuaryCue backup`); toast('Not a valid SanctuaryCue backup'); } }
     else if (/\.(txt|usr|cho|crd|pro|chopro|chordpro)$/.test(n)) { db.songs.push(parseSongFile(await f.text(), f.name)); songs++; }
   }
   save(); renderAll(); broadcast();
   if (decks) { ui.tab = 'pres'; renderLeft(); }
   const done = [decks && `${decks} presentation(s)`, songs && `${songs} song(s)`, media && `${media} media file(s)`, audio && `${audio} audio file(s)`, bibles.length && `Bibles: ${bibles.join(', ')}`].filter(Boolean).join(' · ');
-  if (failed.length) modal('Some files were not imported', `${done ? `<p>Imported: ${esc(done)}</p>` : ''}<ul>${failed.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
+  if (failed.length) modal('Some files were not imported', `${done ? `<p>Imported: ${esc(done)}</p>` : ''}<ul>${[...failed, ...notes].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
+  else if (notes.length) modal('Imported', `<p>${esc(done)}</p><ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
   else if (done) toast(done + ' imported');
   else if (!files.some(f => /\.(sancue|sancuepres|ewsx|ewp|ewpx)$/i.test(f.name))) toast('Nothing to import in that file');
 }

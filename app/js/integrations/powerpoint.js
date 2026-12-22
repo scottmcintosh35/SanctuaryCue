@@ -42,9 +42,9 @@ async function pptxText(f){
 }
 async function deletePres(p){
   if (!p || !confirm(`Remove “${p.title}” from SanctuaryCue?`)) return;
-  // a slide picture that a visual presentation uses (made from this deck) stays (1.39)
-  const keep = new Set([...PD_PUB.values()].flatMap(d => pdMediaIds(d)));
-  for (const x of (p.pptx?.slides || [])) if (!keep.has(x.mediaId)) await idb.del(x.mediaId);
+  // its slide pictures go at the next start, unless something needs them then: a designed copy, its draft or an earlier
+  // version of it, or this presentation brought back with undo (1.39.2)
+  if (p.pptx) mediaTrash(p.pptx.slides.map(x => x.mediaId).filter(Boolean));
   db.presentations = db.presentations.filter(x => x.id !== p.id); db.services.forEach(s => s.items = s.items.filter(i => i.presId !== p.id));
   if (p.kind === 'visual') await pdRemove(p.id);   // its decks are kept 30 days
   if (ui.preview && ui.preview.presId === p.id) { ui.preview = null; ui.selItemId = null; }

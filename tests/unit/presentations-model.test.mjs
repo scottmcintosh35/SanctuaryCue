@@ -8,7 +8,7 @@ const src = f => fs.readFileSync(new URL('../../app/js/' + f, import.meta.url), 
 vm.runInContext(['layouts/model.js', 'presentations/model.js'].map(src).join('\n') + `
 ;globalThis.M = {PD_LIMITS, PD_TYPES, PD_SCHEMA, PD_FORMAT, pdClean, pdCleanEl, pdCleanDoc, pdDocFromText, pdDocText, pdNewDeck, pdResolve, pdSlideText, pdLiveSlides,
   pdMediaIds, pdFonts, pdDuplicateSlides, pdMoveSlides, pdDeleteSlides, pdFromTextPres, pdFromPptPres, pdCleanEntry, pdTags, pdTrMs, pdTrMode, pdPrune,
-  pdSlideFromMaster, pdAllIds};`, ctx);
+  pdSlideFromMaster, pdAllIds, pdRecordProblem, pdSameDeck, pdCheckDecks, pdProblemText, mediaIdsIn, mediaRemap};`, ctx);
 const M = ctx.M;
 const plain = v => JSON.parse(JSON.stringify(v));
 const deq = (a, b, m) => assert.deepEqual(plain(a), plain(b), ...(m ? [m] : []));
@@ -139,3 +139,19 @@ test('library entries, tags, transitions for the stage, versions kept, new slide
   deq(s.elements.map(x => x.ph).sort(), m.elements.filter(x => x.ph && ['rich', 'scripture', 'scriptureRef', 'image', 'video'].includes(x.type)).map(x => x.ph).sort());
 });
 
+test('1.39.2: a stored deck is whole, missing or damaged; a backup without a whole deck for every designed presentation says which', () => {
+  const d = M.pdNewDeck('deck0001', 'A'), bad = plain(d); bad.slides = 'x'; const half = plain(d); half.slides.push(null);
+  assert.equal(M.pdRecordProblem(d), ''); assert.equal(M.pdRecordProblem(undefined), 'missing'); assert.equal(M.pdRecordProblem(null), 'missing');
+  for (const x of [bad, half, {}, 'x', { ...plain(d), slides: [] }, { ...plain(d), format: 'other' }, { ...plain(d), schema: 99 }]) assert.equal(M.pdRecordProblem(x), 'damaged', JSON.stringify(x).slice(0, 60));
+  assert.ok(M.pdSameDeck(d, { ...plain(d), rev: 9, id: 'other001', modified: '2020' })); assert.ok(!M.pdSameDeck(d, { ...plain(d), title: 'B' })); assert.ok(!M.pdSameDeck(null, null));
+  const e = id => ({ id, title: id.toUpperCase(), kind: 'visual' });
+  const r = M.pdCheckDecks([e('aaaa'), e('bbbb'), e('cccc'), e('dddd'), { id: 'song', title: 'words only' }], { aaaa: { pub: d, draft: { deck: d, saved: 5 } }, bbbb: { pub: bad }, dddd: { pub: d, draft: { deck: bad } } });
+  deq(r.good.map(x => [x.id, x.pub.id, !!x.draft]), [['aaaa', 'aaaa', true], ['dddd', 'dddd', false]]);
+  deq(r.problems, [{ id: 'bbbb', title: 'BBBB', why: 'damaged' }, { id: 'cccc', title: 'CCCC', why: 'missing' }, { id: 'dddd', title: 'DDDD', why: 'damaged', draft: true }]);
+  assert.equal(M.pdProblemText(r.problems, 2), '“BBBB” (damaged), “CCCC” (missing) and 1 more'); deq(M.pdCheckDecks([e('__proto__x')], null).problems.length, 1); deq(M.pdCheckDecks([e('constructor')], {}).problems[0].why, 'missing');
+});
+test('1.39.2: media ids are found and changed wherever they are, and nothing else is', () => {
+  const o = { items: [{ mediaId: 'a', bgMediaId: 'b' }, { audioId: 'c', title: 'a' }], playlist: { mediaIds: ['a', 'd'] }, bg: { kind: 'image', mediaId: 'a' }, brand: { logoMediaId: 'e' }, id: 'a', mediaIdX: 'z', none: null, empty: { mediaId: '' } };
+  deq([...M.mediaIdsIn(o)].sort(), ['a', 'b', 'c', 'd', 'e']);
+  deq(M.mediaRemap(o, new Map([['a', 'N'], ['c', 'M']])), { items: [{ mediaId: 'N', bgMediaId: 'b' }, { audioId: 'M', title: 'a' }], playlist: { mediaIds: ['N', 'd'] }, bg: { kind: 'image', mediaId: 'N' }, brand: { logoMediaId: 'e' }, id: 'a', mediaIdX: 'z', none: null, empty: { mediaId: '' } });
+});

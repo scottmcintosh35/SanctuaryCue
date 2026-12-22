@@ -241,6 +241,8 @@ function checkManifest(m, name) {
     if (!Array.isArray(m[list]) || m[list].length > 200000) return { invalid: `its ${list} list is wrong` };
     for (const k of m[list]) if (!validKey(k)) return { invalid: `it names a file outside the backup folder (${String(k).slice(0, 60)})` };
   }
+  // what the console could not put in it (1.39.2: designed presentations that couldn't be read), in words
+  if (m.problems !== undefined && (!Array.isArray(m.problems) || m.problems.length > 1000 || !m.problems.every(x => typeof x === 'string' && x.length <= 300))) return { invalid: 'its problem list is wrong' };
   return { m };
 }
 // Publish the manifest for library `name` (as `file`, when it is still a staged copy) once everything it needs is there.
@@ -265,7 +267,8 @@ async function buildManifest(root, name, need, sums, appVersion = '', libFile = 
     files[key] = { sha256: rec.sha256, size: rec.size };
   }
   const manifest = { format: 'sanctuarycue-backup-manifest', version: 1, created: new Date().toISOString(), app: appVersion,
-    library: { name, sha256: sha256(buf), size: buf.length }, files, missing, damaged };
+    library: { name, sha256: sha256(buf), size: buf.length }, files, missing, damaged,
+    ...((need.problems || []).length ? { problems: need.problems.slice(0, 1000).map(x => String(x).slice(0, 300)) } : {}) };
   return { manifest, missing, damaged };
 }
 async function publishManifest(root, name, need, sums, appVersion = '') {
@@ -291,7 +294,8 @@ async function readManifest(root, name) { const r = await readManifestFull(root,
 //   manifest  true | false (none) | 'invalid'; committed: the manifest is this library's (it finished)
 //   media, bibles: {listed, missing: [...], damaged: [...]}                 (the files it needs)
 //   health    'healthy'      committed, library ok, every file there and matching
-//             'incomplete'   committed, but files missing (they couldn't be found to back up, or have gone since)
+//             'incomplete'   committed, but files missing (they couldn't be found to back up, or have gone since), or
+//                            presentations the console couldn't read (`problems`, 1.39.2)
 //             'damaged'      the library, or files it needs, don't match their checksums
 //             'interrupted'  the library is newer than its manifest: the backup stopped before finishing
 //             'unverified'   no manifest (before 1.35.2) or an invalid one: only the library's checksum is known
@@ -303,7 +307,7 @@ async function verifyBackup(root, name, { hashFiles = true, knownDamaged = null,
   const buf = await fs.promises.readFile(file), have = sha256(buf), r = await readManifestFull(root, name, have);
   const parts = { media: { listed: 0, missing: [], damaged: [], replaced: [] }, bibles: { listed: 0, missing: [], damaged: [], replaced: [] } };
   const out = (o) => { const missing = [...parts.media.missing, ...parts.bibles.missing], damaged = [...parts.media.damaged, ...parts.bibles.damaged];
-    return { ...o, media: parts.media, bibles: parts.bibles, missing, damaged, replaced: [...parts.media.replaced, ...parts.bibles.replaced] }; };
+    return { problems: [], ...o, media: parts.media, bibles: parts.bibles, missing, damaged, replaced: [...parts.media.replaced, ...parts.bibles.replaced] }; };
   if (!r || r.invalid) {
     const library = await checkFile(file, buf);
     return out({ manifest: r ? 'invalid' : false, invalid: r ? r.invalid : '', committed: false, complete: false, library, health: library === 'damaged' ? 'damaged' : 'unverified' });
@@ -325,8 +329,8 @@ async function verifyBackup(root, name, { hashFiles = true, knownDamaged = null,
     if (st.size !== rec.size || (knownDamaged && knownDamaged.has(key)) || (hashFiles && await sha256File(f) !== rec.sha256)) side(key).damaged.push(key);
   }
   const bad = library === 'damaged' || parts.media.damaged.length || parts.bibles.damaged.length;
-  const health = bad ? 'damaged' : !committed ? 'interrupted' : parts.media.missing.length || parts.bibles.missing.length ? 'incomplete' : 'healthy';
-  return out({ manifest: true, committed, complete: committed, library, health });
+  const health = bad ? 'damaged' : !committed ? 'interrupted' : parts.media.missing.length || parts.bibles.missing.length || (m.problems || []).length ? 'incomplete' : 'healthy';
+  return out({ problems: m.problems || [], manifest: true, committed, complete: committed, library, health });
 }
 // Backup transactions (1.35.3). backup-library stages the library as <name>.txn-<id>; backup-commit checks the staged
 // copy, builds the manifest, and only then moves it into place, in an order where a stop at any point leaves either

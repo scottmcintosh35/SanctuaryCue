@@ -4,6 +4,61 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.39.2: Designed presentations kept safe (22 December 2026)
+
+A reliability release for the Presentation Designer's data: backups, restores, publishing, undo, imports and media.
+Libraries, settings, layouts, presentations and backups from 1.39.1 (and earlier) load unchanged. Display placement,
+display authorization, the private-content routing and the Foldbacks' hidden start were not touched; in the main
+process only the backup code changed.
+
+**After updating**
+- **Save your `.sancue` schedule files again** if they were saved with 1.39.0 or 1.39.1: those files lack the
+  schedule's themes and YouTube entries (a mistake in 1.39.0, fixed here). The schedules in your library are fine.
+- **Make a backup.** Backups never had the pictures of imported PowerPoint slides; now they do. The first one is larger.
+
+**Fixed: backups and restores**
+- A backup left out a designed presentation it couldn't read, and was still called good. Now it uses the copy in memory
+  or the one kept with its versions; if there is none, the backup is *not complete*, names the presentation, is tried again, and
+  today's earlier backup that has it is kept.
+- A restore is all or nothing. If the slides or the library can't be written, everything stays as it was and the message
+  says so; stopped half way, it is taken back at the next start. "Backup restored" is only said when every designed
+  presentation is back. What is missing or damaged in a backup is named before anything changes.
+- Undoing a restore (Ctrl+Z, until SanctuaryCue is closed) brings back the designed presentations and their drafts with
+  the library, or does nothing and says so. Undo no longer leaves a presentation's name or version out of step.
+- Export has the designed presentations' slides (before, only their names), and Import brings them back.
+
+**Fixed: publishing**
+- A change made while publishing was marked as published and its draft deleted. It stays a draft. Clicking twice
+  publishes once; a failed or cancelled publish keeps the draft.
+- Closing, discarding and opening an earlier version wait for a save on its way. If the last change can't be saved, the
+  designer says so and closing asks first. Closing SanctuaryCue saves the designer's last change.
+- Renaming a presentation from its card no longer deletes its draft. Opening an earlier version over a draft asks first.
+
+**Fixed: imports and media**
+- A picture, video or audio file in a `.sancuepres` or `.sancue` file with the same number as a different one here was
+  ignored, and yours shown instead. The contents are compared: the same is used again, another is added under
+  a new number used throughout the import. Yours is never changed, and the message says what happened.
+- Imports are read and checked first (damaged files are refused), and a failed one leaves nothing behind. Opening a
+  schedule with a newer version of a presentation keeps your draft of it.
+- Removing a picture, video or audio file names what uses it: drafts, earlier versions, masters, templates, presentations
+  removed in the last 30 days, the brand's logo, themes, layouts, schedules and more. Removing a PowerPoint
+  presentation keeps the pictures a designed copy still needs, and undo brings it back with its pictures.
+
+**Known limits**
+- Earlier versions of a designed presentation are not in backups (the published one and the draft are).
+- A media file removed after the warning is deleted at once: Ctrl+Z brings back its entry, not the file.
+- The slow growth of the main process's memory in long runs
+  ([issue 13](https://github.com/scottmcintosh35/SanctuaryCue/issues/13)) is still open and was not worked on here.
+
+**Tested** (one Windows 11 PC, simulated displays; no physical display was used):
+- Lint 0 errors; unit tests 193 passed (3 new); QR, security and release-file tests passed; end-to-end tests 110 passed
+  (11 new). The new ones make storage fail for real (transactions aborted, storage full), stop a restore half
+  way and reload, and hold a publish open while editing, saving and closing.
+- The installer and the portable copy built, hold exactly this version's files, and passed the release-file check. The
+  unpacked app and the portable copy were started once; the installer was not run.
+- Not tested: a restore on a second computer, a power cut or a failing disk, Microsoft PowerPoint, a real projector.
+  No stress or endurance run was made for this release.
+
 ## 1.39.1: The console in small windows (21 December 2026)
 
 A fix release for the console's header. Libraries, settings, layouts, presentations and backups from 1.39.0 (and

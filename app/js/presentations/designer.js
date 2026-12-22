@@ -23,13 +23,15 @@ const pdSnap = () => ({slides: PD.deck.slides, masters: PD.deck.masters, default
 async function openPresDesigner(id){
   if (typeof volOn === 'function' && volOn()) return toast('The Presentation Designer is not available in volunteer mode');
   const p = pdEntry(id); if (!p) return toast('That presentation is no longer in the library');
+  if (PD && !PD.closed && !await pdFlushDraft(PD)) return toast('Not opened: the changes in the presentation that is open could not be saved');
   let o; try { o = await pdOpenDeck(id); } catch (e) { return toast('The presentation could not be opened: ' + (e && e.message || e)); }
   if (!o) return toast('The presentation could not be read. Restore it from a backup, or from one of its earlier versions.');
-  if (PD && PD.view) { PD.view.destroy(); }
+  if (o.badDraft) toast('Its unpublished changes could not be read: this is the published version');
+  if (PD) { PD.closed = true; clearTimeout(PD.saveT); if (PD.view) PD.view.destroy(); }
   pdThumbsDrop();
   const keep = PD && {grid: PD.grid, showGrid: PD.showGrid, snap: PD.snap, guides: PD.guides, safe: PD.safe, clip: PD.clip};
   PD = {id, deck: o.deck, pubRev: o.pubRev, draft: o.draft, cur: o.deck.slides[0].id, sel: [], mode: 'slides', hist: pdHistory(), view: null, zoom: null,
-    grid: 40, showGrid: false, snap: true, guides: true, safe: false, clip: null, slideSel: [o.deck.slides[0].id], saveT: null, savedAt: o.saved, saving: null, ...(keep || {})};
+    grid: 40, showGrid: false, snap: true, guides: true, safe: false, clip: null, slideSel: [o.deck.slides[0].id], saveT: null, savedAt: o.saved, saving: null, stored: o.deck, publishing: null, publishP: null, saveErr: '', closed: false, ...(keep || {})};
   PD.hist.reset(pdSnap());
   let el = $('#pdes'); if (!el) { el = document.createElement('div'); el.id = 'pdes'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Presentation Designer'); document.body.appendChild(el); }
   el.innerHTML = `<div class="ldTop" role="toolbar" aria-label="Presentation Designer">
@@ -254,37 +256,65 @@ function pdUndo(dir){
   if (!pdPageList().some(x => x.id === PD.cur)) PD.cur = pdPageList()[0].id;
   PD.sel = PD.sel.filter(id => pdEl(id)); PD.slideSel = [PD.cur]; PD.draft = true; pdQueueSave(); pdRenderAll();
 }
-function pdQueueSave(){ clearTimeout(PD.saveT); const id = PD.id; PD.saveT = setTimeout(() => pdSaveNow(id), 700); pdStateLine(); }
-async function pdSaveNow(id = PD && PD.id){
-  if (!PD || PD.id !== id) return; clearTimeout(PD.saveT); PD.saveT = null;
-  const deck = PD.deck; PD.saving = pdSaveDraft(id, deck).then(() => { if (PD && PD.id === id) { PD.savedAt = Date.now(); pdStateLine(); } })
-    .catch(e => { toast('The draft could not be saved: ' + (e && e.message || e)); host?.log?.('error', 'presentation draft not saved: ' + (e && e.message || e)); });
-  await PD.saving;
+// PD.deck is never changed in place: each change makes a new object. So the object itself is the revision being saved
+// (S.stored) or published (S.publishing), and "changed since" is a comparison (1.39.2). S is the designer's session:
+// PD may be another presentation by the time a write has finished.
+function pdQueueSave(ms = 700){ const S = PD; clearTimeout(S.saveT); S.saveT = setTimeout(() => pdSaveNow(S), ms); pdStateLine(); }
+// The draft written now. Resolves true (stored, or nothing to store) or false (it could not be; it is tried again).
+async function pdSaveNow(S = PD){
+  if (!S || S.closed) return true; clearTimeout(S.saveT); S.saveT = null;
+  const deck = S.deck; if (!S.draft || S.stored === deck) { if (PD === S) pdStateLine(); return true; }
+  if (S.publishing === deck) return S.publishP;   // being published just now: a draft of it would only come back after
+  S.saving = pdSaveDraft(S.id, deck).then(() => { S.stored = deck; S.savedAt = Date.now(); S.saveErr = ''; return true; }, e => { const why = String(e && e.message || e);
+    if (!S.saveErr) toast('The draft could not be saved: ' + why); S.saveErr = why; host?.log?.('error', 'presentation draft not saved: ' + why);
+    if (PD === S && !S.closed && !S.saveT) S.saveT = setTimeout(() => pdSaveNow(S), 5000); return false; });
+  const ok = await S.saving; if (PD === S) pdStateLine(); return ok;
+}
+// Everything changed in the designer is stored: true, or false if it could not be.
+async function pdFlushDraft(S = PD){
+  if (!S || S.closed) return true;
+  for (let i = 0; i < 5; i++) { if (S.publishP) await S.publishP; if (S.saving) await S.saving; if (!S.draft || S.stored === S.deck) return true; if (!await pdSaveNow(S)) return false; }
+  return !S.draft || S.stored === S.deck;
 }
 function pdStateLine(){
   const s = $('#pdState'); if (!s || !PD) return;
-  const t = PD.saveT ? 'Saving…' : PD.draft ? `Draft${PD.savedAt ? ' saved ' + new Date(PD.savedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''}: not on the screens until you publish` : `Published (version ${PD.pubRev})`;
+  const t = PD.publishing ? 'Publishing…' : PD.saveErr ? `⚠ Your changes are NOT saved: ${PD.saveErr}` : PD.saveT ? 'Saving…' : PD.draft ? `Draft${PD.savedAt ? ' saved ' + new Date(PD.savedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''}: not on the screens until you publish` : `Published (version ${PD.pubRev})`;
   const onAir = typeof live !== 'undefined' && live.itemId && (it => it && it.type === 'presentation' && it.presId === PD.id)(findItem(live.itemId));
   s.textContent = t + (onAir ? ' · ● on the screens now' : ''); s.classList.toggle('draft', !!PD.draft); s.classList.toggle('onair', !!onAir);
-  $('#pdUndo').disabled = !PD.hist.canUndo; $('#pdRedo').disabled = !PD.hist.canRedo; $('#pdDiscard').disabled = !PD.draft; $('#pdPublish').disabled = !PD.draft;
+  $('#pdUndo').disabled = !PD.hist.canUndo; $('#pdRedo').disabled = !PD.hist.canRedo; $('#pdDiscard').disabled = $('#pdPublish').disabled = !PD.draft || !!PD.publishing;
 }
+// Publish the deck as it is at this moment. Asked again while that runs: nothing more is done. What is changed
+// meanwhile stays a draft. If it fails, the draft is kept (and stored) and the screens are as they were.
 async function pdDoPublish(){
-  if (!PD) return; pdRichStop(); clearTimeout(PD.saveT); PD.saveT = null;
-  const probs = pdCheck(PD.deck);
-  if (probs.errors.length && !confirm(`Before publishing:\n\n• ${probs.errors.join('\n• ')}\n\nPublish anyway?`)) return;
-  try { const d = await pdPublish(PD.id, PD.deck); PD.pubRev = d.rev; PD.deck = {...PD.deck, rev: d.rev}; PD.draft = false; pdStateLine();
-    toast(`Published: version ${d.rev}${typeof live !== 'undefined' && findItem(live.itemId)?.presId === PD.id ? ' (on the screens now)' : ''}`);
-    if (typeof renderPresGrid === 'function') renderPresGrid(); if (typeof renderService === 'function') renderService(); if (typeof renderSlides === 'function') renderSlides(); }
-  catch (e) { toast('Not published: ' + (e && e.message || e)); }
+  const S = PD; if (!S || S.closed) return false; if (S.publishP) return S.publishP; pdRichStop(); if (!S.draft) return false;
+  const deck = S.deck, probs = pdCheck(deck);
+  if (probs.errors.length && !confirm(`Before publishing:\n\n• ${probs.errors.join('\n• ')}\n\nPublish anyway?`)) return false;
+  clearTimeout(S.saveT); S.saveT = null; S.publishing = deck;
+  S.publishP = pdPublish(S.id, deck).then(d => { const more = S.deck !== deck;
+    S.pubRev = d.rev; S.draft = more; S.saveErr = ''; S.deck = {...S.deck, rev: d.rev}; if (!more) S.stored = S.deck;
+    toast(`Published: version ${d.rev}${typeof live !== 'undefined' && findItem(live.itemId)?.presId === S.id ? ' (on the screens now)' : ''}${more ? '. What you changed since is a draft' : ''}`); return true; },
+  e => { toast('Not published: ' + (e && e.message || e) + '. Your draft is kept.'); host?.log?.('error', 'presentation not published: ' + (e && e.message || e)); return false; })
+    .finally(() => { S.publishing = null; S.publishP = null; });
+  pdStateLine(); const ok = await S.publishP;
+  if (PD === S && !S.closed) { if (S.draft && S.stored !== S.deck) pdQueueSave(); pdStateLine(); }
+  if (ok) { if (typeof renderPresGrid === 'function') renderPresGrid(); if (typeof renderService === 'function') renderService(); if (typeof renderSlides === 'function') renderSlides(); }
+  return ok;
 }
 async function pdDiscard(){
-  if (!PD || !PD.draft || !confirm('Throw away the changes that are not published? The screens keep showing the published version.')) return;
-  clearTimeout(PD.saveT); PD.saveT = null; await pdDiscardDraft(PD.id); const id = PD.id; await openPresDesigner(id); toast('Draft discarded');
+  const S = PD; if (!S || !S.draft || S.closed) return; if (S.publishP) return toast('Wait for the publishing to finish');
+  if (!confirm('Throw away the changes that are not published? The screens keep showing the published version.')) return;
+  // from here nothing more of this session is saved; a save already asked for is written before the draft goes
+  clearTimeout(S.saveT); S.saveT = null; S.closed = true;
+  try { await pdDiscardDraft(S.id); } catch (e) { S.closed = false; if (PD === S) pdQueueSave(); return toast('The draft could not be thrown away: ' + (e && e.message || e)); }
+  if (PD === S) { await openPresDesigner(S.id); if (PD === S) S.closed = false; else toast('Draft discarded'); }   // (still S: it could not be opened again)
 }
 async function pdClose(){
-  if (!PD) return; pdRichStop();
-  if (PD.saveT) await pdSaveNow(); else if (PD.saving) await PD.saving;
-  if (PD.view) { PD.view.destroy(); PD.view = null; } pdThumbsDrop();
+  const S = PD; if (!S || S.closing) return; pdRichStop(); S.closing = true;
+  try {
+    if (!await pdFlushDraft(S) && !confirm(`Your latest changes could not be saved (${S.saveErr}).\n\nClose the designer anyway and lose them?`)) return;
+    if (PD !== S) return; S.closed = true; clearTimeout(S.saveT); S.saveT = null;
+  } finally { S.closing = false; }
+  if (S.view) { S.view.destroy(); S.view = null; } pdThumbsDrop();
   $('#pdes')?.classList.remove('open'); $('#pdes').innerHTML = '';
   if (typeof renderPresGrid === 'function') renderPresGrid();
 }
@@ -314,8 +344,11 @@ async function pdVersionsUI(){
   const vs = await pdVersions(PD.id);
   const m = modal('Earlier versions', `<p class="muted">The last ${PD_LIMITS.versions} published versions. Opening one makes it your draft: the screens change only when you publish it.</p>
     ${vs.map(v => `<div class="row" style="gap:8px;margin:4px 0"><span class="grow">Version ${v.rev}${v.rev === PD.pubRev ? ' <b>(on the screens)</b>' : ''} · ${v.slides} slide${v.slides === 1 ? '' : 's'} · ${esc(new Date(v.modified).toLocaleString())}</span>${v.rev === PD.pubRev ? '' : `<button class="sm" data-rev="${v.rev}">Open as draft</button>`}</div>`).join('') || '<p>No versions yet.</p>'}`);
-  m.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => { $('#modal').classList.remove('open'); clearTimeout(PD.saveT); PD.saveT = null;
-    await pdRestoreVersion(PD.id, +b.dataset.rev); await openPresDesigner(PD.id); toast(`Version ${b.dataset.rev} is now your draft`); });
+  m.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => { const S = PD, rev = +b.dataset.rev;
+    if (S.draft && !confirm(`Version ${rev} replaces your unpublished changes. Go on?`)) return; $('#modal').classList.remove('open');
+    if (S.publishP) await S.publishP; clearTimeout(S.saveT); S.saveT = null; S.closed = true;
+    try { await pdRestoreVersion(S.id, rev); } catch (e) { S.closed = false; if (PD === S && S.draft) pdQueueSave(); return toast('Not opened: ' + (e && e.message || e)); }
+    await openPresDesigner(S.id); if (PD === S) S.closed = false; else toast(`Version ${rev} is now your draft`); });
 }
 function pdCheckUI(){ const r = pdCheck(PD.deck);
   modal('Check before Sunday', r.errors.length || r.warns.length ? `<ul>${r.errors.map(x => `<li><b>${esc(x)}</b></li>`).join('')}${r.warns.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>✓ Everything this presentation needs is here.</p>'); }
