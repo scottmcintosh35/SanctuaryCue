@@ -313,6 +313,51 @@ function pdFromPptPres(p, id){
       elements: [{type: 'image', name: 'Slide picture', x: 0, y: 0, w: W, h: H, mediaId: x.mediaId, fit: 'contain', locked: true}]}))});
 }
 const aspectOf = a => ({'16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3})[a] || 16 / 9;
+/* --- checking stored decks (1.39.2) --- */
+// pdClean() makes the best of a deck; this says whether a stored or backed-up record is whole: '' (yes), 'missing' or
+// 'damaged' (not a deck, or slides or masters in it that can't be read). Records are written cleaned, so nothing is lost.
+function pdRecordProblem(d){
+  if (d === undefined || d === null) return 'missing';
+  const c = pdClean(d); if (!c || !Array.isArray(d.slides) || !d.slides.length) return 'damaged';
+  return c.slides.length === d.slides.length && c.masters.length === (Array.isArray(d.masters) ? d.masters.length : 0) ? '' : 'damaged';
+}
+// The same deck, whatever its version number and dates?
+function pdSameDeck(a, b){ const k = d => { const c = pdClean(d); if (!c) return ''; c.id = ''; c.rev = 0; c.modified = ''; return JSON.stringify(c); }; const x = k(a); return !!x && x === k(b); }
+// A backup's decks against its library's entries. Every designed presentation needs a whole published deck; a draft
+// that is there must be whole too. Returns {good: [{id, title, pub, draft}], problems: [{id, title, why, draft?}]}.
+function pdCheckDecks(entries, decks){
+  const good = [], problems = [], has = decks && typeof decks === 'object' && !Array.isArray(decks) ? decks : {};
+  for (const p of Array.isArray(entries) ? entries : []) {
+    if (!p || p.kind !== 'visual') continue;
+    const x = Object.hasOwn(has, p.id) && has[p.id] && typeof has[p.id] === 'object' ? has[p.id] : {}, why = pdRecordProblem(x.pub);
+    if (why) { problems.push({id: p.id, title: p.title, why}); continue; }
+    const g = {id: p.id, title: p.title, pub: {...pdClean(x.pub), id: p.id}, draft: null};
+    if (x.draft) { if (typeof x.draft === 'object' && !pdRecordProblem(x.draft.deck)) g.draft = {deck: {...pdClean(x.draft.deck), id: p.id}, saved: +x.draft.saved || 0}; else problems.push({id: p.id, title: p.title, why: 'damaged', draft: true}); }
+    good.push(g);
+  }
+  return {good, problems};
+}
+// Those problems in words, for a message: “Welcome” (its unpublished changes), “Notices” (missing)…
+const pdProblemText = (l, max = 5) => l.slice(0, max).map(x => `“${x.title || 'Presentation'}” (${x.draft ? 'its unpublished changes ' : ''}${{missing: 'missing', damaged: 'damaged', unread: 'could not be read'}[x.why] || x.why})`).join(', ') + (l.length > max ? ` and ${l.length - max} more` : '');
+// Every media id anywhere in a value: pictures, videos, audio, playlists' lists (1.39.2: what uses a file; import remapping).
+const PD_MEDIA_KEYS = new Set(['mediaId', 'bgMediaId', 'audioId', 'logoMediaId']);
+function mediaIdsIn(o, out = new Set()){
+  if (Array.isArray(o)) { for (const x of o) mediaIdsIn(x, out); return out; }
+  if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) {
+    if (PD_MEDIA_KEYS.has(k)) { if (typeof v === 'string' && v) out.add(v); }
+    else if (k === 'mediaIds' && Array.isArray(v)) { for (const x of v) if (typeof x === 'string') out.add(x); }
+    else if (v && typeof v === 'object') mediaIdsIn(v, out); }
+  return out;
+}
+// The same value with those ids changed (in place) as `map` (a Map: old id → new id) says.
+function mediaRemap(o, map){
+  if (Array.isArray(o)) o.forEach(x => mediaRemap(x, map));
+  else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) {
+    if (PD_MEDIA_KEYS.has(k)) { if (map.has(v)) o[k] = map.get(v); }
+    else if (k === 'mediaIds' && Array.isArray(v)) o[k] = v.map(x => (map.has(x) ? map.get(x) : x));
+    else if (v && typeof v === 'object') mediaRemap(v, map); }
+  return o;
+}
 // Which published versions to remove so that `keep` remain (the newest).
 const pdPrune = (revs, keep) => [...new Set(revs)].sort((a, b) => b - a).slice(keep);
 // A library entry for a visual presentation, checked (migrate): unusable fields reset, nothing guessed.

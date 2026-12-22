@@ -88,7 +88,7 @@ async function preflight(full){
   const fixBk = host && host.backupLibrary ? {label: 'Backups…', run: openBackups} : null;
   if (!db.settings.backupRoot) add('info', 'Backups aren\'t set up. ⚙ Settings → 🛟 Backups copies everything to a USB stick or OneDrive every day and when you close SanctuaryCue.', null, fixBk);
   else if (!db.settings.backupOn) add('info', 'Automatic backups are switched off.', null, fixBk);
-  else if (l && !l.ok) add('warn', `The last backup failed: ${l.error}`, null, fixBk);
+  else if (l && !l.ok) add('warn', `The last backup ${l.partial ? 'is' : 'failed:'} ${l.error}`, null, fixBk);
   else if (!l || Date.now() - l.t > 8 * 864e5) add('warn', 'There hasn\'t been a backup for over a week. Is the backup USB stick plugged in?', null, fixBk);
   // updates
   if (updS && updS.state === 'ready') add('info', `Version ${updS.latest} has downloaded. It installs when you close SanctuaryCue, after the service.`);

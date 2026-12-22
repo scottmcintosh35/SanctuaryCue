@@ -43,9 +43,11 @@ async function buildScheduleFile(s){
     if (!blob) { const m = kind === 'media' ? mediaItem(id) : audioItem(id); if (m) missing.push(m.name); continue; }
     files.push({name: `${kind}/${id}`, data: new Uint8Array(await blob.arrayBuffer())}); blobs[id] = blob.type || '';
   }
+  for (const p of b.presentations) if (p.kind === 'visual' && !PD_PUB.get(p.id)) missing.push(`the designed presentation “${p.title}”`);
   const manifest = {format: 'sanctuarycue-schedule', version: 1, saved: new Date().toISOString(),
     schedule: {name: s.name, items: s.items, ...(s.notes ? {notes: s.notes} : {})}, songs: b.songs, presentations: b.presentations,
-    decks: Object.fromEntries(b.presentations.filter(p => p.kind === 'visual' && PD_PUB.get(p.id)).map(p => [p.id, PD_PUB.get(p.id)])),   // 1.39: published versions only themes: b.themes, youtube: b.youtube,
+    decks: Object.fromEntries(b.presentations.filter(p => p.kind === 'visual' && PD_PUB.get(p.id)).map(p => [p.id, PD_PUB.get(p.id)])),   // 1.39: published versions only
+    themes: b.themes, youtube: b.youtube,
     media: db.media.filter(m => b.media.has(m.id)), audio: db.audio.filter(a => b.audio.has(a.id)), blobs};
   files.unshift({name: 'schedule.json', data: new TextEncoder().encode(JSON.stringify(manifest))});
   return {zip: zipStore(files), missing, name: s.name.replace(/[\\/:*?"<>|]/g, '_') + '.sancue'};
@@ -73,11 +75,25 @@ async function openScheduleFile(f){
   const probs = scheduleFileProblems(m);
   if (probs.length) throw new Error(probs.length === 1 ? probs[0] : probs.join('; '));
   toast(`Opening “${m.schedule.name}”…`);
-  for (const e of ents) { const mm = /^(media|audio)\/([\w-]+)$/.exec(e.name); if (!mm) continue;
-    if (await idb.get(mm[2])) continue;
-    await idb.put(mm[2], new Blob([await inflateEntry(e)], {type: (m.blobs || {})[mm[2]] || ''})); }
-  for (const x of m.media || []) if (!mediaItem(x.id)) db.media.push(x);
-  for (const x of m.audio || []) if (!audioItem(x.id)) db.audio.push(x);
+  // Everything is read and checked before anything is written (1.39.2). The media: files.js planImportMedia.
+  await pdLoadAll(); await PD_TIDY;
+  const notes = [], plan = await planImportMedia(ents, /^(?:media|audio)\/([\w-]+)$/, m.blobs), list = [...(m.media || []), ...(m.audio || [])];
+  notes.push(...planNotes(plan, list));
+  const media = planMediaItems(m.media, plan, db.media), audio = planMediaItems(m.audio, plan, db.audio), ids = plan.put.map(x => x.id);
+  if (plan.map.size) for (const k of ['songs', 'presentations', 'themes', 'decks', 'schedule']) mediaRemap(m[k], plan.map);
+  // the designed presentations: new ones, and newer versions of those here (a local draft stays a draft)
+  const decks = m.decks && typeof m.decks === 'object' && !Array.isArray(m.decks) ? m.decks : {}, jobs = new Map();
+  for (const x0 of m.presentations || []) { if (!x0 || x0.kind !== 'visual') continue;
+    const x = pdCleanEntry(x0), ex = pres(x.id), why = pdRecordProblem(Object.hasOwn(decks, x.id) ? decks[x.id] : null), deck = why ? null : pdClean(decks[x.id]);
+    if (!deck) { notes.push(`The designed presentation “${x.title}” is ${why} in the file${ex ? ': the one here is used' : ', so it could not be opened'}`); continue; }
+    if (!ex) jobs.set(x.id, {id: x.id, deck, entry: {...x, rev: 0}, minRev: deck.rev || 0});
+    else if (ex.kind === 'visual' && (deck.rev || 0) > (ex.rev || 0)) jobs.set(x.id, {id: x.id, deck, minRev: deck.rev || 0, keepDraft: true});
+    else if (ex.kind === 'visual' && PD_PUB.get(ex.id) && !pdSameDeck(deck, PD_PUB.get(ex.id))) notes.push(`“${ex.title}” is not the same in the file: yours (version ${ex.rev}) was kept`); }
+  mediaTrash(ids);   // (stopped half way: the next start removes what nothing uses)
+  try { await idb.putAll(plan.put); if (jobs.size) await pdPublishAll([...jobs.values()]); }
+  catch (e) { await idb.delAll(ids).catch(() => {}); throw e; }
+  // written: now the library, at one go
+  db.media.push(...media); db.audio.push(...audio);
   for (const x of m.youtube || []) if (!db.youtube.some(y => y.id === x.id)) db.youtube.push(x);
   for (const x of m.themes || []) if (!db.themes.some(t => t.id === x.id)) db.themes.push(x);
   const norm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim(), n = {added: 0, updated: 0, same: 0}, songMap = {}, presMap = {};
@@ -87,14 +103,11 @@ async function openScheduleFile(f){
     songMap[x.id] = ex.id;
     if (ex.id === x.id && JSON.stringify(ex) !== JSON.stringify(x)) { Object.assign(ex, x); n.updated++; } else n.same++;
   }
-  const decks = m.decks && typeof m.decks === 'object' && !Array.isArray(m.decks) ? m.decks : {};
   for (const x0 of m.presentations || []) {
-    if (x0 && x0.kind === 'visual') {   // 1.39: a designed presentation comes with its deck; one that is here already is updated only to a newer version
-      const x = pdCleanEntry(x0), deck = pdClean(decks[x.id]), ex = pres(x.id); if (!deck) continue;
-      if (!ex) { db.presentations.push({...x, rev: 0}); try { await pdPublish(x.id, deck); n.added++; presMap[x.id] = x.id; } catch { db.presentations = db.presentations.filter(p => p.id !== x.id); } continue; }
-      presMap[x.id] = ex.id;
-      if (ex.kind === 'visual' && (deck.rev || 0) > (ex.rev || 0)) { try { await pdPublish(ex.id, deck); n.updated++; } catch { n.same++; } } else n.same++;
-      continue;
+    if (x0 && x0.kind === 'visual') {   // 1.39: a designed presentation comes with its deck (published above)
+      const id = pdCleanEntry(x0).id, j = jobs.get(id), ex = pres(id);
+      if (j && !ex) { db.presentations.push({...j.entry, ...pdEntryFields(PD_PUB.get(id))}); n.added++; } else if (j) n.updated++; else if (ex) n.same++; else continue;
+      presMap[x0.id] = id; continue;
     }
     const x = x0;
     const ex = pres(x.id) || (!x.pptx && x.kind !== 'visual' && db.presentations.find(o => !o.pptx && o.kind !== 'visual' && norm(o.title) === norm(x.title) && norm(o.text) === norm(x.text)));
@@ -107,7 +120,7 @@ async function openScheduleFile(f){
   const target = addSchedule(m.schedule.name || 'Schedule', items, m.schedule.notes);
   save(); renderAll(); broadcast();
   modal('Schedule opened', `<p><b>${esc(target.name)}</b> — ${items.length} item${items.length === 1 ? '' : 's'}, now the current schedule.</p>
-    <p class="muted">Library: ${n.added} added${n.updated ? `, ${n.updated} updated to the version in the file` : ''}${n.same ? `, ${n.same} already here` : ''}.</p>`);
+    <p class="muted">Library: ${n.added} added${n.updated ? `, ${n.updated} updated to the version in the file` : ''}${n.same ? `, ${n.same} already here` : ''}.</p>${notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`);
 }
 function openFilesFromWindows(){
   if (!host || !host.takeOpenFiles) return;

@@ -6,11 +6,11 @@ async function unzipEntries(file){
   if (e < 0) throw new Error('not a zip file');
   const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = [];
   for (let i = 0; i < n && dv.getUint32(p, true) === 0x02014b50; i++) {
-    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const method = dv.getUint16(p + 10, true), cdCrc = dv.getUint32(p + 16, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
     const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen)); p += 46 + nlen + xlen + clen;
     const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
     if (start + csize > buf.length) throw new Error('the zip file is damaged (cut short?)');
-    out.push({name, method, data: buf.subarray(start, start + csize)});
+    out.push({name, method, crc: cdCrc, data: buf.subarray(start, start + csize)});
   }
   return out;
 }

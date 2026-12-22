@@ -30,8 +30,10 @@ function pdCardMenu(id){
     if (a === 'open') return openPresDesigner(id);
     if (a === 'fav') { p.fav = !p.fav; save(); return renderPresGrid(); }
     if (a === 'tpl') { p.template = !p.template; save(); toast(p.template ? 'New designed presentations can now start from it' : 'No longer a template'); return renderPresGrid(); }
-    if (a === 'ren') { const n = await ask('Presentation name', p.title); if (!n) return; const o = await pdOpenDeck(id); if (!o) return;
-      o.deck.title = n; if (o.draft) await pdSaveDraft(id, o.deck); const pub = structuredClone(PD_PUB.get(id)); pub.title = n; await pdPublish(id, pub); renderPresGrid(); renderService(); return; }
+    if (a === 'ren') { const n = await ask('Presentation name', p.title); if (!n) return;
+      try { const o = await pdOpenDeck(id); if (!o) return toast('The presentation could not be read'); if (o.draft) await pdSaveDraft(id, {...o.deck, title: n});
+        await pdPublish(id, {...structuredClone(PD_PUB.get(id)), title: n}, {keepDraft: true}); } catch (e) { toast('Not renamed: ' + (e && e.message || e)); }   // 1.39.2: its draft stays a draft
+      renderPresGrid(); renderService(); return; }
     if (a === 'tags') { const t = await ask('Tags, separated by commas (e.g. Christmas, announcements)', (p.tags || []).join(', ')); if (t === null || t === undefined) return; p.tags = pdTags(String(t).split(',').map(x => x.trim())); save(); return renderPresGrid(); }
     if (a === 'dup') { try { const c = await pdDuplicate(id); if (c) { renderPresGrid(); toast('Copy made: ' + c.title); } } catch (e) { toast('No copy made: ' + (e && e.message || e)); } return; }
     if (a === 'exp') return pdExportUI(id);
