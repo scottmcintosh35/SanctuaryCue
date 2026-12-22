@@ -34,6 +34,42 @@ says what you see, why, and what to do. Details: [DIAGNOSTICS.md](DIAGNOSTICS.md
 - **Everything is heard twice online:** OBS takes the desk itself *and* SanctuaryCue's mix. Mute or remove one of them in OBS.
 - **Meters don't move:** the sound is mixed in the Stream window. Open it.
 - **Sound is ahead of the picture:** raise *Delay* in the mixer.
+- **"… is not connected"** or **"in use by another program":** the device is unplugged, off, or used by another program alone. Plug it in: it comes back by itself.
+- **"Silent for …" or "No sound has arrived", though people hear it in the room:** the desk isn't sending to USB, or the wrong channels are chosen. **🎚 → ＋ Add a sound source** shows every channel with a meter.
+- **It whistles:** SanctuaryCue's sound is played in the room where the microphones hear it. Take the microphones out of *Room*.
+
+More: [Professional audio management](AUDIO_MANAGEMENT.md).
+
+## Livestream and OBS
+
+| You see | Why | What to do |
+|---|---|---|
+| The livestream is black, the room is not | **Stream black** is on | Livestream box → **■ Stream black** again |
+| "Technical difficulties" or another screen stays online | it stays until you end it | Livestream box → **Back to the service** |
+| A name shows on the stream but not in the room (or the other way round) | the livestream has its own lower third | Livestream box → *Speaker* for the stream, *Lower third* for the room |
+| OBS is not connected | OBS is closed, or its WebSocket server is off | **Stream Overlay → 🧭 Connect OBS step by step…** |
+| OBS switches scenes by itself when you don't want it | a scene is chosen for that kind of item | **Set up OBS scene switching…** → *Don't switch* |
+
+More: [OBS livestream setup](OBS_LIVESTREAM_SETUP.md).
+
+## Planning, rehearsal and volunteers
+
+| You see | Why | What to do |
+|---|---|---|
+| Changes made in the rehearsal are gone | on purpose: it practises on a copy | change them in the main window |
+| OBS didn't switch in the rehearsal | it is only written in the report | tick **Switch OBS for real** (people see it when OBS is streaming) |
+| A button or tab is missing | volunteer mode is on, or it isn't allowed there | click **🔒 Volunteer mode** at the top to leave it, or change what volunteers may do in ⚙ Settings |
+
+## Media
+
+| You see | Why | What to do |
+|---|---|---|
+| A picture or video is gone from Media | it was deleted | **Media → 🗑 Recycle bin** → Restore (30 days unless you changed it) |
+| "The file is missing" on a card | the file isn't in the library's storage any more | **Replace file…** on the card, or restore a backup |
+| "this kind of file can't be played" | the kind of video or sound isn't supported | convert it to MP4 (H.264 and AAC) or MP3 |
+| "it was saved by a newer version of SanctuaryCue" for a presentation | it uses tables, charts or animations (1.44) | update the other computer |
+
+More: [Media library](MEDIA_LIBRARY.md).
 
 ## Library and backups
 

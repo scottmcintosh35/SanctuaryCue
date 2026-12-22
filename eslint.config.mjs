@@ -39,7 +39,7 @@ export default [
     },
   },
   {
-    files: ['main.js', 'preload.js', 'preload-rehearsal.js', 'easyworship.js', 'desktop/**/*.js', 'tests/**/*.cjs'],
+    files: ['main.js', 'preload.js', 'preload-rehearsal.js', 'easyworship.js', 'desktop/**/*.js', 'scripts/**/*.js', 'tests/**/*.cjs'],
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
     rules: { 'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }], 'no-empty': ['error', { allowEmptyCatch: true }] },
   },

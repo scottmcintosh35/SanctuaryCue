@@ -153,6 +153,20 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 
 A longer walk-through of every feature is in the **[User guide](docs/USER-GUIDE.md)**. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
+Guides, to read here or to print:
+
+| Guide | Print |
+| --- | --- |
+| [OBS livestream setup](docs/OBS_LIVESTREAM_SETUP.md) | [PDF](docs/pdf/OBS_LIVESTREAM_SETUP.pdf) |
+| [Behringer X32 and SSL 2](docs/AUDIO_SETUP_X32_SSL2.md) | [PDF](docs/pdf/AUDIO_SETUP_X32_SSL2.pdf) |
+| [Professional audio management](docs/AUDIO_MANAGEMENT.md) | [PDF](docs/pdf/AUDIO_MANAGEMENT.pdf) |
+| [Service planning and rehearsal](docs/SERVICE_PLANNING_REHEARSAL.md) | [PDF](docs/pdf/SERVICE_PLANNING_REHEARSAL.pdf) |
+| [Animations, tables and charts](docs/PRESENTATION_ANIMATIONS.md) | [PDF](docs/pdf/PRESENTATION_ANIMATIONS.pdf) |
+| [Volunteers and training](docs/VOLUNTEER_TRAINING.md) | [PDF](docs/pdf/VOLUNTEER_TRAINING.pdf) |
+| [Media library](docs/MEDIA_LIBRARY.md) | [PDF](docs/pdf/MEDIA_LIBRARY.pdf) |
+
+Something wrong? [Troubleshooting](docs/TROUBLESHOOTING.md).
+
 ---
 
 ## Keyboard shortcuts
@@ -187,6 +201,7 @@ npm install
 npm start          # run SanctuaryCue
 npm run lint       # check the code with ESLint
 npm test           # unit, QR and end-to-end tests (the last starts the app: close SanctuaryCue first)
+npm run guides     # the printable guides, docs/pdf
 npm run test:unit  # unit tests only (no app);  also test:qr, test:e2e, test:security, test:release
 npm run test:e2e -- "remote|privacy"   # only the end-to-end tests whose names contain one of these
 npm run dist       # build the installer and portable exe into dist/

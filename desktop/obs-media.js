@@ -84,7 +84,7 @@ function createObsMedia({ dir, ask, log = () => {}, now = () => Date.now() }) {
     if (!f || !ok(id)) return no(404, 'Not on the livestream now');   // privacy may have come on while it was being fetched
     const r = byteRange(req.headers.range, f.size); if (r === false) { res.writeHead(416, { 'Content-Range': `bytes */${f.size}` }); return res.end(); }
     const [a, b] = r || [0, f.size - 1];
-    res.writeHead(r ? 206 : 200, { 'Content-Type': f.type, 'Content-Length': f.size ? b - a + 1 : 0, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(r ? { 'Content-Range': `bytes ${a}-${b}/${f.size}` } : {}) });
+    res.writeHead(r ? 206 : 200, { 'Content-Type': f.type, 'Content-Length': f.size ? b - a + 1 : 0, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", ...(r ? { 'Content-Range': `bytes ${a}-${b}/${f.size}` } : {}) });
     if (req.method === 'HEAD' || !f.size) return res.end();
     open.set(res, id); const s = fs.createReadStream(f.file, { start: a, end: b });
     const end = () => { open.delete(res); s.destroy(); }; res.on('close', end); s.on('error', () => res.destroy()); s.pipe(res);

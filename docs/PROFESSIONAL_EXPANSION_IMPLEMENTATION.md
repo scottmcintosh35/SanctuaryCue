@@ -119,10 +119,10 @@ end-to-end suite passes; then it is committed and this file updated.
 - [x] Version history in backups, portable collections, optional offline media packs
 
 ### Performance, tests, documents
-- [ ] Bounded caches and complete cleanup reviewed · [ ] 60-minute runs with and without presentations and layouts
-- [ ] Four-hour run with six outputs · [ ] stream and sound load · [ ] large libraries and 500 slides · [ ] eight hours if practical
-- [ ] README, CHANGELOG, user guide, architecture, release checklist, troubleshooting, built-in help
-- [ ] Guides: OBS, X32 and SSL 2, audio, planning and rehearsal, animations, volunteers, media; screenshots; PDFs
+- [x] Bounded caches and complete cleanup reviewed · [ ] 60-minute runs with and without presentations and layouts
+- [ ] Four-hour run with six outputs · [x] stream and sound load · [x] large libraries and 500 slides · [ ] eight hours if practical
+- [x] README, CHANGELOG, user guide, architecture, release checklist, troubleshooting, built-in help
+- [x] Guides: OBS, X32 and SSL 2, audio, planning and rehearsal, animations, volunteers, media; screenshots; PDFs
 - [ ] Installer and portable program built and checked
 
 ## 7. Baseline (1.40.0)
@@ -152,5 +152,6 @@ written the same way (`app/js/audio/`, `video/sound.js`). 1.43.0 is written
 (`app/js/planning/`, `app/js/rehearsal/`, `features/readiness.js`). 1.44.0 is written
 (`presentations/draw.js`, `designer-tools.js`, the stage's hold for what goes out). 1.45.0 is written
 (`app/js/volunteer/`, `control/access.js`, `css/access.css`). 1.46.0 is written
-(`app/js/library/`: model, uses, info, media, media-manage, media-pack, manage). Next: performance. The rows of
-`RELEASE_CHECKLIST.md` for 1.41 to 1.46 are written together in the last phase.
+(`app/js/library/`: model, uses, info, media, media-manage, media-pack, manage). The performance and security reviews are done
+(bounded caches; names with HTML in every window; no scripts in media given to OBS). Left: the long runs, the whole
+suite on the last commit, the Windows builds, the pull request.

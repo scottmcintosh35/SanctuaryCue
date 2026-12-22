@@ -27,7 +27,7 @@ async function rig(fn, { type = 'video/mp4', size = 3 * 1024 * 1024 + 7, lie } =
 test('only what the livestream shows is served; it is asked for once; ranges work', () => rig(async ({ M, get, data, asked }) => {
   assert.equal((await get('v1')).status, 404, 'nothing is live'); M.setLive({ bg: { mediaId: 'v1' } });
   const [a, b] = await Promise.all([get('v1'), get('v1', { Range: 'bytes=5-14' })]); assert.equal(a.status, 200); assert.ok(a.body.equals(data)); assert.equal(b.status, 206); assert.ok(b.body.equals(data.subarray(5, 15))); assert.equal(b.headers['content-range'], `bytes 5-14/${data.length}`);
-  assert.equal(a.headers['content-type'], 'video/mp4'); assert.equal(a.headers['cache-control'], 'no-store'); assert.deepEqual(asked, ['v1']);
+  assert.equal(a.headers['content-type'], 'video/mp4'); assert.equal(a.headers['cache-control'], 'no-store'); assert.match(a.headers['content-security-policy'], /default-src 'none'.*sandbox/); assert.deepEqual(asked, ['v1']);
   assert.equal((await get('v2')).status, 404); assert.equal((await get('../../package.json')).status, 404); assert.equal((await get('v1', { Range: `bytes=${data.length}-` })).status, 416); assert.deepEqual(asked, ['v1'], 'nothing else was asked of the console');
 }));
 test('privacy: nothing is served from that moment, also not what was already here; a changed slide keeps its picture a few seconds', () => rig(async ({ M, get, tick }) => {

@@ -18,7 +18,7 @@ earlier releases are summarised at the end.
 - **Songs that come in twice** are not added again; for the same title with other words you are asked.
 - **✓ Check the library** finds links that lead nowhere and puts them right.
 - Backups have the earlier versions of designed presentations and what is in the recycle bin.
-- New guide: [Managing your media](docs/MEDIA_LIBRARY.md).
+- New guide: [Managing your media](docs/MEDIA_LIBRARY.md). All seven guides can be printed: [docs/pdf](docs/pdf).
 
 **Changed**
 - Deleting media no longer removes the file at once. Ctrl+Z brings back the file as well.
