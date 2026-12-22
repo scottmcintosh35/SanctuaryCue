@@ -2960,11 +2960,12 @@ test('presentations 1.39: a visual slide is drawn on the screens with every elem
       clock: /\\d:\\d\\d/.test(lay?.querySelector('[data-id="eclock01"]').textContent || ''), count: /^[45]:\\d\\d$/.test(lay?.querySelector('[data-id="ecount01"]').textContent || ''),
       ref: lay?.querySelector('[data-id="escrip01"] .pdref')?.textContent,
       fits: [...lay.querySelectorAll('.pd-rich .pdin, .pd-scripture .pdin')].every(n => n.firstElementChild.scrollHeight <= n.clientHeight + 2), views: PD_VIEWS.size};
-    const bgNode = h.querySelector('.layer.bg .pdbg'), v0 = bgNode.querySelector('video'), t0 = v0.currentTime;
+    const bgNode = h.querySelector('.layer.bg .pdbg'), v0 = bgNode.querySelector('video'), t0 = v0.currentTime, w0 = performance.now();
     const vstate = () => ({paused: v0.paused, ended: v0.ended, t: +v0.currentTime.toFixed(3), ready: v0.readyState, net: v0.networkState, err: v0.error ? v0.error.code + ' ' + (v0.error.message || '') : null, connected: v0.isConnected, src: !!(v0.currentSrc || v0.src)});
     const vBefore = vstate();
     step(1); const L2 = outPublicLive(livePayload()); await sg.render(L2); ${W(600)}
-    out.next = {sameBg: h.querySelector('.layer.bg .pdbg') === bgNode, playing: !v0.paused && v0.currentTime >= t0, video: {before: vBefore, after: vstate()}, transition: L2.transition, text: h.querySelector('.layer.txt').textContent.trim(), layers: h.querySelectorAll('.layer.txt .pdlayer').length};
+    out.next = {sameBg: h.querySelector('.layer.bg .pdbg') === bgNode, playing: !v0.paused && (v0.currentTime - t0 + v0.duration) % v0.duration <= (performance.now() - w0) / 1000 + 0.5,   // it loops: no further on than the time that passed, so a loop is fine and a restart isn't
+       video: {before: vBefore, after: vstate()}, transition: L2.transition, text: h.querySelector('.layer.txt').textContent.trim(), layers: h.querySelectorAll('.layer.txt .pdlayer').length};
     // clear text: the elements go, the background stays
     live.clearText = true; await sg.render(outPublicLive(livePayload())); ${W(300)} out.clear = {layers: h.querySelectorAll('.layer.txt .pdlayer').length, bg: !!h.querySelector('.layer.bg .pdbg')};
     live.clearText = false;
