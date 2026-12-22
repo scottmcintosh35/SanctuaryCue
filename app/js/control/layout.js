@@ -4,7 +4,7 @@
 /* ------------------------------------------------------------------ */
 function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2400); }
 /* right-hand boxes: drag to reorder, × to hide, "Arrange boxes" to bring them back */
-const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['lt', 'Lower third'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer'], ['cam', 'Live cameras']];
+const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['lt', 'Lower third'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer'], ['strm', 'Livestream'], ['cam', 'Live cameras']];
 const panelEl = id => document.querySelector(`#right .box[data-panel="${id}"]`);
 function panelCfg(){ const c = db.settings.panels ||= {}; c.order = (c.order || []).filter(id => PANELS.some(p => p[0] === id)); for (const [id] of PANELS) if (!c.order.includes(id)) c.order.push(id); c.hidden ||= []; return c; }
 function applyPanels(){ const c = panelCfg(), R = $('#right'), btn = $('#panelsBtn');

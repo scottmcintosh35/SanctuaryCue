@@ -58,7 +58,8 @@ and limits values; it runs on migration, on restore and on file import.
 
 1. Privacy is decided before any stream graphic, in one place, for the Stream window, livestream outputs and the OBS page.
 2. The OBS page gets a media file only if the picture on the livestream now uses it, with the OBS key, never by a name or
-   path from the request. While privacy is on, no media is served and no words are sent.
+   path from the request. While privacy is on, no media is served and no words of the service are sent (the
+   full-service page gets the privacy screen, without its picture).
 3. Passwords (OBS, cameras) are never in the library, a backup, an export, a log or Diagnostics.
 4. The OBS detection reads whether OBS's server is on, its port and whether it wants a password; never the password.
 5. Rehearsal has its own live state. It cannot reach the public channel, the private channel, OBS, recording or the
@@ -75,13 +76,13 @@ end-to-end suite passes; then it is committed and this file updated.
 ## 6. Requirements
 
 ### 1.41.0 Livestream and OBS
-- [ ] Guided OBS wizard · [ ] detection of OBS's WebSocket server · [ ] connection and scene status
-- [ ] Full-service OBS Browser Source · [ ] transparent and green-screen modes unchanged
-- [ ] Scene per schedule item type · [ ] Preview and Program controls · [ ] loss detection and recovery · [ ] scene presets
-- [ ] Livestream-only lower thirds · [ ] independent room and stream graphics · [ ] speaker templates · [ ] Scripture reference graphic
-- [ ] Church branding, animated · [ ] alert and ticker visibility · [ ] scheduled lower thirds · [ ] own graphic transitions
-- [ ] Livestream-only black · [ ] standby and technical screens · [ ] pre- and post-service screens
-- [ ] Readiness checklist · [ ] sound and picture health · [ ] output presets
+- [x] Guided OBS wizard · [x] detection of OBS's WebSocket server · [x] connection and scene status
+- [x] Full-service OBS Browser Source · [x] transparent and green-screen modes unchanged
+- [x] Scene per schedule item type · [x] Preview and Program controls · [x] loss detection and recovery · [x] scene presets
+- [x] Livestream-only lower thirds · [x] independent room and stream graphics · [x] speaker templates · [x] Scripture reference graphic
+- [x] Church branding, animated · [x] alert and ticker visibility · [x] scheduled lower thirds · [x] own graphic transitions
+- [x] Livestream-only black · [x] standby and technical screens · [x] pre- and post-service screens
+- [x] Readiness checklist · [x] sound and picture health · [x] output presets
 
 ### 1.42.0 Audio
 - [ ] Any Windows sound input (tested here with simulated devices) · [ ] gain and volume · [ ] stereo/mono · [ ] balance/pan
@@ -135,4 +136,4 @@ Lint: 0 errors, 2 warnings. Unit 194, end-to-end 111, security 37 + 10, QR and r
 
 ## 9. Where the work stands
 
-Plan written. Next: 1.41.0.
+1.41.0 is written; its own end-to-end tests and all unit tests pass (whole suite: see section 8). Next: 1.42.0.

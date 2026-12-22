@@ -53,6 +53,7 @@ async function connect(match, timeout = 30000) {
   // Run an async function body in the page and return its (JSON-able) result.
   const run = async (body, timeoutMs = 20000) => {
     const r = await call('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true, timeout: timeoutMs });
+    if (!r.result) throw new Error('DevTools: ' + JSON.stringify(r.error || r));
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description?.split('\n')[0] || r.result.exceptionDetails.text);
     return r.result.result.value;
   };
@@ -89,7 +90,8 @@ async function reloadMain() {
 }
 const isMain = u => u.startsWith('file:') && u.includes('index.html') && !u.includes('view=');
 let page = await connect(isMain);
-await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
+// on a busy computer DevTools can list the console while its page is still being put in: ask again then
+for (let n = 0; ; n++) try { await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`); break; } catch (e) { if (n > 5 || !/context was destroyed/i.test(e.message)) throw e; await sleep(500); }
 await sleep(1500);
 const output = async () => connect(u => u.includes('view=output'));
 
@@ -3495,6 +3497,108 @@ test('Full service: chosen in Stream Overlay, the Stream window shows what the O
   eq(st.errors, [], 'no errors in the Stream window'); st.close();
   await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.streamFull = false; const sv = svc(); sv.items = sv.items.filter(i => !${JSON.stringify([ids.pic, ids.vid, ids.deck])}.includes(i.id));
     const so = sv.items.find(i => i.id === '${ids.song}'); if (so) so.bgMediaId = '${ids.was}' || undefined; goLive(so.id, 0); save(); broadcast(); return 1;`);
+});
+
+/* ---------- 1.41: the livestream's own graphics and safety, the full-service OBS page, OBS ---------- */
+const SG_LOOK = `const L = n => document.querySelector('.stage > .layer.' + n), b = L('bg').lastElementChild, sg = L('sg');
+  return {bg: b ? b.tagName + '|' + (b.style.background || b.className || '').slice(0, 40) : '', words: L('txt').textContent.trim(), lt: L('lt3').textContent.trim(), msg: L('msg').textContent.trim(), black: L('blk').firstChild.style.opacity,
+    ref: sg?.querySelector('.sgref')?.textContent.trim() || '', brand: sg?.querySelector('.sgbrand')?.textContent.trim() || '', brandPic: sg?.querySelector('.sgbrand img, .sgbrand video')?.tagName || ''};`;
+test('livestream graphics 1.41: own lower third, reference and branding on the stream only; stream black and screens leave the room alone; privacy is above them all', async () => {
+  const id = await page.run(`live.cams = {}; live.prod = null; live.privacy = false; live.privacyLock = false; live.outputOff = false; live.message = ''; live.lt = null; live.sg = null; db.settings.sg = sgClean(null); db.settings.streamFull = false;
+    openWin('output', 'sanctuary-output', 'width=960,height=540'); openWin('stream', 'sanctuary-stream', 'width=960,height=540');
+    const x = {id: uid(), type: 'text', title: 'Reading', text: 'For God so loved'}; svc().items.push(x); save(); goLive(x.id, 0); live.slides[0].ref = 'John 3:16 (KJV)'; broadcast(); ${W(2500)} return x.id;`);
+  const st = await connect(u => u.includes('view=stream')), out = await connect(u => u.includes('view=output')), both = async (ms = 900) => { await sleep(ms); return [await st.run(SG_LOOK), await out.run(SG_LOOK)]; };
+  await page.run(`sltShow('Sam Lee', 'Lead Pastor', 0); streamRef(true); db.settings.sg.brand.text = 'Grace Church'; streamBrand(true); return 1;`);
+  let [s, o] = await both(); ok(/Sam Lee/.test(s.lt) && /John 3:16/.test(s.ref) && /KJV/.test(s.ref) && /Grace Church/.test(s.brand), 'on the stream ' + JSON.stringify(s)); eq([o.lt, o.ref, o.brand], ['', '', ''], 'nothing of it in the room'); eq(await page.run(`return [...document.querySelectorAll('#livePrev .sgref, #livePrev .sgbrand, #right .stage .sgref, #right .stage .sgbrand')].length;`), 0, 'nor in the console’s Live preview');
+  await page.run(`live.lt = {l1: 'Room Name', l2: '', n: Date.now()}; broadcast(); return 1;`); [s, o] = await both(); ok(/Sam Lee/.test(s.lt) && /Room Name/.test(o.lt), 'two different lower thirds ' + JSON.stringify([s.lt, o.lt]));
+  await page.run(`sltHide(); db.settings.sg.roomLt = false; broadcast(); return 1;`); [s, o] = await both(1200); ok(!s.lt && /Room Name/.test(o.lt), 'the room’s lower third kept off the stream');
+  await page.run(`document.querySelector('#stBlack').click(); return 1;`); [s, o] = await both(); ok(s.black === '1' && !s.words && !s.ref && !s.brand, 'stream black ' + JSON.stringify(s)); ok(o.black !== '1' && /loved/.test(o.words), 'the room carries on');
+  eq(await page.run(`return [document.querySelector('#stBlack').getAttribute('aria-pressed'), sgMuted()];`), ['true', true], 'button and sound');
+  await page.run(`streamBlack(false); streamScreen('standby'); return 1;`); [s, o] = await both(); ok(/be right back/.test(s.words) && !s.brand && s.black !== '1', 'standby ' + JSON.stringify(s)); ok(/loved/.test(o.words), 'the room carries on');
+  await page.run(`goLive('${id}', 0); return 1;`); [s] = await both(); ok(/be right back/.test(s.words), 'the screen stays when the operator goes on');
+  await page.run(`privCfg().text = 'Private moment'; privacySet(true); return 1;`); [s] = await both(); eq([s.words, s.brand, s.lt, s.ref], ['Private moment', '', '', ''], 'privacy above a screen');
+  await page.run(`streamBlack(true); return 1;`); [s] = await both(); eq(s.words, 'Private moment', 'privacy above black');
+  await page.run(`privacySet(false); streamBlack(false); streamScreen('pre'); db.settings.sg.screens.pre.cd = 'mins'; broadcast(); return 1;`); [s] = await both(1500); ok(/\d:\d\d/.test(s.words), 'a countdown on the screen ' + s.words);
+    await page.run(`streamScreen(''); clearAll(); streamBrand(false); streamRef(false); db.settings.sg = sgClean(null); live.lt = null; svc().items = svc().items.filter(i => i.id !== '${id}'); save(); broadcast(); return 1;`);
+  eq(st.errors, [], 'no errors in the Stream window'); eq(out.errors, [], 'no errors in the Output'); st.close(); await page.run(`['sanctuary-stream', 'sanctuary-output'].forEach(n => winByName[n] && winByName[n].close()); ${W(800)} return 1;`); out.close();
+});
+
+test('livestream graphics 1.41: every tab of the window works, presets bring everything back, slide actions and timed lower thirds run, and a crash keeps the stream covered', async () => {
+  const errs = page.errors.length;
+  const r = await page.run(`const res = {}; for (const [k] of SG_TABS) { openStreamStudio(k); ${W(150)} res[k] = !!document.querySelector('#sgF').children.length && !!document.querySelector('#sgPv .stage'); }
+    openStreamStudio('speakers'); document.querySelector('#spAdd').click(); let f = document.querySelector('[data-sp] [data-f=name]'); f.value = 'Ana Cruz'; f.dispatchEvent(new Event('change')); f = document.querySelector('[data-sp] [data-f=title]'); f.value = 'Worship'; f.dispatchEvent(new Event('change'));
+    openStreamStudio('screens'); const t = document.querySelector('#cT'); t.value = 'One moment'; t.dispatchEvent(new Event('change')); openStreamStudio('show'); const w = document.querySelector('#wA'); w.click();
+    openStreamStudio('presets'); document.querySelector('#prN').value = 'Sunday'; document.querySelector('#prS').click();
+    db.settings.sg = sgClean(null); db.settings.streamFull = true; save(); openStreamStudio('presets'); document.querySelector('[data-use]').click(); ${W(100)}
+    res.sp = db.sgSpeakers.map(x => [x.name, x.title]); res.pre = [db.settings.sg.screens.standby.text, db.settings.sg.alerts, db.settings.streamFull]; document.querySelector('#modal').classList.remove('open'); ${W(100)} res.stage = sgStage === null;
+    res.box = [...document.querySelectorAll('#stSpk option')].map(o => o.textContent);
+    const x = {id: uid(), type: 'text', title: 'T', text: 'a\\n\\nb', actions: {0: [{a: 'slt', l1: 'From a slide', l2: '', secs: 0}, {a: 'sscr', scr: 'standby'}]}}; svc().items.push(x); svc().ltCues = [{id: uid(), on: 'item', itemId: x.id, after: 1, time: '', to: 'stream', l1: 'Timed one', l2: '', secs: 30}];
+    goLive(x.id, 0); ${W(300)} res.act = [live.sg.lt.l1, live.sg.screen]; ${W(2300)} res.timed = live.sg.lt.l1; streamBlack(true); rememberLive(); res.id = x.id; save(); return res;`);
+  for (const k of ['lt', 'speakers', 'ref', 'brand', 'screens', 'timed', 'show', 'presets']) ok(r[k], 'tab ' + k);
+  eq(r.sp, [['Ana Cruz', 'Worship']], 'the speaker'); eq(r.pre, ['One moment', false, false], 'the preset brought it back'); ok(r.stage, 'the preview is taken down with the window'); ok(r.box.some(x => /Ana Cruz/.test(x)), 'in the Livestream box');
+  const cp = await page.run(`const s = svc(), n = db.services.length, c = copyPlan(s), f = await buildScheduleFile(s); const conf = window.confirm; window.confirm = () => false; await openScheduleFile(new Blob([f.zip])); window.confirm = conf; const o = svc(), out = {copy: c.ltCues.map(q => [q.l1, c.items.some(i => i.id === q.itemId), s.items.some(i => i.id === q.itemId)]), file: (o.ltCues || []).map(q => [q.l1, o.items.some(i => i.id === q.itemId)]), other: o.id !== s.id};
+    db.services = db.services.filter(x => x.id !== o.id); db.currentServiceId = s.id; save(); renderAll(); document.querySelector('#modal').classList.remove('open'); return out;`);
+  eq(cp, {copy: [['Timed one', true, false]], file: [['Timed one', true]], other: true}, 'timed lower thirds go along with a copied schedule and a schedule file');
+  eq(r.act, ['From a slide', 'standby'], 'slide actions'); eq(r.timed, 'Timed one', 'timed lower third'); eq(page.errors.slice(errs), [], 'no errors');
+  await page.run(`${W(600)} Storage.prototype.setItem = () => {}; return 1;`);   // as in a crash: nothing says it was closed
+  await reloadMain(); await sleep(800); eq(await page.run(`return [!!sgNow().black, sgNow().screen, livePayload().sg.black];`), [true, 'standby', true], 'after a restart that wasn’t a normal close the stream is still covered');
+  eq(await page.run(`return [DB_DAMAGED, svc().items.some(i => i.id === '${r.id}'), svc().ltCues.length, db.sgSpeakers.length, db.sgPresets.length, Object.keys(localStorage).filter(k => /damaged/.test(k)).length];`), ['', true, 1, 1, 1, 0], 'and the library was read as it was');
+  await page.run(`const x = document.querySelector('#modal.open [data-x]'); if (x) x.click(); live.sg = null; delete svc().ltCues; svc().items = svc().items.filter(i => i.id !== '${r.id}'); db.sgPresets = []; db.sgSpeakers = []; db.settings.sg = sgClean(null); clearAll(); save(); rememberLive(); broadcast(); return 1;`);
+});
+
+test('full-service OBS page 1.41: pictures and videos reach the OBS Browser Source, only while they are live, never under privacy or with another key', async () => {
+  const ids = await page.run(`await importStock(); live.cams = {}; live.privacy = false; live.outputOff = false; db.settings.sg = sgClean(null); const add = it => { const x = {id: uid(), ...it}; svc().items.push(x); return x.id; }, p = db.media.find(m => m.type === 'image'), v = db.media.find(m => m.type === 'video');
+    const i = await host.remoteInfo(); return {p: p.id, v: v.id, pi: add({type: 'media', mediaId: p.id}), vi: add({type: 'media', mediaId: v.id}), key: i.obsKey, on: i.obs, api: i.apiKey};`);
+  ok(ids.on, 'the OBS page is on'); const at = (id, key = ids.key, h = {}) => fetch(`http://127.0.0.1:${WEB}/obs/media/${id}?key=${key}`, { headers: h });
+  await inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); globalThis.__obs = new BrowserWindow({ width: 960, height: 540, show: true, webPreferences: { sandbox: true } }); globalThis.__obs.loadURL('http://127.0.0.1:${WEB}/obs?key=${ids.key}'); return 1; })()`);
+  const ob = await connect(u => u.includes('/obs?key=')); try {
+    await page.run(`goLive('${ids.pi}', 0); return 1;`); await sleep(1500); let s = await ob.run(SG_LOOK); ok(/transparent/.test(s.bg) || !s.bg, 'words only: see-through ' + s.bg);
+    eq((await at(ids.p)).status, 404, 'no media for the words-only page');
+    await page.run(`db.settings.sg.obsFull = true; broadcast(); return 1;`); await sleep(2000); s = await ob.run(`const b = document.querySelector('.layer.bg').lastElementChild; return b ? b.outerHTML.slice(0, 300) : '';`); ok(s.includes('/obs/media/' + ids.p), 'the picture ' + s);
+    const g = await at(ids.p); eq([g.status, /^image\//.test(g.headers.get('content-type'))], [200, true], 'served'); eq((await at(ids.p, ids.api)).status, 401, 'another key'); eq((await at(ids.v)).status, 404, 'a video that isn’t live');
+    await page.run(`goLive('${ids.vi}', 0); return 1;`); await sleep(3500); const v1 = await ob.run(`const v = document.querySelector('.layer.bg video'); return v && [v.src.includes('/obs/media/'), v.muted, v.paused, v.currentTime > 0.3, v.error && v.error.code];`); eq(v1, [true, true, false, true, null], 'the video plays, silently');
+    await page.run(`document.querySelector('#vbPlay').click(); return 1;`); await sleep(900); eq(await ob.run(`return document.querySelector('.layer.bg video').paused;`), true, 'pause reaches OBS'); await page.run(`document.querySelector('#vbPlay').click(); return 1;`);
+    const rg = await at(ids.v, ids.key, { Range: 'bytes=0-99' }); eq([rg.status, (await rg.arrayBuffer()).byteLength], [206, 100], 'a part of the video');
+    await page.run(`privCfg().text = 'Private moment'; privacySet(true); return 1;`); await sleep(1500); s = await ob.run(SG_LOOK); eq(s.words, 'Private moment', 'privacy on the OBS page'); eq((await at(ids.v)).status, 404, 'no media under privacy'); eq((await at(ids.p)).status, 404, 'none at all');
+    const sent = await ob.run(`return JSON.stringify([...document.querySelectorAll('video, img')].map(x => x.src));`); ok(!sent.includes(ids.v), 'the video is gone from the page ' + sent);
+    await page.run(`privacySet(false); streamScreen('technical'); return 1;`); await sleep(1200); s = await ob.run(SG_LOOK); ok(/technical difficulties/.test(s.words), 'a livestream screen on the OBS page'); eq(ob.errors, [], 'no errors on the page');
+  } finally { ob.close(); await inMain(`(() => { globalThis.__obs.destroy(); return 1; })()`);
+    await page.run(`streamScreen(''); privacySet(false); clearAll(); db.settings.sg = sgClean(null); svc().items = svc().items.filter(i => !['${ids.pi}', '${ids.vi}'].includes(i.id)); save(); broadcast(); return 1;`); }
+});
+
+test('OBS 1.41: scenes by kind of item, Preview and Take, status, and a lost or hung OBS is found again with the scene that was wanted', async () => {
+  const P = OBS_PORT; let obs = await startMockObs(P); const conn = n => `for (let i = 0; i < ${n} && !OBSC.ok; i++) await new Promise(r => setTimeout(r, 100));`;
+  try {
+    const r = await page.run(`localStorage.setItem('sanctuary-obs-pw', 'test-password'); live.sg = null; const c = panelCfg(); c.hidden = c.hidden.filter(x => x !== 'strm'); applyPanels();
+      db.settings.obs = obsClean({on: true, url: 'ws://127.0.0.1:${P}', rules: {other: 'Main', clear: 'Pre-service', type: {text: 'Video'}}}); save(); obsConnect(); ${conn(40)}
+      const song = svc().items.find(i => i.type === 'song'), x = {id: uid(), type: 'text', title: 'T', text: 'hello'}; svc().items.push(x); goLive(song.id, 0); ${W(300)} goLive(x.id, 0); ${W(300)} clearAll(); ${W(300)}
+      const strip = [...document.querySelectorAll('#stObs [data-osc]')].map(b => b.textContent + (b.classList.contains('pgm') ? '*' : '')); document.querySelector('#soSt').click(); ${W(500)}
+      [...document.querySelectorAll('#stObs [data-osc]')].find(b => b.textContent === 'Main').click(); ${W(400)} const pv = [OBSC.last, OBSC.preview]; document.querySelector('#soTk').click(); ${W(500)} const tk = [OBSC.last, OBSC.preview];
+      db.settings.obs.auto = 'preview'; goLive(x.id, 0); ${W(400)} const au = [OBSC.last, OBSC.preview]; db.settings.obs.auto = ''; obsStudio(false); ${W(400)} return {strip, pv, tk, au, song: song.id, x: x.id};`);
+    eq(obs.switched.slice(0, 3), ['Main', 'Video', 'Pre-service'], 'by kind'); eq(r.strip, ['Pre-service*', 'Main', 'Video'], 'the scenes in the box, the one on Program marked'); eq(r.pv, ['Pre-service', 'Main'], 'waits on Preview'); eq(r.tk, ['Main', 'Pre-service'], 'Take'); eq(r.au, ['Main', 'Video'], 'an automatic rule goes to Preview when asked to');
+    obs.choose('Video'); obs.stream(true); await sleep(5600); const h = await page.run(`return [OBSC.last, streamHealth().obs];`); eq(h[0], 'Video', 'a scene chosen in OBS is seen'); ok(h[1].lvl === 'ok' && /streaming/.test(h[1].t), 'streaming ' + JSON.stringify(h[1]));
+    obs.close(); await sleep(1200); const lost = await page.run(`goLive('${r.song}', 0); ${W(200)} return [OBSC.ok, streamHealth().obs.lvl, document.querySelector('#stHealth').textContent];`); eq(lost.slice(0, 2), [false, 'bad'], 'lost'); ok(/OBS:/.test(lost[2]), lost[2]);
+    obs = await startMockObs(P, 'test-password'); await page.run(`${conn(200)} ${W(600)} return OBSC.ok;`, 30000).then(v => ok(v, 'connected again by itself')); eq(obs.switched, ['Main'], 'the scene that was wanted meanwhile');
+    obs.mute(true); const hung = await page.run(`for (let i = 0; i < 250 && OBSC.ok; i++) await new Promise(r => setTimeout(r, 100)); return OBSC.ok;`, 40000); eq(hung, false, 'an OBS that stops answering counts as lost'); obs.mute(false);
+    await page.run(`${conn(250)} return OBSC.ok;`, 40000).then(v => ok(v, 'and is found again'));
+    await page.run(`svc().items = svc().items.filter(i => i.id !== '${r.x}'); clearAll(); return 1;`);
+  } finally { obs.close(); await page.run(`db.settings.obs = obsClean({on: false}); localStorage.removeItem('sanctuary-obs-pw'); save(); obsConnect(); return 1;`); }
+});
+
+test('OBS 1.41: the setup guide finds OBS, connects, adds the Browser Source, sets scenes; wrong password and missing scenes are said; saved sets of scenes', async () => {
+  const obs = await startMockObs(OBS_PORT, 'right-one', { scenes: ['Camera'] });
+  try {
+    const r = await page.run(`const res = {}, q = s => document.querySelector('#modal ' + s), wait = async f => { for (let i = 0; i < 60 && !f(); i++) await new Promise(r => setTimeout(r, 100)); return !!f(); };
+      db.settings.sg = sgClean(null); db.settings.obs = obsClean({on: false, url: 'ws://127.0.0.1:${OBS_PORT}'}); save(); openObsWizard(); res.found = await wait(() => q('.pfsum.ok')); q('#wzN').click();
+      q('#wzW').value = 'wrong'; q('#wzC').click(); await wait(() => /password/i.test(q('#wzS').textContent)); res.wrong = [q('#wzS').textContent, q('#wzN').disabled]; q('#wzW').value = 'right-one'; q('#wzC').click(); res.conn = await wait(() => OBSC.ok && !q('#wzN').disabled); q('#wzN').click();
+      await wait(() => q('#wzAdd')); [...document.querySelectorAll('#modal [name=wzK]')].find(x => x.value === 'full').click(); q('#wzSc').value = 'Camera'; q('#wzAdd').click(); await wait(() => /Added|said/.test(q('#wzR').textContent)); res.add = q('#wzR').textContent; q('#wzAdd').click(); await wait(() => /Updated|said/.test(q('#wzR').textContent)); res.upd = q('#wzR').textContent; res.full = db.settings.sg.obsFull;
+      q('#wzN').click(); await wait(() => q('[data-w=video]')); q('[data-w=video]').value = 'Video'; q('[data-w=video]').dispatchEvent(new Event('change')); res.rule = db.settings.obs.rules.video; q('#wzN').click(); res.check = await wait(() => q('.pf li')); res.list = q('.pf') && q('.pf').textContent; q('#wzN').click();
+      openObsSetup(); q('[data-rule=other]').value = 'Gone scene'; q('#obPreS').click(); q('#obPreN').value = 'Funeral'; q('#obPreG').click(); res.pre = db.settings.obs.presets.map(p => [p.name, p.rules.other]); q('[data-x]').click(); res.miss = obsMissingScenes(); res.ready = (await streamReady()).filter(x => x.lvl === 'bad').map(x => x.text).join(' ');
+      res.pw = JSON.stringify(db).includes('right-one'); res.obsKey = (await host.remoteInfo()).obsKey; return res;`, 60000);
+    ok(r.found, 'found'); ok(/password/i.test(r.wrong[0]) && r.wrong[1], 'a wrong password is said ' + r.wrong[0]); ok(r.conn, 'connected'); ok(/Added/.test(r.add), r.add); ok(/Updated/.test(r.upd), r.upd); ok(r.full && r.check, 'full service chosen, check shown');
+    const inp = obs.inputs.get('SanctuaryCue'); eq([inp.kind, inp.settings.width, inp.settings.height, inp.settings.url], ['browser_source', 1920, 1080, `http://127.0.0.1:${WEB}/obs?key=${r.obsKey}`], 'the Browser Source'); eq(obs.items.get('Camera'), ['SanctuaryCue'], 'once, in the chosen scene'); eq(obs.switched, [], 'the guide switches nothing');
+    eq(r.rule, 'Video', 'rule'); eq(r.pre, [['Funeral', 'Gone scene']], 'saved set'); eq(r.miss, ['Gone scene'], 'missing scene'); ok(/Gone scene/.test(r.ready), 'named by the readiness list'); ok(!r.pw, 'the OBS password is not in the library');
+  } finally { obs.close(); await page.run(`document.querySelector('#modal').classList.remove('open'); db.settings.obs = obsClean({on: false}); db.settings.sg = sgClean(null); localStorage.removeItem('sanctuary-obs-pw'); save(); obsConnect(); return 1;`); }
 });
 
 test('closing the app saves a backup of the latest changes, and finishes a recording first', async () => {

@@ -76,7 +76,7 @@ function onAirCams(){
 function mixPayload(){
   const x = mixCfg(); if (!x.sources.length && !x.sink) return null;
   return {sources: x.sources.map(s => ({id: s.id, deviceId: s.deviceId, gain: +s.gain || 0, mute: !!s.mute, delay: +s.delay || 0, follow: s.follow || ''})),
-    master: {...x.master}, sink: x.sink || '', onAir: onAirCams(), muted: !!(live.privacy && privMuted())};
+    master: {...x.master}, sink: x.sink || '', onAir: onAirCams(), muted: !!(live.privacy && privMuted()) || sgMuted()};
 }
 function mixCmd(c){
   const x = mixCfg(), s = x.sources.find(v => v.id === c.id);

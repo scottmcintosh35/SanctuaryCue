@@ -16,6 +16,7 @@ const settings = require('./settings');
 const auth = require('./auth');
 const api = require('./control-api');
 const obs = require('./obs-server');
+const { obsLocal } = require('./obs-detect');
 const { HEADERS, send, hostOk, originOk, readBody } = require('./http-util');
 
 const ROOT = path.join(__dirname, '..');
@@ -61,7 +62,7 @@ function route(req, res) {
   const ip = req.socket.remoteAddress || '';
   const u = new URL(req.url, 'http://local');
   const p = u.pathname;
-  const scope = p === '/obs' || p === '/obs/events' ? 'obs' : p === '/api' || p.startsWith('/api/') ? 'api' : 'phone';
+  const scope = p === '/obs' || p === '/obs/events' || p.startsWith('/obs/media/') ? 'obs' : p === '/api' || p.startsWith('/api/') ? 'api' : 'phone';
   const on = scope === 'obs' ? C().obs : scope === 'api' ? C().api : C().enabled;
   if (!on) return send(res, 404, 'Switched off in SanctuaryCue');
   // Strict security: whatever the server is listening on, nothing from another computer is answered (1.35.3; the
@@ -89,6 +90,7 @@ function route(req, res) {
   if (scope === 'obs') {
     if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
     if (p === '/obs') return send(res, 200, obs.obsPage(), 'text/html; charset=utf-8');
+    if (p.startsWith('/obs/media/')) { let id = ''; try { id = decodeURIComponent(p.slice(11)); } catch {} return obs.media.serve(req, res, id).catch(e => { log('warn', 'obs media: ' + e.message); res.destroy(); }); }
     if (!obs.addClient(req, res, ip)) return send(res, 503, `Too many overlays (${obs.MAX_CLIENTS})`);
     return;
   }
@@ -188,6 +190,11 @@ function register() {
     return remoteInfo();
   });
   ipc.on('obs-live', 'main', (_e, s) => { if (typeof s === 'string') obs.setLive(s); });
+  ipc.handle('obs-media-piece', 'main', (_e, id, seq, type, bytes, last) => obs.media.piece(id, seq, type, bytes, last), false);
+  ipc.on('obs-media-forget', 'main', (_e, id) => obs.media.forget(id));
+  // is OBS on this computer set up for SanctuaryCue? Its own settings file says whether the WebSocket server is on and
+  // on which port. The password in that file is not read out of it, logged or passed on (1.41).
+  ipc.handle('obs-detect', 'main', () => obsLocal(process.env.APPDATA));
   ipc.handle('remote-newpin', 'main', () => { C().pin = auth.newPin(); save(); log('info', 'remote: new PIN'); return C().pin; });
   // The migration assistant's last step: old PIN addresses off and a new 6-digit PIN, in one go.
   ipc.handle('remote-retire-pin', 'main', () => { C().legacyPin = false; C().pin = auth.newPin(); legacyUse.obs = legacyUse.api = null; save(); log('info', 'remote: old PIN addresses turned off, new PIN'); return remoteInfo(); });

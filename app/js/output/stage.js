@@ -21,7 +21,7 @@ function refStyle(r, th, twoCols){
 function createStage(hostEl, mediaURL, opts = {}){
   const ytMode = opts.yt || 'thumb';   // 'play' (with sound) · 'mute' · 'thumb' (picture only, for previews)
   hostEl.classList.add('host');
-  hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer lt3"></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
+  hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer lt3"></div><div class="layer sg"><div class="sgslot"></div><div class="sgslot"></div></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
   const stage = hostEl.firstElementChild, L = n => stage.querySelector(':scope > .layer.' + n);   // its own layers only (a layout can hold a small stage of its own)
   let W = 1920, aspect = '16:9';
   const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
@@ -85,6 +85,7 @@ function createStage(hostEl, mediaURL, opts = {}){
     let fs = size; b.style.fontSize = fs+'px';
     while ((b.offsetHeight > avail || b.scrollWidth > b.clientWidth + 2) && fs > 18) { fs -= fs > 120 ? 6 : 3; b.style.fontSize = fs+'px'; }
   }
+  const sgAnim = {ref: 'fade', brand: 'fade'};
   let camNow = null, renderGen = 0, lastLtAnim = 'slide';   // the camera background the latest render asked for
   async function bgEl(bg){
     if (!bg || bg.kind === 'none') return null;
@@ -191,7 +192,21 @@ function createStage(hostEl, mediaURL, opts = {}){
           const a = document.createElement('div'); a.className = 'l1'; a.textContent = lt.l1 || ''; const b = document.createElement('div'); b.className = 'l2'; b.textContent = lt.l2 || '';
           if (lt.l1) el.appendChild(a); if (lt.l2) el.appendChild(b); }
         const an = (lt && lt.style && lt.style.anim) || (S.lt && S.lt.style && S.lt.style.anim) || lastLtAnim;   // the way it comes in, and goes out
-        lastLtAnim = an; swap(L('lt3'), el, an === 'cut' || !dur ? 0 : 550, an === 'fade' ? '' : an); }
+        const lms = S.ltMs ?? (dur ? 550 : 0);   // 1.41: the livestream's graphics have a time of their own
+        lastLtAnim = an; swap(L('lt3'), el, an === 'cut' ? 0 : lms, an === 'fade' ? '' : an); }
+      // 1.41: the livestream's own graphics: the Scripture reference and the church's branding
+      const g = S.sgDraw || null, slots = L('sg').children;
+      const rf = g && g.ref && g.ref.l1 ? g.ref : null, rfKey = rf ? JSON.stringify([rf.l1, rf.l2, rf.pos, rf.style]) : '';
+      if ((keys.sgRef || '') !== rfKey) { keys.sgRef = rfKey; let el = null;
+        if (rf) { const st = rf.style || {}; el = document.createElement('div'); el.className = 'sgref sg-' + (rf.pos || 'tl') + ' look-' + (st.look || 'band'); el.style.setProperty('--ltac', st.accent || '#d9a441'); el.style.setProperty('--ltbg', `rgba(12,16,24,${(st.dark ?? 85) / 100})`);
+          if (st.font) el.style.fontFamily = st.font; const a = document.createElement('b'); a.textContent = rf.l1; el.appendChild(a); if (rf.l2) { const b = document.createElement('span'); b.textContent = rf.l2; el.appendChild(b); } sgAnim.ref = rf.anim; }
+        swap(slots[0], el, sgAnim.ref === 'cut' ? 0 : g ? g.ms ?? 550 : 550, sgAnim.ref === 'fade' ? '' : sgAnim.ref); }
+      const br = g && g.brand ? g.brand : null, brKey = br ? JSON.stringify(br) : '';
+      if ((keys.sgBrand || '') !== brKey) { keys.sgBrand = brKey; let el = null;
+        if (br) { const u = br.mediaId ? await mediaURL(br.mediaId) : null; if (gen !== renderGen && keys.sgBrand !== brKey) return;
+          el = document.createElement('div'); el.className = 'sgbrand sg-' + (br.pos || 'tr'); const w = document.createElement('div'); w.className = 'sgb' + (br.loop ? ' lp-' + br.loop : ''); w.style.setProperty('--k', (br.size || 100) / 100); w.style.setProperty('--op', (br.op || 100) / 100);
+          if (u) { const i = document.createElement('img'); i.src = u; i.alt = ''; w.appendChild(i); } if (br.text) { const t = document.createElement('span'); t.textContent = br.text; w.appendChild(t); } el.appendChild(w); sgAnim.brand = br.anim; }
+        swap(slots[1], el, sgAnim.brand === 'cut' ? 0 : g ? g.ms ?? 550 : 550, sgAnim.brand === 'fade' ? '' : sgAnim.brand); }
       const msgKey = S.message || '';
       if (keys.msg !== msgKey) { keys.msg = msgKey; let el = null; if (msgKey) { el = document.createElement('div'); el.className='lower'; el.textContent = msgKey; } swap(L('msg'), el, dur ? 350 : 0); }
       const bug = S.bug || {}; const bugKey = bug.show ? (bug.mediaId||'') + '|' + (bug.text||'') : 'x';

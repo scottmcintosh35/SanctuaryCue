@@ -170,6 +170,7 @@ function buildControl(){
           <div class="row" style="margin-top:6px"><button id="tmGo" class="grow">Start / Pause</button><button id="tmReset">Reset</button>
             <input id="tmTo" type="time" title="Count down to a time of day"><button id="tmToBtn">To time</button></div>
         </div>
+        ${streamBoxHTML()}
         <div class="box" data-panel="cam"><h3><span>Live cameras</span><button class="sm" id="camLay" title="Picture in picture, side by side, camera over the slides">▦</button><button class="sm" id="camProd" title="Preview and Program, Take with a transition, health of each camera">🎬 Production</button><button class="sm" id="camSetup" title="Add cameras, frame them and save framing presets">⚙ Cameras…</button></h3><div id="camStream" class="row camstream"></div><div id="camBox"></div></div>
         <button id="panelsBtn" title="Show, hide and reorder these boxes">⚙ Arrange boxes</button>
       </aside>
@@ -285,7 +286,7 @@ function buildControl(){
     if (!db.settings.msgTemplates.includes(t)) db.settings.msgTemplates.push(t); save(); renderTemplates(); toast('Template saved'); };
   $('#msgShow').onclick = () => showMessage($('#msgIn').value.trim(), +$('#msgDur').value);
   $('#msgHide').onclick = () => showMessage('', 0);
-  wireLowerThird();
+  wireLowerThird(); wireStreamBox();
   $('#msgIn').onkeydown = e => { if (e.key === 'Enter') $('#msgShow').click(); };
   $('#smShow').onclick = () => { live.stageMsg = $('#smIn').value.trim(); broadcast(); };
   $('#smHide').onclick = () => { live.stageMsg = ''; $('#smIn').value=''; broadcast(); };
@@ -317,7 +318,7 @@ function buildControl(){
     host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onDisplaysChanged?.(m => toast('🖥 Displays changed: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
     if (host.stockList && !db.settings.stockDone) setTimeout(() => importStock(false), 800);
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
-  if (restorePrivacy()) { broadcast(); renderCamBox(); renderStreamState(); }
+  if ([restorePrivacy(), restoreStreamCover()].some(Boolean)) { broadcast(); renderCamBox(); renderStreamState(); renderStreamBox(); }
   setTimeout(offerRecovery, 900);
   // a quiet check of the library at start-up: ids used twice, things pointing at what isn't there (in the log and Diagnostics)
   setTimeout(() => { try { const r = libraryIntegrity(db); if (r.count && host && host.log) host.log('warn', `library check: ${r.count} thing${r.count === 1 ? '' : 's'} don't add up (${Object.entries(r.kinds).map(([k, n]) => `${n} ${k}`).join(', ')}): ${r.list.slice(0, 3).join('; ')}`); } catch {} }, 3000);

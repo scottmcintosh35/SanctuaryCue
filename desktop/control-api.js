@@ -29,6 +29,10 @@ const COMMANDS = {
   camBlack: { perm: 'production', params: { on: bool } }, camFreeze: { perm: 'production', params: { on: bool } }, camPrevious: { perm: 'production' },
   camPreset: { perm: 'production', params: { cam: ref, preset: ref } },
   camScene: { perm: 'production', params: { n: ref, scene: ref, go: bool } },
+  // the livestream's own graphics, black and screens, and OBS (1.41)
+  slt: { perm: 'production', params: { n: int(1, 1000), l1: text(120), text: text(120), l2: text(160), secs: SECS } }, sltHide: { perm: 'production' },
+  streamBlack: { perm: 'production', params: { on: bool } }, streamScreen: { perm: 'production', params: { name: text(20), on: bool } }, streamBrand: { perm: 'production', params: { on: bool } }, streamRef: { perm: 'production', params: { on: bool } },
+  obsScene: { perm: 'production', params: { name: text(200) } }, obsPreview: { perm: 'production', params: { name: text(200) } }, obsTake: { perm: 'production' },
   privacy: { perm: 'privacy', params: { on: bool } },
   recStart: { perm: 'record' }, recStop: { perm: 'record' },
 };

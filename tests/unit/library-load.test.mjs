@@ -1,0 +1,31 @@
+// The library is read while the scripts are still loading (core/data.js). Whatever migrate() needs must already be
+// there: if not, a library that has that part is taken for a damaged one and the app starts empty (caught in 1.41
+// before it was released). So: the scripts, in the order of index.html, up to data.js, with a library that has everything.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const app = f => fs.readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8');
+export function loadLibrary(stored, upTo = 'js/core/data.js') {
+  const order = [...app('index.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), store = new Map(stored ? [['sanctuary-db', JSON.stringify(stored)]] : []);
+  const any = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : any, set: () => true, apply: () => any, construct: () => any });
+  const ctx = vm.createContext({ structuredClone, console, URL, URLSearchParams, TextEncoder, TextDecoder, Blob, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, performance, crypto, indexedDB: any, navigator: any, addEventListener() {}, matchMedia: () => any,
+    localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }, location: { search: '', hash: '', href: 'file:///index.html', protocol: 'file:', origin: 'null' },
+    document: any, BroadcastChannel: class { postMessage() {} }, ResizeObserver: any, MutationObserver: any, Element: class {}, HTMLElement: class {}, HTMLInputElement: class {}, HTMLMediaElement: class {}, Node: class {}, Image: class {}, Audio: class {}, FontFace: class {} });
+  ctx.window = ctx; ctx.self = ctx;
+  for (const f of order.slice(0, order.indexOf(upTo) + 1)) vm.runInContext(app(f), ctx, { filename: f });
+  return { ...JSON.parse(vm.runInContext('JSON.stringify({db, damaged: DB_DAMAGED})', ctx)), keys: [...store.keys()] };
+}
+const id = 'svc00001', full = () => ({ songs: [{ id: 's1', title: 'My song', sections: [], lines: '' }], currentServiceId: id, themes: [{ id: 'classic', name: 'Mine' }],
+  services: [{ id, name: 'Kept', items: [{ id: 'i1', type: 'song', songId: 's1' }], ltCues: [{ id: 'c1', on: 'item', itemId: 'i1', after: 3, l1: 'Sam' }] }],
+  settings: { themesV2: true, obs: { on: true, url: 'ws://127.0.0.1:4455', rules: { video: 'V', other: 'M', clear: '' } }, streamFull: true, mix: { sources: [{ id: 'm1', deviceId: 'x', label: 'Desk', name: 'Desk', gain: 1 }], master: { gain: 1 } }, screens: {} } });
+
+test('a library with everything in it is read, not taken for damaged', () => {
+  const r = loadLibrary(full()); assert.equal(r.damaged, ''); assert.deepEqual(r.keys.filter(k => /damaged/.test(k)), []); assert.equal(r.db.services[0].name, 'Kept');
+  assert.deepEqual(r.db.settings.obs.rules, { video: 'V', other: 'M', clear: '' }); assert.equal(r.db.services[0].ltCues.length, 1); assert.equal(r.db.settings.mix.sources[0].label, 'Desk'); assert.ok(r.db.settings.sg.screens.standby);
+  assert.ok(!r.db.settings.panels?.hidden?.includes('strm'), 'the Livestream box shows for a church that streams');
+});
+test('reading what was read changes nothing; a new library starts clean', () => {
+  const a = loadLibrary(full()).db, b = loadLibrary(a); assert.equal(b.damaged, ''); assert.deepEqual(b.db, a);
+  const f = loadLibrary(null); assert.equal(f.damaged, ''); assert.ok(f.db.settings.panels.hidden.includes('strm')); assert.equal(f.db.songs.length > 0, true);
+});

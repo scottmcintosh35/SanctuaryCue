@@ -51,7 +51,7 @@ function libraryProblems(d){
   listProblems(out, d, 'services', {required: true, need: {id: 'id', name: 'text?', items: 'list'}});
   if (Array.isArray(d.services)) d.services.forEach((s, i) => { if (isObj(s) && Array.isArray(s.items)) s.items.forEach((it, j) => {
     if (out.length < 8 && (!isObj(it) || !isIdStr(it.id) || typeof it.type !== 'string')) out.push(`services[${i}].items[${j}] is not a schedule item`); }); });
-  for (const k of ['themes', 'media', 'audio', 'presentations', 'bibles', 'youtube', 'designs', 'cameras', 'layouts', 'scenes', 'svcTemplates']) listProblems(out, d, k, {need: {id: 'id'}});
+  for (const k of ['themes', 'media', 'audio', 'presentations', 'bibles', 'youtube', 'designs', 'cameras', 'layouts', 'scenes', 'svcTemplates', 'sgSpeakers', 'sgPresets']) listProblems(out, d, k, {need: {id: 'id'}});
   listProblems(out, d, 'screenLayouts', {max: 1000, need: {id: 'id', name: 'text?', elements: 'list'}});   // 1.38
   if (d.ccliLog !== undefined && !Array.isArray(d.ccliLog)) out.push('ccliLog is not a list');
   if (d.settings !== undefined && !isObj(d.settings)) out.push('settings is not a set of settings');
@@ -98,6 +98,9 @@ function libraryIntegrity(d, extra = {}){
   if (isObj(st.screens)) for (const [r, sc] of Object.entries(st.screens)) if (isObj(sc)) theme(sc.themeId, `the ${r} screen`);
   for (const o of arr('outputs')) if (isObj(o)) theme(o.themeId, `the output “${String(o.name || '').slice(0, 40)}”`);
   if (st.logoMediaId && !media.has(st.logoMediaId)) add('media', 'the logo screen uses a picture that isn\'t in Media');
+  // 1.41: the livestream's branding and screens
+  if (isObj(st.sg)) for (const [x, where] of [[st.sg.brand, 'the livestream\'s church branding'], ...Object.entries(isObj(st.sg.screens) ? st.sg.screens : {}).map(([k, x]) => [x, `the livestream screen “${k.slice(0, 20)}”`])])
+    if (isObj(x) && typeof x.mediaId === 'string' && x.mediaId && !media.has(x.mediaId)) add('media', `${where} uses a picture or video that isn't in Media`);
   // 1.38: pictures and videos a screen layout uses
   for (const l of arr('screenLayouts')) { const miss = (Array.isArray(l.elements) ? l.elements : []).filter(e => isObj(e) && (e.type === 'image' || e.type === 'video') && isObj(e.bind) && e.bind.mediaId && !media.has(e.bind.mediaId)).length;
     if (miss) add('media', `the screen layout “${String(l.name || '').slice(0, 40)}” uses ${miss} picture${miss === 1 ? '' : 's'} or video${miss === 1 ? '' : 's'} that aren't in Media`); }

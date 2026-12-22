@@ -313,6 +313,8 @@ async function mediaUses(id){
   if (db.settings.logoMediaId === id) out.push('the logo screen');
   if (B.logoMediaId === id) out.push('the brand kit’s logo');
   if (has(db.settings.privacy)) out.push('the stream’s privacy screen');
+  { const G = db.settings.sg || {}; if (G.brand && G.brand.mediaId === id) out.push('the livestream’s church branding'); for (const [k, n] of SG_SCREENS) if (has((G.screens || {})[k])) out.push(`the livestream screen “${n}”`);
+    for (const p of db.sgPresets || []) if (has(p)) out.push(`the livestream preset “${p.name}”`); }   // 1.41
   if (P.fallback && P.fallback.media === id) out.push('the standby picture for cameras');
   for (const t of db.themes) if (has(t)) out.push(`the theme “${t.name}”`);
   for (const p of db.presentations) if (p.kind !== 'visual' && has(p)) out.push(`the presentation “${p.title}”`);

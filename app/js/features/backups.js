@@ -220,14 +220,14 @@ function rememberLive(){
   clearTimeout(rememberLive._t); rememberLive._t = setTimeout(() => { try {
     localStorage.setItem(RECOVER_KEY, JSON.stringify({clean: false, t: Date.now(), svcId: svc().id, itemId: live.itemId, index: live.index, slideId: (live.slides[live.index] || {}).id || '',
       bg: live.bg, deckPrev: live.deckPrev, clearText: live.clearText, clearBg: live.clearBg, black: live.black, logo: live.logo, outputOff: live.outputOff,
-      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock}));
+      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock, sg: live.sg ? {black: live.sg.black, screen: live.sg.screen, screenAt: live.sg.screenAt} : null}));
     if (host && host.flushStorage) host.flushStorage(); } catch {} }, 300);
 }
 // only the console's own close is a clean close: a screen or the Stream window closing must not mark it so (1.35.2)
 if (VIEW === 'control') window.addEventListener('beforeunload', () => { try { const r = JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); if (r) { r.clean = true; localStorage.setItem(RECOVER_KEY, JSON.stringify(r)); if (host && host.flushStorage) host.flushStorage(); } } catch {} });
 // While privacy is on, what is remembered is kept fresh (1.36): the 6 hours below count from the last change, so a
 // stream kept private with nothing changing for hours (an overnight vigil) would otherwise come back unprotected.
-function keepRecoveryFresh(){ if (live.privacy || live.privacyLock) rememberLive(); }
+function keepRecoveryFresh(){ if (live.privacy || live.privacyLock || (live.sg && (live.sg.black || live.sg.screen))) rememberLive(); }
 if (VIEW === 'control') setInterval(keepRecoveryFresh, 10 * 60e3);
 // Stream privacy never drops by surprise: after a crash it comes back on, and a locked privacy comes back locked after
 // any restart or reload within 6 hours (a clean close and reopen included).

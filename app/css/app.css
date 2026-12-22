@@ -526,3 +526,27 @@ body.pdcompact .pdtbar,body.pdcompact .pdtbar input{height:64px}body.pdcompact .
 .dmpv.conf{aspect-ratio:auto;min-height:90px;padding:10px;font-size:13px;background:#0b0c0e}
 .dmpv.conf .c{font-size:16px;color:#fff}
 .dmpv.conf .n{color:var(--dim);margin-top:6px}
+/* ---- 1.41: the livestream's own graphics (stream-graphics.js) ---- */
+.layer.sg{pointer-events:none}.layer.sg>.sgslot{position:absolute;inset:0}.sgslot>*{position:absolute}
+.sgref{display:flex;align-items:baseline;gap:22px;padding:16px 34px 18px 28px;background:var(--ltbg);border-left:10px solid var(--ltac);border-radius:6px;color:#fff;font-family:"Segoe UI",Arial,sans-serif;font-size:46px;white-space:nowrap;box-shadow:0 6px 30px rgba(0,0,0,.4)}
+.sgref b{font-weight:700}.sgref span{font-size:.72em;color:var(--ltac)}
+.sgref.look-minimal,.sgref.look-tag{background:none;border:none;box-shadow:none;padding:0;text-shadow:0 3px 14px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8)}.sgref.look-minimal b{border-bottom:6px solid var(--ltac)}
+.sgref.look-tag b{background:var(--ltac);color:#111;padding:8px 24px;border-radius:6px;text-shadow:none}.sgref.look-glass{background:rgba(255,255,255,.16);backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,.3);border-radius:20px}
+.sg-tl{left:70px;top:60px}.sg-tr{right:70px;top:60px}.sg-bl{left:70px;bottom:60px}.sg-br{right:70px;bottom:60px}
+.stage.hastick .sg-bl,.stage.hastick .sg-br{bottom:150px}
+.sgbrand .sgb{display:flex;flex-direction:column;align-items:center;gap:8px;opacity:var(--op);position:relative}.sgb img{max-height:calc(120px*var(--k));max-width:calc(420px*var(--k));display:block}
+.sgb span{font:600 calc(40px*var(--k))/1.1 "Segoe UI",Arial,sans-serif;color:#fff;text-shadow:0 2px 8px #000}
+.sgb.lp-pulse{animation:sgPulse 5s ease-in-out infinite}.sgb.lp-float{animation:sgFloat 7s ease-in-out infinite}.sgb.lp-shine{animation:sgShine 9s ease-in-out infinite}
+@keyframes sgPulse{50%{transform:scale(1.05)}}@keyframes sgFloat{50%{transform:translateY(-8px)}}@keyframes sgShine{0%,86%,100%{filter:none}93%{filter:brightness(1.6) drop-shadow(0 0 14px rgba(255,255,255,.6))}}
+/* the Livestream box and its windows */
+.sthealth{font-size:12px;line-height:1.5}.sth::before{content:"● ";color:var(--dim)}.sth.ok::before{color:#5fd37a}.sth.warn::before{color:#e8a33d}.sth.bad::before{color:#ff6b6b}.sth.bad{color:#ffb3b3}
+.stscr{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px}#stBlack.on{animation:none;font-weight:700}
+.obscn{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;max-height:120px;overflow:auto}.obscn .pgm{background:#8e2b2b;border-color:#d94848;color:#fff}.obscn .pvw{outline:2px solid #3fa66b;outline-offset:-1px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line);padding-bottom:8px}.tabs button[aria-selected=true],.tabs button.pick{background:var(--acc);color:#1a1206;border-color:var(--acc)}.tabs.small{border:0;padding:0;margin-bottom:6px}
+.sgwin{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,42%);gap:18px}.sgwin input:not([type=checkbox]):not([type=radio]):not([style*=width]),.sgwin select:not([style*=width]),.sgwin textarea{width:100%}.sgwin .row input.grow,.sgwin .row select{width:auto;min-width:0}.sgwin fieldset{border:0;padding:0;margin:0}.sgwin fieldset:disabled{opacity:.5}
+.sgpv .host{position:relative;width:100%;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000}.sglist{max-height:44vh;overflow:auto}.sglist>.row{margin-bottom:5px;flex-wrap:nowrap}.sgcue{border:1px solid var(--line);border-radius:6px;padding:6px;margin-bottom:6px}.sgcue .row+.row{margin-top:5px}
+@media(max-width:900px){.sgwin{grid-template-columns:1fr}}
+.steps{display:flex;gap:6px;list-style:none;padding:0;margin:4px 0 14px;counter-reset:s}.steps li{flex:1;counter-increment:s;font-size:12px;color:var(--dim);border-top:3px solid var(--line);padding-top:5px}.steps li::before{content:counter(s) ". "}.steps .now{border-color:var(--acc);color:var(--text);font-weight:600}.steps .done{border-color:var(--ok)}
+.chk.big{align-items:flex-start;gap:8px;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+#modal .grid2 input:not([type=checkbox]):not([type=color]):not([style*=width]),#modal .grid2 select,#modal .grid3 input[data-rule],#modal .grid3 input[list]{width:100%}
+#modal .grid3>div{min-width:0}

@@ -4,6 +4,26 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.41.0: The livestream's own graphics, and OBS (part of 1.46.0; not released on its own)
+
+**New**
+- **Livestream box.** *Stream black*, standby, technical-difficulties, before- and after-service screens, speaker
+  names, the Scripture reference and church branding, on the livestream only. The room's screens never change with it.
+  Order: Privacy, then Stream black, then a livestream screen, then the service. After a crash the livestream is
+  still covered.
+- **Livestream graphics…** Lower-third look of its own, list of speakers, branding that can move gently, timed lower
+  thirds (after an item starts, or at a time of day), what the livestream leaves out (alerts, ticker, the room's lower
+  thirds), speed of the graphics, and presets for the whole setup. Slide actions and control links for all of it.
+- **OBS step by step.** Finds OBS on this computer, connects, adds the Browser Source to a scene for you, and checks it.
+- **Full service in the OBS Browser Source**, with pictures and videos (silent). The web server gives out only what the
+  livestream shows at that moment, to the OBS key only, and nothing at all while Privacy is on.
+- **OBS scenes** for each kind of schedule item, saved sets of scenes, Preview and Program with Take, OBS's streaming
+  state, and recovery when OBS closes or hangs: the scene that should be on is chosen when it is back.
+- **Is the livestream ready?** goes through picture, sound, OBS, missing scenes and internet.
+
+**Fixed**
+- Showing the same slide again after Clear left OBS on its “cleared” scene.
+
 ## 1.40.0: The full service on the livestream (22 December 2026)
 
 One new choice for the Stream window. Libraries, settings, layouts, presentations and backups from 1.39.2 (and

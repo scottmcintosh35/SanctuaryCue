@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const ctx = vm.createContext({ structuredClone, ASPECTS: { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3 }, layUsesSlide: () => false });
 const src = f => fs.readFileSync(new URL('../../app/js/' + f, import.meta.url), 'utf8');
-vm.runInContext(src('output/outputs.js') + '\n' + src('output/receivers.js') + `
+vm.runInContext(src('output/outputs.js') + '\n' + src('output/stream-graphics.js') + '\n' + src('output/receivers.js') + `
 ;globalThis.O = {OUT_BUILTIN, OUT_PRESETS, OUT_MAX, outNormalize, outFromPreset, outDuplicate, outDelete, outClean, outRender, outSensitive, outUniqueName, outAspectOk, screenState, outPublicLive, outPrivatePayload, sameVideo, outScrub, OUT_MAX_DEPTH, slCovered, slLayoutState, slLayoutFor, slUnderLayout};`, ctx);
 const O = ctx.O;
 const plain = v => JSON.parse(JSON.stringify(v));

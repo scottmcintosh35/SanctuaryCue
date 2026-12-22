@@ -126,6 +126,11 @@ function migrate(d){
     if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
+  // 1.41: the livestream's graphics, speakers, timed lower thirds, output presets, and the OBS rules, checked
+  { const st = d.settings; st.sg = sgClean(st.sg); d.sgSpeakers = sgCleanSpeakers(d.sgSpeakers); d.sgPresets = sgCleanPresets(d.sgPresets);
+    if (st.obs !== undefined) { const o = obsClean(st.obs); if (o) st.obs = o; else delete st.obs; }
+    for (const s of d.services) if (s && s.ltCues !== undefined) { s.ltCues = ltCuesClean(s.ltCues); if (!s.ltCues.length) delete s.ltCues; }
+    if (!st.sgBoxV1) { st.sgBoxV1 = true; if (!(st.obs && st.obs.on) && !st.streamFull) { const p = st.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('strm')) p.hidden.push('strm'); } } }   // the Livestream box starts hidden for churches that don't stream
   d.outputs = outNormalize(d.outputs);   // 1.37: the four screens as built-in outputs, and the church's own outputs, checked
   // 1.38: the church's screen layouts, checked (an unusable one is dropped, not guessed at); a built-in screen's layout
   // is its layoutId ('' = drawn as before)

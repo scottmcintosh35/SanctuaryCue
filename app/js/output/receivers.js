@@ -49,15 +49,23 @@ function listen(fn){
 // it as before; Output off is black, not the key colour. A camera, camera layout or fade to black chosen for the
 // Stream window still wins and is drawn as before. The OBS page and livestream outputs don't have it.
 function streamFull(L){ const c = L.cams && L.cams.stream; return !!(L.stream && L.stream.full) && !(c && (c.dev || c.layout || c.black)); }
-function screenState(L, variant, oc){
+// 1.41: screenBase() makes the picture; for a livestream picture sgApply() (stream-graphics.js) then adds the livestream's own
+// graphics, or covers it with the livestream-only black or a livestream screen. Privacy is decided first and is never covered.
+function screenState(L, variant, oc){ return sgApply(screenBase(L, variant, oc), L, variant, oc); }
+function screenBase(L, variant, oc){
   const custom = variant === 'custom';
   if (custom && !oc) return {transition: 0, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}};
   const obs = variant === 'obs', stream = variant === 'stream' || obs || (custom && oc.kind === 'stream'), alt = variant === 'alt' || (custom && !stream);
-  // stream privacy: the livestream shows the privacy screen (the OBS page shows nothing); the room's screens carry on
-  if (L.privacy && stream) return obs ? {transition: L.transition, bg: {kind: 'color', color: 'transparent'}, slide: null, timer: {showOnOutput: false}, logo: {}, bug: {}}
+  // stream privacy: the livestream shows the privacy screen (the see-through OBS page shows nothing, the full-service one the
+  // privacy screen too, or it would uncover what lies under it in OBS); the room's screens carry on
+  if (L.privacy && stream) return obs && !L.obsFull ? {transition: L.transition, bg: {kind: 'color', color: 'transparent'}, slide: null, timer: {showOnOutput: false}, logo: {}, bug: {}}
     : {aspect: (custom && oc.aspect) || '16:9', transition: L.transition, bg: L.privacy.bg, clearBg: false, slide: {text: L.privacy.text}, theme: L.privacy.theme, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
   if (variant === 'stream' && L.stream.full && L.outputOff) return {transition: L.transition, aspect: L.aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}};
   if (variant === 'stream' && streamFull(L)) return {...L, notes: null, stageMsg: '', vid: {...L.vid, muted: true}};
+  // 1.41: the OBS Browser Source can show the full service too (L.obsFull). A camera on the livestream can't be opened
+  // inside OBS: then the page is see-through with the words, over the camera OBS itself has.
+  if (obs && L.obsFull && !L.camOn) return L.outputOff ? {transition: L.transition, aspect: L.aspect, black: true, clearText: true, clearBg: true, timer: {showOnOutput: false}, logo: {}, bug: {}, vid: {muted: true}}
+    : {...L, notes: null, stageMsg: '', vid: {...L.vid, muted: true}};
   let S = L; const ly = custom ? oc.layers || {} : null;
   const a = custom ? {showBg: ly.bg !== false, showAlerts: ly.alerts !== false, showLogo: ly.logo !== false, showTimer: ly.timer !== false} : (S.screens && S.screens.alt) || {};
   const own = custom ? oc.own : S.altOwn, altTheme = custom ? oc.theme : S.altTheme;
@@ -119,6 +127,8 @@ function runOutputById(id){
   document.body.className = 'out'; document.title = 'SanctuaryCue — Output';
   bc && bc.addEventListener('message', firstMsg); rsend({type: 'hello'});
 }
+// The OBS page's pictures and videos (1.41): from SanctuaryCue's own small web server, which gives only what the livestream shows now.
+const obsMediaURL = id => { const k = new URLSearchParams(location.search).get('key'); return Promise.resolve(id && k ? `/obs/media/${encodeURIComponent(id)}?key=${encodeURIComponent(k)}` : null); };
 function runOutput(variant, outId = '', copy = false, firstLive = null){
   const custom = variant === 'custom';
   const obs = variant === 'obs', stream = variant === 'stream' || obs, alt = variant === 'alt';
@@ -129,7 +139,7 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
   const hintText = full => { const t = !stream || custom ? 'Double-click (or press F) for full screen' : full ? 'Full service — capture this window in OBS / vMix as it is (no green to key out)' : 'Stream overlay — capture this window in OBS / vMix and chroma-key the green'; if (hint.textContent !== t) hint.textContent = t; };
   hintText(false);
   document.body.appendChild(hint); setTimeout(() => hint.style.opacity = 0, 5000);
-  const m = obs ? {mediaURL: () => Promise.resolve(null), onMedia(){}, forget(){}} : receiverMedia();
+  const m = obs ? {mediaURL: obsMediaURL, onMedia(){}, forget(){}} : receiverMedia();
   let ytLast = 0, ytLastState;   // only the main Output plays YouTube sound and reports progress
   const onYt = variant === 'main' && !copy ? info => { const now = Date.now();
     if (info.playerState === ytLastState && !info.error && now - ytLast < 900) return; ytLast = now; ytLastState = info.playerState;
@@ -138,7 +148,7 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
   // 1.38: a screen layout chosen for this output (L.lays, published versions only). The Stream window and the OBS
   // page have none. Privacy Lock removes it (its cameras and videos are let go); Black and Output off hide it, also on
   // an output showing its own item (1.38.1: the global Black covers every audience layout, as documented).
-  let lv = null;
+  let lv = null, obsVid = {paused: false, n: null};
   const layId = variant === 'main' ? 'main' : alt ? 'alt' : custom ? outId : '';
   const onMsg = d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
@@ -148,6 +158,8 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     // Alternate or own output's own item, nor an output theme's own background video
     if (d.type === 'vid') return followsLive ? st.vid(d.cmd, d.val) : undefined;
     if (d.type !== 'live') return;
+    if (obs) { const v = d.live.vid || {}, sk = v.seek || null;   // 1.41: pause, play and jumps reach the full-service page in the live state itself
+      setTimeout(() => { if (v.paused !== obsVid.paused) st.vid(v.paused ? 'pause' : 'play'); if (sk && sk.n !== obsVid.n) st.vid('seek', sk.t); obsVid = {paused: !!v.paused, n: sk && sk.n}; }, 0); }
     const oc = custom ? (d.live.outs && d.live.outs[outId]) || null : null;
     if (custom) {   // the church's own output: its name in the title; changed into a confidence monitor, it starts again as one
       if (oc && oc.kind === 'confidence') return location.reload();
@@ -160,7 +172,7 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here
     SND.recSize = d.live.recSize || '1080';   // the Output can be recorded too (picture only)   // the stream's sound mix plays and records here
     const lay = layId ? slLayoutFor(d.live, layId) : null, isStream = stream || !!(custom && oc && oc.kind === 'stream');
-    if (lay && isStream && d.live.privacy) { if (lv) { lv.destroy(); lv = null; } return st.render(S); }   // Privacy Lock wins over every element
+    if (lay && isStream && (d.live.privacy || sgCovers(d.live))) { if (lv) { lv.destroy(); lv = null; } return st.render(S); }   // Privacy Lock wins over every element; so do the livestream's black and its screens (1.41)
     if (!lay) { if (lv) { lv.destroy(); lv = null; } return st.render(S); }
     const covered = slCovered(S, d.live, isStream);
     st.render(covered ? (isStream ? S : {...S, black: true}) : slUnderLayout(S, lay, isStream));

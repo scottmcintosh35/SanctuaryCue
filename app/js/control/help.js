@@ -317,24 +317,34 @@ const HELP = [
   <p>The <b>Mevo Start setup guide</b> (link in the Cameras window) covers USB webcam mode, NDI over Wi-Fi or Ethernet, and troubleshooting.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
-   <li>Click <b>Stream Overlay</b> and tick <b>Send the words to OBS as a Browser Source</b>.</li>
+   <li>Click <b>Stream Overlay</b> and tick <b>Give OBS a Browser Source</b>. Or let SanctuaryCue do all of this: <b>Stream Overlay → Connect OBS step by step…</b> finds OBS, connects, adds the source to a scene for you, and checks it.</li>
    <li>In OBS: <b>Sources → ＋ → Browser</b>. Paste the address SanctuaryCue shows as the <b>URL</b> (<b>Copy</b> copies it), and set <b>Width 1920</b> and <b>Height 1080</b>.</li>
    <li>Put the browser source above your camera. The words appear over the picture with nothing to key out.</li></ol>
   <ul><li>The words use the <b>Stream overlay theme</b> in ⚙ Settings (the free <i>Lower Third</i> theme by default). Clear, black and Output OFF clear the overlay too.</li>
    <li>OBS on another computer works too: use the address with this computer's network number, and allow SanctuaryCue through the Windows firewall on <b>Private networks</b>.</li>
    <li>The address carries its own key (not the phone remote's PIN). <b>New key</b> in Stream Overlay makes a new address; paste it into OBS.</li>
-   <li>Only the words travel to OBS: no sermon notes, pictures or videos.</li></ul>
+   <li>With <b>Words and graphics</b> only those travel to OBS. With <b>Full service</b> the page shows everything the room sees, with pictures and videos (silent). Speaker and sermon notes never go to OBS. While <b>Privacy</b> is on, the full page shows the privacy screen, and no picture or video can be fetched.</li>
+   <li>A camera SanctuaryCue puts on the livestream can't be opened inside OBS: the full page is then see-through over OBS's own camera.</li></ul>
   <h4>The whole service on the stream</h4><ol>
    <li>Click <b>Stream Overlay</b> and choose <b>Full service</b>. SanctuaryCue remembers it.</li>
    <li>Click <b>Open the Stream window</b>, and capture that window in OBS (<b>Sources → ＋ → Window Capture</b>). There is no green to key out.</li></ol>
   <ul><li>It shows what the room sees: backgrounds, pictures, videos, designed slides, the logo, alerts and lower thirds. <b>Privacy</b> covers it, and Output OFF makes it black.</li>
    <li>Videos are silent in this window: take their sound from the computer or the soundboard.</li>
-   <li>A camera chosen for the <b>Stream window</b> is shown instead, with the words over it. The Browser Source above stays words only.</li></ul>
+   <li>A camera chosen for the <b>Stream window</b> is shown instead, with the words over it.</li></ul>
+  <h4>Graphics and safety for the livestream only</h4><p>The <b>Livestream</b> box on the right (hidden until you use OBS or the full service: <b>Stream Overlay → Show the Livestream box</b>). The room's screens never change with it.</p><ul>
+   <li><b>■ Stream black</b> makes the livestream black at once, and silent. <b>Standby</b>, <b>Technical difficulties</b>, <b>Before the service</b> and <b>After the service</b> are full screens with your own words, picture and countdown. They stay on, whatever you show in the room, until you take them off. After a crash they are still on.</li>
+   <li><b>Speaker</b>: shows a name and title on the livestream only. <b>🎨 Graphics…</b> keeps your list of speakers and sets the look, the Scripture reference, the church's branding (still, or gently moving), what the stream leaves out (alerts, the ticker, the room's lower thirds), and how fast graphics come and go.</li>
+   <li><b>Timed</b> (in Graphics…): a lower third a few seconds after an item starts, or at a time of day. For one exact slide use its <b>⚡</b> actions.</li>
+   <li><b>Presets</b> (in Graphics…) keep the whole setup of the livestream under a name.</li>
+   <li><b>✓ Ready?</b> goes through picture, sound, OBS and internet. The lines at the top of the box say how they are doing now. SanctuaryCue can't see what arrives at YouTube or Facebook: watch it on a phone.</li>
+   <li>What wins: <b>Privacy</b>, then <b>Stream black</b>, then a livestream screen, then the service.</li></ul>
   <h4>Green-screen window</h4><ul><li>For vMix and other programs: <b>Stream Overlay → Words only → Open the green-screen window</b>, capture the window and key out the green.</li></ul>
   <h4>Switching OBS scenes</h4><ul>
    <li>In OBS (version 28 or later): <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, and copy the password from <b>Show Connect Info</b>.</li>
    <li>In SanctuaryCue: <b>Stream Overlay → Set up OBS scene switching…</b>, tick <b>Connect to OBS</b>, paste the password and click <b>Connect now</b>. It shows <i>Connected</i> and your scenes.</li>
-   <li>Choose a scene for <b>when a video goes live</b>, <b>when anything else goes live</b> and <b>when the screens are cleared</b>. Leave a box empty to leave OBS alone.</li>
+   <li>Choose a scene for <b>when a video goes live</b>, <b>when anything else goes live</b> and <b>when the screens are cleared</b>. Leave a box empty to leave OBS alone. <b>A scene for each kind of item</b> goes further (songs, Scripture, videos…), and <b>★ Save as…</b> keeps sets of scenes, for example for Sunday and for a funeral.</li>
+   <li>The <b>Livestream</b> box shows OBS's scenes: click one to switch. With <b>Preview and Program</b> (OBS's studio mode) it waits on Preview until you click <b>Take</b>.</li>
+   <li>If OBS closes or hangs, SanctuaryCue says so, keeps trying, and then switches to the scene that should be on.</li>
    <li>Any slide can switch to its own scene with a slide action (<b>⚡</b>): see <a href="#" data-help="actions">Slide actions</a>.</li></ul>`],
  ['actions', 'Slide actions (⚡)', `<h3>Slide actions (⚡)</h3>
   <p>A slide can do things by itself when it goes live. Point at a slide in the middle and click <b>⚡</b> in its corner (it stays lit, with a number, once the slide has actions).</p><ul>

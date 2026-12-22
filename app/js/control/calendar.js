@@ -14,7 +14,10 @@ function svcGroups(){
   return {upcoming: up, past, undated};
 }
 // A copy of a schedule's items with fresh ids (headers, notes and timings included).
-const copyItems = items => structuredClone(items || []).map(it => ({...it, id: uid()}));
+const copyItems = (items, ids) => structuredClone(items || []).map(it => { const id = uid(); if (ids) ids.set(it.id, id); return {...it, id}; });
+// …and with what hangs on those items: the timed lower thirds (1.41)
+function copyPlan(from){ const ids = new Map(), items = copyItems(from && from.items, ids), cues = structuredClone((from && from.ltCues) || []).map(c => ({...c, id: uid(), ...(c.itemId ? {itemId: ids.get(c.itemId) || ''} : {})})).filter(c => c.on === 'clock' || c.itemId);
+  return {items, ...(cues.length ? {ltCues: cues} : {})}; }
 function deleteSchedule(id){
   const s = db.services.find(x => x.id === id); if (!s) return;
   if (db.services.length < 2) return toast('Keep at least one schedule');
@@ -39,7 +42,7 @@ function openNewSchedule(date, fromId){
     m => { const src = (m.querySelector('[name=nsSrc]:checked') || {}).value || ''; const id = src === 'other' ? 's:' + $('#nsOther', m).value : src;
       const from = id.startsWith('s:') ? db.services.find(s => s.id === id.slice(2)) : id.startsWith('t:') ? db.svcTemplates.find(t => t.id === id.slice(2)) : null;
       const name = $('#nsN', m).value.trim() || (from ? from.name : 'Service'); const d = $('#nsD', m).value;
-      const s = {id: uid(), name, items: from ? copyItems(from.items) : [], ...(d ? {date: d} : {}), ...(from && from.start ? {start: from.start} : {})};
+      const s = {id: uid(), name, ...copyPlan(from), ...(d ? {date: d} : {}), ...(from && from.start ? {start: from.start} : {})};
       db.services.push(s); db.currentServiceId = s.id; ui.selItemId = null; save(); renderAll(); preflightBadge();
       toast(`New schedule “${name}”${from ? ` with ${s.items.length} item${s.items.length === 1 ? '' : 's'}` : ''}`); }, 'Create');
   const nameFor = () => { const v = (m.querySelector('[name=nsSrc]:checked') || {}).value || ''; const id = v === 'other' ? 's:' + $('#nsOther', m).value : v;
@@ -85,7 +88,7 @@ function openCalendar(){
     $('#calSaveT', m).onclick = async () => { const s = svc(); const n = await ask('Template name', s.name.replace(/\s*[-–,]?\s*\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}.*$/i, '') || s.name); if (!n) return openCalendar();
       const old = db.svcTemplates.find(t => t.name.toLowerCase() === n.toLowerCase());
       if (old && !confirm(`Replace the template “${old.name}” with this schedule?`)) return openCalendar();
-      if (old) old.items = copyItems(s.items); else db.svcTemplates.push({id: uid(), name: n, items: copyItems(s.items)});
+      if (old) { delete old.ltCues; Object.assign(old, copyPlan(s)); } else db.svcTemplates.push({id: uid(), name: n, ...copyPlan(s)});
       save(); toast(`Saved the template “${n}”`); openCalendar(); };
     $('#calNew', m).onclick = () => openNewSchedule();
   };

@@ -65,7 +65,7 @@ function runProduction(){
     const P = L.prod.st, k = target(), c = camOf(P.preview);
     pg.render({...screenState(L, k), transition: 0});
     const cams = {...L.cams, [k]: c ? routeOf(c) : null};
-    pv.render({...screenState({...L, cams, black: false, privacy: null}, k), transition: 0});   // Preview shows the next shot, also during privacy
+    pv.render({...screenState({...L, cams, black: false, privacy: null, sg: L.sg ? {...L.sg, black: false, screen: null} : null}, k), transition: 0});   // Preview shows the next shot, also during privacy
   }
   function presets(el, id, on){
     const c = camOf(id); if (!c) { el.innerHTML = ''; return; }

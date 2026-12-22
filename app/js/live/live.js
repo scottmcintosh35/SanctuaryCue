@@ -1,12 +1,12 @@
 "use strict";
 /* --- live output plumbing --- */
 const outWins = new Set();
-function send(msg){ try { bc && bc.postMessage(msg); } catch {} for (const w of outWins) { if (w.closed) outWins.delete(w); else try { w.postMessage(msg, '*'); } catch {} } }
+function send(msg){ if (msg.type === 'forget' && host && host.obsMediaForget) host.obsMediaForget(String(msg.id)); try { bc && bc.postMessage(msg); } catch {} for (const w of outWins) { if (w.closed) outWins.delete(w); else try { w.postMessage(msg, '*'); } catch {} } }
 function vidPayload(){ const b = live.bg;
   if (!b || b.kind !== 'video') { live.vid = null; return null; }
   const k = JSON.stringify(b); if (!live.vid || live.vid.k !== k) live.vid = {k, muted: !b.audio, paused: false};
-  return {muted: live.vid.muted, paused: live.vid.paused, vol: db.settings.videoVol ?? 1}; }
-const vidCmd = (cmd, val) => { send({type: 'vid', cmd, val}); return previewStage && previewStage.vid(cmd, val); };
+  return {muted: live.vid.muted, paused: live.vid.paused, vol: db.settings.videoVol ?? 1, ...(live.vid.seek ? {seek: live.vid.seek} : {})}; }
+const vidCmd = (cmd, val) => { if (live.vid && cmd === 'seek') live.vid.seek = {n: (live.vid.seek ? live.vid.seek.n : 0) + 1, t: +val || 0}; if (cmd !== 'get') setTimeout(() => pushObs()); send({type: 'vid', cmd, val}); return previewStage && previewStage.vid(cmd, val); };
 const fmtVT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function renderVidBar(){
   const bar = $('#vidBar'); if (!bar) return;
@@ -48,7 +48,7 @@ function livePayload(){
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
     stream: {full: db.settings.streamFull === true, key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), privacy: privacyPayload(), recSize: recSizeCfg(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null,
-    pk: (live.itemId || '') + ':' + live.index, lays: slLivePayload()};   // 1.38: the published screen layouts the outputs use
+    sg: sgPayload(), pk: (live.itemId || '') + ':' + live.index, lays: slLivePayload()};   // 1.38: the published screen layouts the outputs use
 }
 /* --- 1.37.1: what every screen is sent, and what only the confidence monitors are sent ---
    The live state goes to every screen (BroadcastChannel, and postMessage to the windows the console opened) without
@@ -79,10 +79,32 @@ function pushObs(p){
   if (!OBS_ON || !host || !host.obsLive || VIEW !== 'control') return;
   // from the public payload (1.37.1): before, the live slide's PowerPoint speaker notes travelled with it to the OBS page
   p = outPublicLive(p || livePayload());
-  const s = JSON.stringify({outputOff: p.outputOff, black: p.black, clearText: p.clearText, slide: p.slide ? {...p.slide, media: undefined, foot: ''} : null, theme: p.theme,
-    transition: p.transition, message: p.message, lt: p.lt, timer: {showOnOutput: false}, stream: p.stream, logo: {}, bug: {}, privacy: p.privacy ? {} : null});
+  const s = JSON.stringify(obsPayload(p));
   if (s !== obsLast) { obsLast = s; host.obsLive(s); }
 }
+// 1.41: what the OBS page is sent. Words only (as before), or the full service with its pictures and videos, which the
+// page then gets from SanctuaryCue's web server. While privacy is on it is sent nothing of the service at all.
+function obsPayload(p){
+  // Its picture from Media stays away: the web server gives out no media at all while privacy is on.
+  if (p.privacy) return {privacy: p.sg && p.sg.obsFull ? {text: p.privacy.text, theme: p.privacy.theme, bg: p.privacy.bg && p.privacy.bg.kind === 'color' ? p.privacy.bg : {kind: 'color', color: '#10131a'}} : {}, obsFull: !!(p.sg && p.sg.obsFull), stream: {key: p.stream.key}, transition: p.transition, timer: {showOnOutput: false}, logo: {}, bug: {}};
+  const cam = p.cams && p.cams.stream, camOn = !!(cam && (cam.dev || cam.layout || cam.black)), full = !!(p.sg && p.sg.obsFull);
+  const slide = p.slide ? {...p.slide, media: undefined, ...(full && !camOn ? {} : {foot: '', vis: undefined})} : null;
+  const r = {outputOff: p.outputOff, black: p.black, clearText: p.clearText, slide, theme: p.theme, transition: p.transition, trMode: p.trMode, message: p.message, ticker: full || (p.sg && p.sg.obsTicker) ? p.ticker : null, lt: p.lt,
+    timer: {showOnOutput: false}, stream: {key: p.stream.key, theme: p.stream.theme}, logo: {}, bug: {}, privacy: null, sg: p.sg, obsFull: full, camOn};
+  return full && !camOn ? {...r, aspect: p.aspect, bg: p.bg, clearBg: p.clearBg, vid: p.vid, logo: p.logo, bug: p.bug, timer: p.timer} : r;
+}
+// The web server asks for a picture or video the OBS page shows: sent in pieces, one at a time, so a big video never
+// sits in memory whole. It stops when the server no longer wants it (privacy, or something else is on).
+const OBS_PIECE = 4 * 1048576, obsSending = new Set();
+async function obsSendMedia(id){
+  if (obsSending.has(id)) return; obsSending.add(id);
+  try { const b = await idb.get(id), type = b && b.type || (mediaItem(id) || {}).mime || '';
+    if (!b || !b.size) return void await host.obsMediaPiece(id, 0, '', new Uint8Array(0), true);
+    for (let at = 0, n = 0; at < b.size; at += OBS_PIECE, n++) if (!await host.obsMediaPiece(id, n, type, new Uint8Array(await b.slice(at, at + OBS_PIECE).arrayBuffer()), at + OBS_PIECE >= b.size)) return; }
+  catch (e) { host.log?.('warn', 'a picture or video could not be sent to OBS: ' + (e && e.message || e)); }
+  finally { obsSending.delete(id); }
+}
+if (VIEW === 'control' && host && host.onObsMediaNeed) host.onObsMediaNeed(id => obsSendMedia(String(id)));
 const opMediaCache = {};
 async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return opMediaCache[id]; const b = await idb.get(id); return b ? (opMediaCache[id] = URL.createObjectURL(b)) : null; }
 function onReceiverMsg(d){
@@ -98,7 +120,7 @@ function onReceiverMsg(d){
 
 /* --- going live --- */
 function goLive(itemId, index, o = {}){   // o.noAuto: no slide timer (1.39: a visual deck that went back to its first slide at the end)
-  const it = findItem(itemId); if (!it) return; const wasAt = live.itemId + ':' + live.index;
+  const it = findItem(itemId); if (!it) return; const wasAt = live.itemId + ':' + live.index, cleared = !!live.cleared;
   if (it.type === 'audio') { playAudio(it.audioId, {restart: true, loop: !!it.loop}); ui.selItemId = it.id; renderService(); renderSlides(); return; }
   const slides = slidesFor(it); if (!slides.length) return;
   index = Math.max(0, Math.min(index, slides.length - 1));
@@ -106,7 +128,7 @@ function goLive(itemId, index, o = {}){   // o.noAuto: no slide timer (1.39: a v
   if (pdOpen()) setTimeout(pdStateLine);   // 1.39: the designer says whether its presentation is on the screens
   if (live.itemId !== itemId) { live.itemSince = Date.now(); planStart(itemId); armStop(it); if (live.ticker && live.ticker.auto && live.itemId && live.ticker.itemId !== itemId) live.ticker = null; }
   live.itemId = itemId; live.slides = slides; live.index = index; live.pdStale = null;
-  live.clearText = false; live.black = false; live.logo = false;
+  live.clearText = false; live.black = false; live.logo = false; live.cleared = false;
   const sl = slides[index];
   if (sl.cd) { live.cdEnd = sl.cd.mode === 'time' ? cdTarget(sl.cd) : Date.now() + sl.cd.mins * 60000; live.cdItem = itemId; live.cdDone = false; }
   // a PowerPoint slide picture is the slide itself, not a background: leaving the deck brings back what was behind it
@@ -124,6 +146,7 @@ function goLive(itemId, index, o = {}){   // o.noAuto: no slide timer (1.39: a v
   document.querySelector('.slide.live')?.scrollIntoView({block:'nearest', behavior:'smooth'});
   if (o.noAuto) { clearTimeout(autoT); autoT = null; live.autoEnd = 0; } else scheduleAuto(it, index);
   if (wasAt !== itemId + ':' + index) { const ran = runSlideActions(it, index); if (!ran.obs) obsAuto(it, sl); }
+  else if (cleared) obsAuto(it, sl);   // 1.41: the same slide again after Clear: OBS leaves its “cleared” scene too
 }
 /* Slide timing: items set to advance automatically keep going while they are live. */
 let autoT = null;
@@ -182,7 +205,7 @@ function handleKey(e){
 }
 function toggle(key){ live[key] = !live[key]; broadcast(); }
 function toggleOutput(){ live.outputOff = !live.outputOff; broadcast(); toast(live.outputOff ? 'Output OFF: the audience screens show black. You can keep preparing slides.' : 'Output ON'); }
-function clearAll(){ live.clearText = true; live.clearBg = true; live.message = ''; clearTimeout(ltTimer); live.lt = null; live.logo = false; live.black = false; $('#msgIn') && ($('#msgIn').value = ''); broadcast(); obsAuto(null); }
+function clearAll(){ live.cleared = true; live.clearText = true; live.clearBg = true; live.message = ''; clearTimeout(ltTimer); live.lt = null; live.logo = false; live.black = false; $('#msgIn') && ($('#msgIn').value = ''); broadcast(); obsAuto(null); }
 function setTransition(ms){ db.settings.transition = ms; save(); renderRightState(); }
 
 /* --- CCLI usage log --- */
