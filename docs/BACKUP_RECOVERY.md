@@ -8,6 +8,7 @@ How SanctuaryCue keeps the library safe, what is in a backup folder, and what to
 | What | Where | Notes |
 |---|---|---|
 | Songs, schedules, presentations, themes, settings | the app's page storage (`localStorage`, key `sanctuary-db`) | written whole on every change, so a stop half way leaves the previous library |
+| The slides of designed presentations: published, draft, last 10 versions | their own storage (IndexedDB `sanctuary-decks`) | the library has only their names; a backup's library file has the published slides and the draft, not the earlier versions |
 | Pictures, videos, audio, imported Bibles | the app's media storage (IndexedDB `sanctuary`) | |
 | Phone remote PIN and keys, FFmpeg path | `remote.json` in the app's data folder | PIN and keys encrypted by Windows when it can (see REMOTE_SECURITY.md) |
 | Network camera passwords | `netcam-secrets.json` in the app's data folder | only stored encrypted; never in the library or a backup |
@@ -20,7 +21,8 @@ SanctuaryCue Backup/
   library-2026-12-14.json                 the library on that day (replaced through the day)
   library-2026-12-14.json.sha256          its SHA-256 (since 1.35)
   library-2026-12-14.manifest.json        since 1.35.2: written last; the library's hash and every file it needs
-  library-2026-12-14-kept-101500.json     an earlier backup of that day, kept because the library shrank a lot
+  library-2026-12-14-kept-101500.json     an earlier backup of that day, kept because the library shrank a lot, or
+                                          (1.39.2) because it has a designed presentation the next one couldn't read
   before-restore-2026-12-14-1015.json     the library as it was just before a restore
   checksums.json                          since 1.35.2: hash and size of each file in media/ and bibles/;
                                           since 1.35.3 also its time, when it was last hashed, and files found damaged
@@ -73,6 +75,24 @@ The last 14 days are kept (Backups → Keep); kept-, before-restore- files are n
 Automatic backups don't run while the stored library could not be read at start-up (it would be nearly empty); a
 manual backup then asks first.
 
+## Designed presentations in a backup (1.39.2)
+
+Every designed presentation in the library must be in the backup with its published slides, whole. If its record can't
+be read, or is missing or damaged, SanctuaryCue uses the copy in memory (what the screens show), then the copy kept
+with its versions, and writes the record again. If there is none, or if it can't be known whether there is a draft:
+
+- everything else is still backed up, but the backup is **not complete**: the message, the status line, the Sunday
+  check and Diagnostics say so and name the presentation, the restore list says "N presentations not complete", and
+  it is tried again (every hour, and when closing);
+- the manifest lists them in `problems`, so the health is *incomplete*;
+- if today's earlier backup has the presentation, that one is kept as `-kept-<time>`.
+
+Backups made with 1.39.0 and 1.39.1 left such a presentation out **without saying so**. Restoring one names what isn't in it.
+
+Since 1.39.2 a backup also has PowerPoint slides' pictures, and pictures used only by a designed presentation or its
+draft. **Earlier versions never backed up PowerPoint slide pictures**: the first backup with 1.39.2 is larger, and
+restoring an older backup on another computer leaves PowerPoint slides without their pictures.
+
 ## How healthy is a backup? (1.35.3)
 
 A committed manifest (one that matches its library) means the backup *finished*; it doesn't mean every file is still
@@ -82,7 +102,7 @@ there and sound. Each backup is described separately for its library and its fil
 |---|---|
 | healthy | finished; the library and every picture, video, audio file and Bible it needs are there and match their hashes (checked before a restore) |
 | complete | in the restore list: finished, with nothing known to be missing or damaged (the list doesn't hash every file; a restore and the full check do) |
-| incomplete | finished, but files are missing (they couldn't be found to back up, or have gone since): ⚠ N files missing |
+| incomplete | finished, but files are missing (they couldn't be found to back up, or have gone since): ⚠ N files missing; or designed presentations could not be read (1.39.2): ⚠ N presentations not complete |
 | damaged | the library, or files it needs, don't match their hashes: ⚠ N damaged files (or ⚠ damaged for the library) |
 | interrupted | the library is newer than its manifest: the backup stopped before finishing (only possible with backups from 1.35.2) |
 | unverified | no manifest (a backup from before 1.35.2), or one that can't be used: only the library's checksum is known |
@@ -126,8 +146,23 @@ Backups → pick a backup → SanctuaryCue checks before anything changes:
 - **Older backups:** the library's `.sha256` if there is one (`damaged` is refused, `none` means a backup from before
   1.35), and missing files are named.
 - The library is also checked for things that don't add up (duplicate ids, schedule items pointing at missing songs).
-- The library as it is now is saved as `before-restore-…` first; if that fails you are asked. Ctrl+Z also undoes a
-  restore until SanctuaryCue is closed.
+- Every designed presentation's slides are checked (1.39.2): those missing or damaged in the backup are named, with what
+  will happen (left out, or kept as they are on this computer).
+- The library as it is now is saved as `before-restore-…` first; if that fails, or isn't all of it, you are asked.
+
+**All or nothing (1.39.2).** Files are added first (nothing here is overwritten), then all the slides are written in one
+step, then the library. If any of it fails, the added files are removed, the library and slides are as they were, and
+the message says *The backup was not restored*. "Backup restored" is only said when every designed presentation is
+back; otherwise *Not everything was restored* names each one. If SanctuaryCue or the computer stops half way, the next
+start puts the slides from before back, to go with the library.
+
+**Undoing a restore.** Until SanctuaryCue is closed, Ctrl+Z brings back the library *and* the designed presentations
+(published and draft) from before the restore, and Ctrl+Y goes forward again. If the slides can't be put back, the undo
+doesn't happen and says so. After closing, or if undo has too many changes to go back through (10 to 40 steps, fewer
+with a big library), restore **Before a restore** from the list of backups: it has the same library, published slides and drafts.
+
+The same goes for **Import** of a library file that replaces everything. **Export** files have the designed
+presentations' slides since 1.39.2 (before, only their names); pictures and other media are not in them.
 
 ## When things go wrong
 
@@ -138,6 +173,8 @@ Backups → pick a backup → SanctuaryCue checks before anything changes:
 | The library is getting big (over 7 MB) | Diagnostics → Library → Stored size; the Sunday check | Remove what isn't needed; the storage holds about 10 MB |
 | Media storage error (disk full) | The import says which file failed; Diagnostics → Library → Media storage | Free disk space and import it again |
 | Backup drive full, read-only, unplugged | "Backup failed: the backup drive is full" (or read-only, no permission, not there) | Free space or plug the drive in; today's earlier backup is untouched |
+| A designed presentation can't be read | "The backup is not complete", naming it | Open it in the designer (⋯ → Earlier versions), restore a backup that has it, or remove it; then back up |
+| A restore failed or was interrupted | "The backup was not restored", or a message at the next start | Nothing is lost: the library is as before. Free disk space and try again |
 | A backup file was changed or damaged | "This backup is damaged" when restoring | Pick an earlier backup |
 | Some files missing or damaged in a backup | Named before restoring; "⚠ N files missing / damaged" in the restore list | Restore anyway (those files will be missing) or pick another backup |
 | A file in the backup folder damaged (USB stick failing) | "N damaged files were repaired" after a backup, or the full check's report | Nothing, if it was repaired; if the stick keeps damaging files, replace it |
@@ -151,11 +188,14 @@ Backups → pick a backup → SanctuaryCue checks before anything changes:
   concurrent operations, low disk, manifests, partial copies, old formats, generations; since 1.35.3 same-size
   corruption and repair, the rolling check's budget, manifests never vouching for a damaged file, health, manifest and
   path validation, transaction steps and interruptions, the full check; since 1.36 replaced files (not called damaged
-  in older manifests), links and junctions never followed, the last full check kept.
+  in older manifests), links and junctions never followed, the last full check kept; since 1.39.2 backups without some
+  presentations. `presentations-model.test.mjs`: whole, missing and damaged slides.
 - End to end (`tests/e2e.mjs`): back up and restore; checks and refusals; the shrink guard and missing files; backup
   transactions (manifest, damaged media before restore, three backups at once, an unfinished backup, a full drive);
   1.35.3: bit rot repaired by the next backup, overlapping backups (only the newer commits), an abandoned backup, the
   full check from the Backups window, health in the restore list, an invalid manifest;
   library storage (storage full while saving, media storage errors, oversized imports).
+  1.39.2: presentations that can't be read, missing and damaged records, PowerPoint pictures, failed, partial and
+  interrupted restores, a library that doesn't fit, undo and redo across a restore, Export and Import.
 - Not automated: a real USB stick pulled out during a backup, a real full drive, OneDrive's own syncing. See the
   hardware checklist in RELEASE_CHECKLIST.md.

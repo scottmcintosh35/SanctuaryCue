@@ -5,7 +5,7 @@
 /* A .sancuepres file is a plain stored zip (zipStore, as schedule files): presentation.json (the published deck,
    its tags, the media it uses) and media/<id> for each picture or video. Only the published version is saved: a
    draft stays on this computer. Opening one adds a new presentation (never replaces one) and only the media that
-   is not here yet. Pictures and PDFs are drawn by the same renderer as the screens, then saved by the main process
+   is not here yet: a file with the id of a different one here gets a new id (planImportMedia). Pictures and PDFs are drawn by the same renderer as the screens, then saved by the main process
    from a hidden window with scripts off (desktop/files.js 'pd-render'). */
 const PD_FILE_FORMAT = 'sanctuarycue-presentation', PD_FILE_VERSION = 1;
 
@@ -39,24 +39,64 @@ async function pdExportFile(id){
 function pdFileProblems(m){
   if (!m || typeof m !== 'object' || m.format !== PD_FILE_FORMAT) return ['it is not a SanctuaryCue presentation file'];
   if (typeof m.version === 'number' && m.version > PD_FILE_VERSION) return ['it was saved by a newer version of SanctuaryCue'];
-  if (!m.deck || typeof m.deck !== 'object' || !Array.isArray(m.deck.slides) || !m.deck.slides.length || !pdClean(m.deck)) return ['the presentation in it could not be read'];
+  if (!m.deck || typeof m.deck !== 'object' || !Array.isArray(m.deck.slides) || !m.deck.slides.length || pdRecordProblem(m.deck)) return ['the presentation in it could not be read'];
   if (m.media !== undefined && !Array.isArray(m.media)) return ['its list of media is damaged'];
   return [];
 }
-async function pdImportFile(f){
+/* --- media in an imported file (.sancuepres, .sancue), against what is here (1.39.2) ---
+   Everything is read and checked first; nothing is written. The same id with the same contents: the file here is used.
+   The same id with other contents: the one here stays as it is, and the imported one gets a new id (or that of the same
+   picture already here), put in place of the old one everywhere in the import. */
+async function sameBlob(a, b){
+  if (!a || !b || a.size !== b.size) return false;
+  for (let i = 0; i < a.size; i += 4194304) { const [x, y] = (await Promise.all([a, b].map(z => z.slice(i, i + 4194304).arrayBuffer()))).map(z => new Uint8Array(z)); for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false; }
+  return true;
+}
+// Returns {put: [{id, blob}] to store, map: Map(id in the file → id here), renamed: Set(new ids), conflicts: [id in the file], have: Set(ids in the file)}
+async function planImportMedia(ents, re, types, want = () => true){
+  const plan = {put: [], map: new Map(), renamed: new Set(), conflicts: [], have: new Set()}; let pool = null;
+  for (const e of ents) { const id = (re.exec(e.name) || []).pop(); if (!id || !want(id) || plan.have.has(id)) continue; plan.have.add(id);
+    const bytes = await inflateEntry(e); if (crc32(bytes) !== e.crc) throw new Error(`the file is damaged (a picture, video or audio file in it, ${id}, is not whole); nothing was imported`);
+    const type = types && typeof types[id] === 'string' ? types[id] : '', blob = new Blob([bytes], {type}), here = await idb.get(id);
+    if (!here) { plan.put.push({id, blob}); continue; }
+    if (await sameBlob(here, blob)) continue;
+    plan.conflicts.push(id);
+    pool ||= [...new Set([...db.media.map(m => m.id), ...db.audio.map(a => a.id), ...mediaIdsIn(db.presentations), ...[...PD_PUB.values()].flatMap(pdMediaIds)])];
+    let same = ''; for (const x of pool) if (x !== id && await sameBlob(await idb.get(x), blob)) { same = x; break; }
+    const nid = same || uid() + uid().slice(0, 4); plan.map.set(id, nid); if (!same) { plan.put.push({id: nid, blob}); plan.renamed.add(nid); } }
+  return plan;
+}
+// The library's entries for them: those of the file that are not here yet, with their ids here.
+function planMediaItems(list, plan, here){
+  const out = [], seen = new Set(here.map(x => x.id)), names = new Set(here.map(x => x.name));
+  for (const x of Array.isArray(list) ? list : []) { if (!x || typeof x.id !== 'string' || !/^[\w-]+$/.test(x.id) || typeof x.name !== 'string') continue;
+    const id = plan.map.get(x.id) || x.id; if (seen.has(id)) continue; seen.add(id); const y = {...x, id};
+    if (id !== x.id) { delete y.designId; if (names.has(y.name)) y.name += ' (from the file)'; }   // another picture than the Studio design here makes
+    out.push(y); }
+  return out;
+}
+const planNotes = (plan, list) => plan.conflicts.map(id => { const x = (Array.isArray(list) ? list : []).find(y => y && y.id === id);
+  return `${x && typeof x.name === 'string' ? `“${x.name}”` : 'A slide picture'} in the file is not the same as the one with its number here: yours was kept, and the file’s was ${plan.renamed.has(plan.map.get(id)) ? 'added beside it' : 'already here'}`; });
+// notes: what the person should know is added to it, in words
+async function pdImportFile(f, notes = []){
+  await pdLoadAll(); await PD_TIDY;
   const ents = await unzipEntries(f instanceof Blob ? f : new Blob([f.bytes])), man0 = ents.find(e => e.name === 'presentation.json');
   if (!man0) throw new Error('not a SanctuaryCue presentation file');
   let m; try { m = cleanJSON(JSON.parse(new TextDecoder().decode(await inflateEntry(man0, IMPORT_MAX.json)))); }
   catch (e) { throw new Error(/more than/.test(e.message) ? e.message : 'not a SanctuaryCue presentation file'); }
   const probs = pdFileProblems(m); if (probs.length) throw new Error(probs.join('; '));
-  const deck = pdClean(m.deck), need = new Set(pdMediaIds(deck)), types = m.blobs && typeof m.blobs === 'object' ? m.blobs : {};
-  for (const e of ents) { const mm = /^media\/([\w-]+)$/.exec(e.name); if (!mm || !need.has(mm[1]) && !(m.media || []).some(x => x && x.id === mm[1])) continue;
-    if (await idb.get(mm[1])) continue;
-    await idb.put(mm[1], new Blob([await inflateEntry(e)], {type: typeof types[mm[1]] === 'string' ? types[mm[1]] : ''})); }
-  for (const x of m.media || []) if (x && typeof x.id === 'string' && typeof x.name === 'string' && !mediaItem(x.id) && await idb.get(x.id)) db.media.push(x);
+  const list = Array.isArray(m.media) ? m.media : [], src = pdClean(m.deck), need = new Set(pdMediaIds(src));
+  const plan = await planImportMedia(ents, /^media\/([\w-]+)$/, m.blobs, id => need.has(id) || list.some(x => x && x.id === id));
+  const deck = pdClean(mediaRemap(structuredClone(src), plan.map)), items = [];
+  for (const x of planMediaItems(list, plan, db.media)) if (plan.put.some(p => p.id === x.id) || await idb.get(x.id)) items.push(x);
+  let gone = 0; for (const id of need) if (!plan.have.has(id) && !await idb.get(id)) gone++;
   const title = slLine(String(m.title || deck.title || 'Presentation'), PD_LIMITS.name) || 'Presentation';
   deck.title = db.presentations.some(p => p.title === title) ? `${title} (opened ${new Date().toLocaleDateString()})` : title;
-  const p = await pdCreate(deck, {tags: pdTags(Array.isArray(m.tags) ? m.tags : [])});
+  // all of it checked: now it is written, and taken away again if the presentation can't be
+  const ids = plan.put.map(x => x.id), added = new Set(items.map(x => x.id)); mediaTrash(ids);   // (stopped half way: the next start removes what nothing uses)
+  let p; try { await idb.putAll(plan.put); db.media.push(...items); p = await pdCreate(deck, {tags: pdTags(Array.isArray(m.tags) ? m.tags : [])}); }
+  catch (e) { db.media = db.media.filter(x => !added.has(x.id)); saveNoUndo(); await idb.delAll(ids).catch(() => {}); throw e; }
+  notes.push(...planNotes(plan, list)); if (gone) notes.push(`“${title}”: ${gone} picture${gone === 1 ? ' or video is' : 's or videos are'} not in the file and not here`);
   save(); renderAll();
   return p;
 }

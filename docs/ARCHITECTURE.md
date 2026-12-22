@@ -249,6 +249,18 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   (removed, kept 30 days). The library keeps a small entry (`kind: 'visual'`, title, rev, slide count, tags, folder,
   favourite, last used, template). Publishing writes the version and the published deck and deletes the draft in one
   transaction, and only then updates the entry: a failed publish leaves the screens and the draft as they were.
+- **One write at a time (1.39.2):** every deck write goes through `pdQueue`, in the order asked. The designer never changes
+  `PD.deck` in place, so the object is the revision: what is being published (`publishing`), what is stored (`stored`).
+  Publishing takes the object it was asked for; if `PD.deck` is another one when it has finished, that is still a draft.
+- **The library and its decks stay together (1.39.2):** `db.deckGen` names the set of decks a library goes with, `~gen` in
+  `sanctuary-decks` the set stored. Replacing the library (`pdReplaceLibrary`: a restore, an import) writes the new
+  decks, the records they replace (`~set:<before>`) and `~gen` in one transaction, then the library; a failure, an undo
+  and a start after an interruption swap the sets back (`pdSwitchGen`, `pdReconcile`). The sets go at the next start,
+  when nothing can be undone. Undo never takes back a publish: entries are set from what is published (`pdSyncEntries`).
+- **Media (1.39.2):** `mediaUses` finds what needs a file: published decks, drafts, versions, removed ones (30 days), masters,
+  templates, brand, themes, layouts and the rest. Pictures of a removed PowerPoint are noted (`mediaTrash`) and deleted
+  at the next start if nothing needs them. Imports (`planImportMedia`) check every file's CRC and compare contents
+  before writing: the same id with other contents gets a new id, changed everywhere in the import (`mediaRemap`).
 - **Live:** `slidesFor` gives each visible slide `{id, text, notes, adv, tr, vis}`. The public payload whitelists `id`
   and `vis` and never carries notes (`outPrivatePayload` sends notes to the Foldbacks and enabled confidence outputs
   only); the stream and OBS states drop `vis`, so they show words only. The stage draws `vis.background` in its

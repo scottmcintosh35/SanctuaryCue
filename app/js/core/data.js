@@ -27,7 +27,10 @@ const idb = {
   // same id (edited, replaced) is sent again even though the backup folder already has a file of that name
   put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store).then(r => { bkMarkChanged(store === 'bibles' ? `bibles/${k}.json` : `media/${k}`); return r; }); },
   get(k, store){ return this.tx('readonly', s => s.get(k), store); },
-  del(k, store){ return this.tx('readwrite', s => s.delete(k), store); }
+  del(k, store){ return this.tx('readwrite', s => s.delete(k), store); },
+  // several files, all or none (1.39.2: importing a file); [{id, blob}]
+  putAll(list){ return !list.length ? Promise.resolve() : this.tx('readwrite', s => { let r; for (const x of list) r = s.put(x.blob, x.id); return r; }).then(() => list.forEach(x => bkMarkChanged(`media/${x.id}`))); },
+  delAll(ids){ return !ids.length ? Promise.resolve() : this.tx('readwrite', s => { let r; for (const k of ids) r = s.delete(k); return r; }); }
 };
 const BK_CHANGED = 'sanctuary-backup-changed';
 function bkMarkChanged(key){ try { const m = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}'); m[key] = (m[key] || 0) + 1; localStorage.setItem(BK_CHANGED, JSON.stringify(m)); } catch {} }
@@ -142,7 +145,10 @@ let db, DB_DAMAGED = '';
     try { localStorage.setItem('sanctuary-db-damaged-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-'), raw); } catch {} } } }
 setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
 /* Undo / redo: a copy of the library is kept before each change (changes within a second count as one) */
-const UNDO = {past: [], future: [], cur: null, t: 0, max: 40};
+// The designed presentations' decks are not in it: publishing is not undone here (the designer's Earlier versions does
+// that), and undoing a restore brings their decks back too (1.39.2; presentations/store.js pdReplaceLibrary, undoRedo).
+const UNDO = {past: [], future: [], cur: null, t: 0, max: 40, busy: false};
+function saveNoUndo(){ const a = UNDO.applying; UNDO.applying = true; try { save(); } finally { UNDO.applying = a; } }
 function save(){ const j = JSON.stringify(db);
   // a big library keeps fewer undo steps, so they don't fill the memory (at least 10 steps, up to 40)
   const keep = Math.max(10, Math.min(UNDO.max, Math.floor(60e6 / Math.max(1, j.length))));

@@ -26,11 +26,15 @@ async function runBackup(manual){
 async function runBackupNow(manual){
   const st = db.settings;
   try { localStorage.setItem(BK_DIRTY, '0');
-    const blobs = {}, sizes = {}, ids = [...db.media.map(m => m.id), ...db.audio.map(a => a.id)];
+    // the designed presentations' decks (1.39), and what could not be read of them (1.39.2): that backup is not a good one
+    // the library is taken at the same moment as its decks: what is made while the media are read is in the next backup
+    const {decks, problems} = await pdBackupPayload(), lib = JSON.stringify(db);
+    // 1.39.2: PowerPoint slides' pictures too, and any picture or video only a deck or its draft uses
+    const blobs = {}, sizes = {}, ids = new Set([...db.media.map(m => m.id), ...db.audio.map(a => a.id), ...mediaIdsIn(db.presentations), ...mediaIdsIn(decks)]);
     for (const id of ids) { const b = await idb.get(id); if (b) { blobs[id] = b.type || 'application/octet-stream'; sizes[id] = b.size; } }
     // stored again since the last backup (edited or replaced under the same id): sent again whatever the folder has
     let changed = {}; try { changed = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}') || {}; } catch {}
-    const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id), decks: await pdBackupPayload()}});   // 1.39: visual presentations' decks
+    const text = `${lib.slice(0, -1)},"_backup":${JSON.stringify({saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id), decks})}}`;
     const name = `library-${localDay()}.json`, r = await host.backupLibrary(st.backupRoot, name, text, +st.backupKeep || 14);
     if (r.error) throw new Error(r.error);
     const known = (r.sizes && r.sizes.media) || {}, have = new Set((r.media || []).filter(id => !changed['media/' + id] && (known[id] === undefined || known[id] === sizes[id])));
@@ -40,11 +44,18 @@ async function runBackupNow(manual){
     for (const x of db.bibles) if (!haveB.has(x.id + '.json')) { const d = await idb.get(x.id, 'bibles'); if (d) await put('bibles', x.id + '.json', new TextEncoder().encode(JSON.stringify(d))); }
     // last: this backup's commit (1.35.3: its transaction), which puts the library in place with its manifest
     let missing = 0, damaged = 0, health = 'healthy';
-    if (host.backupCommit) { const c = await host.backupCommit(st.backupRoot, name, {media: Object.keys(blobs), bibles: db.bibles.map(x => x.id + '.json')}, r.txn); if (c && c.error) throw new Error(c.error);
+    if (host.backupCommit) { const c = await host.backupCommit(st.backupRoot, name, {media: Object.keys(blobs), bibles: db.bibles.map(x => x.id + '.json'), problems: problems.map(x => pdProblemText([x])), lost: problems.map(x => x.id)}, r.txn); if (c && c.error) throw new Error(c.error);
       missing = (c && c.missing) || 0; damaged = (c && c.damaged) || 0; health = (c && c.health) || 'healthy';
-      if (c && c.kept) toast(`The library is much smaller than this morning's backup: that one was kept as ${c.kept}`); }
+      if (c && c.kept) toast(problems.length ? `Today's earlier backup, which has more of your presentations, was kept as ${c.kept}` : `The library is much smaller than this morning's backup: that one was kept as ${c.kept}`); }
     // what this backup sent is no longer "changed" (unless it changed again while the backup ran)
     try { const now = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}') || {}; for (const [k, v] of Object.entries(changed)) if (now[k] === v) delete now[k]; localStorage.setItem(BK_CHANGED, JSON.stringify(now)); } catch {}
+    if (problems.length) {   // everything else is in the folder, but this is not a good backup: said everywhere, and tried again
+      const error = `not complete: ${problems.length === 1 ? 'a designed presentation' : problems.length + ' designed presentations'} could not be backed up: ${pdProblemText(problems)}. Everything else was`;
+      localStorage.setItem(BK_DIRTY, '1'); localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: false, partial: true, error, files: n, missing, damaged, repaired, replaced, health: 'incomplete'}));
+      host.log?.('error', 'backup ' + error);
+      if (manual) modal('The backup is not complete', `<p>Everything was backed up except:</p><ul>${problems.map(x => `<li>${esc(pdProblemText([x]))}</li>`).join('')}</ul><p>Open each one in the designer (⋯ → Earlier versions may have it), restore it from an earlier backup, or remove it. An earlier backup that has it is kept.</p>`);
+      else toast('Backup ' + error);
+      return; }
     localStorage.setItem(BK_LAST, JSON.stringify({t: Date.now(), ok: true, files: n, missing, damaged, repaired, replaced, health}));
     if (repaired) host.log?.('info', `backup: ${repaired} damaged file${repaired === 1 ? '' : 's'} in the backup folder copied again`);
     if (missing || damaged) toast(`Backed up, but ${[missing && `${missing} file${missing === 1 ? '' : 's'} could not be found to copy`, damaged && `${damaged} file${damaged === 1 ? ' is' : 's are'} damaged in the backup folder and no longer in the library`].filter(Boolean).join(', and ')} (see Diagnostics)`);
@@ -55,6 +66,8 @@ async function runBackupNow(manual){
 }
 // closing the app: if anything changed since the last backup, today's backup is brought up to date first
 if (VIEW === 'control' && host && host.onClosing) host.onClosing(async () => {
+  // the designer's last changes first (1.39.2)
+  if (typeof pdFlushDraft === 'function') try { await Promise.race([pdFlushDraft(), new Promise(r => setTimeout(r, 5000))]); } catch {}
   saveFlush(); const st = db.settings;
   if (st.backupOn && st.backupRoot && localStorage.getItem(BK_DIRTY) !== '0') {
     document.body.insertAdjacentHTML('beforeend', '<div id="closingBk" style="position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff">🛟 Saving a backup before closing…</div>');
@@ -70,7 +83,7 @@ function backupStatus(){ let l = null; try { l = JSON.parse(localStorage.getItem
   if (!db.settings.backupRoot) return 'Not set up yet';
   if (!l) return 'No backup made yet';
   const when = new Date(l.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
-  if (!l.ok) return `Last try ${when} failed: ${l.error}`;
+  if (!l.ok) return l.partial ? `Last backup ${when} is ${l.error}` : `Last try ${when} failed: ${l.error}`;
   const extra = [l.missing && `${l.missing} missing`, l.damaged && `${l.damaged} damaged`, l.repaired && `${l.repaired} repaired`].filter(Boolean);
   return `Last backup ${when}${extra.length ? ` (${extra.join(', ')} file${(l.missing || 0) + (l.damaged || 0) + (l.repaired || 0) === 1 ? '' : 's'})` : ''}`; }
 // The last Check the whole backup… (1.36): the only check that hashes every file; a backup's rolling check hashes some.
@@ -129,7 +142,7 @@ async function restoreBackup(){
   const dayName = n => { const d = n.match(/(\d{4}-\d\d-\d\d)/); return d ? fmtDay(d[1], true) : n; };
   const m = modal('Restore from a backup', `<p class="muted" style="margin-top:0">Pick the backup to go back to. Your library as it is now is saved first, as <i>before-restore</i>, so you can change your mind.</p>
     <div class="list" style="max-height:52vh;overflow:auto">${list.map(b => `<div class="it" style="display:flex;align-items:center;gap:8px;cursor:default"><span class="grow"><b>${esc(/^before-restore/.test(b.name) ? 'Before a restore' : dayName(b.name) + (/-kept-/.test(b.name) ? ' (kept: a smaller library replaced it)' : ''))}</b>
-      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span>${b.check === 'damaged' ? ' <b style="color:var(--warn,#e8a33d)">⚠ damaged</b>' : b.health === 'damaged' ? ` <b style="color:var(--warn,#e8a33d)">⚠ ${b.damaged} damaged file${b.damaged === 1 ? '' : 's'}</b>` : b.health === 'incomplete' ? ` <span style="color:var(--warn,#e8a33d)">⚠ ${b.missing} file${b.missing === 1 ? '' : 's'} missing</span>` : b.health === 'interrupted' ? ' <span style="color:var(--warn,#e8a33d)">⚠ interrupted</span>' : b.manifest === 'invalid' ? ' <span style="color:var(--warn,#e8a33d)">⚠ its file list can\'t be used</span>' : ''}${b.replaced ? ` <span class="muted" title="Changed in your library since this backup; restoring brings back the newer version">· ${b.replaced} file${b.replaced === 1 ? '' : 's'} updated since</span>` : ''}</span><button class="sm" data-rs="${esc(b.name)}" ${b.check === 'damaged' ? 'disabled title="This backup changed after it was saved"' : ''}>Restore</button></div>`).join('')}</div>
+      <span class="muted"> · saved ${esc(new Date(b.t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${Math.max(1, Math.round(b.size / 1024))} KB</span>${b.check === 'damaged' ? ' <b style="color:var(--warn,#e8a33d)">⚠ damaged</b>' : b.health === 'damaged' ? ` <b style="color:var(--warn,#e8a33d)">⚠ ${b.damaged} damaged file${b.damaged === 1 ? '' : 's'}</b>` : b.health === 'incomplete' ? ` <span style="color:var(--warn,#e8a33d)">⚠ ${[b.missing && `${b.missing} file${b.missing === 1 ? '' : 's'} missing`, b.problems && `${b.problems} presentation${b.problems === 1 ? '' : 's'} not complete`].filter(Boolean).join(', ')}</span>` : b.health === 'interrupted' ? ' <span style="color:var(--warn,#e8a33d)">⚠ interrupted</span>' : b.manifest === 'invalid' ? ' <span style="color:var(--warn,#e8a33d)">⚠ its file list can\'t be used</span>' : ''}${b.replaced ? ` <span class="muted" title="Changed in your library since this backup; restoring brings back the newer version">· ${b.replaced} file${b.replaced === 1 ? '' : 's'} updated since</span>` : ''}</span><button class="sm" data-rs="${esc(b.name)}" ${b.check === 'damaged' ? 'disabled title="This backup changed after it was saved"' : ''}>Restore</button></div>`).join('')}</div>
     <div class="row" style="margin-top:10px"><span class="muted grow" style="font-size:12px">From each backup's list of files; every file is checked again before restoring.</span><button id="rsOther">Another backup file…</button></div>`, null);
   m.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { const r = await host.backupRead(root, b.dataset.rs); await restoreFrom(r); });
   $('#rsOther', m).onclick = async () => { await restoreFrom(await host.backupPick()); };
@@ -149,32 +162,53 @@ async function restoreFrom(r){
     if (v.library === 'damaged') { modal('This backup is damaged', `<p><b>${esc(r.name)}</b> doesn't match the checksum recorded when it was made, so it isn't used. Pick an earlier backup.</p>`); return false; }
     missing = v.missing.length; damaged = v.damaged.length; for (const k of [...v.missing, ...v.damaged]) skip.add(k);
   } else if (host.backupMissing) for (const [sub, names] of [['media', need], ['bibles', needB]]) if (names.length) { const m = await host.backupMissing(r.root, sub, names); missing += m && m.missing ? m.missing.length : 0; }
-  let integ = {count: 0, list: []}; try { integ = libraryIntegrity(migrate(cleanJSON(JSON.parse(r.text)))); } catch {}
-  const notes = [missing && `${missing} picture, video, audio or Bible file${missing === 1 ? ' is' : 's are'} not in the backup folder (they'll be missing)`,
+  // the library as it will be, and each designed presentation's deck checked, before anything is asked or changed (1.39.2)
+  let nd; try { const x = {...d}; delete x._backup; nd = migrate(structuredClone(x)); } catch (err) { modal('This backup can\'t be used', `<p>${esc(r.name || 'The file')} could not be read as a library (${esc(err && err.message || err)}).</p><p class="muted">Your library hasn't been changed.</p>`); return false; }
+  let integ = {count: 0, list: []}; try { integ = libraryIntegrity(nd); } catch {}
+  await pdLoadAll().catch(() => {}); await PD_TIDY;
+  const bad = pdCheckDecks(nd.presentations, info.decks).problems, badHere = bad.filter(x => !x.draft && PD_PUB.has(x.id)), badGone = bad.filter(x => !x.draft && !PD_PUB.has(x.id)), badDraft = bad.filter(x => x.draft);
+  const notes = [badGone.length && `${badGone.length === 1 ? 'a designed presentation is' : badGone.length + ' designed presentations are'} not whole in this backup, and won't be restored: ${pdProblemText(badGone)}`,
+    badHere.length && `${badHere.length === 1 ? 'a designed presentation is' : badHere.length + ' designed presentations are'} not whole in this backup, and will stay as on this computer now: ${pdProblemText(badHere)}`,
+    badDraft.length && `not whole in this backup: ${pdProblemText(badDraft)}`,
+    missing && `${missing} picture, video, audio or Bible file${missing === 1 ? ' is' : 's are'} not in the backup folder (they'll be missing)`,
     damaged && `${damaged} file${damaged === 1 ? ' has' : 's have'} changed since the backup was made (damaged): ${damaged === 1 ? 'it' : 'they'} won't be restored`,
     v && v.manifest === true && v.health === 'interrupted' && 'this backup was interrupted before all its files were copied',
     v && v.replaced && v.replaced.length && `${v.replaced.length} picture, video or audio file${v.replaced.length === 1 ? ' was' : 's were'} changed in your library after this backup: the newer version comes back`,
     v && v.manifest === 'invalid' && `its list of files can't be used (${v.invalid}): the files it needs are only checked for being there`,
     integ.count && `${integ.count} thing${integ.count === 1 ? '' : 's'} in it don't add up, e.g. ${integ.list.slice(0, 2).join('; ')}`].filter(Boolean);
   if (notes.length) host.log?.('warn', `restoring ${r.name}: ${notes.join('; ')}`);
-  if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.${notes.length ? '\n\n⚠ ' + notes.join('\n⚠ ') : ''}\n\nYour library as it is now is saved first, and Ctrl+Z also undoes this.`)) return false;
+  if (!confirm(`Replace your whole library with the backup from ${when}?\n\n${d.songs.length} songs, ${d.services.length} schedules.${notes.length ? '\n\n⚠ ' + notes.join('\n⚠ ') : ''}\n\nYour library as it is now is saved first (“Before a restore” in the list of backups). Until you close SanctuaryCue, Ctrl+Z also undoes this, designed presentations included.`)) return false;
+  if (runBackup.p) await runBackup.p;   // a backup being made is of the library as it is
   // a safety copy of the library as it is now, next to the backup being restored; if it can't be made, ask
   let safe = '';
-  try { const n = new Date(), stamp = `${localDay(n)}-${String(n.getHours()).padStart(2, '0')}${String(n.getMinutes()).padStart(2, '0')}`;
-    const nm = `before-restore-${stamp}.json`, w = await host.backupLibrary(r.root, nm, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: [], decks: await pdBackupPayload()}}), +db.settings.backupKeep || 14);
+  try { const {decks, problems} = await pdBackupPayload(), n = new Date(), stamp = `${localDay(n)}-${String(n.getHours()).padStart(2, '0')}${String(n.getMinutes()).padStart(2, '0')}`;
+    const nm = `before-restore-${stamp}.json`, w = await host.backupLibrary(r.root, nm, JSON.stringify({...db, _backup: {saved: n.toISOString(), blobs: {}, bibles: [], decks}}), +db.settings.backupKeep || 14);
     if (w && w.error) safe = w.error;
-    else if (host.backupCommit) { const c = await host.backupCommit(r.root, nm, {media: [], bibles: []}, w.txn); if (c && c.error) safe = c.error; } } catch (err) { safe = String(err && err.message || err); }
-  if (safe && !confirm(`Your library as it is now could not be saved first (${safe}).\n\nRestore anyway? Your current library will be replaced with no copy (Ctrl+Z still undoes it until you close SanctuaryCue).`)) return false;
-  delete d._backup; const keepRoot = db.settings.backupRoot, keepOn = db.settings.backupOn;
-  db = migrate(d); DB_DAMAGED = ''; db.settings.backupRoot = keepRoot || r.root; db.settings.backupOn = keepOn ?? true;
-  try { await pdRestorePayload(info.decks); } catch (err) { host?.log?.('error', 'presentations could not be restored: ' + (err && err.message || err)); }   // 1.39
-  let got = 0, miss = 0;
-  for (const [id, type] of Object.entries(info.blobs || {})) { if (await idb.get(id)) continue; if (skip.has('media/' + id)) { miss++; continue; }
-    const bytes = await host.backupGet(r.root, 'media', id); if (bytes) { await idb.put(id, new Blob([bytes], {type})); got++; } else miss++; }
-  for (const x of db.bibles) { if (await idb.get(x.id, 'bibles')) continue; if (skip.has('bibles/' + x.id + '.json')) { miss++; continue; } const bytes = await host.backupGet(r.root, 'bibles', x.id + '.json');
-    if (bytes) { await idb.put(x.id, JSON.parse(new TextDecoder().decode(bytes)), 'bibles'); got++; } else miss++; }
-  save(); ui.selItemId = null; renderAll(); renderCue(); broadcast();
-  modal('Backup restored', `<p>Your library is back as it was on <b>${esc(when)}</b>: ${d.songs.length} songs and ${d.services.length} schedules${got ? `, plus ${got} picture, video, audio and Bible file${got === 1 ? '' : 's'}` : ''}.</p>${miss ? `<p class="muted">${miss} file${miss === 1 ? ' was' : 's were'} not in the backup folder; add ${miss === 1 ? 'it' : 'them'} again if needed.</p>` : ''}`);
+    else if (host.backupCommit) { const c = await host.backupCommit(r.root, nm, {media: [], bibles: [], problems: problems.map(x => pdProblemText([x]))}, w.txn); if (c && c.error) safe = c.error; }
+    if (!safe && problems.length) safe = `not all of it: ${pdProblemText(problems)}`; } catch (err) { safe = String(err && err.message || err); }
+  if (safe && !confirm(`Your library as it is now could not be saved first (${safe}).\n\nRestore anyway? Your current library will be replaced with no complete copy (Ctrl+Z still undoes it until you close SanctuaryCue).`)) return false;
+  // The files first: they only add to what is here. Then the library with its decks (pdReplaceLibrary: all of it or
+  // none). If anything fails, the files added are taken away again and nothing has changed (1.39.2).
+  nd.settings.backupRoot = db.settings.backupRoot || r.root; nd.settings.backupOn = db.settings.backupOn ?? true;
+  let got = 0, miss = 0, res; const added = [], addedB = [];
+  try {
+    for (const [id, type] of Object.entries(info.blobs || {})) { if (await idb.get(id)) continue; if (skip.has('media/' + id)) { miss++; continue; }
+      const bytes = await host.backupGet(r.root, 'media', id); if (bytes) { await idb.put(id, new Blob([bytes], {type})); added.push(id); got++; } else miss++; }
+    for (const x of nd.bibles) { if (await idb.get(x.id, 'bibles')) continue; if (skip.has('bibles/' + x.id + '.json')) { miss++; continue; } const bytes = await host.backupGet(r.root, 'bibles', x.id + '.json');
+      if (bytes) { await idb.put(x.id, JSON.parse(new TextDecoder().decode(bytes)), 'bibles'); addedB.push(x.id); got++; } else miss++; }
+    res = await pdReplaceLibrary(nd, info.decks);
+  } catch (err) {
+    const why = String(err && err.message || err); host.log?.('error', 'restore failed: ' + why);
+    try { await idb.delAll(added); for (const id of addedB) await idb.del(id, 'bibles'); } catch {}
+    renderAll();
+    modal('The backup was not restored', `<p>Restoring <b>${esc(when)}</b> stopped: ${esc(why)}.</p><p>Your library and presentations are as they were.</p>`);
+    return false;
+  }
+  DB_DAMAGED = ''; ui.selItemId = null; renderAll(); renderCue(); broadcast();
+  const lost = res.problems, body = `<p>${lost.length ? 'The rest of your library' : 'Your library'} is back as it was on <b>${esc(when)}</b>: ${d.songs.length} songs and ${d.services.length} schedules${got ? `, plus ${got} picture, video, audio and Bible file${got === 1 ? '' : 's'}` : ''}.</p>${miss ? `<p class="muted">${miss} file${miss === 1 ? ' was' : 's were'} not in the backup folder; add ${miss === 1 ? 'it' : 'them'} again if needed.</p>` : ''}`;
+  if (lost.length) { host.log?.('warn', 'restored, but not whole: ' + pdProblemText(lost, 50));
+    modal('Not everything was restored', `<p><b>These designed presentations are not back as the backup had them:</b></p><ul>${lost.map(x => `<li>${esc(pdProblemText([x]))}${x.draft ? ': the published version is back' : x.kept ? ': it is still as it was on this computer' : ': it can’t be shown; try an earlier backup, or remove it'}</li>`).join('')}</ul>${body}`); }
+  else modal('Backup restored', body);
   return true;
 }
 

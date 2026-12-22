@@ -43,15 +43,19 @@ const lastCheck = new Map();
 // Today's backup is replaced through the day. If what replaces it has far fewer songs and schedules (a library that
 // started empty after it couldn't be read, or most of it deleted by mistake), the earlier file is kept beside it as
 // library-<day>-kept-<time>.json (with its checksum and manifest) instead of being overwritten.
-async function keepIfShrunk(root, name, file, text) {
+// So is one that has a designed presentation the new one could not read (1.39.2; `lost`: their ids).
+async function keepIfShrunk(root, name, file, text, lost = []) {
   if (!/^library-\d{4}-\d\d-\d\d\.json$/.test(name)) return '';
   let old; try { old = await fs.promises.readFile(file, 'utf8'); } catch { return ''; }
   const count = t => { try { const d = JSON.parse(t); return (Array.isArray(d.songs) ? d.songs.length : 0) + (Array.isArray(d.services) ? d.services.length : 0); } catch { return -1; } };
-  const before = count(old), after = count(text);
-  if (before < 10 || after < 0 || after >= before / 2) return '';
+  const before = count(old), after = count(text), shrunk = before >= 10 && after >= 0 && after < before / 2;
+  const decks = t => { try { const d = JSON.parse(t)._backup.decks; return d && typeof d === 'object' ? d : {}; } catch { return {}; } };
+  let had = 0; if (lost.length) { const o = decks(old), n = decks(text); had = lost.filter(id => Object.hasOwn(o, id) && o[id] && ((o[id].pub && !(n[id] && n[id].pub)) || (o[id].draft && !(n[id] && n[id].draft)))).length; }
+  if (!shrunk && !had) return '';
   const t = new Date(), p2 = n => String(n).padStart(2, '0'), keep = name.replace(/\.json$/, `-kept-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.json`);
   await store.renameGeneration(root, name, keep);
-  log('warn', `backup: the library shrank from ${before} songs and schedules to ${after}; the earlier backup was kept as ${keep}`);
+  log('warn', shrunk ? `backup: the library shrank from ${before} songs and schedules to ${after}; the earlier backup was kept as ${keep}`
+    : `backup: the earlier backup has ${had} designed presentation${had === 1 ? '' : 's'} that could not be read this time; it was kept as ${keep}`);
   return keep;
 }
 const fail = (what, err) => { const e = store.plainError(err); log('warn', `backup ${what}: ${e.message}`); return { error: e.message, code: e.code || '' }; };
@@ -109,18 +113,20 @@ function register() {
       if (await store.checkFile(path.join(root, staged)) !== 'ok') { txns.delete(id); await store.removeStaged(root, name, id); throw new Error('the backup could not be written correctly (it changed before it was finished): check the drive'); }
       const clean = l => (Array.isArray(l) ? l : []).slice(0, 100000).map(String).filter(n => store.validName(n));
       const s = await sums(root);
-      const r = await store.buildManifest(root, name, { media: clean(need && need.media), bibles: clean(need && need.bibles) }, s, app.getVersion(), staged);
+      const strs = (l, n) => (Array.isArray(l) ? l : []).slice(0, 1000).map(x => String(x).slice(0, n)), problems = strs(need && need.problems, 300);
+      const r = await store.buildManifest(root, name, { media: clean(need && need.media), bibles: clean(need && need.bibles), problems }, s, app.getVersion(), staged);
       const text = await fs.promises.readFile(path.join(root, staged), 'utf8');
-      const kept = await keepIfShrunk(root, name, path.join(root, name), text);
+      const kept = await keepIfShrunk(root, name, path.join(root, name), text, strs(need && need.lost, 80));
       await store.saveSums(root, s);
       await store.commitStaged(root, name, id, r.manifest);
       txns.delete(id); newest.delete(root + '|' + name);
       const libs = (await fs.promises.readdir(root)).filter(f => /^library-\d{4}-\d\d-\d\d\.json$/.test(f)).sort();
       for (const f of libs.slice(0, Math.max(0, libs.length - Math.max(3, t.keep)))) await store.removeGeneration(root, f);
+      if (problems.length) log('warn', `backup ${name}: incomplete, ${problems.length} designed presentation${problems.length === 1 ? '' : 's'} could not be read whole`);
       if (r.missing.length) log('warn', `backup ${name}: ${r.missing.length} file${r.missing.length === 1 ? '' : 's'} could not be found to back up`);
       if (r.damaged.length) log('warn', `backup ${name}: ${r.damaged.length} file${r.damaged.length === 1 ? ' is' : 's are'} damaged in the backup folder and could not be copied again (not in the library any more)`);
       if (t.replaced) log('info', `backup ${name}: ${t.replaced} file${t.replaced === 1 ? '' : 's'} changed in the library since the last backup and ${t.replaced === 1 ? 'was' : 'were'} copied again`);
-      return { ok: true, missing: r.missing.length, damaged: r.damaged.length, repaired: t.repaired, replaced: t.replaced, kept, health: r.missing.length ? 'incomplete' : r.damaged.length ? 'damaged' : 'healthy' };
+      return { ok: true, missing: r.missing.length, damaged: r.damaged.length, repaired: t.repaired, replaced: t.replaced, kept, problems: problems.length, health: r.missing.length || problems.length ? 'incomplete' : r.damaged.length ? 'damaged' : 'healthy' };
     } catch (err) { return fail('manifest', err); }
   }), { error: 'not allowed' });
   // Backups → Check the whole backup…: every file hashed; damaged ones are marked, so the next backup copies them again.
@@ -145,9 +151,9 @@ function register() {
         const missing = m ? (m.missing || []).length : 0, damaged = m ? (m.damaged || []).length + Object.keys(m.files).filter(k => s.damaged[k]).length : 0;
         const replaced = m ? Object.keys(m.files).filter(k => s.files[k] && !s.damaged[k] && s.files[k].sha256 !== m.files[k].sha256).length : 0;
         // without hashing every file: what the manifest and the folder's own checks say (Check the whole backup… hashes all)
-        const health = check === 'damaged' || damaged ? 'damaged' : !m ? 'unverified' : !complete ? 'interrupted' : missing ? 'incomplete' : 'complete';
+        const health = check === 'damaged' || damaged ? 'damaged' : !m ? 'unverified' : !complete ? 'interrupted' : missing || (m.problems || []).length ? 'incomplete' : 'complete';
         // `quick`: from the manifest and the folder's records, not every file hashed (backup-verify and backup-scan hash)
-        out.push({ name: f, size: st.size, t: st.mtimeMs, check, manifest: m ? true : mr ? 'invalid' : false, complete, missing, damaged, replaced, health, quick: true });
+        out.push({ name: f, size: st.size, t: st.mtimeMs, check, manifest: m ? true : mr ? 'invalid' : false, complete, missing, damaged, replaced, problems: m ? (m.problems || []).length : 0, health, quick: true });
       }
       return out.sort((a, b) => b.t - a.t);
     } catch (err) { return { error: store.plainError(err).message }; }
