@@ -301,7 +301,8 @@ const pdUsesLogo = d => [d.masters, d.slides].some(l => Array.isArray(l) && l.so
 async function pdMediaUsers(mediaId){
   const by = new Map(), logo = pdLogoId() === mediaId;
   await pdEachRecord((id, kind, d) => { if (!d || !(mediaIdsIn(d).has(mediaId) || (logo && pdUsesLogo(d)))) return;
-    const p = pdEntry(id), u = by.get(id) || {id, title: (p && p.title) || d.title || 'Presentation', where: [], template: !!(p && p.template), removed: !p}; if (!u.where.includes(kind)) u.where.push(kind); by.set(id, u); });
+    const p = pdEntry(id); if (p && kind === 'version' && d.rev === p.rev) return;   // the published version's own record: not an earlier one
+    const u = by.get(id) || {id, title: (p && p.title) || d.title || 'Presentation', where: [], template: !!(p && p.template), removed: !p}; if (!u.where.includes(kind)) u.where.push(kind); by.set(id, u); });
   return [...by.values()];
 }
 const PD_WHERE = {published: 'published', draft: 'its draft', version: 'an earlier version'};

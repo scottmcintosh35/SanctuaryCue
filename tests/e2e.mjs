@@ -3428,7 +3428,8 @@ test('presentations 1.39.2: removing a picture names drafts, earlier versions, m
     const pp = {id: 'upp', title: 'PP', themeId: '', text: '', pptx: {slides: ['uP1', 'uP2', 'uP3', 'uP4'].map(x => ({mediaId: x, text: '', notes: '', adv: 0})), loop: false, mode: 'off'}}; db.presentations.push(pp); save();
     const e = await pdCreate(bg(H.deck('Designed copy', 'x'), 'uP1')); await pdPublish(e.id, H.deck('Designed copy', 'y')); await pdSaveDraft(e.id, bg(PD_PUB.get(e.id), 'uP2')); await pdRemove(e.id); await H.yes(() => deletePres(pp)); out.undoable = !!(await idb.get('uP3')); saveFlush(); return out;`, 60000);
   await reloadMain();
-  const s = await pdrun(`const has = {}; for (const k of ['uP1', 'uP2', 'uP3', 'uP4']) has[k] = !!(await idb.get(k)); const trash = mediaTrashList().sort();
+  const s = await pdrun(`const has = {}; for (const k of ['uP1', 'uP2', 'uP3', 'uP4']) has[k] = !!(await idb.get(k)); const trash = mediaTrashList().filter(k => /^uP/.test(k)).sort();   // (earlier tests’ removed presentations may hold others)
+
     db.settings.brand.logoMediaId = ''; for (const k of ['uDraft', 'uOld', 'uMaster', 'uGone', 'uLogo', 'uFree', 'uP1', 'uP2']) await idb.del(k); db.media = db.media.filter(m => !/^u[A-Z]/.test(m.id)); localStorage.setItem('sanctuary-media-trash', '[]'); ui.tab = 'songs'; await H.clean(); return {has, trash};`);
   ok(/“Has versions” \(its draft\)/.test(r.uDraft), 'a draft: ' + r.uDraft); ok(/“Has versions” \(an earlier version\)/.test(r.uOld), 'an earlier version: ' + r.uOld); ok(/template “Our template”/.test(r.uMaster), 'a template’s master: ' + r.uMaster);
   ok(/“Removed one” \(removed, but it can still be brought back\)/.test(r.uGone), 'a removed presentation: ' + r.uGone); ok(/brand kit/.test(r.uLogo), 'the brand: ' + r.uLogo); ok(r.uFree && !/used in/.test(r.uFree), 'nothing: ' + r.uFree);
