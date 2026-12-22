@@ -2,7 +2,7 @@
 /* ------------------------------------------------------------------ */
 /* CONTROL view — UI                                                   */
 /* ------------------------------------------------------------------ */
-function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2400); }
+function toast(t){ if (REHEARSAL && /^⚠|missing|could not|couldn.t|isn.t connected|not available/i.test(t)) rhLog('bad', t.replace(/^⚠\s*/, '')); const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2400); }
 /* right-hand boxes: drag to reorder, × to hide, "Arrange boxes" to bring them back */
 const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['lt', 'Lower third'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer'], ['strm', 'Livestream'], ['cam', 'Live cameras']];
 const panelEl = id => document.querySelector(`#right .box[data-panel="${id}"]`);

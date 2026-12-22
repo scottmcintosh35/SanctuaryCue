@@ -433,7 +433,25 @@ function createMain() {
   return mainWin;
 }
 
+/* ---- the rehearsal window (1.43) ----
+   The console once more, to practise a service (app/js/rehearsal). Made here rather than by the console, so that it has a
+   process of its own and no way back into the console's page; with a bridge that has next to nothing in it, a role that may
+   use only the log, fonts, displays and network cameras, and no windows of its own. It opens on the console's display. */
+let rehearsalWin = null;
+function openRehearsal(svcId) {
+  if (alive(rehearsalWin)) { if (rehearsalWin.isMinimized()) rehearsalWin.restore(); rehearsalWin.show(); rehearsalWin.focus(); return { ok: true, again: true }; }
+  if (!alive(ctx.mainWin) || !/^[\w-]{1,64}$/.test(svcId)) return { error: 'not allowed' };
+  const a = screen.getDisplayMatching(ctx.mainWin.getBounds()).workArea, width = Math.min(1500, a.width - 40), height = Math.min(920, a.height - 40);
+  const w = rehearsalWin = new BrowserWindow({ x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height, minWidth: 1000, minHeight: 600, backgroundColor: '#1d1526', title: 'SanctuaryCue — Rehearsal', autoHideMenuBar: true, icon: ICON,
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(ROOT, 'preload-rehearsal.js'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
+  ctx.registerWindow(w, 'rehearsal'); hookScreen(w, 'Rehearsal', true);
+  w.on('closed', () => { if (rehearsalWin === w) rehearsalWin = null; });
+  w.loadFile(path.join(ROOT, 'app', 'index.html'), { query: { view: 'rehearse', svc: svcId } });
+  return { ok: true };
+}
+
 function register() {
+  ipc.handle('rehearsal-open', 'main', (_e, svcId) => openRehearsal(svcId), { error: 'not allowed' });
   // A dialog in the main window asked for from another window (e.g. the Production window): bring the main window in
   // front of it, then give the focus back to that window when the dialog closes.
   let raisedFrom = null;

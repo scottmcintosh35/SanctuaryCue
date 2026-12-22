@@ -19,6 +19,7 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | `log.js` | The diagnostic log: rate-limited, rotated at 2 MB, never song words or secrets | yes |
 | `settings.js` | `remote.json`: remote server, OBS overlay, control links, FFmpeg location. The PIN and keys are stored encrypted with Windows' data protection; the file is written to a temporary file and renamed | yes |
 | `windows.js` | Main window, screens on their displays, Stream and Production windows, raising dialogs, identifying displays, the close handshake (last backup before closing); screens put back after display changes and waking up, a stuck screen reloaded | yes |
+| `windows.js` → `openRehearsal` | 1.43: the rehearsal window, with its own small bridge (`preload-rehearsal.js`), role `rehearsal` and process | yes |
 | `display-plan.js` | Which display each screen belongs on, and what to do with an open screen when displays change (1.35.2); 1.37: `resolve` (every output, with groups, sticky Auto and ambiguous displays), `planTo`, `estimateLoad` | no |
 | `display-registry.js` | 1.37: recognising physical displays again (label, size, position), names, identical displays, operator confirmation | no |
 | `displays-store.js` | 1.37: `displays.json` (this computer's displays, assignments, groups): validated, written atomically, a damaged file kept aside; adopting 1.36's screen settings | no |
@@ -237,6 +238,21 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   through a canvas; one timer per view, only while a clock, countdown or `{plan}` / `{date}` text needs it; one
   ResizeObserver; `destroy()` releases them, and camera pictures let go of their feed. The main process's load
   estimate counts a layout's videos and cameras (`slOutputNeeds`).
+
+## Planning and rehearsal (1.43)
+- `planning/model.js` (pure, loaded before `core/data.js`): `service.plan` (status, team, notes, tasks), `item.plan / at /
+  who / tech`, `service.archived`, `db.people`, `db.recur`; everything read from a file or an older library goes through
+  `planCleanService`, `peopleClean` and `recurClean`. `planTimes` is the one place that works out when an item starts.
+- `planning/window.js` is the plan window and `recurAhead()`, which makes the regular services (at start-up and every half
+  hour). `recurDate` and `skip` keep it from making one twice, or one that was deleted.
+- `rehearsal/guard.js` is the **first script of every page** and does nothing unless `?view=rehearse`. There it replaces
+  what a page can reach out with, for the whole console: `localStorage` writes go to memory (the OBS password and the
+  crash-recovery record are hidden), IndexedDB opens read-only, `BroadcastChannel` works for `sanctuary-rehearsal` only,
+  `window.open` and `WebSocket` are refused. The main process enforces the rest by role: log, fonts, displays, network
+  cameras. So a new feature of the console is isolated in a rehearsal without knowing about it.
+- `rehearsal/window.js`: the bar, clock, report and simulated OBS (`rhObsReq` answers instead of `obsReq`), and the
+  console's side, which checks the measured times and asks before using them.
+- `features/readiness.js`: files that open, OBS, cameras, disk and memory, for ✓ Check and ☀ Sunday check.
 
 ## Designed presentations (1.39)
 

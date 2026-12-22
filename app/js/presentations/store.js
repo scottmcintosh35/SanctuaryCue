@@ -86,6 +86,7 @@ const pdEntryFields = d => ({rev: d.rev, slides: d.slides.length, canvas: {...d.
 // Only at start, when nothing can be undone any more: the decks from before a restore, records nothing in the library
 // refers to (marked as removed, so they stay another 30 days), and those removed long ago.
 async function pdTidy(){
+  if (REHEARSAL) return;   // it only reads
   const keys = (await pdDb.keys()).map(String);
   await pdQueue(() => pdDb.tx('readwrite', s => { for (const k of keys) if (k.startsWith('~set:')) s.delete(k); }));
   if (DB_DAMAGED) return;   // an unreadable library refers to nothing: that is no reason to let anything go

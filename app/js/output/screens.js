@@ -209,7 +209,7 @@ function buildControl(){
     if (problems.length) modal('Exported, but not everything', `<p>These designed presentations are not complete in the file:</p><p>${esc(pdProblemText(problems, 20))}</p>`); else toast('Exported library (media files are not included)'); };
   $('#importBtn').onclick = () => $('#importFile').click();
   $('#sunBtn').onclick = openSundayCheck; $('#volExit').onclick = volLeave; volApply(); if (db.settings.volStart && !db.settings.volOn) volEnter(true);
-  $('#svcPrint').onclick = openRunSheet; $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
+  $('#svcPrint').onclick = () => openRunSheet(); $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
   $('#svcSave').onclick = () => saveScheduleFile().catch(e => modal('Could not save the schedule', `<p>${esc(e.message)}</p>`));
   $('#svcOpen').onclick = () => $('#svcFile').click();
   $('#svcFile').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
@@ -314,7 +314,8 @@ function buildControl(){
   document.addEventListener('keydown', handleKey);
   bc && (bc.onmessage = e => onReceiverMsg(e.data));
   window.addEventListener('message', e => { if (okOrigin(e.origin) && e.data && e.data.type) onReceiverMsg(e.data); });
-  if (host) { host.remoteInfo().then(i => { OBS_ON = !!(i && i.obs); pushObs(); }); if (obsCfg().on) setTimeout(obsConnect, 1500);
+  if (REHEARSAL) { if (obsCfg().on) obsConnect(); }
+  else if (host) { host.remoteInfo().then(i => { OBS_ON = !!(i && i.obs); pushObs(); }); if (obsCfg().on) setTimeout(obsConnect, 1500);
     host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onDisplaysChanged?.(m => toast('🖥 Displays changed: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
     if (host.stockList && !db.settings.stockDone) setTimeout(() => importStock(false), 800);
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
@@ -327,6 +328,7 @@ function buildControl(){
       <p><b>To get your library back:</b> 🛟 Backups → <b>Restore from a backup…</b></p><p class="muted">Reason: ${esc(DB_DAMAGED)}</p>`); }, 1200);
   setTimeout(() => { if (backupDue()) runBackup(false); }, 30000);
   setTimeout(() => preflightBadge(), 2500);
+  setTimeout(recurAhead, 1800); setInterval(recurAhead, 30 * 60e3);   // 1.43: regular services, some weeks ahead
   if (host && host.updateCheck) { host.onUpdate(renderUpd); host.updateState().then(renderUpd);
     const auto = () => { if (db.settings.autoUpdate !== false) host.updateCheck(); };
     setTimeout(auto, 20000); setInterval(auto, 6 * 3600e3); }
@@ -379,7 +381,7 @@ function hdrFitWatch(){
 function renderHeader(){
   const cur = svc(), g = svcGroups(), opt = s => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${s.date ? esc(fmtDay(s.date)) + ' · ' : ''}${esc(s.name)}</option>`;
   const past = g.past.slice(0, 8); if (g.past.includes(cur) && !past.includes(cur)) past.push(cur);
-  $('#svcSel').innerHTML = [['Upcoming', g.upcoming], ['No date', g.undated], ['Past', past]].filter(x => x[1].length)
+  $('#svcSel').innerHTML = [['Upcoming', g.upcoming], ['No date', g.undated], ['Past', past], ['Archived', cur.archived ? [cur] : []]].filter(x => x[1].length)
     .map(([n, l]) => `<optgroup label="${n}">${l.map(opt).join('')}</optgroup>`).join('')
     + (g.past.length > past.length ? `<option value="__cal">More past services in 📅 Calendar…</option>` : '');
   $('#svcSel').title = cur.date ? `${cur.name}, ${fmtDay(cur.date, true)}` : cur.name;

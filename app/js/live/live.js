@@ -72,7 +72,7 @@ function outsPayload(){
   return r;
 }
 let previewStage, cueStage;
-function broadcast(){ rememberLive(); const p = livePayload(); sendLive(p); previewStage && previewStage.render(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
+function broadcast(){ rememberLive(); const p = livePayload(); sendLive(p); previewStage && previewStage.render(p); if (REHEARSAL) rhLive(p); renderRightState(); renderCue(); pushRemote(); pushObs(p); }
 // OBS Browser Source overlay: only the lower-third words travel over the network (no notes, no pictures).
 let OBS_ON = false, obsLast = '';
 function pushObs(p){
@@ -131,7 +131,7 @@ function goLive(itemId, index, o = {}){   // o.noAuto: no slide timer (1.39: a v
   live.itemId = itemId; live.slides = slides; live.index = index; live.pdStale = null;
   live.clearText = false; live.black = false; live.logo = false; live.cleared = false;
   const sl = slides[index];
-  if (sl.cd) { live.cdEnd = sl.cd.mode === 'time' ? cdTarget(sl.cd) : Date.now() + sl.cd.mins * 60000; live.cdItem = itemId; live.cdDone = false; }
+  if (sl.cd) { live.cdEnd = sl.cd.mode === 'time' ? (REHEARSAL ? rhCountdown(cdTarget(sl.cd)) : cdTarget(sl.cd)) : Date.now() + sl.cd.mins * 60000; live.cdItem = itemId; live.cdDone = false; }
   // a PowerPoint slide picture is the slide itself, not a background: leaving the deck brings back what was behind it
   if (live.bg.deck && !(sl.media && sl.media.deck)) live.bg = live.deckPrev || {kind:'none'};
   if (live.bg.kind === 'youtube' && !sl.yt) live.bg = live.prevBg || {kind:'none'};
@@ -163,16 +163,16 @@ function autoPlan(it, index){
     return secs > 0 ? {secs, loop: !!d.pptx.loop} : null; }
   const tm = d.timing || {}, secs = +(tm.per && tm.per[index]) || +tm.auto || 0; return secs > 0 ? {secs, loop: !!(tm.loop || d.loop)} : null;
 }
-function scheduleAuto(it, index){
+function scheduleAuto(it, index, left){   // left: seconds, when it isn't the slide's own time (1.43: the rehearsal skips waiting)
   clearTimeout(autoT); autoT = null; live.autoEnd = 0;
-  const plan = autoPlan(it, index); if (!plan) return;
-  live.autoEnd = Date.now() + plan.secs * 1000;
+  const plan = autoPlan(it, index); if (!plan) return; const secs = left || plan.secs;
+  live.autoEnd = Date.now() + secs * 1000;
   autoT = setTimeout(() => {
     if (live.itemId !== it.id || live.index !== index) return;
     if (live.clearText || live.black) return scheduleAuto(it, index);   // paused while cleared
     const n = slidesFor(it).length;
     if (index + 1 < n) goLive(it.id, index + 1); else if (plan.loop) goLive(it.id, 0); else if (plan.first) goLive(it.id, 0, {noAuto: true});
-  }, plan.secs * 1000);
+  }, secs * 1000);
 }
 function step(dir){
   if (live.itemId && live.slides.length) { const p = pdStalePos(dir) || nextPos(live.itemId, live.index, dir); if (p) goLive(p.itemId, p.index); }

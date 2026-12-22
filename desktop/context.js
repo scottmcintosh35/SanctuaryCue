@@ -18,7 +18,8 @@ const alive = w => !!(w && !w.isDestroyed());
 // bridge and are never registered.
 // 'screen' (1.37): the church's own outputs and the copies of an output on its group's other displays. They may use
 // only the channels every registered window may use ('app'); no channel names them, so they get nothing more.
-const ROLES = ['main', 'output', 'alt', 'foldback', 'foldback2', 'stream', 'prod', 'screen'];
+// 'rehearsal' (1.43): the console practising in a window of its own. Besides the 'app' channels it may write to the log.
+const ROLES = ['main', 'output', 'alt', 'foldback', 'foldback2', 'stream', 'prod', 'screen', 'rehearsal'];
 const roles = new Map();   // webContents id → {role, wc}: the very webContents registered, not just its number
 ctx.registerWindow = (w, role) => {
   if (!ROLES.includes(role) || !alive(w)) return;

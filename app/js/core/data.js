@@ -126,6 +126,7 @@ function migrate(d){
     if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
+  d.people = peopleClean(d.people); d.recur = recurClean(d.recur); for (const s of [...d.services, ...d.svcTemplates]) planCleanService(s);   // 1.43: planning
   // 1.41: the livestream's graphics, speakers, timed lower thirds, output presets, and the OBS rules, checked
   { const st = d.settings; if (st.mix !== undefined) st.mix = mixClean(st.mix); d.mixPresets = mixCleanPresets(d.mixPresets);   // 1.42: the sound mixer
     st.sg = sgClean(st.sg); d.sgSpeakers = sgCleanSpeakers(d.sgSpeakers); d.sgPresets = sgCleanPresets(d.sgPresets);

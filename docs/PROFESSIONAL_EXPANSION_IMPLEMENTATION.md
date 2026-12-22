@@ -92,11 +92,11 @@ end-to-end suite passes; then it is committed and this file updated.
 - [x] Record and play back test · [x] no-signal warnings
 
 ### 1.43.0 Planning and rehearsal
-- [ ] Week and month calendars · [ ] templates · [ ] recurring services · [ ] start times and lengths · [ ] people
-- [ ] Team notes · [ ] technical notes · [ ] preparation status · [ ] printed and PDF plans · [ ] duplicate and archive
-- [ ] Rehearsal: whole service, slides and transitions, cameras, lower thirds, audio, countdowns, automatic advance, OBS actions, timing
-- [ ] Rehearsal isolated; external actions simulated unless switched on
-- [ ] Checks: missing media, formats, fonts, audio, displays, OBS, cameras, storage, backup, unpublished changes, performance
+- [x] Week and month calendars · [x] templates · [x] recurring services · [x] start times and lengths · [x] people
+- [x] Team notes · [x] technical notes · [x] preparation status · [x] printed and PDF plans · [x] duplicate and archive
+- [x] Rehearsal: whole service, slides and transitions, cameras, lower thirds, audio, countdowns, automatic advance, OBS actions, timing
+- [x] Rehearsal isolated; external actions simulated unless switched on
+- [x] Checks: missing media, formats, fonts, audio, displays, OBS, cameras, storage, backup, unpublished changes, performance
 
 ### 1.44.0 Presentation Designer
 - [ ] Fade, slide and zoom in and out · [ ] length and delay · [ ] order · [ ] preview
@@ -132,9 +132,21 @@ Lint: 0 errors, 2 warnings. Unit 194, end-to-end 111, security 37 + 10, QR and r
 
 ## 8. Measurements
 
-(added as they are made)
+### Baseline: 1.40.0, 60 minutes, 6 outputs (22 December 2026)
+
+i7-13700T, 32 GB, Intel UHD 770; `node tests/stress.mjs --minutes 60 --outputs 6`. **All checks passed.** Simulated load.
+
+| Measure | 1.40.0 |
+| --- | --- |
+| CPU, whole computer | 1.2 % on average, 1.3 % at most |
+| Memory, all processes | 4035 → 4374 MB, at most 4869 MB; first half +752, second half -511 MB/h |
+| Main process: JavaScript · native | 8 → 7 MB · first half +69, second half +24 MB/h (issue 13) |
+| Console process | first half +422, second half +13 MB/h; JavaScript -5 MB/h |
+| Event loop, main process | p99 6.9 ms at most, longest wait 866 ms |
+| Remote clients | p95 24 ms at most |
 
 ## 9. Where the work stands
 
 1.41.0 is written; its own end-to-end tests and all unit tests pass (whole suite: see section 8). 1.42.0 is
-written the same way (`app/js/audio/`, `video/sound.js`). Next: 1.43.0.
+written the same way (`app/js/audio/`, `video/sound.js`). 1.43.0 is written
+(`app/js/planning/`, `app/js/rehearsal/`, `features/readiness.js`). Next: 1.44.0.

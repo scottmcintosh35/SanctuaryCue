@@ -67,6 +67,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Schedules by date:** each service has a date; the list sorts them into Upcoming and Past, and **📅** shows a calendar and the archive of past services.
 - **Templates and last week:** start a new schedule from a template of your usual order of service, or from a copy of last week's, then change only what's different.
 - **Find anything (Ctrl+K):** one box for songs (titles, hymn numbers, authors and lyrics), Bible verses, pictures, videos, audio, schedules and help. Enter opens a result; Ctrl+Enter adds it to the schedule.
+- **📋 Plan a service:** times, team, notes and a to-do list; a calendar with regular services made ahead; run sheets and overviews to print or save as PDF. **🎭 Rehearse** goes through all of it in a window that reaches neither the screens nor the livestream. [How it works](docs/SERVICE_PLANNING_REHEARSAL.md).
 - **✓ Pre-service check:** one click lists anything missing before you go live: songs, pictures, videos, audio, backgrounds, PowerPoint slides, a disconnected projector, fonts that aren't installed, YouTube videos that won't play, sound outputs and backups. It also runs by itself when the screens open.
 - **Crash recovery:** if Windows or the app closes unexpectedly, SanctuaryCue offers to put back exactly what was on the screens.
 - **Arrange the window your way:** resize the Schedule and its pictures, make the slides bigger or smaller, and drag the right-hand boxes into any order or hide the ones you don't use.

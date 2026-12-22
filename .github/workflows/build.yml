@@ -5,7 +5,7 @@ name: Build check
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'main.js', 'desktop/**', 'preload.js', 'easyworship.js', 'package.json', 'package-lock.json', 'tests/**', 'scripts/**', '.github/workflows/**']
+    paths: ['app/**', 'main.js', 'desktop/**', 'preload*.js', 'easyworship.js', 'package.json', 'package-lock.json', 'tests/**', 'scripts/**', '.github/workflows/**']
   pull_request:
   workflow_dispatch:
 

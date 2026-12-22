@@ -1,7 +1,7 @@
 "use strict";
 /* --- phone remote bridge --- */
 function pushRemote(){
-  if (!host || VIEW !== 'control') return;
+  if (!host || !host.pushState || VIEW !== 'control') return;
   const p = livePayload();
   host.pushState({service: svc().name, slide: p.slide && {text: p.slide.text, label: p.slide.label}, next: p.next && {text: p.next.text, label: p.next.label},
     liveItem: live.itemId, liveIndex: live.index, message: live.message,

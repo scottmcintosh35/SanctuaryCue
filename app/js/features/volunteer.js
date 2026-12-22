@@ -1,6 +1,6 @@
 "use strict";
 /* --- volunteer mode: only the controls for running the service --- */
-const volOn = () => !!(db && db.settings && db.settings.volOn);
+const volOn = () => REHEARSAL || !!(db && db.settings && db.settings.volOn);
 function volApply(){ document.body.classList.toggle('vol', volOn()); renderService(); renderSlides(); }
 function volEnter(quiet){ db.settings.volOn = true; save(); volApply(); if (!quiet) toast('Volunteer mode: only the controls for running the service. 🔒 at the top goes back to the full app.'); }
 async function volLeave(){

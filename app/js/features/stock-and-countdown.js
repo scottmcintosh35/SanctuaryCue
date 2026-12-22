@@ -27,7 +27,7 @@ function addCountdown(){
 /* What happens when a live countdown reaches zero. */
 /* "Stop at" a time of day: a looping presentation ends by itself (e.g. at 11:00 when the service starts) and the next item goes live */
 function stopTarget(it){ if (!it || !it.stopAt) return 0; const [h, m] = String(it.stopAt).split(':').map(Number); if (isNaN(h)) return 0; const d = new Date(); d.setHours(h, m || 0, 0, 0); return +d; }
-function armStop(it){ const t = stopTarget(it); live.stopEnd = t > Date.now() ? t : 0; live.stopItem = live.stopEnd ? it.id : null; }
+function armStop(it){ const t = REHEARSAL && stopTarget(it) ? rhStopAt(it) : stopTarget(it); live.stopEnd = t > Date.now() ? t : 0; live.stopItem = live.stopEnd ? it.id : null; }
 function stopCheck(){
   if (!live.stopEnd || Date.now() < live.stopEnd) return;
   const id = live.stopItem; live.stopEnd = 0; live.stopItem = null;

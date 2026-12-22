@@ -4,6 +4,21 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.43.0: Planning and rehearsing a service (part of 1.46.0; not released on its own)
+
+**New**
+- **📋 Plan** (it was ⏱ Timing): times, fixed starts, who does what, the team and whether they said yes, notes for the
+  musicians, production and technicians, a to-do list and the state of the plan.
+- **📅 Calendar:** month and week, regular services made some weeks ahead, templates with their roles and notes, people,
+  and an archive.
+- **Run sheet** with the team, technical notes and to-dos, and an **overview** of several weeks. Both print or save as PDF.
+- **🎭 Rehearse…** goes through the whole service in a window of its own: slides, countdowns, lower thirds, slide
+  actions, automatic slides and OBS scenes. Nothing in it reaches the screens, the livestream or the library. OBS is
+  only named in the report unless you switch it on. The measured times can become the plan.
+- **✓ Check** and **☀ Sunday check** also open every file of the schedule, and look at OBS, the cameras, the disk, memory
+  and the graphics chip.
+- New guide: [Planning and rehearsing a service](docs/SERVICE_PLANNING_REHEARSAL.md).
+
 ## 1.42.0: A full sound mixer for the livestream (part of 1.46.0; not released on its own)
 
 **New**

@@ -1,5 +1,5 @@
 "use strict";
-const VIEW = location.protocol.startsWith('http') && location.pathname === '/obs' ? 'obs' : new URLSearchParams(location.search).get('view') || 'control';
+const VIEW = REHEARSAL ? 'control' : location.protocol.startsWith('http') && location.pathname === '/obs' ? 'obs' : new URLSearchParams(location.search).get('view') || 'control';
 // sliders: keep the coloured fill in step with the dot, also when code sets the value
 { const vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   const rf = el => { if (!el || el.type !== 'range') return; const mn = el.min === '' ? 0 : +el.min, mx = el.max === '' ? 100 : +el.max;
@@ -9,7 +9,7 @@ const VIEW = location.protocol.startsWith('http') && location.pathname === '/obs
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches('input[type=range]')) rf(n); n.querySelectorAll('input[type=range]').forEach(rf); } })
     .observe(document.documentElement, {childList: true, subtree: true}); }
 const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('sanctuary-live') : null;
-const host = window.sanctuaryHost || null;   // desktop bridge (phone remote); absent in a plain browser
+const host = REHEARSAL ? rhHost() : window.sanctuaryHost || null;   // desktop bridge (phone remote); absent in a plain browser
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = (s, r = document) => r.querySelector(s);

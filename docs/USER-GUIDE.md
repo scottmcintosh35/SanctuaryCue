@@ -259,7 +259,10 @@ The **Lower third** box on the right shows a name and a second line (*Pastor Sam
 **Media → ▶ New playlist…** makes a slideshow of pictures and videos that plays by itself: click them in order, or use *Everything tagged* a tag so new pictures join automatically. Set the seconds per picture (videos play to the end, silently) and whether it loops, then **Add to the schedule**. **✎ Edit playlist** changes it. Run it on the lobby screen with **➜ Alternate**.
 
 ## Service timing
-Click **⏱ Timing** above the schedule: set the start time and a planned length for each item (*5* or *3:30*), or click **Suggest lengths**. The schedule shows each item's planned start, plus the total and end time. During the service a bar under the Live preview, and the foldback, show the time left for the item on screen and whether you're ahead or behind; it turns red when an item runs over. The run sheet prints the times.
+Click **📋 Plan** above the schedule: set the start time and a planned length for each item (*5* or *3:30*), or click **Suggest lengths**. The schedule shows each item's planned start, plus the total and end time. During the service a bar under the Live preview, and the foldback, show the time left for the item on screen and whether you're ahead or behind; it turns red when an item runs over. The run sheet prints the times.
+
+## Planning and rehearsing (1.43)
+**📋 Plan** also has the team, notes and a to-do list, **📅** has the month, the week, regular services, people and the archive, and **🎭 Rehearse…** goes through the whole service in a window that reaches neither the screens nor the livestream. See [Planning and rehearsing a service](SERVICE_PLANNING_REHEARSAL.md).
 
 ## Run sheet, undo and crash recovery
 - **🖨 Run sheet** prints the current schedule (or saves it as a PDF): every item with its song order, slide timers, stop times and notes, plus the sermon notes on their own page if you want them.
@@ -346,6 +349,8 @@ Design slides of your own on the **Presentations** tab: **＋ New designed prese
 **✓ Check** (next to Run sheet) looks over the schedule and the computer and lists what to fix:
 - **✕ problems:** a missing song, picture, video, audio file, PowerPoint slide or background; a display chosen in 🖥 Displays or the Display Manager that isn't connected, or identical displays SanctuaryCue needs you to confirm; no internet for a YouTube video, or a YouTube video that can no longer play.
 - **! things to look at:** a song with no words, a countdown to a time that has passed, a font that isn't installed, more screens switched on than displays, a sound output that isn't plugged in, a failed or week-old backup.
+
+- **1.43:** every picture, video and sound is opened, so a file this computer can't play is found; OBS and its scenes; cameras that aren't there; room on the disk, memory and the graphics chip; someone on the team who can't come.
 
 Click a line to jump to that schedule item. The check also runs by itself at start-up, when you switch schedules and when you open the screens; a red number on **✓ Check** means it found something.
 

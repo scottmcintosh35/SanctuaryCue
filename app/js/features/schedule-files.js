@@ -45,7 +45,7 @@ async function buildScheduleFile(s){
   }
   for (const p of b.presentations) if (p.kind === 'visual' && !PD_PUB.get(p.id)) missing.push(`the designed presentation “${p.title}”`);
   const manifest = {format: 'sanctuarycue-schedule', version: 1, saved: new Date().toISOString(),
-    schedule: {name: s.name, items: s.items, ...(s.notes ? {notes: s.notes} : {}), ...(s.ltCues && s.ltCues.length ? {ltCues: s.ltCues} : {})}, songs: b.songs, presentations: b.presentations,
+    schedule: {name: s.name, items: s.items, ...(s.start ? {start: s.start} : {}), ...(s.plan ? {plan: s.plan} : {}), ...(s.notes ? {notes: s.notes} : {}), ...(s.ltCues && s.ltCues.length ? {ltCues: s.ltCues} : {})}, songs: b.songs, presentations: b.presentations,
     decks: Object.fromEntries(b.presentations.filter(p => p.kind === 'visual' && PD_PUB.get(p.id)).map(p => [p.id, PD_PUB.get(p.id)])),   // 1.39: published versions only
     themes: b.themes, youtube: b.youtube,
     media: db.media.filter(m => b.media.has(m.id)), audio: db.audio.filter(a => b.audio.has(a.id)), blobs};
@@ -119,6 +119,7 @@ async function openScheduleFile(f){
   const items = m.schedule.items.map(it => ({...structuredClone(it), id: newId(it.id),
     ...(it.songId ? {songId: songMap[it.songId] || it.songId} : {}), ...(it.presId ? {presId: presMap[it.presId] || it.presId} : {})}));
   const target = addSchedule(m.schedule.name || 'Schedule', items, m.schedule.notes);
+  for (const k of ['plan', 'start']) if (m.schedule[k] !== undefined) target[k] = m.schedule[k]; planCleanService(target);   // 1.43: the plan and start time
   { const cues = ltCuesClean(m.schedule.ltCues).map(c => ({...c, id: uid(), itemId: itemMap.get(c.itemId) || ''})).filter(c => c.on === 'clock' || c.itemId); if (cues.length) target.ltCues = cues; else delete target.ltCues; }   // 1.41: timed lower thirds
   save(); renderAll(); broadcast();
   modal('Schedule opened', `<p><b>${esc(target.name)}</b> — ${items.length} item${items.length === 1 ? '' : 's'}, now the current schedule.</p>

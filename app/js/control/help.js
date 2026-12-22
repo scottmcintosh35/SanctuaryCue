@@ -168,7 +168,9 @@ const HELP = [
    <li><b>Test slide:</b> shows a test slide on the screens. Walk to the back and check you can read it, then click <b>Yes</b> or <b>No</b>. Afterwards the screens go back to exactly what was showing.</li>
    <li><b>Test sound:</b> plays two chimes through the sound output chosen for audio, to check the mixer channel and volume.</li>
    <li><b>Check the schedule:</b> runs ✓ Check (missing files, fonts, backups and more). <b>See the details</b> opens the full list.</li>
-   <li><b>Time:</b> when the service starts, if it has a start time in ⏱ Timing.</li></ul>
+   <li><b>Time:</b> when the service starts, if it has a start time in 📋 Plan.</li>
+   <li><b>This computer:</b> room on the disk, free memory and the graphics chip.</li>
+   <li><b>Cameras, OBS and sound inputs:</b> what is set up but isn't there.</li></ul>
   <p><b>↻ Run again</b> repeats the automatic steps after you fix something.</p>`],
  ['volunteer', 'Volunteer mode', `<h3>🔒 Volunteer mode</h3><ul>
    <li>A simpler screen for whoever runs the service: the schedule, the slides, Live, audio, alerts, lower thirds, the timer, ☀ Sunday check, ✓ Check and the run sheet.</li>
@@ -223,8 +225,23 @@ const HELP = [
   <ul><li>The preacher can turn the pages from a phone too: the <b>📱 Phone Remote</b> has Notes, ▲ and ▼ buttons.</li>
    <li>Notes belong to the schedule they were written in, and go with it in <b>💾 Save</b>, so you can write them at home.</li>
    <li>PowerPoint speaker notes still show in the foldback's <i>Current</i> box for each slide.</li></ul>`],
+ ['plan', 'Planning a service: team, notes, calendar', `<h3>Planning a service</h3>
+  <p><b>📋 Plan</b> above the schedule has four pages:</p><ul>
+   <li><b>Order of service:</b> the start, how long each item takes, a <b>fixed start</b> for an item, who does it, and what the technicians should know.</li>
+   <li><b>Team:</b> who serves and whether they said yes. SanctuaryCue sends nobody a message: print the plan or save it as a PDF.</li>
+   <li><b>Notes</b> for the worship team, production and the technicians, and a list of things <b>to do</b>.</li></ul>
+  <p><b>📅</b> shows the month and the week. <b>Regular services</b> makes, for example, every Sunday's service from a template some weeks ahead; one you delete isn't made again. <b>People</b> keeps the names, and <b>Archive</b> the services you put away. <b>Overview…</b> prints several weeks on one page.</p>`],
+ ['rehearse', 'Rehearsing a service', `<h3>🎭 Rehearsing a service</h3>
+  <p><b>📋 Plan → 🎭 Rehearse…</b> opens the whole service in a window with a purple edge. <b>Nothing in it reaches the screens, the livestream or your library.</b></p><ol>
+   <li><b>▶ From the top</b> starts the clock and shows the first item. Go through the service as on Sunday.</li>
+   <li><b>⏩ Skip the wait</b> jumps to the last ten seconds of a countdown, a timed slide or a <i>stop at</i> time.</li>
+   <li><b>Report…</b> compares the times with the plan, and lists what would have happened outside and what went wrong, such as a scene OBS doesn't have.</li>
+   <li><b>Use these times as the plan…</b> sends them to the main window, where you choose which to use.</li></ol>
+  <ul><li>Sound cues run without sound until you tick <b>Sound</b>.</li>
+   <li>OBS is only written in the report until you tick <b>Switch OBS for real</b>. The bar turns red then: if OBS is streaming, people see it.</li>
+   <li>It doesn't test the projector, cables, cameras or sound desk. <a href="#" data-help="sunday">☀ Sunday check</a> is for those.</li></ul>`],
  ['timing', 'Service timing: ahead or behind', `<h3>Service timing: ahead or behind</h3><ul>
-   <li>Click <b>⏱ Timing</b> above the schedule. Type the time the service starts and a planned length for each item: minutes (<i>5</i>) or minutes and seconds (<i>3:30</i>). <b>Suggest lengths</b> fills in the empty ones from song slides, countdowns, audio and timed slides; check the songs.</li>
+   <li>Click <b>📋 Plan</b> above the schedule. Type the time the service starts and a planned length for each item: minutes (<i>5</i>) or minutes and seconds (<i>3:30</i>). <b>Suggest lengths</b> fills in the empty ones from song slides, countdowns, audio and timed slides; check the songs.</li>
    <li>Each item in the schedule then shows its planned start and length (<i>⏱ 10:42 · 5 min</i>), and the window shows the total and when the service should end.</li>
    <li>During the service, a green bar under the Live preview shows the <b>time left</b> for the item on screen, whether you're <b>ahead or behind</b>, and when the service will end at this rate. It turns amber when you're more than 2 minutes behind and red when the item runs over.</li>
    <li>The foldback shows the same time left and ahead / behind, so the preacher can see it. Untick <b>Service timing</b> in 🖥 Displays to hide it, or place it where you like with <a href="#" data-help="fblayout">your own layout</a>.</li>

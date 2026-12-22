@@ -57,15 +57,16 @@ async function importAudio(f, replaceId){
 const AP = {el: null, id: null, fadeT: null};
 function audioEl(){
   if (AP.el) return AP.el;
-  const a = AP.el = new Audio(); a.preload = 'auto';
+  const a = AP.el = new Audio(); a.preload = 'auto'; if (REHEARSAL) a.muted = !RHT.sound;
   a.ontimeupdate = updAudioBar; a.onplay = a.onpause = a.onended = a.onloadedmetadata = () => { renderAudioBar(); if (ui.tab === 'media') markPlaying(); };
   a.onerror = () => { if (AP.id) toast('This audio file could not be played'); };
   return a;
 }
-async function applySink(){ const a = audioEl(), id = db.settings.audioSink || '';
+async function applySink(){ if (REHEARSAL) return;   // the usual speakers, never the output chosen for the services
+  const a = audioEl(), id = db.settings.audioSink || '';
   if (a.setSinkId && a.sinkId !== id) try { await a.setSinkId(id); } catch { if (id) { toast('That audio output is not available: using the default'); db.settings.audioSink = ''; save(); } } }
 async function playAudio(id, {restart = false, loop} = {}){
-  const it = audioItem(id); if (!it) return toast('That audio file is missing');
+  const it = audioItem(id); if (!it) return toast('That audio file is missing'); if (REHEARSAL) rhLog('do', `Audio: “${it.name}”${RHT.sound ? '' : ' (without sound)'}`);
   const a = audioEl(); clearInterval(AP.fadeT); AP.fadeT = null;
   if (AP.id !== id) { const u = await opMediaURL(id); if (!u) return toast('That audio file is missing'); a.src = u; AP.id = id; restart = false; }
   else if (restart || a.ended) a.currentTime = 0;

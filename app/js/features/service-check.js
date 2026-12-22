@@ -84,6 +84,7 @@ async function preflight(full){
   if (db.settings.audioSink && navigator.mediaDevices) { let devs = []; try { devs = await navigator.mediaDevices.enumerateDevices(); } catch {}
     if (devs.length && !devs.some(d => d.kind === 'audiooutput' && d.deviceId === db.settings.audioSink)) add('warn', 'The sound output chosen for audio cues isn\'t connected, so the default speakers will be used.'); }
   for (const x of await audioChecks()) add(x.lvl, x.text, null, x.lvl === 'ok' || x.lvl === 'info' ? null : {label: 'Mixer…', run: () => openMixer()});   // 1.42: the livestream's sound
+  for (const x of await readiness(s, full)) add(x.lvl, x.text, x.itemId, x.fix);   // 1.43: files that open, OBS, cameras, the computer, the plan
   // backups
   let l = null; try { l = JSON.parse(localStorage.getItem(BK_LAST) || 'null'); } catch {}
   const fixBk = host && host.backupLibrary ? {label: 'Backups…', run: openBackups} : null;

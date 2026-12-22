@@ -7,12 +7,13 @@
 const OBSC = {ws: null, ok: false, scenes: [], err: '', last: '', preview: '', studio: false, stream: null, rec: null, stats: null, version: '', reqs: new Map(), n: 0, retry: null, tries: 0, poll: null, missed: 0, want: '', lostAt: 0, since: 0, subs: new Set()};
 const OBS_EVENTS = 1 | 4 | 64 | 1024;   // General, Scenes, Outputs, Ui
 const obsCfg = () => db.settings.obs || {};
-const obsPw = () => localStorage.getItem('sanctuary-obs-pw') || '';
+const obsPw = () => REHEARSAL ? RH.password() : localStorage.getItem('sanctuary-obs-pw') || '';
 async function sha256b64(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return btoa(String.fromCharCode(...new Uint8Array(b))); }
 const obsWait = n => [2, 4, 8, 15][Math.min(n, 3)] * 1000;   // before the next try
 function obsConnect(){
   clearTimeout(OBSC.retry); clearInterval(OBSC.poll); { const w = OBSC.ws; OBSC.ws = null; if (w) { w.onclose = w.onmessage = null; try { w.close(); } catch {} } } obsDropReqs(); OBSC.ok = false;
   const c = obsCfg(); if (!c.on || VIEW !== 'control') { Object.assign(OBSC, {tries: 0, want: '', lostAt: 0, stream: null, rec: null, stats: null}); return renderObsState(); }
+  if (REHEARSAL && !RH.obsReal) return rhObsSim();   // 1.43: a rehearsal only says what OBS would do
   let ws; try { ws = new WebSocket(c.url || OBS_URL); } catch (e) { OBSC.err = e.message; return renderObsState(); }
   OBSC.ws = ws; OBSC.err = 'Connecting…'; renderObsState();
   ws.onmessage = async e => {
@@ -65,6 +66,7 @@ async function obsPoll(){
 }
 const obsNo = e => { if (/did not answer|disconnected/.test(e.message)) throw e; return null; };   // "OBS said no" is an answer
 function obsReq(type, data){
+  if (REHEARSAL) { if (!RH.obsReal) return rhObsReq(type, data); if (!/^Get/.test(type)) rhLog('real', `OBS: ${type}${data && data.sceneName ? ` “${data.sceneName}”` : ''}`); }
   return new Promise((ok, no) => { if (!OBSC.ok) return no(new Error('OBS isn’t connected')); const id = 'r' + (++OBSC.n);
     const t = setTimeout(() => { if (OBSC.reqs.has(id)) { OBSC.reqs.delete(id); no(new Error('OBS did not answer')); } }, 4000);
     OBSC.reqs.set(id, {ok, no, t}); try { OBSC.ws.send(JSON.stringify({op: 6, d: {requestType: type, requestId: id, ...(data ? {requestData: data} : {})}})); } catch (e) { clearTimeout(t); OBSC.reqs.delete(id); no(e); } });

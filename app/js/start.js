@@ -7,4 +7,4 @@ else if (VIEW === 'obs') runOutput('obs');
 else if (VIEW === 'stage') runStageDisplay();
 else if (VIEW === 'out') runOutputById(new URLSearchParams(location.search).get('id') || '');
 else if (VIEW === 'prod') runProduction();
-else buildControl();
+else { buildControl(); if (REHEARSAL) rhStart(); else rhListen(); }

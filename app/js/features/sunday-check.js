@@ -32,6 +32,10 @@ async function openSundayCheck(){
     {k: 'sound', t: 'Test sound', hint: `Plays two chimes through ${st.audioSink ? 'the sound output chosen for audio' : 'the computer\'s sound output'}`, ask: `Did you hear the two chimes${st.audioSink ? ' through the sound system' : ''}?`, act: {label: '♪ Play the test sound', run: playTestTone}},
     {k: 'check', t: 'Check the schedule', run: async () => { const r = await preflight(true); preflightBadge();
       return [r.bad ? 'bad' : r.warn ? 'warn' : 'ok', r.bad ? `${r.bad} problem${r.bad === 1 ? '' : 's'} to fix in “${s.name}”` : r.warn ? `Ready, with ${r.warn} thing${r.warn === 1 ? '' : 's'} to look at` : `“${s.name}” is ready: ${r.checked} item${r.checked === 1 ? '' : 's'} checked`, {label: 'See the details', run: openPreflight}]; }},
+    {k: 'comp', t: 'This computer', run: async () => { const l = await readyComputer(), b = l.find(x => x.lvl === 'bad') || l.find(x => x.lvl === 'warn'); if (!l.length) return ['info', 'Only in the desktop app.'];
+      return b ? [b.lvl, l.filter(x => x.lvl !== 'ok').map(x => x.text).join(' '), b.fix] : ['ok', l[0].text]; }},   // 1.43
+    {k: 'cams', t: 'Cameras, OBS and sound inputs', run: async () => { const l = [...await readyCams(), ...readyObs(), ...await audioChecks()], w = l.filter(x => x.lvl === 'bad' || x.lvl === 'warn'), f = w.find(x => x.fix);
+      return !l.length ? ['ok', 'No cameras, OBS or sound inputs are set up'] : w.length ? [w.some(x => x.lvl === 'bad') ? 'bad' : 'warn', w.map(x => x.text).join(' '), f && f.fix] : ['ok', l.map(x => x.text).join(' ')]; }},
     {k: 'lib', t: 'Library and backup', run: async () => {
       if (SAVE_ERROR) return ['bad', `Changes are not being saved: ${SAVE_ERROR}. Make a backup now.`, {label: 'Backups…', run: () => openBackups()}];
       if (DB_DAMAGED) return ['bad', 'The stored library could not be read at start-up: restore a backup', {label: 'Backups…', run: () => openBackups()}];
@@ -47,7 +51,7 @@ async function openSundayCheck(){
     {k: 'time', t: 'Time', run: async () => { const base = planBase(s), pi = planInfo(s);
       if (s.start && base) { const mins = Math.round((base - Date.now()) / 60000);
         return ['ok', mins > 0 ? `The service starts at ${clock12(s.start)}, in ${mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min'}${pi.total ? `; planned length ${fmtLen(pi.total)}` : ''}` : `The service started at ${clock12(s.start)}`]; }
-      return ['info', `It's ${clockStr()}.${s.date && s.date !== localDay() ? ` This schedule is for ${fmtDay(s.date)}, not today.` : ''} Set a start time with ⏱ Timing to see ahead / behind during the service.`]; }}
+      return ['info', `It's ${clockStr()}.${s.date && s.date !== localDay() ? ` This schedule is for ${fmtDay(s.date)}, not today.` : ''} Set a start time with 📋 Plan to see ahead / behind during the service.`]; }}
   ];
   const state = {};
   const m = modal('☀ Sunday check', `<p class="muted" style="margin-top:0">Getting “${esc(s.name)}” ready. Each step runs by itself; the test slide and sound need you to look and listen.</p><ul class="sun" id="sunL"></ul>
