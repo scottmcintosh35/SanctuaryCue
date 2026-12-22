@@ -4,7 +4,11 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## Unreleased
+## 1.40.0: The full service on the livestream (22 December 2026)
+
+One new choice for the Stream window. Libraries, settings, layouts, presentations and backups from 1.39.2 (and
+earlier) load unchanged. The main process, display placement, display authorization, the private-content routing and
+the Foldbacks' hidden start were not touched.
 
 **New**
 - **Full service on the livestream.** **Stream Overlay → Full service** makes the Stream window show everything the
