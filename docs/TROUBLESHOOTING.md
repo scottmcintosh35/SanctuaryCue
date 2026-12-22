@@ -28,6 +28,13 @@ says what you see, why, and what to do. Details: [DIAGNOSTICS.md](DIAGNOSTICS.md
 | "FFmpeg could not start" | FFmpeg missing or blocked | ⚙ Cameras → find ffmpeg.exe again |
 | A camera reconnects again and again | the camera or its network drops | check the cable and the camera's power; Diagnostics shows the reconnect count |
 
+## Livestream sound
+
+- **No sound from the desk, crackling, or only one side:** see the table in [Behringer X32 and SSL 2](AUDIO_SETUP_X32_SSL2.md#if-something-is-wrong).
+- **Everything is heard twice online:** OBS takes the desk itself *and* SanctuaryCue's mix. Mute or remove one of them in OBS.
+- **Meters don't move:** the sound is mixed in the Stream window. Open it.
+- **Sound is ahead of the picture:** raise *Delay* in the mixer.
+
 ## Library and backups
 
 | You see | Why | What to do |

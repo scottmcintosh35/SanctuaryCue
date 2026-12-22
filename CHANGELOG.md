@@ -4,6 +4,21 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.42.0: A full sound mixer for the livestream (part of 1.46.0; not released on its own)
+
+**New**
+- **🎚 Sound mixer** (Livestream box): input gain, stereo or one channel, balance, low cut and four-band equalizer,
+  compressor, noise gate, limiter, peak and average meters, clipping and silence warnings, and delay. Whatever is off
+  uses no processing.
+- **Separate mixes** for the livestream and the room or lobby, and **headphones** with solo. Neither changes the livestream.
+- **A guide for a new source**: choose, see which side has sound, set the level, record and listen, add.
+- **Record and listen** to eight seconds of the finished mix. **Presets** for the whole mixer.
+- One device can give two sources (left the pastor, right the band). The same channel twice is refused, sound going in
+  a circle is warned about, and so is OBS taking the same desk a second time.
+- A device that comes back in another USB socket is found by its name. The checks before the service and for the
+  livestream cover sound inputs and outputs.
+- New guides: [Behringer X32 and SSL 2](docs/AUDIO_SETUP_X32_SSL2.md), [The sound mixer](docs/AUDIO_MANAGEMENT.md).
+
 ## 1.41.0: The livestream's own graphics, and OBS (part of 1.46.0; not released on its own)
 
 **New**

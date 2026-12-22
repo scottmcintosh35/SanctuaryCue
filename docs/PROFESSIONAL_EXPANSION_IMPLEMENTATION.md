@@ -85,11 +85,11 @@ end-to-end suite passes; then it is committed and this file updated.
 - [x] Readiness checklist · [x] sound and picture health · [x] output presets
 
 ### 1.42.0 Audio
-- [ ] Any Windows sound input (tested here with simulated devices) · [ ] gain and volume · [ ] stereo/mono · [ ] balance/pan
-- [ ] Peak and average meters · [ ] clipping · [ ] silence · [ ] mute and solo · [ ] compressor · [ ] limiter · [ ] gate · [ ] equalizer
-- [ ] Delay · [ ] separate stream and room routing · [ ] headphone monitoring · [ ] mixer presets
-- [ ] Reconnect · [ ] unavailable devices · [ ] duplicate capture protection · [ ] feedback guidance · [ ] setup and test wizard
-- [ ] Record and play back test · [ ] no-signal warnings
+- [x] Any Windows sound input (tested here with simulated devices) · [x] gain and volume · [x] stereo/mono · [x] balance/pan
+- [x] Peak and average meters · [x] clipping · [x] silence · [x] mute and solo · [x] compressor · [x] limiter · [x] gate · [x] equalizer
+- [x] Delay · [x] separate stream and room routing · [x] headphone monitoring · [x] mixer presets
+- [x] Reconnect · [x] unavailable devices · [x] duplicate capture protection · [x] feedback guidance · [x] setup and test wizard
+- [x] Record and play back test · [x] no-signal warnings
 
 ### 1.43.0 Planning and rehearsal
 - [ ] Week and month calendars · [ ] templates · [ ] recurring services · [ ] start times and lengths · [ ] people
@@ -136,4 +136,5 @@ Lint: 0 errors, 2 warnings. Unit 194, end-to-end 111, security 37 + 10, QR and r
 
 ## 9. Where the work stands
 
-1.41.0 is written; its own end-to-end tests and all unit tests pass (whole suite: see section 8). Next: 1.42.0.
+1.41.0 is written; its own end-to-end tests and all unit tests pass (whole suite: see section 8). 1.42.0 is
+written the same way (`app/js/audio/`, `video/sound.js`). Next: 1.43.0.

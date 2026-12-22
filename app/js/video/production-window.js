@@ -30,7 +30,7 @@ function runProduction(){
       <span class="grow"></span><button class="sm" id="pdLay" title="Picture in picture, side by side, camera over the slides…">▦ Layouts…</button></div>
     <div class="pdcams" id="pdGrid"></div>
     <div class="pdsound"><div class="pdsh"><button class="sm" id="pdSndT" title="Show or hide the sound mixer">🔊 Stream sound ▾</button><select id="pdAddSnd"><option value="">＋ Add a sound source…</option></select>
-        <span class="muted">Send the mix to</span><select id="pdSink"></select><span class="grow"></span><span class="muted" id="pdSndNote"></span></div><div class="pdstrips" id="pdStrips"></div></div>
+        <span class="muted">Send the mix to</span><select id="pdSink"></select><button class="sm" id="pdMix" title="Equalizer, compressor, noise gate, left and right, headphones, presets… (in the main window)">🎚 Full mixer…</button><span class="grow"></span><span class="muted" id="pdSndNote"></span></div><div class="pdstrips" id="pdStrips"></div></div>
     <div class="pdfoot"><label>If the Program camera stops: <select id="pdFb">${PROD_FALLBACK.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
       <label id="pdBkL">Backup camera <select id="pdBk"></select></label><label id="pdPicL">Picture <select id="pdPic"></select></label>
       <span class="grow"></span><span class="muted">Click a camera for Preview · double-click to cut · keys: 1–9 Preview, Alt+1–9 scenes, Space Auto, Enter Cut, B black, F freeze, P previous</span></div>`;
@@ -115,7 +115,8 @@ function runProduction(){
   }
   navigator.mediaDevices.addEventListener('devicechange', () => L && devs());
   $p('#pdAddSnd').onchange = e => { const o = e.target.selectedOptions[0]; if (e.target.value) cmd({cmd: 'mix', op: 'add', deviceId: e.target.value, label: o.textContent}); };
-  $p('#pdSink').onchange = e => cmd({cmd: 'mix', op: 'sink', value: e.target.value});
+  $p('#pdSink').onchange = e => cmd({cmd: 'mix', op: 'sink', value: e.target.value, label: e.target.value ? e.target.selectedOptions[0].textContent : ''});
+  $p('#pdMix').onclick = () => cmd({cmd: 'mixer'});
   function strips(){
     const mix = L.prod.mix, k = JSON.stringify([mix.sources.map(s => [s.id, s.name]), L.prod.cams.map(c => [c.id, c.name])]);
     const strip = (id, name, s, master) => `<div class="pdstrip ${master ? 'mst' : ''}" data-ss="${id}"><div class="pdsn">${master ? '<b>Stream</b>' : `<input class="pdsnm" value="${esc(name)}" data-f="name">`}<span class="pdsst"></span>

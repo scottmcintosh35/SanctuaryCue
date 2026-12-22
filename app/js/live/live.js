@@ -109,11 +109,12 @@ const opMediaCache = {};
 async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) return opMediaCache[id]; const b = await idb.get(id); return b ? (opMediaCache[id] = URL.createObjectURL(b)) : null; }
 function onReceiverMsg(d){
   if (d.type === 'perf' || d.type === 'meters') return diagMsg(d);
+  if (d.type === 'mixTest') return void (mxTestMix.done && d.blob && mxTestMix.done(d.blob));
   if (d.type === 'hello') sendLive(livePayload(), true);
   else if (d.type === 'need') idb.get(d.id).then(blob => send({type:'media', id:d.id, blob}));
   else if (d.type === 'ytInfo') onYtInfo(d.info || {});
   else if (d.type === 'notesPages') { live.notesPages = Math.max(1, +d.n || 1); if (live.notesPage > live.notesPages - 1) { live.notesPage = live.notesPages - 1; broadcast(); } else { renderNotesBox(); pushRemote(); } }
-  else if (d.type === 'prod') { if (d.cmd === 'cameras') openCameras(); else if (d.cmd === 'mix') mixCmd(d); else if (d.cmd === 'privacy') privacySet(d.on, 'prod'); else if (d.cmd === 'privacySetup') openPrivacy();
+  else if (d.type === 'prod') { if (d.cmd === 'cameras') openCameras(); else if (d.cmd === 'mixer') { window.focus(); openMixer(); } else if (d.cmd === 'mix') mixCmd(d); else if (d.cmd === 'privacy') privacySet(d.on, 'prod'); else if (d.cmd === 'privacySetup') openPrivacy();
     else if (d.cmd === 'rec') recSet(d.on); else if (d.cmd === 'recFolder') host && host.recFolder && host.recFolder(); else if (d.cmd === 'diag') openDiagnostics(); else if (d.cmd === 'recWhat') { db.settings.recWhat = REC_WHAT.some(r => r[0] === d.what) ? d.what : 'stream'; save(); broadcast(); } else if (d.cmd === 'recSize') { db.settings.recSize = REC_SIZES.some(r => r[0] === d.size) ? d.size : '1080'; save(); broadcast(); } else if (d.cmd === 'layouts') openLayouts(d.id); else if (d.cmd === 'sceneEdit') openScene(d.id); else prodCmd(d); }
   else if (d.type === 'key') handleKey({key:d.key, preventDefault(){}, target:document.body});
 }

@@ -65,7 +65,7 @@ function openPrivacy(){
   draw();
 }
 
-const mixCfg = () => { const x = db.settings.mix ||= {}; x.sources ||= []; x.master ||= {gain: 0, mute: false}; return x; };
+const mixCfg = () => db.settings.mix ||= mixClean(null);
 // the cameras on the stream now (a layout's cameras too), for audio that follows video
 function onAirCams(){
   const r = live.cams && live.cams.stream; if (!r || r.black || !r.camId) return [];
@@ -75,19 +75,33 @@ function onAirCams(){
 }
 function mixPayload(){
   const x = mixCfg(); if (!x.sources.length && !x.sink) return null;
-  return {sources: x.sources.map(s => ({id: s.id, deviceId: s.deviceId, gain: +s.gain || 0, mute: !!s.mute, delay: +s.delay || 0, follow: s.follow || ''})),
-    master: {...x.master}, sink: x.sink || '', onAir: onAirCams(), muted: !!(live.privacy && privMuted()) || sgMuted()};
+  return {...x, solo: live.mixSolo || [], onAir: onAirCams(), muted: !!(live.privacy && privMuted()) || sgMuted()};
 }
+// Changes to the mix, from the mixer window or the Production window. Everything goes through mixClean,
+// so nothing outside its limits is ever stored or sent on. Returns what is wrong, or ''.
+const MIX_SET = new Set(['gain', 'delay', 'mute', 'follow', 'name', 'trim', 'ch', 'pair', 'pan', 'cut', 'stream', 'room', 'sil', ...['on', 'th', 'range', 'hold', 'rel'].map(k => 'gate.' + k), ...['on', 'th', 'ratio', 'atk', 'rel', 'make'].map(k => 'comp.' + k), 'eq.on', 'eq.b']);
+const mixPut = (o, path, v) => { const p = path.split('.'), l = p.pop(); for (const k of p) o = o[k] ||= {}; o[l] = v; };
 function mixCmd(c){
-  const x = mixCfg(), s = x.sources.find(v => v.id === c.id);
-  if (c.op === 'add' && c.deviceId) x.sources.push({id: uid(), deviceId: String(c.deviceId), label: String(c.label || ''), name: String(c.label || 'Sound').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').slice(0, 40), gain: 0, mute: false, delay: 0, follow: ''});
-  else if (c.op === 'del') x.sources = x.sources.filter(v => v !== s);
-  else if (c.op === 'set' && s && ['gain', 'delay', 'mute', 'follow', 'name'].includes(c.field)) s[c.field] = c.field === 'mute' ? !!c.value : c.field === 'follow' || c.field === 'name' ? String(c.value || '').slice(0, 40)
-    : c.field === 'gain' ? Math.max(-60, Math.min(12, +c.value || 0)) : Math.max(0, Math.min(2000, +c.value || 0));
-  else if (c.op === 'master' && ['gain', 'mute'].includes(c.field)) x.master[c.field] = c.field === 'mute' ? !!c.value : Math.max(-60, Math.min(12, +c.value || 0));
-  else if (c.op === 'sink') x.sink = String(c.value || '');
-  save(); broadcast();
+  const x = mixCfg(), s = x.sources.find(v => v.id === c.id), no = t => { if (VIEW === 'control') toast(t); return t; }, same = o => `“${o.name}” already brings that sound: the same channel twice only gets louder and hollow`;
+  if (c.op === 'add' && c.deviceId) { if (x.sources.length >= MIX_MAX.sources) return no(`At most ${MIX_MAX.sources} sources`);
+    const n = mixCleanSource({...(c.set && typeof c.set === 'object' ? c.set : {}), id: uid(), deviceId: String(c.deviceId), label: String(c.label || ''), name: (c.set && c.set.name) || mixLabel(c.label || 'Sound').slice(0, 40)}), d = n && mixDup(x.sources, n); if (!n) return no('That sound input can’t be used'); if (d) return no(same(d)); x.sources.push(n); }
+  else if (c.op === 'del') { x.sources = x.sources.filter(v => v !== s); live.mixSolo = (live.mixSolo || []).filter(id => id !== c.id); }
+  else if (c.op === 'set' && s && MIX_SET.has(c.field)) { const t = structuredClone(s); mixPut(t, c.field, c.value); if (c.field === 'ch' || c.field === 'pair') { const d = mixDup(x.sources, mixCleanSource(t)); if (d) return no(same(d)); } Object.assign(s, mixCleanSource(t)); }
+  else if (c.op === 'dev' && s && c.deviceId) { const t = {...s, deviceId: String(c.deviceId), label: String(c.label || '')}, d = mixDup(x.sources, t); if (d) return no(same(d)); Object.assign(s, t); }
+  else if (c.op === 'master' && ['gain', 'mute', 'delay', 'lim.on', 'lim.ceil'].includes(c.field)) mixPut(x.master, c.field, c.value);
+  else if (c.op === 'room' && ['on', 'gain', 'mute', 'sink', 'label', 'lim.on', 'lim.ceil'].includes(c.field)) mixPut(x.room, c.field, c.value);
+  else if (c.op === 'mon' && ['sink', 'label', 'gain', 'all'].includes(c.field)) mixPut(x.mon, c.field, c.value);
+  else if (c.op === 'sink') { x.sink = String(c.value || ''); x.sinkLabel = String(c.label || ''); }
+  else if (c.op === 'solo' && s) { const l = live.mixSolo || []; live.mixSolo = (c.value == null ? !l.includes(s.id) : c.value) ? [...l.filter(id => id !== s.id), s.id] : l.filter(id => id !== s.id); if (live.mixSolo.length && !x.mon.sink) no('Solo is only heard in the headphones: choose them in the mixer first'); }
+  else return 'unknown';
+  if (c.op !== 'solo') { db.settings.mix = mixClean(x); save(); }
+  broadcast(); if (typeof renderMixer === 'function') renderMixer(); return '';
 }
+/* mixer presets: every level, setting and route under a name. A preset made with another desk keeps the devices of today
+   where it can: a source is matched by its number, then by its name. */
+function mixPresetSave(name){ const n = String(name || '').trim().slice(0, 60) || 'Preset', p = {id: uid(), name: n, mix: structuredClone(mixCfg())}; db.mixPresets = mixCleanPresets([...(db.mixPresets || []).filter(x => x.name !== n), p]); mixCfg().preset = p.id; save(); return p.id; }
+function mixPresetUse(key){ const p = (db.mixPresets || []).find(x => x.id === key || x.name.toLowerCase() === String(key || '').trim().toLowerCase()); if (!p) { toast(`There is no mixer preset called “${key}”`); return false; }
+  db.settings.mix = {...mixClean(p.mix), preset: p.id}; live.mixSolo = []; save(); broadcast(); if (typeof renderMixer === 'function') renderMixer(); return true; }
 
 /* recording */
 let recNow = {on: false};

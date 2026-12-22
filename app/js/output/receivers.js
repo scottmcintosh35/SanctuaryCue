@@ -153,6 +153,7 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
   const onMsg = d => {
     if (d.type === 'media') return m.onMedia(d.id, d.blob);
     if (d.type === 'forget') return m.forget(d.id);
+    if (d.type === 'mixTest') return variant === 'stream' && sndTest(d.secs);
     if (d.type === 'yt') return st.yt(d.func, d.args);
     // the Output's video controls reach this screen only while it shows the same video as the Output (1.37.1): not an
     // Alternate or own output's own item, nor an output theme's own background video

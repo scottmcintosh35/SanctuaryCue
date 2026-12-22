@@ -18,11 +18,12 @@ export function loadLibrary(stored, upTo = 'js/core/data.js') {
 }
 const id = 'svc00001', full = () => ({ songs: [{ id: 's1', title: 'My song', sections: [], lines: '' }], currentServiceId: id, themes: [{ id: 'classic', name: 'Mine' }],
   services: [{ id, name: 'Kept', items: [{ id: 'i1', type: 'song', songId: 's1' }], ltCues: [{ id: 'c1', on: 'item', itemId: 'i1', after: 3, l1: 'Sam' }] }],
+  mixPresets: [{ id: 'p1', name: 'Sunday', mix: { sources: [{ id: 'm1', deviceId: 'x' }] } }],
   settings: { themesV2: true, obs: { on: true, url: 'ws://127.0.0.1:4455', rules: { video: 'V', other: 'M', clear: '' } }, streamFull: true, mix: { sources: [{ id: 'm1', deviceId: 'x', label: 'Desk', name: 'Desk', gain: 1 }], master: { gain: 1 } }, screens: {} } });
 
 test('a library with everything in it is read, not taken for damaged', () => {
   const r = loadLibrary(full()); assert.equal(r.damaged, ''); assert.deepEqual(r.keys.filter(k => /damaged/.test(k)), []); assert.equal(r.db.services[0].name, 'Kept');
-  assert.deepEqual(r.db.settings.obs.rules, { video: 'V', other: 'M', clear: '' }); assert.equal(r.db.services[0].ltCues.length, 1); assert.equal(r.db.settings.mix.sources[0].label, 'Desk'); assert.ok(r.db.settings.sg.screens.standby);
+  assert.deepEqual(r.db.settings.obs.rules, { video: 'V', other: 'M', clear: '' }); assert.equal(r.db.services[0].ltCues.length, 1); assert.equal(r.db.settings.mix.sources[0].label, 'Desk'); assert.equal(r.db.settings.mix.sources[0].ch, 'st'); assert.equal(r.db.mixPresets[0].mix.sources.length, 1); assert.ok(r.db.settings.sg.screens.standby);
   assert.ok(!r.db.settings.panels?.hidden?.includes('strm'), 'the Livestream box shows for a church that streams');
 });
 test('reading what was read changes nothing; a new library starts clean', () => {

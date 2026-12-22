@@ -74,7 +74,7 @@ function streamHealth(){
   const now = Date.now(), p = diag.perf.get('Stream Overlay'), pOk = p && now - p.at < 6000, win = winByName['sanctuary-stream'], open = !!(win && !win.closed) || pOk, m = diag.meters && now - diag.meters.at < 2500 ? diag.meters : null, mix = mixPayload();
   const pic = !open ? {lvl: 'off', t: 'Stream window closed'} : !pOk ? {lvl: 'warn', t: 'Stream window: not answering yet'} : p.hidden ? {lvl: 'warn', t: 'Stream window is minimised: it may stop drawing'} : p.fps < 20 ? {lvl: 'bad', t: `Picture: only ${p.fps} frames a second`} : {lvl: 'ok', t: `Picture: ${p.fps} frames a second`};
   const srcs = mix ? mix.sources : [], err = m ? Object.entries(m.st || {}).filter(([, s]) => s !== 'ok' && s !== 'opening') : [];
-  const snd = !srcs.length ? {lvl: 'off', t: 'No sound sources in SanctuaryCue’s mixer'} : !m ? {lvl: 'warn', t: 'Sound: open the Stream window (the sound is mixed there)'} : mix.muted ? {lvl: 'warn', t: 'Sound: muted by privacy, black or a livestream screen'} : err.length ? {lvl: 'bad', t: `Sound: ${err.length} source${err.length === 1 ? ' is' : 's are'} not working (${err[0][1]})`} : m.lv.master <= -59 ? {lvl: 'warn', t: 'Sound: nothing is coming in'} : m.lv.master > -1 ? {lvl: 'warn', t: 'Sound: too loud, it is clipping'} : {lvl: 'ok', t: `Sound: ${Math.round(m.lv.master)} dB`};
+  const snd = !srcs.length ? {lvl: 'off', t: 'No sound sources in SanctuaryCue’s mixer'} : !m ? {lvl: 'warn', t: 'Sound: open the Stream window (the sound is mixed there)'} : mix.muted ? {lvl: 'warn', t: 'Sound: muted by privacy, black or a livestream screen'} : err.length ? {lvl: 'bad', t: `Sound: ${err.length} source${err.length === 1 ? ' is' : 's are'} not working (${err[0][1]})`} : m.lv.master <= -59 && Object.values(m.s || {}).every(x => x.sil >= 5) ? {lvl: 'warn', t: 'Sound: nothing is coming in'} : m.lv.master > -1 ? {lvl: 'warn', t: 'Sound: too loud, it is clipping'} : {lvl: 'ok', t: `Sound: ${Math.round(m.lv.master)} dB`};
   const o = OBSC.stream, ob = !obsCfg().on ? {lvl: 'off', t: 'OBS: not used'} : !OBSC.ok ? {lvl: 'bad', t: 'OBS: ' + (OBSC.err || 'not connected')} : !o || !o.on ? {lvl: 'warn', t: 'OBS: connected, not streaming'}
     : o.wait ? {lvl: 'bad', t: 'OBS: lost the streaming service, trying again'} : o.lost > .05 || o.busy > .8 ? {lvl: 'bad', t: `OBS: the internet can’t keep up (${Math.round(o.lost * 100)} % of frames lost)`} : {lvl: 'ok', t: `OBS: streaming${o.kbps ? ` at ${(o.kbps / 1000).toFixed(1)} Mbit/s` : ''}`};
   return {pic, snd, obs: ob};
@@ -88,7 +88,8 @@ async function streamReady(){
   if (page && info.obsClients) add('ok', `OBS shows SanctuaryCue’s Browser Source (${info.obsClients} connected).`); else if (page && !winOpen) add('bad', 'The OBS Browser Source is switched on, but nothing has it open. Is OBS running with the source in a scene?', {label: 'OBS setup…', run: openObsWizard});
   else if (!page && !winOpen) add('bad', 'Nothing is sending SanctuaryCue’s picture to the livestream: open the Stream window, or set up the OBS Browser Source.', {label: 'OBS setup…', run: openObsWizard});
   if (winOpen) add(h.pic.lvl === 'off' ? 'info' : h.pic.lvl, h.pic.t + '.');
-  if (h.snd.lvl !== 'off') add(h.snd.lvl, h.snd.t + '.', {label: 'Mixer…', run: openProduction}); else add('info', 'The livestream’s sound is not mixed in SanctuaryCue. Check it in OBS.');
+  if (h.snd.lvl !== 'off') add(h.snd.lvl, h.snd.t + '.', {label: 'Mixer…', run: () => openMixer()}); else add('info', 'The livestream’s sound is not mixed in SanctuaryCue. Check it in OBS.');
+  for (const a of await audioChecks()) if (a.lvl !== 'info') add(a.lvl, a.text, a.lvl === 'ok' ? null : {label: 'Mixer…', run: () => openMixer()});
   if (obsCfg().on) { add(OBSC.ok ? (h.obs.lvl === 'warn' ? 'info' : h.obs.lvl) : 'bad', h.obs.t + '.', OBSC.ok ? null : {label: 'OBS setup…', run: openObsWizard});
     if (OBSC.ok) { const miss = obsMissingScenes(); if (miss.length) add('bad', `OBS has no scene called ${miss.map(x => `“${x}”`).join(', ')}, which SanctuaryCue should switch to.`, {label: 'Scenes…', run: openObsSetup});
       if (OBSC.stats && OBSC.stats.free && OBSC.stats.free < 10240) add('warn', `OBS has only ${(OBSC.stats.free / 1024).toFixed(1)} GB free for recordings.`); } }
@@ -109,7 +110,7 @@ async function openStreamReady(){
 }
 
 /* --- the Livestream box on the right --- */
-function streamBoxHTML(){ return `<div class="box" data-panel="strm"><h3><span>Livestream</span><span class="row" style="gap:4px"><button class="sm" id="stReady" title="Go through everything the livestream needs">✓ Ready?</button><button class="sm" id="stSet" title="Lower thirds, Scripture reference, branding, screens, timed graphics, presets">🎨 Graphics…</button></span></h3>
+function streamBoxHTML(){ return `<div class="box" data-panel="strm"><h3><span>Livestream</span><span class="row" style="gap:4px"><button class="sm" id="stMix" title="Sound for the livestream: desk, microphones, levels, headphones">🎚 Mixer</button><button class="sm" id="stReady" title="Go through everything the livestream needs">✓ Ready?</button><button class="sm" id="stSet" title="Lower thirds, Scripture reference, branding, screens, timed graphics, presets">🎨 Graphics…</button></span></h3>
   <div id="stHealth" class="sthealth"></div>
   <div class="row" style="margin-top:6px"><button id="stBlack" class="grow" title="Make only the livestream black, at once. The room is not touched">■ Stream black</button><button id="stScrOff" title="Take the livestream screen off">Back to the service</button></div>
   <div class="stscr" id="stScr">${SG_SCREENS.map(([k, n]) => `<button class="sm" data-sts="${k}">${n}</button>`).join('')}</div>
@@ -118,7 +119,7 @@ function streamBoxHTML(){ return `<div class="box" data-panel="strm"><h3><span>L
   <div id="stObs"></div></div>`; }
 function wireStreamBox(){
   if (!$('#stBlack')) return;
-  $('#stReady').onclick = openStreamReady; $('#stSet').onclick = () => openStreamStudio(); $('#stBlack').onclick = () => streamBlack(); $('#stScrOff').onclick = () => streamScreen('');
+  $('#stReady').onclick = openStreamReady; $('#stMix').onclick = () => openMixer(); $('#stSet').onclick = () => openStreamStudio(); $('#stBlack').onclick = () => streamBlack(); $('#stScrOff').onclick = () => streamScreen('');
   document.querySelectorAll('[data-sts]').forEach(b => b.onclick = () => streamScreen(b.dataset.sts));
   $('#stSpkShow').onclick = () => { const v = $('#stSpk').value; if (v === '') return sltShow($('#ltL1').value, $('#ltL2').value, +$('#ltDur').value); speakerShow(v, 'stream', +$('#ltDur').value); };
   $('#stLtHide').onclick = sltHide; $('#stRef').onchange = e => streamRef(e.target.checked); $('#stBrand').onchange = e => streamBrand(e.target.checked);
