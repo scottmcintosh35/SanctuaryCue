@@ -4,6 +4,17 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## Unreleased
+
+**New**
+- **Full service on the livestream.** **Stream Overlay → Full service** makes the Stream window show everything the
+  room sees: backgrounds, pictures, videos, designed slides, the logo, the timer, alerts and lower thirds. Before, it
+  showed only the words over green unless a camera layout was put on it again after every start. The choice is
+  remembered. Privacy still covers the stream, and Output OFF makes it black instead of green. Videos are silent in
+  the Stream window, as before. A camera chosen for the Stream window still wins, drawn as before.
+- *Words only* stays the default, so nothing changes until you choose it. The OBS Browser Source and the church's own
+  livestream outputs are unchanged.
+
 ## 1.39.2: Designed presentations kept safe (22 December 2026)
 
 A reliability release for the Presentation Designer's data: backups, restores, publishing, undo, imports and media.

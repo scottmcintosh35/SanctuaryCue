@@ -109,7 +109,7 @@ function freshDB(){
     {id:uid(), type:'song', songId:'doxology'}]};
   return {songs: structuredClone(SAMPLE_SONGS), services:[svc], currentServiceId: svc.id, themes: structuredClone(DEFAULT_THEMES), media: [], ccliLog: [], presentations: structuredClone(SAMPLE_PRES),
     settings: {churchName:'Our Church', logoMediaId:'', defaultThemeId:'classic', linesPerSlide:0, transition:400, fadeMs:400, ccliLicense:'', showCcli:false,
-      msgTemplates: DEFAULT_TEMPLATES, streamKey:'#00b140', streamThemeId:'lower', reviewMode:false, themesV2:true, libHeight:340,
+      msgTemplates: DEFAULT_TEMPLATES, streamKey:'#00b140', streamThemeId:'lower', streamFull:false, reviewMode:false, themesV2:true, libHeight:340,
       screens: {output: {display:'auto', aspect:'16:9'},
         alt: {enabled:false, display:'auto', aspect:'16:9', themeId:'', showBg:true, showAlerts:true, showLogo:true, showTimer:true},
         foldback: {enabled:false, display:'auto', layout:'current-next', scale:100, clock:true, timer:true, labels:true},

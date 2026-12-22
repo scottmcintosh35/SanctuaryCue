@@ -190,6 +190,10 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
   on livestream outputs too*: the stream shows the timer; untick it: it doesn't. The Stream window and the OBS page
   show no timer either way. Open and close the Display Manager on an output with a video layout a few times during a
   service: the console stays responsive and Task Manager's memory for SanctuaryCue doesn't keep climbing.
+- [ ] **Full service on the stream:** **Stream Overlay → Full service**, open the Stream window and capture it in OBS.
+  Run a schedule with a song, a picture, a video, a PowerPoint and a YouTube item: OBS shows what the projector shows.
+  Logo shows; Output OFF is black, never green; Privacy shows the privacy screen. Restart SanctuaryCue: still Full
+  service. Listen for a video's sound arriving once, not twice.
 - [ ] **Designed presentations, 1.39:** make one from a template with a picture background, a muted video background
   on two slides next to each other, and speaker notes. Put it live on the projector: the video carries on from one
   slide to the next; the notes show on the Foldback / confidence monitor and never on the projector, the Stream
