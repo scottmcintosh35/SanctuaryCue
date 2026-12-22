@@ -3236,6 +3236,10 @@ test('presentations 1.39.2: a backup that could not read a presentation is never
     for (const k of await pdDb.keys(b.id)) await pdDb.del(k); await runBackup(true); out.missing = {ok: H.last().ok, error: H.last().error, health: H.last().health}; H.shut();
     // a damaged record: named as such
     await pdDb.put(b.id, {format: 'junk', slides: 5}); await runBackup(true); out.damaged = H.last().error; H.shut();
+    // one made while a backup is reading the media: not in that backup at all, instead of there without its slides
+    const get = idb.get; let made = null; idb.get = async function (...a) { if (!made) made = pdCreate(H.deck('Meanwhile', 'x')); await made; return get.apply(this, a); }; if (!db.media.length) { await idb.put('mwpic', new Blob(['x'])); db.media.push({id: 'mwpic', name: 'x', type: 'image'}); }
+    try { await runBackup(true); } finally { idb.get = get; } H.shut(); const mb = JSON.parse((await H.read(lib)).text); out.meanwhile = [!!made, mb.presentations.filter(x => x.kind === 'visual' && x.id !== b.id && !mb._backup.decks[x.id]).length];
+    db.media = db.media.filter(x => x.id !== 'mwpic'); await idb.del('mwpic');
     await H.clean(); await runBackup(true); out.after = H.last().ok; return out;`, 90000);
   for (const f of fs.readdirSync(BKDIR).filter(f => f.includes('-kept-'))) fs.rmSync(path.join(BKDIR, f));
   eq(r.good, {ok: true, health: 'healthy', both: true}, 'a whole backup is healthy');
@@ -3246,7 +3250,7 @@ test('presentations 1.39.2: a backup that could not read a presentation is never
   ok(r.lost.kept >= 1 && r.lost.keptHas, 'the earlier backup that has it is kept'); ok(/1 presentation not complete/.test(r.listed), 'and the list says which is not complete');
   eq(r.healed, {ok: true, back: 'Beta words'}, 'a record missing from storage is written again from memory'); eq(r.version, {ok: true, back: 'Beta words'}, 'or from its version record');
   eq([r.missing.ok, r.missing.health], [false, 'incomplete'], 'nothing left of it: not a good backup'); ok(/Beta notices” \(missing\)/.test(r.missing.error), r.missing.error); ok(/Beta notices” \(damaged\)/.test(r.damaged), r.damaged);
-  ok(r.after, 'and good again once it is gone from the library');
+  eq(r.meanwhile, [true, 0], 'no presentation in a backup without its slides'); ok(r.after, 'and good again once it is gone from the library');
 });
 
 test('presentations 1.39.2: backups carry PowerPoint slide pictures and pictures only a draft uses, and bring them back', async () => {
@@ -3429,6 +3433,19 @@ test('presentations 1.39.2: removing a picture names drafts, earlier versions, m
   ok(/“Has versions” \(its draft\)/.test(r.uDraft), 'a draft: ' + r.uDraft); ok(/“Has versions” \(an earlier version\)/.test(r.uOld), 'an earlier version: ' + r.uOld); ok(/template “Our template”/.test(r.uMaster), 'a template’s master: ' + r.uMaster);
   ok(/“Removed one” \(removed, but it can still be brought back\)/.test(r.uGone), 'a removed presentation: ' + r.uGone); ok(/brand kit/.test(r.uLogo), 'the brand: ' + r.uLogo); ok(r.uFree && !/used in/.test(r.uFree), 'nothing: ' + r.uFree);
   ok(r.undoable, 'removing the PowerPoint deletes nothing at once, so undo works'); eq(s, {has: {uP1: true, uP2: true, uP3: false, uP4: false}, trash: ['uP1', 'uP2']}, 'at the next start only the pictures nothing needs are gone');
+});
+
+test('presentations 1.39.2: Export has the designed presentations, and importing that file brings them back or changes nothing', async () => {
+  const r = await pdrun(`const out = {}, p = await pdCreate(H.deck('Exported', 'Export words')), dl = window.download; let text = ''; window.download = (n, t) => { text = t; };
+    try { await $('#exportBtn').onclick(); } finally { window.download = dl; } const s0 = db.songs[0].title; db.songs[0].title = 'After export'; save(); await pdPublish(p.id, H.say(PD_PUB.get(p.id), 'Later words'));
+    const imp = async t => { const x = await H.yes(() => importFiles([new File([t], 'lib.json')])); const m = H.msg(); H.shut(); return m; };
+    const m1 = await H.failWrites(() => true, () => imp(text)); out.fail = [/your library is as it was/.test(m1), db.songs[0].title, H.words(await pdDb.get(p.id))];
+    const m2 = await imp(text); out.done = [m2, db.songs[0].title === s0, H.words(await pdDb.get(p.id)), H.words(PD_PUB.get(p.id)), '_backup' in db];
+    await undoRedo(-1); ${W(200)} out.undo = [db.songs[0].title, H.words(PD_PUB.get(p.id))];
+    // a file exported before 1.39.2 has only the names: what is here stays, and it says so
+    const old = JSON.parse(text); delete old._backup; const m3 = await imp(JSON.stringify(old)); out.old = [/Exported.*stays as it was on this computer/.test(m3), H.words(PD_PUB.get(p.id))];
+    db.songs[0].title = s0; await H.clean(); return out;`);
+  eq(r, {fail: [true, 'After export', 'Later words'], done: ['', true, 'Export words', 'Export words', false], undo: ['After export', 'Later words'], old: [true, 'Later words']}, 'export and import');
 });
 
 // Last of all: it closes the app.

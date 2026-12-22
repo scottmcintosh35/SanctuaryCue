@@ -27,13 +27,14 @@ async function runBackupNow(manual){
   const st = db.settings;
   try { localStorage.setItem(BK_DIRTY, '0');
     // the designed presentations' decks (1.39), and what could not be read of them (1.39.2): that backup is not a good one
-    const {decks, problems} = await pdBackupPayload();
+    // the library is taken at the same moment as its decks: what is made while the media are read is in the next backup
+    const {decks, problems} = await pdBackupPayload(), lib = JSON.stringify(db);
     // 1.39.2: PowerPoint slides' pictures too, and any picture or video only a deck or its draft uses
     const blobs = {}, sizes = {}, ids = new Set([...db.media.map(m => m.id), ...db.audio.map(a => a.id), ...mediaIdsIn(db.presentations), ...mediaIdsIn(decks)]);
     for (const id of ids) { const b = await idb.get(id); if (b) { blobs[id] = b.type || 'application/octet-stream'; sizes[id] = b.size; } }
     // stored again since the last backup (edited or replaced under the same id): sent again whatever the folder has
     let changed = {}; try { changed = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}') || {}; } catch {}
-    const text = JSON.stringify({...db, _backup: {saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id), decks}});
+    const text = `${lib.slice(0, -1)},"_backup":${JSON.stringify({saved: new Date().toISOString(), blobs, bibles: db.bibles.map(x => x.id), decks})}}`;
     const name = `library-${localDay()}.json`, r = await host.backupLibrary(st.backupRoot, name, text, +st.backupKeep || 14);
     if (r.error) throw new Error(r.error);
     const known = (r.sizes && r.sizes.media) || {}, have = new Set((r.media || []).filter(id => !changed['media/' + id] && (known[id] === undefined || known[id] === sizes[id])));
