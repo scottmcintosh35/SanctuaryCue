@@ -1,0 +1,138 @@
+# Professional worship and livestream expansion: implementation plan
+
+From 1.40.0 to 1.46.0, on the branch `feat/professional-expansion`. This file is both the plan and the working record:
+each requirement has a box, ticked only when the feature is in the app, reachable by an operator, and covered by a test.
+Work can be picked up from here after an interruption (see "Where the work stands" at the end).
+
+Fixed rules: free, open source, works offline; no paid service, no account. `main` is not touched; nothing is merged,
+tagged or published without the owner's word. Performance thresholds are not raised to make a test pass. Nothing is
+reported as tested on real hardware (projectors, X32, SSL 2, cameras, an OptiPlex, a live OBS) unless it was.
+
+## 1. What was there at 1.40.0, and what is extended
+
+| Area | Already there | Extended by |
+|---|---|---|
+| Live state | `livePayload()` → `outPublicLive()` whitelist and scrub → every window; private part by IPC to authorised confidence outputs only | New public fields only (`sg`); nothing private is added |
+| Stream picture | `screenState()` for the Stream window, the OBS page and livestream outputs; Privacy Lock first; full service in the Stream window | Stream graphics applied after it, privacy still first |
+| OBS | Scene switching with three rules, slide action, OBS page over SSE (words only) | Detection, wizard, status, Preview/Program, rules by item type, presets, recovery, full-service page |
+| Lower thirds | One, on every screen; five looks; saved list; slide actions | A second one for the livestream only, speaker templates, timed cues |
+| Sound | Stream window mixer: level, mute, delay, camera follow, peak meter, recording | Channel strip, processing, routing, monitoring, presets, watchdogs, wizard |
+| Planning | Dates, calendar, templates, copy last week, planned lengths, running ahead/behind, printed run sheet | Month/week views, recurrence, people, notes, status, archive, PDF plan |
+| Checks | Pre-service check, Sunday check | More subjects, one result shared by both |
+| Designer | Elements, masters, transitions, drafts, versions, PowerPoint import, 20 templates | Animations, tables, charts, crop, groups, more templates |
+| Volunteer mode | Hides everything but running the service; PIN | Own workspace, quick buttons, permissions, training |
+| Media | Tags, search, replace a missing file, usage warning, 30-day trash | Folders, collections, bulk work, duplicates, cleanup |
+| Diagnostics | Frame rates, memory, cameras, `tests/stress.mjs` | New subjects, bounded caches |
+
+The app has no build step: classic scripts share their top-level names and load in the order of `app/index.html`.
+New code goes into small new files next to what it extends. Rules that decide something (what a screen may show, how a
+rule is chosen, how a deck is checked) are pure functions, so the unit tests can run them without a page.
+
+## 2. Issue 13 (memory growth over long services)
+
+Known: the main process grew about 32 MB an hour and the console about 37 MB an hour over eight hours with six outputs,
+both outside the JavaScript heap (flat at 7–8 MB). Ruled out by `tests/memory-probe.cjs`: opening and closing windows,
+HTTP requests, camera-sized messages, child processes, idling. Not yet tested on their own: sending the live state to
+many windows, long MJPEG connections, recording, log writes, thumbnails and decoded images, `BroadcastChannel`.
+Plan: a 60-minute baseline of 1.40.0 before changes, the same run after each heavy milestone, then runs with one part
+switched off at a time. New features must not add timers, observers or caches that outlive what they serve.
+
+## 3. Data, migration, and older versions
+
+`db.dbv` stays 1: every addition is optional and filled in by `migrate()`, so an older version opening the library
+ignores it, and a backup made by one opens in the other. Each new part has a `…Clean()` function that whitelists fields
+and limits values; it runs on migration, on restore and on file import.
+
+| Data | Where | Version |
+|---|---|---|
+| Stream graphics, screens, speakers, output presets | `settings.sg`, `db.sgSpeakers`, `db.sgPresets` | 1.41 |
+| OBS rules by item type, presets | `settings.obs.rules.type`, `settings.obs.presets` (the password stays out of the library) | 1.41 |
+| Timed lower thirds | `service.ltCues` | 1.41 |
+| Channel strips, buses, mixer presets | `settings.mix.sources[]`, `settings.mix.*`, `db.mixPresets` | 1.42 |
+| People, plan notes, status, recurrence, archive | `db.people`, `service.plan`, `db.recur`, `service.archived` | 1.43 |
+| Animations, tables, charts, groups | deck elements (decks keep their own format check) | 1.44 |
+| Volunteer workspace, training, accessibility | `settings.vol*`, `settings.a11y`; training progress on this computer only | 1.45 |
+| Folders, collections, favourites, retention | `db.mediaFolders`, `db.mediaCols`, fields on media entries, `settings.trashDays` | 1.46 |
+
+## 4. Security boundaries
+
+1. Privacy is decided before any stream graphic, in one place, for the Stream window, livestream outputs and the OBS page.
+2. The OBS page gets a media file only if the picture on the livestream now uses it, with the OBS key, never by a name or
+   path from the request. While privacy is on, no media is served and no words are sent.
+3. Passwords (OBS, cameras) are never in the library, a backup, an export, a log or Diagnostics.
+4. The OBS detection reads whether OBS's server is on, its port and whether it wants a password; never the password.
+5. Rehearsal has its own live state. It cannot reach the public channel, the private channel, OBS, recording or the
+   remote; the one gate is tested by listening on all of them.
+6. Every new IPC channel goes through `ipc.js` with an entry in `ipc-schema.js` and a size limit.
+7. Imported files are checked as a whole before anything is written, as in 1.39.2.
+
+## 5. Order, and how each milestone is accepted
+
+1.41 → 1.42 → 1.43 → 1.44 → 1.45 → 1.46 → performance → privacy and full suites → documents, builds → pull request.
+A milestone is accepted when lint has no errors, all unit tests pass, its own end-to-end tests pass, and the whole
+end-to-end suite passes; then it is committed and this file updated.
+
+## 6. Requirements
+
+### 1.41.0 Livestream and OBS
+- [ ] Guided OBS wizard · [ ] detection of OBS's WebSocket server · [ ] connection and scene status
+- [ ] Full-service OBS Browser Source · [ ] transparent and green-screen modes unchanged
+- [ ] Scene per schedule item type · [ ] Preview and Program controls · [ ] loss detection and recovery · [ ] scene presets
+- [ ] Livestream-only lower thirds · [ ] independent room and stream graphics · [ ] speaker templates · [ ] Scripture reference graphic
+- [ ] Church branding, animated · [ ] alert and ticker visibility · [ ] scheduled lower thirds · [ ] own graphic transitions
+- [ ] Livestream-only black · [ ] standby and technical screens · [ ] pre- and post-service screens
+- [ ] Readiness checklist · [ ] sound and picture health · [ ] output presets
+
+### 1.42.0 Audio
+- [ ] Any Windows sound input (tested here with simulated devices) · [ ] gain and volume · [ ] stereo/mono · [ ] balance/pan
+- [ ] Peak and average meters · [ ] clipping · [ ] silence · [ ] mute and solo · [ ] compressor · [ ] limiter · [ ] gate · [ ] equalizer
+- [ ] Delay · [ ] separate stream and room routing · [ ] headphone monitoring · [ ] mixer presets
+- [ ] Reconnect · [ ] unavailable devices · [ ] duplicate capture protection · [ ] feedback guidance · [ ] setup and test wizard
+- [ ] Record and play back test · [ ] no-signal warnings
+
+### 1.43.0 Planning and rehearsal
+- [ ] Week and month calendars · [ ] templates · [ ] recurring services · [ ] start times and lengths · [ ] people
+- [ ] Team notes · [ ] technical notes · [ ] preparation status · [ ] printed and PDF plans · [ ] duplicate and archive
+- [ ] Rehearsal: whole service, slides and transitions, cameras, lower thirds, audio, countdowns, automatic advance, OBS actions, timing
+- [ ] Rehearsal isolated; external actions simulated unless switched on
+- [ ] Checks: missing media, formats, fonts, audio, displays, OBS, cameras, storage, backup, unpublished changes, performance
+
+### 1.44.0 Presentation Designer
+- [ ] Fade, slide and zoom in and out · [ ] length and delay · [ ] order · [ ] preview
+- [ ] Crop · [ ] image adjustments · [ ] groups · [ ] shape presets · [ ] tables · [ ] charts · [ ] format several · [ ] align and distribute
+- [ ] Overflow warnings · [ ] text fitting · [ ] shortcuts · [ ] thumbnails
+- [ ] Templates: Worship, Sermon, Announcements, Communion, Baptism, Funeral, Wedding, Christmas, Easter, Youth, Children, Missions, Offering, Special event
+
+### 1.45.0 Volunteers and accessibility
+- [ ] Workspace, large controls, current and next, quick buttons, touch, permissions, emergency controls, live status
+- [ ] Guides: first start, main display, foldback, OBS, USB audio, cameras, branding, backups
+- [ ] Training mode, sample schedules, exercises, help in place, printable quick guide
+- [ ] Keyboard, screen reader labels, high contrast, text size, visible focus, contrast, reduced motion, error messages
+- [ ] 1280×720, 1366×768, 1920×1080 and common Windows scaling
+
+### 1.46.0 Media and library
+- [ ] Folders, collections, categories and tags, favourites, recent, search, sorting, multi-select, bulk tags, bulk import and export
+- [ ] Previews, duplicates by content, missing files, unsupported formats, file information
+- [ ] Recycle bin, retention, restore, permanent deletion, dependencies, unused media, cleanup, backups
+- [ ] Same search in each section, bulk songs and presentations, presentation folders, integrity check, import conflicts
+- [ ] Version history in backups, portable collections, optional offline media packs
+
+### Performance, tests, documents
+- [ ] Bounded caches and complete cleanup reviewed · [ ] 60-minute runs with and without presentations and layouts
+- [ ] Four-hour run with six outputs · [ ] stream and sound load · [ ] large libraries and 500 slides · [ ] eight hours if practical
+- [ ] README, CHANGELOG, user guide, architecture, release checklist, troubleshooting, built-in help
+- [ ] Guides: OBS, X32 and SSL 2, audio, planning and rehearsal, animations, volunteers, media; screenshots; PDFs
+- [ ] Installer and portable program built and checked
+
+## 7. Baseline (1.40.0)
+
+Lint: 0 errors, 2 warnings. Unit 194, end-to-end 111, security 37 + 10, QR and release checks: all pass.
+60-minute stress run with six outputs: see section 8.
+
+## 8. Measurements
+
+(added as they are made)
+
+## 9. Where the work stands
+
+Plan written. Next: 1.41.0.
