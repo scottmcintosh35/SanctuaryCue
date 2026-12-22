@@ -1773,6 +1773,17 @@ test('layouts and scenes: picture in picture, camera over the slides, a scene wi
   await page.run(`ltHide(); live.prod = null; db.settings.prod = undefined; delete db.settings.ltStyle; live.cams = {}; db.cameras = []; db.layouts = []; db.scenes = []; save(); broadcast(); return 1;`);
 });
 
+test('Production window: the camera names are never cut off, at the usual window sizes (1.42)', async () => {
+  await page.run(`const d = (await camDevices())[0]; db.cameras = ['Net st1', 'Net st2', 'A very long camera name for the balcony', 'Local'].map((name, i) => ({id: 'c' + i, name, deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}));
+    live.prod = null; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'cut', cam: 'c0'}); openProduction(); ${W(2500)} return 1;`);
+  const pr = await connect(u => u.includes('view=prod'));
+  for (const [w, h] of [[1426, 862], [1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+    await pr.call('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    const r = await pr.run(`${W(700)} const T = [...document.querySelectorAll('.pdcam')]; return {n: T.length, whole: T.every(t => { const a = t.getBoundingClientRect(), n = t.querySelector('.pdcn'), b = n.getBoundingClientRect(); return b.bottom <= a.bottom && b.height >= 24 && b.bottom <= innerHeight && n.scrollWidth <= n.clientWidth; }), foot: Math.round(document.querySelector('.pdfoot').getBoundingClientRect().bottom) <= h, mon: document.querySelector('#pvScr').getBoundingClientRect().width >= 300};`.replace('<= h,', `<= ${h},`));
+    eq(r, { n: 4, whole: true, foot: true, mon: true }, `${w}×${h}`); }
+  pr.close(); await page.run(`winByName['sanctuary-prod'] && winByName['sanctuary-prod'].close(); live.prod = null; db.settings.prod = undefined; live.cams = {}; db.cameras = []; save(); broadcast(); return 1;`);
+});
+
 test('sound mixer 1.42: gain, channels, balance, equalizer, compressor, gate, limiter, room and headphones, all measured in the finished sound', async () => {
   await page.run(`await mxDevices(); const ai = mxInputs(); db.settings.mix = undefined; live.mixSolo = []; live.prod = null; privacySet(false);
     openWin('stream', 'sanctuary-stream', 'width=640,height=360'); ${W(2500)} mixCmd({op: 'add', deviceId: ai[0].deviceId, label: ai[0].label, set: {name: 'Desk'}}); return 1;`);

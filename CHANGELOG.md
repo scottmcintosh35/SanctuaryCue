@@ -19,6 +19,10 @@ earlier releases are summarised at the end.
   livestream cover sound inputs and outputs.
 - New guides: [Behringer X32 and SSL 2](docs/AUDIO_SETUP_X32_SSL2.md), [The sound mixer](docs/AUDIO_MANAGEMENT.md).
 
+**Fixed**
+- Production window: the camera names and frame rates under the small pictures were cut off. They now always show
+  whole, and the window fits without scrolling from 1280×720 up.
+
 ## 1.41.0: The livestream's own graphics, and OBS (part of 1.46.0; not released on its own)
 
 **New**

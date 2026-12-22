@@ -489,7 +489,11 @@ body.sndshut .pdstrips,body.sndshut .pdsh>:not(#pdSndT):not(.grow):not(#pdSndNot
 .netcam{gap:8px;align-items:flex-end;margin:6px 0}.netcam>div{min-width:140px}
 .diag table{width:100%;border-collapse:collapse;font-size:13px}.diag td{padding:3px 6px;border-bottom:1px solid var(--line,#2a2f3a);vertical-align:top}.diag td:first-child{width:220px;color:var(--mut,#9aa3b2)}
 .laymedia img,.laymedia video{width:100%;height:100%;object-fit:cover;display:block}
-.pdcams{min-height:120px}
+.pdcams{min-height:120px;flex-shrink:0;grid-auto-rows:max-content}/* a tile is never squeezed: its name stays readable (1.42) */
+.pdcn .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.pdcn b,.pdh{flex:none}
+body.pdcompact .pdcams{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}body.pdtight .pdcams{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+body.pdtight .pdctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:center}body.pdtight .pdtbar,body.pdtight #pdPrev{grid-column:1/-1}body.pdtight .pdms input{width:46px}body.pdtight .pdmain{padding:8px 12px}body.pdtight .pdsound{padding-bottom:6px}
+@media(min-width:1200px){.pdtop button,.pdtop b{white-space:nowrap}.pdstat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:60px}}
 body.prod{overflow-y:auto}.pdmon{align-items:center}.pdmon>*{width:var(--monw,100%);max-width:100%}
 body.pdcompact .pdctl{gap:4px}body.pdcompact .pdctl .pdbig{padding:6px;font-size:14px}body.pdcompact .pdctl button{padding:4px 8px}
 body.pdcompact .pdtbar,body.pdcompact .pdtbar input{height:64px}body.pdcompact .pdctl select,body.pdcompact .pdms input{padding:2px}
