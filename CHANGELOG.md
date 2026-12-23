@@ -24,6 +24,10 @@ earlier releases are summarised at the end.
 - **Diagnostics shows the real processor use.** It divided by the number of processors twice, so "of the computer" was far
   too low (24 times on a computer with 24), and its warning hardly ever came. The figures "about 1.2 %" in earlier notes
   on this page were really about 29 % of the test computer, with six outputs, cameras and a recording.
+- Over a long service, slides that have gone are let go of even when the SanctuaryCue window is minimized or the screen is asleep. Before, they stayed in memory until the window was drawn again.
+- With a big song library, moving a sound mixer fader or switching the livestream's branding stores only that setting. Storing the whole library each time could hold up cameras and slides for half a second.
+- Pictures from network cameras are decoded without waiting for other work.
+- The Songs list starts at its first page again when you come back to it.
 - With animations switched off in Windows, words fit their boxes in the designer and the previews.
 - What the Livestream window has to say about a sound device (stopped, back) is in the log.
 - Deleting media no longer removes the file at once. Ctrl+Z brings back the file as well.

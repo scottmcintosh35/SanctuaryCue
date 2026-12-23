@@ -92,10 +92,16 @@ function netFeed(d){
   } else {
     const canvas = document.createElement('canvas'); canvas.width = +d.w || 1280; canvas.height = +d.h || 720;
     const ctx = canvas.getContext('2d'); n.stream = canvas.captureStream(Math.max(5, +d.fps || 30));
-    n.write = async b => { if (canvas.width !== b.width || canvas.height !== b.height) { canvas.width = b.width; canvas.height = b.height; } ctx.drawImage(b, 0, 0); };
+    n.write = async b => { const w = b.displayWidth || b.width, h = b.displayHeight || b.height; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } ctx.drawImage(b, 0, 0); };
   }
   netFeeds.set(id, n); host.netcamSub(id, true);
   return n.stream;
+}
+// A camera's JPEG as a picture. Decoded straight from memory (1.46): as a Blob, each picture waited for Electron's
+// background thread, and every camera stopped for half a second while a big library was being stored.
+async function netPicture(bytes){
+  if (typeof ImageDecoder !== 'function') return createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}));
+  const d = new ImageDecoder({data: bytes, type: 'image/jpeg'}); try { return (await d.decode()).image; } finally { d.close(); }
 }
 if (host && host.onNetcamFrame) {
   // Each picture is acknowledged once drawn (or skipped), so the main process sends the next one only then: no queue
@@ -105,7 +111,7 @@ if (host && host.onNetcamFrame) {
     const n = netFeeds.get(id); if (!n) return ack(id, seq);
     if (n.busy) { n.skipped = (n.skipped || 0) + 1; return ack(id, seq); }   // still drawing (a lost reply): skip rather than fall behind
     n.busy = true;
-    try { const b = await createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}));
+    try { const b = await netPicture(bytes);
       try { await n.write(b); } finally { b.close(); } const first = !n.last; n.last = Date.now(); n.frames++; if (first || (netStates.get(id) || {}).state !== 'live') { netStates.set(id, {id, state: 'live', error: ''}); if (first) camWake(); } } catch { n.errors = (n.errors || 0) + 1; }
     n.busy = false; ack(id, seq);
   });

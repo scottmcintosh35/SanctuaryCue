@@ -51,7 +51,7 @@ function renderSongTable(){
       || a[0].title.localeCompare(b[0].title));
   songShown = list.map(x => x[0].id); { const can = new Set(songShown); for (const id of [...SONG_SEL]) if (!can.has(id)) SONG_SEL.delete(id); }
   $('#libCount').textContent = `${list.length} of ${db.songs.length} songs`;
-  const M = $('#libMain');
+  const M = $('#libMain'); if (!M.querySelector('[data-song]')) ui.songShowKey = null;   // opened again: from the first page, not every row ever scrolled to
   M.innerHTML = `<div id="sBulk"></div><table class="lt"><thead><tr><th style="width:74px">#</th><th style="width:32%;cursor:pointer" data-sort="title" title="Sort by title">Title${!ui.songSort || ui.songSort === 'title' ? ' ▾' : ''}</th><th style="width:26%">${q ? 'Match' : 'Author'}</th><th style="width:11%">CCLI #</th>
       <th style="width:15%;cursor:pointer" data-sort="used" title="Click to sort: most recently used first, then least recently used first">Last used${ui.songSort === 'recent' ? ' ▾' : ui.songSort === 'oldest' ? ' ▴' : ''}</th><th style="width:16%"></th></tr></thead><tbody>
     ${(() => { // keep the selected song in view when it's further down the list

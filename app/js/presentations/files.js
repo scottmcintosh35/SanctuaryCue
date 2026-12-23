@@ -133,7 +133,7 @@ async function pdExportPages(deck, slideIds){
         const n = box.querySelectorAll('img,video').length; same = n === last ? same + 1 : 0; last = n; }
       await Promise.all([...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
       await Promise.all([...box.querySelectorAll('video')].map(vd => vd.readyState >= 2 ? 0 : new Promise(r => { vd.addEventListener('loadeddata', r, {once: true}); setTimeout(r, 5000); })));
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await new Promise(r => whenDrawn(() => whenDrawn(r)));
       const copy = v.el.cloneNode(true);
       for (const img of copy.querySelectorAll('img')) { const id = byUrl.get(img.getAttribute('src')); if (!id) { img.remove(); continue; }
         if (!files.has(id)) { const b = await idb.get(id); if (b) files.set(id, {name: 'm-' + id + ext(b.type), data: new Uint8Array(await b.arrayBuffer())}); }

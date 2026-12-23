@@ -94,7 +94,7 @@ function mixCmd(c){
   else if (c.op === 'sink') { x.sink = String(c.value || ''); x.sinkLabel = String(c.label || ''); }
   else if (c.op === 'solo' && s) { const l = live.mixSolo || []; live.mixSolo = (c.value == null ? !l.includes(s.id) : c.value) ? [...l.filter(id => id !== s.id), s.id] : l.filter(id => id !== s.id); if (live.mixSolo.length && !x.mon.sink) no('Solo is only heard in the headphones: choose them in the mixer first'); }
   else return 'unknown';
-  if (c.op !== 'solo') { db.settings.mix = mixClean(x); save(); }
+  if (c.op !== 'solo') { db.settings.mix = mixClean(x); saveSetting('mix'); }
   broadcast(); if (typeof renderMixer === 'function') renderMixer(); return '';
 }
 /* mixer presets: every level, setting and route under a name. A preset made with another desk keeps the devices of today

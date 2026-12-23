@@ -71,7 +71,7 @@ async function openPresDesigner(id){
   pdWireCanvas(); pdWireSlides();
   if (!pdClose.keys) { pdClose.keys = true; document.addEventListener('keydown', pdKey, true); window.addEventListener('resize', () => pdOpen() && pdFit(true)); }
   PD.view = createDeckView($('#pdCv'), {mediaURL: opMediaURL, preview: true, manual: true, logoId: pdLogoId(), onFit: pdOverMarks});
-  pdRenderAll(); requestAnimationFrame(() => pdFit());
+  pdRenderAll(); whenDrawn(() => pdOpen() && pdFit());
 }
 function pdInsertButtons(){
   const b = (t, ic, n, extra = '') => `<button class="sm" data-pdadd="${t}" ${extra} title="Add: ${n}">${ic}</button>`;

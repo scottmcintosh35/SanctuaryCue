@@ -40,7 +40,7 @@ function createStage(hostEl, mediaURL, opts = {}){
     if (fx === 'mix' || fx === 'dip') {   // camera transitions: a mix (dissolve) lays the new picture over the old; a dip fades out to black, then in
       const half = fx === 'dip' ? dur / 2 : 0;
       if (el) { el.style.opacity = 0; el.style.transition = `opacity ${dur - half}ms ease ${half}ms`; layer.appendChild(el); }
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (el) el.style.opacity = 1;
+      whenDrawn(() => whenDrawn(() => { if (el) el.style.opacity = 1;
         if (fx === 'dip' || !el) olds.forEach(o => { o.style.transition = `opacity ${half || dur}ms ease`; o.style.opacity = 0; }); }));
       setTimeout(() => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); dropView(o); o.remove(); }), dur + 60);
       return; }
@@ -50,7 +50,7 @@ function createStage(hostEl, mediaURL, opts = {}){
       layer.appendChild(el); }
     const finish = () => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); if (o.tagName==='VIDEO') o.pause(); dropView(o); o.remove(); });
     if (!dur) return finish();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    whenDrawn(() => whenDrawn(() => {   // the old slide goes even when nobody sees this window
       if (el) Object.assign(el.style, {opacity: 1, transform: '', filter: '', clipPath: fx === 'wipe' ? 'inset(0 0 0 0)' : ''});
       olds.forEach(o => { o.style.transition = trn; if ((fx !== 'wipe' && !PUSH.has(fx)) || !el) o.style.opacity = 0;
         if (TR_OUT[fx]) o.style.transform = TR_OUT[fx]; if (fx === 'blur') o.style.filter = 'blur(28px)'; });

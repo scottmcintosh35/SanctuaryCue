@@ -43,8 +43,8 @@ function streamScreen(k, on){
   n.screen = to; n.screenAt = Date.now(); sgLog(to ? `screen “${sgScreenName(to)}” on` : 'screen off');
   const s = to && sgCfg().screens[to]; if (s && s.obs) obsScene(s.obs); else if (!to) obsAuto(findItem(live.itemId), live.slides[live.index]);
   broadcast(); renderStreamBox(); }
-function streamBrand(on){ const b = sgCfg().brand; b.on = on == null ? !b.on : !!on; save(); broadcast(); renderStreamBox(); }
-function streamRef(on){ const r = sgCfg().ref; r.on = on == null ? !r.on : !!on; sgRefS.key = ''; save(); broadcast(); renderStreamBox(); }
+function streamBrand(on){ const b = sgCfg().brand; b.on = on == null ? !b.on : !!on; saveSetting('sg'); broadcast(); renderStreamBox(); }
+function streamRef(on){ const r = sgCfg().ref; r.on = on == null ? !r.on : !!on; sgRefS.key = ''; saveSetting('sg'); broadcast(); renderStreamBox(); }
 // after a crash: what covered the livestream covers it again
 function restoreStreamCover(){ const r = RECOVER_PREV; if (!r || r.clean || Date.now() - r.t > 6 * 3600e3 || !r.sg) return false;
   const n = sgNow(); n.black = r.sg.black === true; n.screen = SG_SCREENS.some(s => s[0] === r.sg.screen) ? r.sg.screen : ''; n.screenAt = +r.sg.screenAt || Date.now(); return n.black || !!n.screen; }

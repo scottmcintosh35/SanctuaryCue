@@ -6,7 +6,7 @@
    from slide to slide); the designer and the slide thumbnails use it whole. Everything is drawn with DOM nodes and
    text nodes: nothing a deck holds is ever parsed as HTML. opts: mediaURL(id) → url, preview (placeholders for
    what is missing, hidden elements shown faded), noBackground, logoId, still (a thumbnail: videos show one frame). Loaded in every window. --- */
-const PD_VIEWS = new Set();   // for the tests: views not yet destroyed
+const PD_VIEWS = new Set();   // views not yet destroyed
 const pdHex = (v, d = '') => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
 const pdN = (v, lo, hi, d) => { v = +v; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 const pdRgba = (h, a) => { h = pdHex(h, '#000000'); return `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${pdN(a, 0, 1, 1)})`; };
@@ -114,7 +114,7 @@ function createDeckView(hostEl, opts = {}){
   const cv = document.createElement('div'); cv.className = 'pdcv'; root.appendChild(cv);
   const bgBox = document.createElement('div'); bgBox.className = 'pdbgbox'; cv.appendChild(bgBox);
   const nodes = new Map();   // element id → {el, inner, key, tok, fitKey}
-  let V = null, alive = true, bgKey = '', bgTok = 0, timer = null, tokens = 0, shownAt = Date.now(), seen = false, slideKey = '';
+  let offFit = null, V = null, alive = true, bgKey = '', bgTok = 0, timer = null, tokens = 0, shownAt = Date.now(), seen = false, slideKey = '';
   const fetchURL = id => Promise.resolve().then(() => mediaURL(id)).catch(() => null);
   const unload = box => { for (const v of box.querySelectorAll('video')) if (v.getAttribute('src')) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} } };
   const orphaned = () => { if (root.isConnected) { seen = true; return false; } return seen; };
@@ -214,12 +214,12 @@ function createDeckView(hostEl, opts = {}){
       const key = JSON.stringify([e, opts.logoId || '']);   // the whole element: its geometry is set above, the rest redraws it
       if (n.key !== key) { n.key = key; content(n, e); }
     });
-    requestAnimationFrame(refit);
+    if (offFit) offFit(); offFit = whenDrawn(refit);
   }
   const ticking = () => V && V.elements.some(e => e.type === 'clock' || e.type === 'countdown');
   function tick(){ if (!alive || !V) return; if (orphaned()) return destroy();
     for (const n of nodes.values()) if ((n.e.type === 'clock' || n.e.type === 'countdown') && n.text) { const t = pdLiveText(n.e, shownAt); if (n.text.textContent !== t) n.text.textContent = t; } }
-  function destroy(){ if (!alive) return; alive = false; halt(); if (fonts && fonts.removeEventListener) fonts.removeEventListener('loadingdone', onFont); clearInterval(timer); timer = null; ro.disconnect();
+  function destroy(){ if (!alive) return; alive = false; if (offFit) offFit(); halt(); if (fonts && fonts.removeEventListener) fonts.removeEventListener('loadingdone', onFont); clearInterval(timer); timer = null; ro.disconnect();
     for (const n of nodes.values()) n.tok = ++tokens; unload(root); nodes.clear(); root.remove(); PD_VIEWS.delete(api); }
   const api = {
     el: root, canvas: cv,
@@ -239,8 +239,10 @@ function createDeckView(hostEl, opts = {}){
     refit: () => { for (const n of nodes.values()) n.fitKey = ''; refit(); },
     destroy,
     get alive(){ return alive; },
+    stray: () => alive && orphaned(),
     _stats: () => ({nodes: nodes.size, timer: !!timer, videos: root.querySelectorAll('video').length, bg: bgBox.childElementCount, moving: moves.size}),
   };
+  for (const v of PD_VIEWS) if (v.stray()) v.destroy();   // taken off the page without a word: the observer above only tells while the window is drawn
   PD_VIEWS.add(api);
   return api;
 }

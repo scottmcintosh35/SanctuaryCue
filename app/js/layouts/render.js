@@ -218,7 +218,7 @@ function createLayoutView(hostEl, opts = {}){
         n.inner.appendChild(box);
         const pages = () => { const ph2 = Math.max(1, box.clientHeight * 0.88), np = Math.max(1, Math.ceil((box.scrollHeight - box.clientHeight) / ph2) + 1), pg = Math.min(no.page, np - 1);
           box.scrollTop = pg * ph2; if (opts.onNotesPages && np !== notesPagesSent) { notesPagesSent = np; opts.onNotesPages(np); } };
-        requestAnimationFrame(pages); break; }
+        whenDrawn(pages); break; }
       default: setText(n, r.text, ph);
     }
   }

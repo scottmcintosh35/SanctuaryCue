@@ -2884,6 +2884,40 @@ test('layouts 1.38.2: a livestream output\'s layout shows the live timer only in
   } finally { await page.run(`if (live.outputOff) toggleOutput(); live.timer.showOnOutput = false; broadcast(); return 1;`); await page.run(layClean); }
 });
 
+test('long services 1.46: slides that have gone are let go of while the window is not drawn (minimized, the screen asleep)', async () => {
+  const r = await page.run(`const raf = window.requestAnimationFrame, RO = window.ResizeObserver, IO = window.IntersectionObserver, box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:360px;opacity:0'; document.body.append(box);
+    const was = PD_VIEWS.size, vis = i => ({canvas: {w: 1920, h: 1080}, background: {kind: 'color', color: '#102030'}, elements: [{id: 'eundr001', type: 'rich', x: 100, y: 100, w: 900, h: 200, rot: 0, opacity: 1, doc: pdDocFromText('Slide ' + i), box: {size: 90}}]});
+    const S = i => ({slide: {id: 'undrawn' + i, vis: vis(i)}, theme: {}, bg: {kind: 'none'}, transition: 200, timer: {showOnOutput: false}, logo: {}, bug: {}}); let st = null, stray = null;
+    try { // what a window that isn't drawn is like: these three never call back
+      window.requestAnimationFrame = () => 0; window.ResizeObserver = window.IntersectionObserver = class { observe(){} unobserve(){} disconnect(){} };
+      st = createStage(box, () => null); for (let i = 0; i < 12; i++) { await st.render(S(i)); ${W(60)} } ${W(1600)}
+      const out = {views: PD_VIEWS.size - was, layers: box.querySelectorAll('.layer.txt .pdlayer').length, text: box.querySelector('.layer.txt').textContent.trim(), seen: box.querySelector('.layer.txt .pdlayer').style.opacity, fitted: !!box.querySelector('.pdin').style.fontSize};
+      for (let i = 0; i < 6; i++) { stray = document.createElement('div'); box.append(stray); createDeckView(stray, {mediaURL: () => null}).render(vis(i), 'x'); stray.remove(); } out.strays = PD_VIEWS.size - was; return out;
+    } finally { window.requestAnimationFrame = raf; window.ResizeObserver = RO; window.IntersectionObserver = IO; for (const v of [...PD_VIEWS]) if (v.stray()) v.destroy(); if (st) st.destroy(); box.remove(); }`, 30000);
+  eq([r.views, r.layers, r.text], [1, 1, 'Slide 11'], 'only the slide that is on is kept'); eq([r.seen, r.fitted], ['1', true], 'and it is shown, its words fitted'); ok(r.strays <= 2, 'views taken off the page go when the next one is made: ' + r.strays);
+});
+
+test('big library 1.46: a touch of the sound mixer or the branding stores only that; nothing is lost, and an old copy is never used', async () => {
+  const r = await page.run(`const songs = db.songs, mix = structuredClone(db.settings.mix), sg = structuredClone(db.settings.sg), set = Storage.prototype.setItem, wrote = []; let out = {};
+    try { db.songs = [...songs, ...Array.from({length: 1500}, (_, i) => ({...structuredClone(songs[0]), id: 'aside' + i, title: 'Aside ' + i, text: 'Verse 1\\n' + 'words of a song '.repeat(60)}))]; save(); saveFlush();
+      Storage.prototype.setItem = function(k, v){ if (String(k).startsWith('sanctuary-db')) wrote.push([k, String(v).length]); return set.call(this, k, v); };
+      for (let i = 1; i <= 5; i++) mixCmd({op: 'master', field: 'gain', value: -i}); streamBrand(true); ${W(500)} out.touch = wrote.map(x => x[0]); out.max = Math.max(...wrote.map(x => x[1]));
+      const raw = localStorage.getItem('sanctuary-db'), again = asideRead(JSON.parse(raw), raw); out.back = [again.settings.mix.master.gain, again.settings.sg.brand.on];
+      const other = raw.slice(0, -1) + ' }'; out.other = asideRead(JSON.parse(other), other).settings.mix.master.gain; storedMark = libMark(raw);
+      wrote.length = 0; db.songs[0].title += ' '; save(); mixCmd({op: 'master', field: 'gain', value: -7}); ${W(500)} out.full = wrote.map(x => x[0]); out.kept = localStorage.getItem(ASIDE_KEY); out.stored = JSON.parse(localStorage.getItem('sanctuary-db')).settings.mix.master.gain;
+    } finally { Storage.prototype.setItem = set; db.songs = songs; songs[0].title = songs[0].title.trimEnd(); if (mix) db.settings.mix = mix; else delete db.settings.mix; if (sg) db.settings.sg = sg; else delete db.settings.sg; save(); saveFlush(); broadcast(); } return out;`, 60000);
+  ok(r.touch.length === 6 && r.touch.every(k => k === 'sanctuary-db-aside') && r.max < 40000, 'only the settings are written: ' + JSON.stringify([r.touch, r.max])); eq(r.back, [-5, true], 'and come back at the next start');
+  ok(r.other !== -5, 'settings kept beside one library are not used with another'); eq([r.full, r.kept, r.stored], [['sanctuary-db'], null, -7], 'storing the library takes them in');
+});
+
+test('network cameras 1.46: pictures are decoded without waiting for the background thread, in the same colours', async () => {
+  const r = await page.run(`const c = new OffscreenCanvas(64, 48), x = c.getContext('2d'); ['#c02020', '#20c020', '#2020c0', '#808080'].forEach((k, i) => { x.fillStyle = k; x.fillRect(i * 16, 0, 16, 48); });
+    const bytes = new Uint8Array(await (await c.convertToBlob({type: 'image/jpeg', quality: 0.95})).arrayBuffer()), read = b => { const d = new OffscreenCanvas(64, 48), y = d.getContext('2d'); y.drawImage(b, 0, 0); b.close(); return [8, 24, 40, 56].flatMap(i => [...y.getImageData(i, 24, 1, 1).data.slice(0, 3)]); };
+    const B = window.Blob; let blobs = 0; window.Blob = class extends B { constructor(...a){ super(...a); blobs++; } }; let p; try { p = await netPicture(bytes); } finally { window.Blob = B; }
+    let bad = ''; try { await netPicture(new Uint8Array([1, 2, 3])); } catch (e) { bad = e.name; } return {size: [p.displayWidth || p.width, p.displayHeight || p.height], blobs, now: read(p), was: read(await createImageBitmap(new B([bytes], {type: 'image/jpeg'}))), bad};`);
+  eq([r.size, r.blobs], [[64, 48], 0], 'the picture'); ok(r.now.every((v, i) => Math.abs(v - r.was[i]) <= 6), 'the same colours: ' + JSON.stringify([r.now, r.was])); ok(r.bad, 'a damaged picture is an error, not a wait');
+});
+
 test('big library: 5,000 songs stay quick to list, search and save', async () => {
   const r = await page.run(`const keep = db.songs;
     const W = 'grace love lord holy king glory praise mercy light heart song sing rise faith hope peace joy cross name'.split(' ');
@@ -2895,11 +2929,12 @@ test('big library: 5,000 songs stay quick to list, search and save', async () =>
     const M = document.querySelector('#libMain'), out = {};
     out.list = time(() => renderSongTable()); out.rows = M.querySelectorAll('tr[data-song]').length;
     M.querySelector('[data-more]').click(); out.more = M.querySelectorAll('tr[data-song]').length;
+    ui.tab = 'themes'; renderLeft(); ui.tab = 'songs'; renderLeft(); out.again = M.querySelectorAll('tr[data-song]').length;   // 1.46: opened again, from the first page
     out.search = time(() => { ui.songQ = 'zebra'; renderSongTable(); }); out.found = [...M.querySelectorAll('tr[data-song]')].map(t => t.dataset.song);
     ui.songQ = '13321'; renderSongTable(); out.byNumber = M.querySelector('tr[data-song]')?.dataset.song;
     out.save = time(() => save()); out.undo = UNDO.past.length <= 40;
     ui.songQ = ''; db.songs = keep; save(); renderLeft(); return out;`, 60000);
-  eq([r.rows, r.more], [200, 400], 'draws 200 songs, then 200 more');
+  eq([r.rows, r.more, r.again], [200, 400, 200], 'draws 200 songs, then 200 more; opened again, 200');
   eq(r.found, ['big4321'], 'lyric search finds a song far down the list');
   eq(r.byNumber, 'big4321', 'number search');
   ok(r.list < 600 && r.search < 600 && r.save < 600, `quick: list ${r.list | 0} ms, search ${r.search | 0} ms, save ${r.save | 0} ms`);

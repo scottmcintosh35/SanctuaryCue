@@ -146,10 +146,21 @@ function migrate(d){
   return d;
 }
 let db, DB_DAMAGED = '';
+/* Settings changed all through a service (the sound mixer's levels, the livestream's branding and reference) are stored
+   on their own in a big library (1.46): writing several megabytes for each touch of a fader held up cameras and slides.
+   They belong to one stored library, known by its mark; storing the library again takes them in and clears them. */
+const ASIDE_KEY = 'sanctuary-db-aside', ASIDE = ['mix', 'sg']; let asideNow = {}, storedMark = '';
+function libMark(j){ let h = 2166136261; for (let i = 0, step = Math.max(1, Math.floor(j.length / 65536)); i < j.length; i += step) h = Math.imul(h ^ j.charCodeAt(i), 16777619); return j.length + ':' + (h >>> 0); }
+function asideRead(d, raw){
+  if (!d || !d.settings) return d; storedMark = libMark(raw);
+  try { const a = JSON.parse(localStorage.getItem(ASIDE_KEY) || 'null'); if (a && a.of === storedMark && a.set && typeof a.set === 'object') for (const k of ASIDE) if (Object.hasOwn(a.set, k)) asideNow[k] = d.settings[k] = a.set[k]; } catch {}
+  return d; }
+function asideWrite(k){ if (!storedMark || SAVE_ERROR) return false; asideNow[k] = db.settings[k];
+  try { localStorage.setItem(ASIDE_KEY, JSON.stringify({of: storedMark, set: asideNow})); return true; } catch { return false; } }
 // A stored library that can't be read is kept, as it was, under its own name before the app starts with a fresh one,
 // so nothing is lost by the next save (Settings tells the person, and the diagnostic log has the reason).
 { const raw = localStorage.getItem('sanctuary-db');
-  try { db = migrate(JSON.parse(raw) || freshDB()); }
+  try { db = migrate(asideRead(JSON.parse(raw), raw) || freshDB()); }
   catch (err) { db = migrate(freshDB()); if (raw) { DB_DAMAGED = String(err && err.message || err);
     try { localStorage.setItem('sanctuary-db-damaged-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-'), raw); } catch {} } } }
 setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
@@ -158,6 +169,7 @@ setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
 // that), and undoing a restore brings their decks back too (1.39.2; presentations/store.js pdReplaceLibrary, undoRedo).
 const UNDO = {past: [], future: [], cur: null, t: 0, max: 40, busy: false};
 function saveNoUndo(){ const a = UNDO.applying; UNDO.applying = true; try { save(); } finally { UNDO.applying = a; } }
+function saveSetting(k){ save.only = k; try { save(); } finally { save.only = ''; } }   // db.settings[k] is all that changed
 function save(){ const j = JSON.stringify(db);
   // a big library keeps fewer undo steps, so they don't fill the memory (at least 10 steps, up to 40)
   const keep = Math.max(10, Math.min(UNDO.max, Math.floor(60e6 / Math.max(1, j.length))));
@@ -169,12 +181,13 @@ function save(){ const j = JSON.stringify(db);
 /* Several saves in quick succession (typing, dragging) write to disk once. Anything waiting is written straight away when the window closes. */
 let SAVE_PENDING = null, SAVE_ERROR = '';
 function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; storeLibrary(j); return; }
+  if (ASIDE.includes(save.only) && SAVE_PENDING === null && asideWrite(save.only)) return;
   SAVE_PENDING = j; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
 function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; storeLibrary(j); }
 // The one place the library is written. If it can't be (storage full), the stored library stays as it was (the
 // browser writes all of it or none), the operator is told once, and it is tried again in 30 s and at every change.
 function storeLibrary(j){
-  try { localStorage.setItem('sanctuary-db', j);
+  try { localStorage.setItem('sanctuary-db', j); storedMark = libMark(j); if (Object.keys(asideNow).length) { asideNow = {}; localStorage.removeItem(ASIDE_KEY); }
     if (SAVE_ERROR) { SAVE_ERROR = ''; host?.log?.('info', 'library saved again'); if (VIEW === 'control') toast('Your library is being saved again'); }
     return true; }
   catch (e) { const first = !SAVE_ERROR;

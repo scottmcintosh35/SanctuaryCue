@@ -75,7 +75,7 @@ function a11yKeep(el){
   const a = [...el.attributes].find(x => /^data-(?!ak$)/.test(x.name) && x.value), box = el.closest('[id]:not([data-ak])'), i = a11yKids(el.parentElement).indexOf(el);
   const back = () => { if (el.isConnected && document.activeElement === el) return; if (document.activeElement && document.activeElement !== document.body) return; const b = box && document.getElementById(box.id); if (!b) return;
     const n = a && b.querySelector(`[${a.name}="${CSS.escape(a.value)}"]`); const t = n || (el.isConnected ? el : null); if (!t && i < 0) return; if (t) { a11yFix(t.parentElement); a11yRove(t.parentElement, t); t.focus({focusVisible: true}); } };
-  requestAnimationFrame(() => { back(); setTimeout(back, 120); });
+  whenDrawn(() => { back(); setTimeout(back, 120); });
 }
 function a11yKey(e){
   const el = e.target; if (e.key === 'F1' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); return helpHere(el); }

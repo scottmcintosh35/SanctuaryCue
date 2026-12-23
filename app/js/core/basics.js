@@ -23,6 +23,9 @@ const host = REHEARSAL ? rhHost() : window.sanctuaryHost || null;   // desktop b
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = (s, r = document) => r.querySelector(s);
+// Runs fn once the window has been drawn; or after a moment when it isn't drawn at all (minimized, the screen asleep):
+// requestAnimationFrame alone would wait for ever then, and keep everything fn uses in memory. Returns how to call it off.
+const whenDrawn = (fn, ms = 400) => { let r = 0, t = 0; const off = () => { cancelAnimationFrame(r); clearTimeout(t); }, go = () => { off(); fn(); }; r = requestAnimationFrame(go); t = setTimeout(go, ms); return off; };
 const okOrigin = o => o === location.origin || o === 'null';
 
 const GROUP_COLORS = {verse:'#2f6db5',chorus:'#b53a3a',refrain:'#b53a3a','pre-chorus':'#b5762f',prechorus:'#b5762f',bridge:'#7a3ab5',tag:'#2f9a8f',intro:'#555',outro:'#555',ending:'#555',interlude:'#555',instrumental:'#555',vamp:'#2f9a8f',scripture:'#3d7a46',media:'#6b5b2f',text:'#4b5563'};
