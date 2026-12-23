@@ -5,8 +5,8 @@
    stage draws the slide's background in its own background layer: see stage.js, so a background video carries on
    from slide to slide); the designer and the slide thumbnails use it whole. Everything is drawn with DOM nodes and
    text nodes: nothing a deck holds is ever parsed as HTML. opts: mediaURL(id) → url, preview (placeholders for
-   what is missing, hidden elements shown faded), noBackground, logoId. Loaded in every window. --- */
-const PD_VIEWS = new Set();   // for the tests: views not yet destroyed
+   what is missing, hidden elements shown faded), noBackground, logoId, still (a thumbnail: videos show one frame). Loaded in every window. --- */
+const PD_VIEWS = new Set();   // views not yet destroyed
 const pdHex = (v, d = '') => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
 const pdN = (v, lo, hi, d) => { v = +v; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 const pdRgba = (h, a) => { h = pdHex(h, '#000000'); return `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${pdN(a, 0, 1, 1)})`; };
@@ -20,7 +20,7 @@ function pdBgCss(b){
 }
 // A background as an element: its colour or gradient, its picture or video (fit, focus, blur, brightness, opacity)
 // and its dimming. Resolves once the picture's address is known (not when it has loaded).
-async function pdBgEl(b, mediaURL, preview){
+async function pdBgEl(b, mediaURL, preview, still){
   const d = document.createElement('div'); d.className = 'pdbg'; d.style.background = pdBgCss(b);
   if (!b || (b.kind !== 'image' && b.kind !== 'video')) return d;
   const url = b.mediaId ? await Promise.resolve().then(() => mediaURL(b.mediaId)).catch(() => null) : null;
@@ -30,8 +30,9 @@ async function pdBgEl(b, mediaURL, preview){
   Object.assign(el.style, {position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: fit, objectPosition: `${pdN(b.focusX, 0, 100, 50)}% ${pdN(b.focusY, 0, 100, 50)}%`,
     opacity: pdN(b.opacity, 0, 1, 1), filter: [b.blur ? `blur(${pdN(b.blur, 0, 40, 0)}px)` : '', +b.brightness && +b.brightness !== 1 ? `brightness(${pdN(b.brightness, 0.2, 2, 1)})` : ''].join(' ').trim()});
   if (b.blur) el.style.transform = 'scale(1.06)';   // a blurred picture's edges stay out of sight
-  if (v) { Object.assign(el, {muted: true, loop: b.loop !== false, autoplay: true, playsInline: true}); if (b.muted !== false) el.dataset.mute = '1'; }
-  el.src = url; if (v) el.play?.().catch(() => {});
+  if (v) { Object.assign(el, {muted: true, loop: b.loop !== false, autoplay: !still, playsInline: true}); if (b.muted !== false) el.dataset.mute = '1'; }
+  if (v && still) { el.preload = 'metadata'; el.onloadedmetadata = () => { el.currentTime = Math.min(0.5, (el.duration || 1) / 2); }; }
+  el.src = url; if (v && !still) el.play?.().catch(() => {});
   d.appendChild(el);
   if (+b.dim > 0) { const k = document.createElement('div'); k.className = 'pddim'; k.style.background = `rgba(0,0,0,${pdN(b.dim, 0, 0.9, 0)})`; d.appendChild(k); }
   return d;
@@ -82,6 +83,7 @@ function pdShapeSvg(e){
     return svg(`<path d="${p}" transform="scale(${sx} ${sy})" ${PD_DECOR_EVEN.has(e.preset) ? 'fill-rule="evenodd"' : ''} fill="${pdHex(e.fill, '#d9a441')}" fill-opacity="${op}" ${st && sw ? `stroke="${st}" stroke-width="${sw / Math.max(sx, sy)}"` : ''}/>`);
   }
   if (e.shape === 'ellipse') return svg(`<ellipse cx="${w / 2}" cy="${h / 2}" rx="${Math.max(0, w / 2 - sw / 2)}" ry="${Math.max(0, h / 2 - sw / 2)}" ${F} ${S}/>`);
+  if (PD_SHAPE_PATHS[e.shape]) return svg(`<path d="${PD_SHAPE_PATHS[e.shape]}" transform="translate(${sw / 2} ${sw / 2}) scale(${Math.max(1, w - sw) / 100} ${Math.max(1, h - sw) / 100})" fill-rule="evenodd" stroke-linejoin="round" vector-effect="non-scaling-stroke" ${F} ${S}/>`);   // 1.44
   if (e.shape === 'line' || e.shape === 'arrow') {
     const c = st || fill || '#ffffff', t = Math.max(1, sw || Math.min(h, 8)), y = h / 2, head = Math.min(w / 3, t * 3.2);
     const a0 = e.shape === 'arrow' && e.arrowStart, a1 = e.shape === 'arrow' && e.arrowEnd !== false;
@@ -112,16 +114,18 @@ function createDeckView(hostEl, opts = {}){
   const cv = document.createElement('div'); cv.className = 'pdcv'; root.appendChild(cv);
   const bgBox = document.createElement('div'); bgBox.className = 'pdbgbox'; cv.appendChild(bgBox);
   const nodes = new Map();   // element id → {el, inner, key, tok, fitKey}
-  let V = null, alive = true, bgKey = '', bgTok = 0, timer = null, tokens = 0, shownAt = Date.now(), seen = false, slideKey = '';
+  let offFit = null, V = null, alive = true, bgKey = '', bgTok = 0, timer = null, tokens = 0, shownAt = Date.now(), seen = false, slideKey = '';
   const fetchURL = id => Promise.resolve().then(() => mediaURL(id)).catch(() => null);
   const unload = box => { for (const v of box.querySelectorAll('video')) if (v.getAttribute('src')) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} } };
   const orphaned = () => { if (root.isConnected) { seen = true; return false; } return seen; };
   const fit = () => { if (!V || opts.manual) return; const s = Math.min(root.clientWidth / V.canvas.w, root.clientHeight / V.canvas.h) || 0.0001;
     cv.style.transform = `translate(${(root.clientWidth - V.canvas.w * s) / 2}px, ${(root.clientHeight - V.canvas.h * s) / 2}px) scale(${s})`; };
   const ro = new ResizeObserver(() => { if (orphaned()) return destroy(); fit(); for (const n of nodes.values()) n.fitKey = ''; refit(); }); ro.observe(root);
+  // 1.44: words are measured again when a font has arrived, so thumbnails and screens agree on their size
+  const fonts = typeof document !== 'undefined' && document.fonts, onFont = () => { if (!alive) return; if (orphaned()) return destroy(); for (const n of nodes.values()) { n.fitKey = ''; if (n.e.type === 'chart') content(n, n.e); } refit(); }; if (fonts && fonts.addEventListener) fonts.addEventListener('loadingdone', onFont);
   async function drawBg(){
     const b = opts.noBackground ? null : V.background, key = JSON.stringify(b || null); if (key === bgKey) return; bgKey = key;
-    const tok = ++bgTok; const el = b ? await pdBgEl(b, mediaURL, opts.preview) : null;
+    const tok = ++bgTok; const el = b ? await pdBgEl(b, mediaURL, opts.preview, opts.still) : null;
     if (!alive || tok !== bgTok) { if (el) unload(el); return; }
     unload(bgBox); bgBox.innerHTML = ''; if (el) bgBox.appendChild(el);
   }
@@ -133,8 +137,10 @@ function createDeckView(hostEl, opts = {}){
       const el = document.createElement(video ? 'video' : 'img');
       Object.assign(el.style, {width: '100%', height: '100%', display: 'block', objectFit: ['cover', 'contain', 'fill'].includes(e.fit) ? e.fit : (e.type === 'logo' ? 'contain' : 'cover'),
         objectPosition: `${pdN(e.focusX, 0, 100, 50)}% ${pdN(e.focusY, 0, 100, 50)}%`});
-      if (video) { Object.assign(el, {muted: true, loop: e.loop !== false, autoplay: true, playsInline: true}); el.dataset.mute = '1'; }
-      el.src = url; if (video) el.play?.().catch(() => {});
+      pdPictureStyle(el, e);
+      if (video) { Object.assign(el, {muted: true, loop: e.loop !== false, autoplay: !opts.still, playsInline: true}); el.dataset.mute = '1'; }
+      if (video && opts.still) { el.preload = 'metadata'; el.onloadedmetadata = () => { el.currentTime = Math.min(0.5, (el.duration || 1) / 2); }; }   // a thumbnail shows one frame
+      el.src = url; if (video && !opts.still) el.play?.().catch(() => {});
       n.inner.appendChild(el); });
   }
   function boxStyle(n, b){
@@ -150,7 +156,7 @@ function createDeckView(hostEl, opts = {}){
   function content(n, e){
     const tok = n.tok = ++tokens; unload(n.inner); n.inner.innerHTML = ''; n.fitKey = ''; n.text = null; void tok;
     const st = n.inner.style; st.background = ''; st.borderRadius = ''; st.border = ''; st.padding = ''; st.overflow = '';
-    if (PD_BOXED_VIEW.has(e.type) && e.type !== 'logo') boxStyle(n, e.box || {});
+    if (PD_BOXED_VIEW.has(e.type) && e.type !== 'logo') boxStyle(n, e.type === 'chart' ? {...e.box, padding: 0} : e.box || {});
     switch (e.type) {
       case 'rich': case 'scriptureRef': {
         const t = pdTextNodes(e.doc, e.box || {}); n.text = t;
@@ -167,6 +173,8 @@ function createDeckView(hostEl, opts = {}){
       case 'logo': { const id = e.mediaId || opts.logoId || '';
         if (id) media(n, {...e, mediaId: id}, false); else miss(n, 'Church logo (set in the brand kit)'); break; }
       case 'shape': case 'decor': n.inner.innerHTML = pdShapeSvg(e); break;   // built from checked numbers and colours only
+      case 'table': { const t = pdTableNodes(e); n.text = t; n.inner.appendChild(t); break; }
+      case 'chart': n.inner.appendChild(pdChartNode(e)); break;
       case 'qr': { const m = e.text && typeof QR !== 'undefined' ? QR.encode(e.text) : null;
         Object.assign(st, {background: pdHex(e.bgColor, '#ffffff'), padding: pdN(e.padding, 0, 200, 16) + 'px', borderRadius: pdN(e.radius, 0, 2000, 0) + 'px'});
         if (!m) { miss(n, 'Type a link for the QR code'); break; }
@@ -177,13 +185,22 @@ function createDeckView(hostEl, opts = {}){
   // the text's size: the box's size, made smaller (down to its minimum) until it fits, when the box shrinks text
   function fitText(n){
     const e = n.e, b = e.box || {}, t = n.inner, key = n.key; if (!n.text || n.fitKey === key || !t.isConnected || !t.clientHeight) return; n.fitKey = key;
-    const max = pdN(b.size, 8, 600, 72);
-    if (b.fit === 'none') { t.style.fontSize = max + 'px'; return; }
-    const min = Math.min(max, pdN(b.minSize, 8, 600, 24)), inner = n.text;
+    const size = pdN(b.size, 8, 600, 72), max = b.fit === 'grow' ? Math.max(size, pdN(b.maxSize, 8, 600, 600)) : size, inner = n.text;   // 1.44: 'grow' fills the box, up to its largest size
     const fits = s => { t.style.fontSize = s + 'px'; return inner.scrollHeight <= t.clientHeight - 2 * pdN(b.padding, 0, 400, 0) + 1 && inner.scrollWidth <= t.clientWidth + 1; };
-    t.style.fontSize = slFitSize(fits, max, min) + 'px';
+    n.over = false; if (b.fit === 'none') { n.over = !fits(max); return; }
+    const min = Math.min(max, pdN(b.minSize, 8, 600, 24)), s = slFitSize(fits, max, min); n.over = !fits(s); n.size = s;   // over: its words don't fit even at the smallest size
   }
-  function refit(){ for (const n of nodes.values()) fitText(n); }
+  function refit(){ for (const n of nodes.values()) fitText(n); if (opts.onFit) opts.onFit(); }
+  // 1.44: elements coming in or going out (draw.js). Each is held at its first place until its turn; nothing is left behind after.
+  const moves = new Set();
+  function halt(){ for (const a of moves) a.cancel(); moves.clear(); }
+  function play(way = 'in', wait = 0){
+    halt(); const plan = pdAnimPlan(V ? V.elements : [], way);
+    for (const x of plan.items) { const n = nodes.get(x.id); if (!n) continue;
+      const a = n.inner.animate(pdAnimFrames(n.e, x, way, V.canvas), {duration: x.ms, delay: wait + x.delay, easing: way === 'in' ? 'cubic-bezier(.2,.7,.2,1)' : 'cubic-bezier(.6,0,.9,.4)', fill: way === 'in' ? 'backwards' : 'both'});
+      moves.add(a); if (way === 'in') a.onfinish = () => { a.cancel(); moves.delete(a); }; }
+    return plan.items.length ? wait + plan.total : 0;
+  }
   function sync(){
     const els = V.elements.filter(e => e && PD_TYPES[e.type] && (opts.preview || !e.hidden)), want = new Set(els.map(e => e.id));
     for (const [id, n] of nodes) if (!want.has(id)) { n.tok = ++tokens; unload(n.el); n.el.remove(); nodes.delete(id); }
@@ -197,12 +214,12 @@ function createDeckView(hostEl, opts = {}){
       const key = JSON.stringify([e, opts.logoId || '']);   // the whole element: its geometry is set above, the rest redraws it
       if (n.key !== key) { n.key = key; content(n, e); }
     });
-    requestAnimationFrame(refit);
+    if (offFit) offFit(); offFit = whenDrawn(refit);
   }
   const ticking = () => V && V.elements.some(e => e.type === 'clock' || e.type === 'countdown');
   function tick(){ if (!alive || !V) return; if (orphaned()) return destroy();
     for (const n of nodes.values()) if ((n.e.type === 'clock' || n.e.type === 'countdown') && n.text) { const t = pdLiveText(n.e, shownAt); if (n.text.textContent !== t) n.text.textContent = t; } }
-  function destroy(){ if (!alive) return; alive = false; clearInterval(timer); timer = null; ro.disconnect();
+  function destroy(){ if (!alive) return; alive = false; if (offFit) offFit(); halt(); if (fonts && fonts.removeEventListener) fonts.removeEventListener('loadingdone', onFont); clearInterval(timer); timer = null; ro.disconnect();
     for (const n of nodes.values()) n.tok = ++tokens; unload(root); nodes.clear(); root.remove(); PD_VIEWS.delete(api); }
   const api = {
     el: root, canvas: cv,
@@ -217,12 +234,16 @@ function createDeckView(hostEl, opts = {}){
     },
     setView(scale, ox, oy){ cv.style.transform = `translate(${ox}px, ${oy}px) scale(${scale})`; },
     node: id => nodes.get(id) && nodes.get(id).el,
+    play, halt, plan: way => pdAnimPlan(V ? V.elements : [], way),
+    overflow: () => [...nodes.values()].filter(n => n.over).map(n => n.e.id), sizeOf: id => (nodes.get(id) || {}).size || 0, textHeight: id => { const n = nodes.get(id); if (!n || !n.text || !PD_TYPES[n.e.type].text) return 0; const s = n.inner.style.fontSize; n.inner.style.fontSize = pdN(n.e.box.size, 8, 600, 72) + 'px'; const h = n.text.offsetHeight + 2 * pdN(n.e.box.padding, 0, 400, 0); n.inner.style.fontSize = s; return h; },
     refit: () => { for (const n of nodes.values()) n.fitKey = ''; refit(); },
     destroy,
     get alive(){ return alive; },
-    _stats: () => ({nodes: nodes.size, timer: !!timer, videos: root.querySelectorAll('video').length, bg: bgBox.childElementCount}),
+    stray: () => alive && orphaned(),
+    _stats: () => ({nodes: nodes.size, timer: !!timer, videos: root.querySelectorAll('video').length, bg: bgBox.childElementCount, moving: moves.size}),
   };
+  for (const v of PD_VIEWS) if (v.stray()) v.destroy();   // taken off the page without a word: the observer above only tells while the window is drawn
   PD_VIEWS.add(api);
   return api;
 }
-const PD_BOXED_VIEW = new Set(['rich', 'scripture', 'scriptureRef', 'countdown', 'clock', 'logo']);
+const PD_BOXED_VIEW = new Set(['rich', 'scripture', 'scriptureRef', 'countdown', 'clock', 'logo', 'table', 'chart']);

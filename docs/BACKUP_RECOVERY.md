@@ -8,7 +8,7 @@ How SanctuaryCue keeps the library safe, what is in a backup folder, and what to
 | What | Where | Notes |
 |---|---|---|
 | Songs, schedules, presentations, themes, settings | the app's page storage (`localStorage`, key `sanctuary-db`) | written whole on every change, so a stop half way leaves the previous library |
-| The slides of designed presentations: published, draft, last 10 versions | their own storage (IndexedDB `sanctuary-decks`) | the library has only their names; a backup's library file has the published slides and the draft, not the earlier versions |
+| The slides of designed presentations: published, draft, last 10 versions | their own storage (IndexedDB `sanctuary-decks`) | the library has only their names; a backup's library file has the published slides, the draft and, since 1.46, the earlier versions (newest first, up to 48 MB in all) |
 | Pictures, videos, audio, imported Bibles | the app's media storage (IndexedDB `sanctuary`) | |
 | Phone remote PIN and keys, FFmpeg path | `remote.json` in the app's data folder | PIN and keys encrypted by Windows when it can (see REMOTE_SECURITY.md) |
 | Network camera passwords | `netcam-secrets.json` in the app's data folder | only stored encrypted; never in the library or a backup |
@@ -92,6 +92,10 @@ Backups made with 1.39.0 and 1.39.1 left such a presentation out **without sayin
 Since 1.39.2 a backup also has PowerPoint slides' pictures, and pictures used only by a designed presentation or its
 draft. **Earlier versions never backed up PowerPoint slide pictures**: the first backup with 1.39.2 is larger, and
 restoring an older backup on another computer leaves PowerPoint slides without their pictures.
+
+Since 1.46 the earlier versions are in it as well (`vers` beside `pub` and `draft`). A version that can't be read is left
+out and noted in the log: the presentation itself is whole, so the backup is still complete. Restoring adds the versions
+this computer doesn't have. Older SanctuaryCue versions ignore them. Media in the recycle bin is in backups too.
 
 ## How healthy is a backup? (1.35.3)
 

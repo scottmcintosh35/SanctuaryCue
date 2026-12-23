@@ -50,8 +50,8 @@ function editPlaylist(it){
       B.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; draw(); });
       B.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; draw(); });
       B.querySelectorAll('[data-rmv]').forEach(b => b.onclick = () => { ids.splice(+b.dataset.rmv, 1); draw(); }); }
-    B.querySelectorAll('[data-th]').forEach(async el => { const x = mediaItem(el.dataset.th), u = x && await opMediaURL(x.id); if (!u) return;
-      if (x.type === 'video') el.insertAdjacentHTML('afterbegin', `<video src="${u}#t=1" muted preload="metadata"></video>`); else el.style.backgroundImage = `url("${u}")`; });
+    B.querySelectorAll('[data-th]').forEach(async el => { const x = mediaItem(el.dataset.th), u = x && await mediaPic(x.id); if (!u) return;
+      el.style.backgroundImage = `url("${u}")`; });
   };
   m.querySelectorAll('[name="plSrc"]').forEach(r => r.onchange = () => { src = r.value; draw(); });
   $('#plTag', m).onchange = () => { if (src !== 'tag') { src = 'tag'; m.querySelector('[name="plSrc"][value="tag"]').checked = true; } draw(); };

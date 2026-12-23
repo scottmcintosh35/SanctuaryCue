@@ -4,6 +4,142 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.46.0: Media and library (23 December 2026)
+
+**New**
+- **Media:** folders, collections, categories, ★ favourites and recently used beside the tags; order; a search that takes
+  several words and questions such as `tag:christmas` or `is:unused`; changes to many files at once.
+- **🔍 Preview** for you alone, with size, length, kind and what uses the file.
+- **🗑 Recycle bin:** deleted files wait 30 days (you choose) and come back whole. A file that something still uses is never
+  deleted by itself.
+- **✓ Check and clean up:** missing files, files this computer can't show, exact duplicates, files nothing uses.
+- **⇪ Export** a selection, folder or collection as one file for another computer, and **Media packs** for the seasons.
+- **Songs and presentations:** several at once, tags and favourites for all, folders for every kind of presentation.
+- **Songs that come in twice** are not added again; for the same title with other words you are asked.
+- **✓ Check the library** finds links that lead nowhere and puts them right.
+- Backups have the earlier versions of designed presentations and what is in the recycle bin.
+- Help has a topic about the sound mixer, and **?** in the mixer opens it.
+- New guide: [Managing your media](docs/MEDIA_LIBRARY.md). All seven guides can be printed: [docs/pdf](docs/pdf).
+
+**Changed**
+- **Diagnostics shows the real processor use.** It divided by the number of processors twice, so "of the computer" was far
+  too low (24 times on a computer with 24), and its warning hardly ever came. The figures "about 1.2 %" in earlier notes
+  on this page were really about 29 % of the test computer, with six outputs, cameras and a recording.
+- Over a long service, slides that have gone are let go of even when the SanctuaryCue window is minimized or the screen is asleep. Before, they stayed in memory until the window was drawn again.
+- With a big song library, moving a sound mixer fader, switching the livestream's branding or showing a song for the first time that day stores only that. Storing the whole library each time could hold up cameras and slides for half a second.
+- Pictures from network cameras are decoded without waiting for other work.
+- The Songs list starts at its first page again when you come back to it.
+- With animations switched off in Windows, words fit their boxes in the designer and the previews.
+- What the Livestream window has to say about a sound device (stopped, back) is in the log.
+- Deleting media no longer removes the file at once. Ctrl+Z brings back the file as well.
+- The Media and Presentations tabs draw small pictures, only for the cards in sight, and use less memory.
+- Adding a file that is in Media already doesn't add it twice.
+- **Less memory and graphics work:** a video background shows as a picture in the slide list, the schedule and the
+  choosers. Each slide had a video player of its own before. The Studio lets go of its pictures when it closes.
+
+**Tested** (simulated cameras, remotes and outputs; no real hardware)
+- Unit 252, end-to-end 148, security 37 and 18: all pass. Stress runs with six outputs: 60 minutes, 60 minutes without layouts and
+  presentations, and four hours with sound and livestream work: every check passed. Over the four hours memory grew 63 MB an hour
+  (limit 200) and SanctuaryCue took 18.5 % of the test computer. An eight-hour run was not made.
+- **Still so:** with about 5,000 songs, publishing a presentation or applying a screen layout can hold up cameras for half a second.
+
+## 1.45.0: Volunteers and accessibility (part of 1.46.0; not released on its own)
+
+**New**
+- **Volunteer mode → Simple:** large buttons, what is live and what comes next, signs that say what is on, up to eight
+  buttons of your own, **More** for the other boxes, and **🚨 Emergency**. The earlier look is still there as Classic.
+- **What volunteers may do:** 15 rights, among them changing the order and correcting a spelling mistake.
+- **🎓 Practise:** a sample service with a coach and 17 exercises, in a window that reaches nothing outside it.
+- **🧭 Set up step by step:** eight guides that check the computer as you go.
+- **🖨 Quick-reference guide** for the desk, made from your choices.
+- **♿ Accessibility:** the whole console works from the keyboard, with a visible ring; names for screen readers; text and
+  buttons up to 150%; high contrast; less movement. Windows' own settings are followed.
+- **Help beside your work** (Shift + F1, or **?** in a window). Messages about a mistake stay in the window.
+- New guide: [Volunteers](docs/VOLUNTEER_TRAINING.md).
+
+**Changed**
+- Esc closes a window without saving. It did nothing before.
+- Grey words, red signs and a few buttons have more contrast.
+
+**Fixed**
+- In the Production window the names under the cameras were cut off at the bottom.
+
+## 1.44.0: More for the Presentation Designer (part of 1.46.0; not released on its own)
+
+**New**
+- **Animations:** elements fade, slide or zoom in and out, with length, delay and order, and **▶ Play** on the canvas.
+  Black, Clear, Privacy and songs never wait for them.
+- **Tables and charts** (columns, bars, lines, ring, goal), typed or pasted from a spreadsheet.
+- **Pictures:** crop, flip, brightness, contrast, colour, blur, black and white. The file itself is not changed.
+- **◇ Shapes:** 16 more, and **My elements** to use your own groups again in any presentation.
+- **Several elements at once:** fonts, colours, sizes and animations together; line up with each other or the slide;
+  equal gaps; same width or height; copy a look.
+- **Words that don't fit** are marked on the canvas, in the layers and in *Check before Sunday*. Words can also grow to
+  fill their box. More keyboard shortcuts.
+- **Templates:** Wedding, Special event and Church report are new; most others now have several slides.
+- New guide: [Animations, tables, charts and pictures](docs/PRESENTATION_ANIMATIONS.md).
+
+A presentation that uses these needs 1.44 or newer; older versions say so. Others still open in older versions.
+
+**Fixed**
+- *↕ Middle* for several elements did nothing.
+- Number fields and sliders on the right lost the cursor after each key.
+- The little slide pictures were not redrawn after a change to a master or the slide size.
+
+## 1.43.0: Planning and rehearsing a service (part of 1.46.0; not released on its own)
+
+**New**
+- **📋 Plan** (it was ⏱ Timing): times, fixed starts, who does what, the team and whether they said yes, notes for the
+  musicians, production and technicians, a to-do list and the state of the plan.
+- **📅 Calendar:** month and week, regular services made some weeks ahead, templates with their roles and notes, people,
+  and an archive.
+- **Run sheet** with the team, technical notes and to-dos, and an **overview** of several weeks. Both print or save as PDF.
+- **🎭 Rehearse…** goes through the whole service in a window of its own: slides, countdowns, lower thirds, slide
+  actions, automatic slides and OBS scenes. Nothing in it reaches the screens, the livestream or the library. OBS is
+  only named in the report unless you switch it on. The measured times can become the plan.
+- **✓ Check** and **☀ Sunday check** also open every file of the schedule, and look at OBS, the cameras, the disk, memory
+  and the graphics chip.
+- New guide: [Planning and rehearsing a service](docs/SERVICE_PLANNING_REHEARSAL.md).
+
+## 1.42.0: A full sound mixer for the livestream (part of 1.46.0; not released on its own)
+
+**New**
+- **🎚 Sound mixer** (Livestream box): input gain, stereo or one channel, balance, low cut and four-band equalizer,
+  compressor, noise gate, limiter, peak and average meters, clipping and silence warnings, and delay. Whatever is off
+  uses no processing.
+- **Separate mixes** for the livestream and the room or lobby, and **headphones** with solo. Neither changes the livestream.
+- **A guide for a new source**: choose, see which side has sound, set the level, record and listen, add.
+- **Record and listen** to eight seconds of the finished mix. **Presets** for the whole mixer.
+- One device can give two sources (left the pastor, right the band). The same channel twice is refused, sound going in
+  a circle is warned about, and so is OBS taking the same desk a second time.
+- A device that comes back in another USB socket is found by its name. The checks before the service and for the
+  livestream cover sound inputs and outputs.
+- New guides: [Behringer X32 and SSL 2](docs/AUDIO_SETUP_X32_SSL2.md), [The sound mixer](docs/AUDIO_MANAGEMENT.md).
+
+**Fixed**
+- Production window: the camera names and frame rates under the small pictures were cut off. They now always show
+  whole, and the window fits without scrolling from 1280×720 up.
+
+## 1.41.0: The livestream's own graphics, and OBS (part of 1.46.0; not released on its own)
+
+**New**
+- **Livestream box.** *Stream black*, standby, technical-difficulties, before- and after-service screens, speaker
+  names, the Scripture reference and church branding, on the livestream only. The room's screens never change with it.
+  Order: Privacy, then Stream black, then a livestream screen, then the service. After a crash the livestream is
+  still covered.
+- **Livestream graphics…** Lower-third look of its own, list of speakers, branding that can move gently, timed lower
+  thirds (after an item starts, or at a time of day), what the livestream leaves out (alerts, ticker, the room's lower
+  thirds), speed of the graphics, and presets for the whole setup. Slide actions and control links for all of it.
+- **OBS step by step.** Finds OBS on this computer, connects, adds the Browser Source to a scene for you, and checks it.
+- **Full service in the OBS Browser Source**, with pictures and videos (silent). The web server gives out only what the
+  livestream shows at that moment, to the OBS key only, and nothing at all while Privacy is on.
+- **OBS scenes** for each kind of schedule item, saved sets of scenes, Preview and Program with Take, OBS's streaming
+  state, and recovery when OBS closes or hangs: the scene that should be on is chosen when it is back.
+- **Is the livestream ready?** goes through picture, sound, OBS, missing scenes and internet.
+
+**Fixed**
+- Showing the same slide again after Clear left OBS on its “cleared” scene.
+
 ## 1.40.0: The full service on the livestream (22 December 2026)
 
 One new choice for the Stream window. Libraries, settings, layouts, presentations and backups from 1.39.2 (and

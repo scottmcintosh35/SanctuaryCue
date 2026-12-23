@@ -20,7 +20,7 @@ const DEFAULT_MAX = 256 * 1024;
 const MAX_BYTES = {
   'save-file': NO_LIMIT, 'pd-render': NO_LIMIT, 'backup-put': NO_LIMIT, 'ew-read': NO_LIMIT, 'audio-convert': NO_LIMIT, 'ppt-export': NO_LIMIT,
   'backup-library': 1024 * MB, 'run-sheet': 64 * MB, 'rec-chunk': 256 * MB,
-  'remote-state': 4 * MB, 'obs-live': 4 * MB, 'private-state': 4 * MB, 'log': 16 * 1024,
+  'remote-state': 4 * MB, 'obs-live': 4 * MB, 'obs-media-piece': 9 * MB, 'private-state': 4 * MB, 'log': 16 * 1024,
 };
 const maxFor = channel => MAX_BYTES[channel] || DEFAULT_MAX;
 

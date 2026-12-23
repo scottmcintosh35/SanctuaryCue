@@ -19,6 +19,7 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | `log.js` | The diagnostic log: rate-limited, rotated at 2 MB, never song words or secrets | yes |
 | `settings.js` | `remote.json`: remote server, OBS overlay, control links, FFmpeg location. The PIN and keys are stored encrypted with Windows' data protection; the file is written to a temporary file and renamed | yes |
 | `windows.js` | Main window, screens on their displays, Stream and Production windows, raising dialogs, identifying displays, the close handshake (last backup before closing); screens put back after display changes and waking up, a stuck screen reloaded | yes |
+| `windows.js` → `openRehearsal` | 1.43: the rehearsal window, with its own small bridge (`preload-rehearsal.js`), role `rehearsal` and process | yes |
 | `display-plan.js` | Which display each screen belongs on, and what to do with an open screen when displays change (1.35.2); 1.37: `resolve` (every output, with groups, sticky Auto and ambiguous displays), `planTo`, `estimateLoad` | no |
 | `display-registry.js` | 1.37: recognising physical displays again (label, size, position), names, identical displays, operator confirmation | no |
 | `displays-store.js` | 1.37: `displays.json` (this computer's displays, assignments, groups): validated, written atomically, a damaged file kept aside; adopting 1.36's screen settings | no |
@@ -238,6 +239,37 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   ResizeObserver; `destroy()` releases them, and camera pictures let go of their feed. The main process's load
   estimate counts a layout's videos and cameras (`slOutputNeeds`).
 
+## Planning and rehearsal (1.43)
+- `planning/model.js` (pure, loaded before `core/data.js`): `service.plan` (status, team, notes, tasks), `item.plan / at /
+  who / tech`, `service.archived`, `db.people`, `db.recur`; everything read from a file or an older library goes through
+  `planCleanService`, `peopleClean` and `recurClean`. `planTimes` is the one place that works out when an item starts.
+- `planning/window.js` is the plan window and `recurAhead()`, which makes the regular services (at start-up and every half
+  hour). `recurDate` and `skip` keep it from making one twice, or one that was deleted.
+- `rehearsal/guard.js` is the **first script of every page** and does nothing unless `?view=rehearse`. There it replaces
+  what a page can reach out with, for the whole console: `localStorage` writes go to memory (the OBS password and the
+  crash-recovery record are hidden), IndexedDB opens read-only, `BroadcastChannel` works for `sanctuary-rehearsal` only,
+  `window.open` and `WebSocket` are refused. The main process enforces the rest by role: log, fonts, displays, network
+  cameras. So a new feature of the console is isolated in a rehearsal without knowing about it.
+- `rehearsal/window.js`: the bar, clock, report and simulated OBS (`rhObsReq` answers instead of `obsReq`), and the
+  console's side, which checks the measured times and asks before using them.
+- `features/readiness.js`: files that open, OBS, cameras, disk and memory, for ✓ Check and ☀ Sunday check.
+
+## Volunteers and accessibility (1.45)
+- `volunteer/model.js` (pure, before `core/data.js`): `settings.vol` = `view`, `perms`, `quick`, `call`; `volClean` checks
+  it. No `settings.vol` in a library that used volunteer mode before means Classic with every set-up button, as it was.
+- `volMay(key)` is the one question "may this be done now?" (always yes outside volunteer mode). Hiding is only the look:
+  every window that sets something up starts with `if (volNo('setup')) return`, and keys and drops ask as well.
+- `volunteer/workspace.js` **moves** the console's own preview, next slide and time bar into the simple screen and back;
+  it never makes a second one, so there is one renderer and one state.
+- `volunteer/training.js` runs in the rehearsal window (`training=1`), so `rehearsal/guard.js` isolates it. The coach only
+  looks at the live state; an exercise is done when the state says so.
+- `control/access.js`: `A11Y` is in `localStorage` (`sanctuary-a11y`), per computer, never in the library. A
+  `MutationObserver` gives names to controls and makes things with a click handler reachable (`data-ak`, one Tab stop in
+  each list). `a11yKey` acts only while the focus ring shows, so Space after a click is still the next slide.
+- **Text size** is CSS `zoom` on the console's page. Mouse positions are then in screen pixels but `clientWidth` and styles
+  are not: divide by `uiz()`, or use ratios of `getBoundingClientRect`. Heights in `vh` need `/ var(--uiz)`.
+- `tests/a11y-audit.mjs` finds controls without a name, things only a mouse reaches, and contrast below 4.5:1.
+
 ## Designed presentations (1.39)
 
 - **Files** (`app/js/presentations/`): `model.js` (the deck: canvas, defaults, masters with placeholders, slides,
@@ -257,7 +289,7 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   decks, the records they replace (`~set:<before>`) and `~gen` in one transaction, then the library; a failure, an undo
   and a start after an interruption swap the sets back (`pdSwitchGen`, `pdReconcile`). The sets go at the next start,
   when nothing can be undone. Undo never takes back a publish: entries are set from what is published (`pdSyncEntries`).
-- **Media (1.39.2):** `mediaUses` finds what needs a file: published decks, drafts, versions, removed ones (30 days), masters,
+- **Media (1.39.2, in `library/uses.js` since 1.46):** `mediaUses` finds what needs a file: published decks, drafts, versions, removed ones (30 days), masters,
   templates, brand, themes, layouts and the rest. Pictures of a removed PowerPoint are noted (`mediaTrash`) and deleted
   at the next start if nothing needs them. Imports (`planImportMedia`) check every file's CRC and compare contents
   before writing: the same id with other contents gets a new id, changed everywhere in the import (`mediaRemap`).
@@ -267,6 +299,13 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   background layer (an identical background is left alone, so its video carries on) and the elements in the text
   layer with the slide's transition. Republishing while live follows the slide by its id; a deleted live slide stays
   (`live.pdStale`) until the operator moves on.
+- **Animations, tables, charts (1.44):** `pdClean` writes `schema: 2` only for a deck that uses something 1.43 can't draw
+  (`pdNeeds2`), so other decks still open in older versions. `pdAnimPlan` turns `anim` (`in`, `out`, `order`) into
+  delays; `createDeckView().play()` runs them with the Web Animations API and `halt()` ends them. The stage plays *in*
+  after the slide's transition, only when the slide's id changes; it holds the next *designed* slide while the old one
+  goes *out* (three seconds at most), and any other state cancels the hold at once. `draw.js` makes tables, charts
+  (SVG) and shapes with DOM calls: nothing typed is ever parsed as HTML. `designer-tools.js` has the designer's side.
+  My elements are `db.pdParts`, cleaned in `migrate()`, counted by `mediaUses`.
 - **Views are let go:** every `createDeckView` is in `PD_VIEWS`; the designer, the slide strip, cards and template
   thumbnails destroy theirs (the strip and the designer's thumbnails draw only what is in sight), and a view whose
   host leaves the page destroys itself. Tests and the stress run check the count.
@@ -320,7 +359,29 @@ Privacy replaces the livestream (the Stream window, therefore its recordings, an
 
 The library lives in the page's `localStorage` (`sanctuary-db`), media in IndexedDB. `migrate()` (`app/js/core/data.js`) brings any older library up to the current format (`dbv`); `tests/fixtures/libraries/` holds libraries in earlier versions' shapes, and the end-to-end tests check each one loads, keeps everything and migrates the same twice. A stored library that can't be read is kept under `sanctuary-db-damaged-<time>` before the app starts with a fresh one, and the operator is told how to restore.
 
+### Media library (1.46)
+- `library/model.js` (pure, before `core/data.js`): folders, tags, search (`mlQuery`, `mlMatch`), order, the bin's days,
+  duplicate groups, media files' lists, `songsPlan`, `libraryRepair`. New in the library: `folder`, `cat`, `fav`, `used`,
+  `added`, `licence` on an entry; `mediaFolders`, `mediaCols`, `mediaBin`; `settings.binDays`. All optional: a library
+  without them is unchanged, and an older version ignores them (it would show binned files as missing).
+- `uses.js`: **`mediaUseIndex()` is the one answer to "what needs this file?"**. A new place that holds a media id must be
+  read there. If it throws, nothing may be deleted.
+- `info.js`: size, length, kind, checksum and a small picture of each file, in an IndexedDB of its own
+  (`sanctuary-media-info`). It can be thrown away: it is made again. One file is read at a time, only for cards in sight;
+  at most 120 small pictures have an address at once. `idb.put` forgets what was known of a file.
+- **Pictures in lists:** use `mediaPic(id)` (320 pixels wide, also for a video). `opMediaURL(id)` is the file itself, for
+  previews and screens. Both keep a bounded number of addresses (`urlTrim`, `core/basics.js`), never dropping one an
+  element still shows. No `<video>` in a list: each one is a decoder.
+- `media-manage.js`: the bin. `mediaDelete` moves the entry to `mediaBin` and leaves the file; `mediaPurge` removes the file
+  and every link to it; `mediaBinSweep` purges what is over its days **and** not in the index.
+- `media-pack.js`: `.sancuemedia` files (ZIP with `media.json`, each file's CRC checked before anything is written) and
+  the packs, drawn on a canvas.
+
 Backups, schedule files (`.sancue`) and dropped library files are checked by `app/js/core/validate.js` before use (shape, sizes, no prototype keys, kinds of schedule item this version knows). Imports read whole are limited (`IMPORT_MAX`: text 5 MB, JSON and XML 100 MB), as is what a zip entry may unpack to; a zip whose directory claims more than the file holds is refused. Backups: see [BACKUP_RECOVERY.md](BACKUP_RECOVERY.md) (verified writes, checksums, manifests, one operation at a time, verification before restore).
+
+**Parts stored on their own (1.46).** In a library over 1 MB, what changes all through a service (`settings.mix`, `settings.sg`, `songUse`, `ccliLog`: the `ASIDE` table in `core/data.js`) is stored in `sanctuary-db-aside` with `savePart()`, because writing the whole library keeps Electron's I/O thread busy for up to half a second. That key carries the mark (length and hash) of the library it belongs to: at the start it is read over that library only, and the next `storeLibrary()` takes it in and removes it.
+
+**Windows that aren't drawn (1.46).** `requestAnimationFrame`, `ResizeObserver` and `IntersectionObserver` don't call back while a window is minimized or the screen is asleep. Whatever lets go of memory must not wait for them: use `whenDrawn()` (`core/basics.js`), which also has a timer.
 
 **Storage errors (1.35.2).** Every library write goes through `storeLibrary()`: if the page storage is full, the previous library stays stored, the operator is told once, Diagnostics and the Sunday check say so, and it is retried every 30 s and on every change. IndexedDB transactions settle on abort as well as on error (a full disk used to leave an import or backup waiting for ever), and a closed connection is reopened.
 
@@ -341,4 +402,6 @@ The Release workflow (pushing a `v*` tag) lints, tests, builds, writes a Cyclone
 
 `npm test` runs, in order: the unit tests (`npm run test:unit`: `scripts/test-unit.mjs` passes each `tests/unit/*.test.mjs` to `node --test` by path, because a directory argument isn't read the same way by every Node version), the QR code check, and the end-to-end suite (`tests/e2e.mjs`), which starts the real app with a throwaway profile, its own ports, a simulated camera and microphone, and drives the pages over DevTools and the main process over the inspector.
 
-`npm run test:stress` (1.36, `tests/stress.mjs`, not part of `npm test`) runs a long, busy service the same way, with simulated network cameras, remote clients, network loss and low disk, samples CPU, memory, event-loop delay, timers, each window's JavaScript memory, DOM nodes and event listeners, camera pictures and remote response times, closes everything and counts what is left, and writes a report with PASS or CHECK for each measure (`--minutes`, `--cameras`, `--clients`, `--out`; 1.37: `--outputs N` opens N of the church's own outputs, blocks one now and then and measures the console's answer time).
+`npm run test:stress` (1.36, `tests/stress.mjs`, not part of `npm test`) runs a long, busy service the same way, with simulated network cameras, remote clients, network loss and low disk, samples CPU, memory, event-loop delay, timers, each window's JavaScript memory, DOM nodes and event listeners, camera pictures and remote response times, closes everything and counts what is left, and writes a report with PASS or CHECK for each measure (`--minutes`, `--cameras`, `--clients`, `--out`; 1.37: `--outputs N` opens N of the church's own outputs, blocks one now and then and measures the console's answer time). `--livestream` (1.46) adds a sound mix with processing, livestream graphics and work in the media library; `npm run test:endurance` is eight hours with six outputs.
+
+`npm run guides` (1.46, `scripts/guides-pdf.js`) prints the guides in `docs/*.md` to `docs/pdf` with the Electron that is installed.

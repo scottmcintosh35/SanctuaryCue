@@ -45,6 +45,7 @@ function renderNotesBox(){
   $('#snUp').disabled = $('#snDown').disabled = $('#snTop').disabled = !live.notesOn;
 }
 function editNotes(){
+  if (volNo('setup')) return;
   const s = svc(), n = s.notes || {text: '', size: 100};
   const m = modal(`Sermon notes · ${s.name}`, `<p class="muted" style="margin-top:0">Only the foldback screen shows these, next to the current slide; the audience never sees them. Start a line with <b>#</b> to make it a heading. The notes belong to this schedule and go with it when you use <b>💾 Save</b>.</p>
     <textarea id="snText" spellcheck="true" style="width:100%;height:46vh;font:15px/1.5 'Segoe UI',Arial,sans-serif" placeholder="# 1. Introduction&#10;Story about…&#10;&#10;# 2. Main point&#10;Read John 3:16">${esc(n.text)}</textarea>

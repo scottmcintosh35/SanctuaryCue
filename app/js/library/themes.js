@@ -20,6 +20,7 @@ function updateThemeSel(){
 }
 function renderThemes(){
   $('#libSide').innerHTML = `<button class="acc" id="thNewL" style="width:100%">＋ New theme</button>
+    <input id="thQ" type="search" style="width:100%;margin-top:8px" placeholder="🔍 Search themes" value="${esc(ui.themeQ || '')}">
     <button id="thScL" style="width:100%;margin-top:6px" title="Ready-made looks for Bible passages">📖 Scripture themes…</button>
     <button id="thLayL" style="width:100%;margin-top:6px" title="Place the words, Scripture, cameras, clock and more anywhere on a screen, per output">▦ Screen layouts…</button>
     <p class="muted" style="margin:4px 0 8px">Scripture uses <b>${esc(theme(scriptureThemeId()).name)}</b>.</p>
@@ -28,9 +29,13 @@ function renderThemes(){
   $('#thScL').onclick = openScriptureThemes;
   $('#thLayL').onclick = () => openLayoutDesigner();
   $('#thNewL').onclick = () => { const t = {...structuredClone(DEFAULT_THEMES[0]), id: uid(), name: 'New theme'}; db.themes.push(t); save(); openSettings(t.id); };
-  $('#libCount').textContent = `${db.themes.length} themes`;
-  const M = $('#libMain');
-  M.innerHTML = `<div class="cards">${db.themes.map(t => `<div class="card2" data-t="${t.id}"><div class="th"><div></div></div>
+  $('#thQ').oninput = e => { ui.themeQ = e.target.value; renderThemeGrid(); };
+  renderThemeGrid();
+}
+function renderThemeGrid(){
+  const Q = mlQuery(ui.themeQ), list = db.themes.filter(t => mlWords(Q, [t.name, t.font, t.kind])); $('#libCount').textContent = list.length === db.themes.length ? `${list.length} themes` : `${list.length} of ${db.themes.length} themes`;
+  const M = $('#libMain'); M.onclick = M.ondblclick = null;
+  M.innerHTML = `${list.length ? '' : '<div class="empty">Nothing found.</div>'}<div class="cards">${list.map(t => `<div class="card2" data-t="${t.id}"><div class="th"><div></div></div>
     <div class="nm row"><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.id === db.settings.defaultThemeId ? '★ ' : ''}${esc(t.name)}</span>
     <button class="sm" data-tdef="${t.id}" title="Make this the default theme">★</button><button class="sm" data-tedit="${t.id}">Edit</button></div></div>`).join('')}</div>`;
   M.querySelectorAll('[data-t]').forEach(c => { const t = theme(c.dataset.t);

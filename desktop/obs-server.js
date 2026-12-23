@@ -2,11 +2,17 @@
 // (/obs/events). At most MAX_CLIENTS overlays at once.
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const ctx = require('./context');
 const { log } = require('./log');
+const { createObsMedia } = require('./obs-media');
 
 const ROOT = path.join(__dirname, '..');
 const MAX_CLIENTS = 10;
 let obsLive = null;
+// the pictures and videos of the full-service page (1.41): only what the livestream shows now
+const media = createObsMedia({ dir: path.join(os.tmpdir(), `sanctuarycue-obs-${process.pid}`), ask: id => ctx.toMain('obs-media-need', id), log });
+process.on('exit', () => media.clear());
 const clients = new Set();
 
 // The stylesheet and scripts index.html lists are put inside the page, so OBS needs nothing else from this server.
@@ -28,7 +34,7 @@ function addClient(req, res, ip) {
   req.on('close', gone); res.on('error', gone);
   return true;
 }
-function setLive(s) { obsLive = s; for (const r of clients) r.write(`data: ${s}\n\n`); }
-function endAll(clear) { for (const r of clients) { try { r.end(); } catch {} } clients.clear(); if (clear) obsLive = null; }
+function setLive(s) { let o = null; try { o = JSON.parse(s); } catch { return; } media.setLive(o); obsLive = s; for (const r of clients) r.write(`data: ${s}\n\n`); }
+function endAll(clear) { for (const r of clients) { try { r.end(); } catch {} } clients.clear(); if (clear) { obsLive = null; media.setLive(null); } }
 setInterval(() => { for (const r of clients) r.write(': ping\n\n'); }, 15000).unref();
-module.exports = { obsPage, addClient, setLive, endAll, count: () => clients.size, MAX_CLIENTS };
+module.exports = { media, obsPage, addClient, setLive, endAll, count: () => clients.size, MAX_CLIENTS };

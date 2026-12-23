@@ -30,7 +30,7 @@ function runProduction(){
       <span class="grow"></span><button class="sm" id="pdLay" title="Picture in picture, side by side, camera over the slides…">▦ Layouts…</button></div>
     <div class="pdcams" id="pdGrid"></div>
     <div class="pdsound"><div class="pdsh"><button class="sm" id="pdSndT" title="Show or hide the sound mixer">🔊 Stream sound ▾</button><select id="pdAddSnd"><option value="">＋ Add a sound source…</option></select>
-        <span class="muted">Send the mix to</span><select id="pdSink"></select><span class="grow"></span><span class="muted" id="pdSndNote"></span></div><div class="pdstrips" id="pdStrips"></div></div>
+        <span class="muted">Send the mix to</span><select id="pdSink"></select><button class="sm" id="pdMix" title="Equalizer, compressor, noise gate, left and right, headphones, presets… (in the main window)">🎚 Full mixer…</button><span class="grow"></span><span class="muted" id="pdSndNote"></span></div><div class="pdstrips" id="pdStrips"></div></div>
     <div class="pdfoot"><label>If the Program camera stops: <select id="pdFb">${PROD_FALLBACK.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
       <label id="pdBkL">Backup camera <select id="pdBk"></select></label><label id="pdPicL">Picture <select id="pdPic"></select></label>
       <span class="grow"></span><span class="muted">Click a camera for Preview · double-click to cut · keys: 1–9 Preview, Alt+1–9 scenes, Space Auto, Enter Cut, B black, F freeze, P previous</span></div>`;
@@ -38,19 +38,23 @@ function runProduction(){
   const pv = createStage($p('#pvScr'), m.mediaURL, {yt: 'mute'}), pg = createStage($p('#pgScr'), m.mediaURL, {yt: 'mute'});
   const cmd = o => rsend({type: 'prod', ...o});
   // The monitors are 16:9 and as wide as their column, which on a shorter screen pushes the camera grid, the sound and
-  // the bottom row off the window. Narrow them until everything fits, keeping the camera grid at least 120 px high.
+  // the bottom row off the window. Narrow them until everything fits, keeping one whole row of cameras, names included
+  // (1.42: before, 120 px was kept, which cut the names off).
   const fitMon = () => {
-    document.body.classList.toggle('pdcompact', window.innerHeight < 880);   // smaller buttons and T-bar in the middle
-    const scr = [$p('#pvScr'), $p('#pgScr')], grid = $p('#pdGrid'), col = scr[0].parentElement.getBoundingClientRect().width;
-    const others = [...document.body.children].filter(e => e !== grid && getComputedStyle(e).position !== 'fixed' && getComputedStyle(e).display !== 'none').reduce((a, e) => a + e.getBoundingClientRect().height, 0);
-    const h = scr[0].getBoundingClientRect().height, over = others + 120 - window.innerHeight;
+    const z = uiz(), box = e => { const r = e.getBoundingClientRect(); return {width: r.width / z, height: r.height / z, top: r.top / z, bottom: r.bottom / z}; }, winH = window.innerHeight / z;   // z: larger text (1.45)
+    document.body.classList.toggle('pdcompact', winH < 1000);   // smaller buttons and T-bar in the middle
+    document.body.classList.toggle('pdtight', winH < 800);      // …side by side (1.42)
+    const scr = [$p('#pvScr'), $p('#pgScr')], grid = $p('#pdGrid'), col = box(scr[0].parentElement).width;
+    const others = [...document.body.children].filter(e => e !== grid && getComputedStyle(e).position !== 'fixed' && getComputedStyle(e).display !== 'none').reduce((a, e) => a + box(e).height, 0);
+    const row = Math.max(120, ...[...grid.querySelectorAll('.pdcam')].slice(0, 12).map(t => Math.ceil(box(t).height) + 12)); grid.style.minHeight = row + 'px';
+    const h = box(scr[0]).height, over = others + row + 2 - winH;   // 2: rounding must not bring up a scroll bar
     // never smaller than the middle column's height allows: the row is that tall anyway (on a very short window the page scrolls)
-    const mon = scr[0].parentElement, ctl = $p('.pdctl'), hOf = e => e.getBoundingClientRect().height;
+    const mon = scr[0].parentElement, ctl = $p('.pdctl'), hOf = e => box(e).height;
     const around = [...mon.children].filter(e => e !== scr[0]).reduce((a, e) => a + hOf(e), 0) + 12;   // the label and the presets, with the gaps
-    const ctlH = [...ctl.children].reduce((a, e) => a + hOf(e), 0) + (ctl.children.length - 1) * parseFloat(getComputedStyle(ctl).rowGap || 0);
+    const at = [...ctl.children].map(e => box(e)), ctlH = Math.max(...at.map(r => r.bottom)) - Math.min(...at.map(r => r.top));
     const floor = Math.max(240, (ctlH - around) * 16 / 9);
     const w = Math.max(floor, Math.min(col, (h - over) * 16 / 9));
-    if (Math.abs(w - scr[0].getBoundingClientRect().width) > 2) scr.forEach(s => { s.parentElement.style.setProperty('--monw', w + 'px'); });
+    if (Math.abs(w - box(scr[0]).width) > 2) scr.forEach(s => { s.parentElement.style.setProperty('--monw', w + 'px'); });
   };
   window.addEventListener('resize', fitMon);
   const ro = new ResizeObserver(() => requestAnimationFrame(fitMon));
@@ -65,7 +69,7 @@ function runProduction(){
     const P = L.prod.st, k = target(), c = camOf(P.preview);
     pg.render({...screenState(L, k), transition: 0});
     const cams = {...L.cams, [k]: c ? routeOf(c) : null};
-    pv.render({...screenState({...L, cams, black: false, privacy: null}, k), transition: 0});   // Preview shows the next shot, also during privacy
+    pv.render({...screenState({...L, cams, black: false, privacy: null, sg: L.sg ? {...L.sg, black: false, screen: null} : null}, k), transition: 0});   // Preview shows the next shot, also during privacy
   }
   function presets(el, id, on){
     const c = camOf(id); if (!c) { el.innerHTML = ''; return; }
@@ -83,18 +87,19 @@ function runProduction(){
       G.dataset.k = want; G.innerHTML = ''; tiles.clear();
       L.prod.cams.forEach((c, i) => {
         const t = document.createElement('div'); t.className = 'pdcam'; t.dataset.id = c.id;
-        t.innerHTML = `<div class="pdpic"></div><div class="pdcn"><b>${i + 1}</b> ${esc(c.name)}<span class="pdh"></span></div>`;
+        t.innerHTML = `<div class="pdpic"></div><div class="pdcn"><b>${i + 1}</b> <span class="nm" title="${esc(c.name)}">${esc(c.name)}</span><span class="pdh"></span></div>`;
         const pic = camPicture(c.dev, {label: false}); t.querySelector('.pdpic').appendChild(pic);
         t.onclick = () => cmd({cmd: 'preview', cam: c.id}); t.ondblclick = () => cmd({cmd: 'cut', cam: c.id});
         G.appendChild(t); tiles.set(c.id, {t, pic, meter: camMeter(pic.video)});
       });
       L.prod.layouts.forEach(l => {   // layouts: a live small picture of each (the slide's box shows a placeholder here)
         const t = document.createElement('div'); t.className = 'pdcam lay'; t.dataset.id = l.id;
-        t.innerHTML = `<div class="pdpic"></div><div class="pdcn"><b>▦</b> ${esc(l.name)}<span class="pdh muted">Layout</span></div>`;
+        t.innerHTML = `<div class="pdpic"></div><div class="pdcn"><b>▦</b> <span class="nm" title="${esc(l.name)}">${esc(l.name)}</span><span class="pdh muted">Layout</span></div>`;
         const pic = layoutPicture(l.spec, {label: false, mediaURL: m.mediaURL}); t.querySelector('.pdpic').appendChild(pic);
         t.onclick = () => cmd({cmd: 'preview', cam: l.id}); t.ondblclick = () => cmd({cmd: 'cut', cam: l.id});
         G.appendChild(t); tiles.set(l.id, {t, pic, lay: true});
-      }); }
+      });
+      requestAnimationFrame(fitMon); }
     for (const l of L.prod.layouts) { const x = tiles.get(l.id); if (x && x.lay) x.pic.applyOwn(l.spec); }
     for (const [id, x] of tiles) { x.t.classList.toggle('pv', id === P.preview); x.t.classList.toggle('pg', id === P.program && !P.black); x.t.classList.toggle('fail', id === P.failed); }
   }
@@ -115,7 +120,8 @@ function runProduction(){
   }
   navigator.mediaDevices.addEventListener('devicechange', () => L && devs());
   $p('#pdAddSnd').onchange = e => { const o = e.target.selectedOptions[0]; if (e.target.value) cmd({cmd: 'mix', op: 'add', deviceId: e.target.value, label: o.textContent}); };
-  $p('#pdSink').onchange = e => cmd({cmd: 'mix', op: 'sink', value: e.target.value});
+  $p('#pdSink').onchange = e => cmd({cmd: 'mix', op: 'sink', value: e.target.value, label: e.target.value ? e.target.selectedOptions[0].textContent : ''});
+  $p('#pdMix').onclick = () => cmd({cmd: 'mixer'});
   function strips(){
     const mix = L.prod.mix, k = JSON.stringify([mix.sources.map(s => [s.id, s.name]), L.prod.cams.map(c => [c.id, c.name])]);
     const strip = (id, name, s, master) => `<div class="pdstrip ${master ? 'mst' : ''}" data-ss="${id}"><div class="pdsn">${master ? '<b>Stream</b>' : `<input class="pdsnm" value="${esc(name)}" data-f="name">`}<span class="pdsst"></span>

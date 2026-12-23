@@ -21,7 +21,7 @@ function refStyle(r, th, twoCols){
 function createStage(hostEl, mediaURL, opts = {}){
   const ytMode = opts.yt || 'thumb';   // 'play' (with sound) · 'mute' · 'thumb' (picture only, for previews)
   hostEl.classList.add('host');
-  hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer lt3"></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
+  hostEl.innerHTML = '<div class="stage"><div class="layer bg"></div><div class="layer txt"></div><div class="layer lt3"></div><div class="layer sg"><div class="sgslot"></div><div class="sgslot"></div></div><div class="layer msg"></div><div class="layer tick"></div><div class="layer tmr"></div><div class="layer bug"></div><div class="layer logo"></div><div class="layer blk"></div></div>';
   const stage = hostEl.firstElementChild, L = n => stage.querySelector(':scope > .layer.' + n);   // its own layers only (a layout can hold a small stage of its own)
   let W = 1920, aspect = '16:9';
   const fit = () => { const s = Math.min(hostEl.clientWidth/W, hostEl.clientHeight/1080) || 0.0001; stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
@@ -40,7 +40,7 @@ function createStage(hostEl, mediaURL, opts = {}){
     if (fx === 'mix' || fx === 'dip') {   // camera transitions: a mix (dissolve) lays the new picture over the old; a dip fades out to black, then in
       const half = fx === 'dip' ? dur / 2 : 0;
       if (el) { el.style.opacity = 0; el.style.transition = `opacity ${dur - half}ms ease ${half}ms`; layer.appendChild(el); }
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (el) el.style.opacity = 1;
+      whenDrawn(() => whenDrawn(() => { if (el) el.style.opacity = 1;
         if (fx === 'dip' || !el) olds.forEach(o => { o.style.transition = `opacity ${half || dur}ms ease`; o.style.opacity = 0; }); }));
       setTimeout(() => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); dropView(o); o.remove(); }), dur + 60);
       return; }
@@ -50,7 +50,7 @@ function createStage(hostEl, mediaURL, opts = {}){
       layer.appendChild(el); }
     const finish = () => olds.forEach(o => { o.querySelectorAll?.('video').forEach(v => v.pause()); if (o.tagName==='VIDEO') o.pause(); dropView(o); o.remove(); });
     if (!dur) return finish();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    whenDrawn(() => whenDrawn(() => {   // the old slide goes even when nobody sees this window
       if (el) Object.assign(el.style, {opacity: 1, transform: '', filter: '', clipPath: fx === 'wipe' ? 'inset(0 0 0 0)' : ''});
       olds.forEach(o => { o.style.transition = trn; if ((fx !== 'wipe' && !PUSH.has(fx)) || !el) o.style.opacity = 0;
         if (TR_OUT[fx]) o.style.transform = TR_OUT[fx]; if (fx === 'blur') o.style.filter = 'blur(28px)'; });
@@ -85,6 +85,20 @@ function createStage(hostEl, mediaURL, opts = {}){
     let fs = size; b.style.fontSize = fs+'px';
     while ((b.offsetHeight > avail || b.scrollWidth > b.clientWidth + 2) && fs > 18) { fs -= fs > 120 ? 6 : 3; b.style.fontSize = fs+'px'; }
   }
+  const sgAnim = {ref: 'fade', brand: 'fade'};
+  // 1.44: elements that go out do so before the next designed slide comes. Everything else (graphics, messages, black,
+  // privacy) is drawn at once meanwhile, and anything but that same next slide ends the wait.
+  let visId = null, shown = null, leave = null;
+  const topView = () => { const x = L('txt').lastElementChild; return (x && x._pdv) || null; };
+  function leaving(S){
+    const next = S.slide && S.slide.vis && S.slide.vis.canvas && !S.black && !S.clearText && !S.clearBg && !(S.logo && S.logo.show) ? S.slide.id || '' : null;
+    if (leave) { if (next !== null && next === leave.id) { leave.S = S; return hold(S); } clearTimeout(leave.t); leave = null; const v = topView(); if (v) v.halt(); }
+    else if (next !== null && shown && shown.slide && shown.slide.vis && (shown.slide.id || '') !== next) {
+      const v = topView(), ms = v ? Math.min(PD_LIMITS.exitMs, v.play('out')) : 0;
+      if (ms) { leave = {id: next, S, t: setTimeout(() => { const l = leave; leave = null; if (l && !dead) { shown = l.S; draw(l.S); } }, ms)}; return hold(S); } }
+    shown = S; return S;
+  }
+  const hold = S => ({...S, slide: shown.slide, bg: shown.bg, theme: shown.theme, transition: shown.transition, trMode: shown.trMode, bgTr: shown.bgTr, aspect: shown.aspect});
   let camNow = null, renderGen = 0, lastLtAnim = 'slide';   // the camera background the latest render asked for
   async function bgEl(bg){
     if (!bg || bg.kind === 'none') return null;
@@ -135,12 +149,14 @@ function createStage(hostEl, mediaURL, opts = {}){
       return v; },
     // 1.38.2: a stage that is thrown away (a preview replaced or closed) stops its timer and observer and lets go of
     // its videos at once, instead of when the page notices it is gone
-    destroy(){ if (dead) return; dead = true; renderGen++; clearInterval(iv); ro.disconnect(); stage.querySelectorAll('.pdlayer').forEach(dropView);
+    destroy(){ if (dead) return; dead = true; renderGen++; clearInterval(iv); if (leave) { clearTimeout(leave.t); leave = null; } ro.disconnect(); stage.querySelectorAll('.pdlayer').forEach(dropView);
       for (const v of stage.querySelectorAll('video')) if (v.getAttribute('src')) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} }
       hostEl.innerHTML = ''; hostEl.classList.remove('host'); },
     yt(func, args){ if (ytMode === 'thumb' || (ytMode === 'mute' && func === 'unMute')) return;
       L('bg').querySelectorAll('iframe').forEach(f => ytPost(f, {event: 'command', func, args: args || []})); },
-    async render(S){
+    render(S){ return dead ? undefined : draw(leaving(S)); },
+  };
+  async function draw(S){
       if (dead) return;
       const gen = ++renderGen;   // a render that waited (e.g. for a camera's first frame) stops if a newer one has started, so it can't undo it
       const dur = S.transition ?? 400;
@@ -164,9 +180,12 @@ function createStage(hostEl, mediaURL, opts = {}){
         const vk = S.clearText ? 'x' : JSON.stringify(['vis', S.slide.id || '', vis.canvas, vis.elements]);
         if (keys.txt !== vk) { keys.txt = vk; let el = null;
           if (!S.clearText) { el = document.createElement('div'); el.className = 'pdlayer';
-            el._pdv = createDeckView(el, {mediaURL, noBackground: true}); el._pdv.render({...vis, background: null}, S.slide.id || ''); }
+            el._pdv = createDeckView(el, {mediaURL, noBackground: true}); el._pdv.render({...vis, background: null}, S.slide.id || '');
+            if (S.slide.id !== visId) el._pdv.play('in', dur); }   // 1.44: its elements come in after the slide's transition; not again when the same slide is only published anew
+          visId = S.clearText ? visId : S.slide.id;
           swap(L('txt'), el, dur, S.trMode); }
       }
+      if (!vis) visId = null;
       const showTxt = !vis && !S.clearText && S.slide && (S.slide.text || S.slide.cd) && !(S.theme && S.theme.hideText);
       const txtKey = showTxt ? JSON.stringify([S.slide.text, S.slide.text2, S.slide.ref, S.slide.foot, S.slide.cd, S.theme]) : 'x';
       if (!vis && keys.txt !== txtKey) { keys.txt = txtKey;
@@ -191,7 +210,21 @@ function createStage(hostEl, mediaURL, opts = {}){
           const a = document.createElement('div'); a.className = 'l1'; a.textContent = lt.l1 || ''; const b = document.createElement('div'); b.className = 'l2'; b.textContent = lt.l2 || '';
           if (lt.l1) el.appendChild(a); if (lt.l2) el.appendChild(b); }
         const an = (lt && lt.style && lt.style.anim) || (S.lt && S.lt.style && S.lt.style.anim) || lastLtAnim;   // the way it comes in, and goes out
-        lastLtAnim = an; swap(L('lt3'), el, an === 'cut' || !dur ? 0 : 550, an === 'fade' ? '' : an); }
+        const lms = S.ltMs ?? (dur ? 550 : 0);   // 1.41: the livestream's graphics have a time of their own
+        lastLtAnim = an; swap(L('lt3'), el, an === 'cut' ? 0 : lms, an === 'fade' ? '' : an); }
+      // 1.41: the livestream's own graphics: the Scripture reference and the church's branding
+      const g = S.sgDraw || null, slots = L('sg').children;
+      const rf = g && g.ref && g.ref.l1 ? g.ref : null, rfKey = rf ? JSON.stringify([rf.l1, rf.l2, rf.pos, rf.style]) : '';
+      if ((keys.sgRef || '') !== rfKey) { keys.sgRef = rfKey; let el = null;
+        if (rf) { const st = rf.style || {}; el = document.createElement('div'); el.className = 'sgref sg-' + (rf.pos || 'tl') + ' look-' + (st.look || 'band'); el.style.setProperty('--ltac', st.accent || '#d9a441'); el.style.setProperty('--ltbg', `rgba(12,16,24,${(st.dark ?? 85) / 100})`);
+          if (st.font) el.style.fontFamily = st.font; const a = document.createElement('b'); a.textContent = rf.l1; el.appendChild(a); if (rf.l2) { const b = document.createElement('span'); b.textContent = rf.l2; el.appendChild(b); } sgAnim.ref = rf.anim; }
+        swap(slots[0], el, sgAnim.ref === 'cut' ? 0 : g ? g.ms ?? 550 : 550, sgAnim.ref === 'fade' ? '' : sgAnim.ref); }
+      const br = g && g.brand ? g.brand : null, brKey = br ? JSON.stringify(br) : '';
+      if ((keys.sgBrand || '') !== brKey) { keys.sgBrand = brKey; let el = null;
+        if (br) { const u = br.mediaId ? await mediaURL(br.mediaId) : null; if (gen !== renderGen && keys.sgBrand !== brKey) return;
+          el = document.createElement('div'); el.className = 'sgbrand sg-' + (br.pos || 'tr'); const w = document.createElement('div'); w.className = 'sgb' + (br.loop ? ' lp-' + br.loop : ''); w.style.setProperty('--k', (br.size || 100) / 100); w.style.setProperty('--op', (br.op || 100) / 100);
+          if (u) { const i = document.createElement('img'); i.src = u; i.alt = ''; w.appendChild(i); } if (br.text) { const t = document.createElement('span'); t.textContent = br.text; w.appendChild(t); } el.appendChild(w); sgAnim.brand = br.anim; }
+        swap(slots[1], el, sgAnim.brand === 'cut' ? 0 : g ? g.ms ?? 550 : 550, sgAnim.brand === 'fade' ? '' : sgAnim.brand); }
       const msgKey = S.message || '';
       if (keys.msg !== msgKey) { keys.msg = msgKey; let el = null; if (msgKey) { el = document.createElement('div'); el.className='lower'; el.textContent = msgKey; } swap(L('msg'), el, dur ? 350 : 0); }
       const bug = S.bug || {}; const bugKey = bug.show ? (bug.mediaId||'') + '|' + (bug.text||'') : 'x';
@@ -201,7 +234,6 @@ function createStage(hostEl, mediaURL, opts = {}){
       const blk = L('blk'); if (!blk.firstChild) blk.innerHTML = '<div class="blackL"></div>';
       blk.firstChild.style.transition = `opacity ${dur || 0}ms`;
       blk.firstChild.style.opacity = S.black ? 1 : 0;
-    }
-  };
+  }
 }
 

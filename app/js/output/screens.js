@@ -36,6 +36,7 @@ function renderScreensBtn(){ const b = $('#openOut'); if (!b) return; const on =
   b.dataset.on = String(on); b.textContent = on ? '■ Close screens' : '▶ Screens'; b.classList.toggle('acc', !on); b.classList.toggle('closing', on);
   b.title = on ? 'Close the Output, Alternate output and Foldback windows' : 'Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays'; }
 async function openDisplays(){
+  if (volNo('setup')) return;
   const sc = db.settings.screens; const list = host && host.displays ? await host.displays() : [];
   const dispOpts = cur => [['auto', 'Auto (next free display)'], ...list.map(d => [d.id, `Display ${d.n}${d.primary ? ' (main)' : ''}: ${d.name ? d.name + ' · ' : ''}${d.width}×${d.height}${d.label && d.label !== d.name ? ' · ' + d.label : ''}`]), ['window', 'In a window']]
     .map(([v, n]) => `<option value="${esc(v)}" ${String(cur) === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -104,6 +105,7 @@ function buildControl(){
       <button id="exportBtn" title="Export: a backup of the whole library, or songs to share" aria-label="Export"><span class="ic">📤</span><span class="hl">Export</span></button><button id="importBtn" title="Import songs, presentations, pictures, videos, audio or a backup" aria-label="Import"><span class="ic">📥</span><span class="hl">Import</span></button>
       <button id="updBtn" hidden></button>
       <button id="volExit" title="Volunteer mode: only the controls for running the service. Click to go back to the full app">🔒 Volunteer mode</button>
+      <button id="volTrainB" title="Practise running a service, away from the screens">🎓<span class="hl"> Practise</span></button>
       <button id="helpBtn" title="How to use SanctuaryCue (?)" aria-label="Help">❓<span class="hl"> Help</span></button>
       <input type="file" id="importFile" accept=".sancue,.sancuepres,.ewsx,.ewp,.ewpx,.json,.txt,.usr,.cho,.crd,.pro,.chopro,.chordpro,.xml,.zip,.pptx,.ppt,.pptm,.ppsx,.pps,.odp,image/*,video/*,audio/*,.wma,.aif,.aiff,.aifc,.ac3,.eac3,.amr,.ape,.wv,.mp2,.caf,.mka,.dts,.opus,.flac" multiple hidden>
     </header>
@@ -170,6 +172,7 @@ function buildControl(){
           <div class="row" style="margin-top:6px"><button id="tmGo" class="grow">Start / Pause</button><button id="tmReset">Reset</button>
             <input id="tmTo" type="time" title="Count down to a time of day"><button id="tmToBtn">To time</button></div>
         </div>
+        ${streamBoxHTML()}
         <div class="box" data-panel="cam"><h3><span>Live cameras</span><button class="sm" id="camLay" title="Picture in picture, side by side, camera over the slides">▦</button><button class="sm" id="camProd" title="Preview and Program, Take with a transition, health of each camera">🎬 Production</button><button class="sm" id="camSetup" title="Add cameras, frame them and save framing presets">⚙ Cameras…</button></h3><div id="camStream" class="row camstream"></div><div id="camBox"></div></div>
         <button id="panelsBtn" title="Show, hide and reorder these boxes">⚙ Arrange boxes</button>
       </aside>
@@ -181,7 +184,7 @@ function buildControl(){
       </section>
     </main>
   </div>
-  <div id="editor"></div><div id="modal"></div><div id="toast"></div>`;
+  <div id="editor"></div><div id="modal"></div><div id="toast" role="status"></div>`;
 
   previewStage = createStage($('#preview'), opMediaURL);
   cueStage = createStage($('#cueView'), opMediaURL);
@@ -207,8 +210,8 @@ function buildControl(){
     download(`sanctuarycue-library-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({...db, _backup: {saved: new Date().toISOString(), decks}}, null, 2), 'application/json');
     if (problems.length) modal('Exported, but not everything', `<p>These designed presentations are not complete in the file:</p><p>${esc(pdProblemText(problems, 20))}</p>`); else toast('Exported library (media files are not included)'); };
   $('#importBtn').onclick = () => $('#importFile').click();
-  $('#sunBtn').onclick = openSundayCheck; $('#volExit').onclick = volLeave; volApply(); if (db.settings.volStart && !db.settings.volOn) volEnter(true);
-  $('#svcPrint').onclick = openRunSheet; $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
+  $('#sunBtn').onclick = openSundayCheck; $('#volExit').onclick = volLeave; $('#volTrainB').onclick = () => openTraining(); volApply(); if (db.settings.volStart && !db.settings.volOn) volEnter(true);
+  $('#svcPrint').onclick = () => openRunSheet(); $('#svcCheck').onclick = openPreflight; $('#updBtn').onclick = updClick; $('#undoB').onclick = () => undoRedo(-1); $('#redoB').onclick = () => undoRedo(1);
   $('#svcSave').onclick = () => saveScheduleFile().catch(e => modal('Could not save the schedule', `<p>${esc(e.message)}</p>`));
   $('#svcOpen').onclick = () => $('#svcFile').click();
   $('#svcFile').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
@@ -225,10 +228,10 @@ function buildControl(){
   $('#sthDown').onclick = () => setSthW((db.settings.schedThumb || 72) - 24); $('#sthUp').onclick = () => setSthW((db.settings.schedThumb || 72) + 24);
   $('#svcPane').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setSthW((db.settings.schedThumb || 72) + (e.deltaY < 0 ? 16 : -16)); }, {passive: false});
   // Schedule column width: drag its right edge
-  const setLeftW = w => { w = Math.round(Math.max(200, Math.min(Math.min(700, window.innerWidth - 400 - 320), w))); db.settings.leftWidth = w; mainEl.style.setProperty('--leftw', w + 'px'); };
+  const setLeftW = w => { w = Math.round(Math.max(200, Math.min(Math.min(700, window.innerWidth / uiz() - 400 - 320), w))); db.settings.leftWidth = w; mainEl.style.setProperty('--leftw', w + 'px'); };
   setLeftW(db.settings.leftWidth || 320);
   $('#splitV').onmousedown = e => { e.preventDefault(); const x0 = e.clientX, w0 = db.settings.leftWidth || 320; $('#splitV').classList.add('drag'); document.body.classList.add('resizing');
-    const mv = ev => setLeftW(w0 + ev.clientX - x0);
+    const mv = ev => setLeftW(w0 + (ev.clientX - x0) / uiz());
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); $('#splitV').classList.remove('drag'); document.body.classList.remove('resizing'); save(); };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); };
   $('#splitV').ondblclick = () => { setLeftW(320); save(); };
@@ -241,7 +244,7 @@ function buildControl(){
   $('#slides').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setSlideW((db.settings.slideSize || 210) + (e.deltaY < 0 ? 20 : -20)); }, {passive: false});
   window.addEventListener('resize', () => setLeftW(db.settings.leftWidth || 320));
   $('#split').onmousedown = e => { e.preventDefault(); const y0 = e.clientY, h0 = db.settings.libHeight || 340;
-    const mv = ev => { const h = Math.max(160, Math.min(window.innerHeight - 260, h0 - (ev.clientY - y0))); db.settings.libHeight = h; mainEl.style.setProperty('--libh', h + 'px'); };
+    const mv = ev => { const h = Math.max(160, Math.min(window.innerHeight / uiz() - 260, h0 - (ev.clientY - y0) / uiz())); db.settings.libHeight = h; mainEl.style.setProperty('--libh', h + 'px'); };
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); save(); };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); };
 
@@ -261,7 +264,7 @@ function buildControl(){
     const row = e.target.closest?.('.it'); if (!row) return;
     row.classList.add(bgDropOn(row, e) ? 'bgover' : 'dragover'); };
   box.ondragleave = e => { if (!box.contains(e.relatedTarget)) { box.classList.remove('dropping'); document.querySelectorAll('#svcList .dragover, #svcList .bgover').forEach(x => x.classList.remove('dragover', 'bgover')); } };
-  box.ondrop = e => { box.classList.remove('dropping'); if (volOn()) { e.preventDefault(); return; } const row = e.target.closest?.('.it'); row?.classList.remove('dragover', 'bgover');
+  box.ondrop = e => { box.classList.remove('dropping'); if (volOn() && !(volMay('order') && [...e.dataTransfer.types].includes('text/x-sanctuary-move'))) { e.preventDefault(); return; } const row = e.target.closest?.('.it'); row?.classList.remove('dragover', 'bgover');
     if (row && bgDropOn(row, e)) { e.preventDefault(); e.stopPropagation(); setItemBg(svc().items.find(i => i.id === row.dataset.id), bgDragMedia()); return; }
     if (handleScheduleDrop(e.dataTransfer, row?.dataset.id || null)) { e.preventDefault(); e.stopPropagation(); } };
   document.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
@@ -269,7 +272,7 @@ function buildControl(){
   libEl.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) libEl.classList.add('filedrop'); });
   libEl.addEventListener('dragleave', e => { if (!libEl.contains(e.relatedTarget)) libEl.classList.remove('filedrop'); });
   document.addEventListener('drop', () => libEl.classList.remove('filedrop'), true);
-  document.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); importFiles(e.dataTransfer.files); } });
+  document.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); if (!volNo('setup')) importFiles(e.dataTransfer.files); } });
 
   // right column
   document.querySelectorAll('[data-clr]').forEach(b => b.onclick = () => b.dataset.clr === 'all' ? clearAll() : toggle(b.dataset.clr));
@@ -285,7 +288,7 @@ function buildControl(){
     if (!db.settings.msgTemplates.includes(t)) db.settings.msgTemplates.push(t); save(); renderTemplates(); toast('Template saved'); };
   $('#msgShow').onclick = () => showMessage($('#msgIn').value.trim(), +$('#msgDur').value);
   $('#msgHide').onclick = () => showMessage('', 0);
-  wireLowerThird();
+  wireLowerThird(); wireStreamBox();
   $('#msgIn').onkeydown = e => { if (e.key === 'Enter') $('#msgShow').click(); };
   $('#smShow').onclick = () => { live.stageMsg = $('#smIn').value.trim(); broadcast(); };
   $('#smHide').onclick = () => { live.stageMsg = ''; $('#smIn').value=''; broadcast(); };
@@ -313,11 +316,12 @@ function buildControl(){
   document.addEventListener('keydown', handleKey);
   bc && (bc.onmessage = e => onReceiverMsg(e.data));
   window.addEventListener('message', e => { if (okOrigin(e.origin) && e.data && e.data.type) onReceiverMsg(e.data); });
-  if (host) { host.remoteInfo().then(i => { OBS_ON = !!(i && i.obs); pushObs(); }); if (obsCfg().on) setTimeout(obsConnect, 1500);
+  if (REHEARSAL) { if (obsCfg().on) obsConnect(); }
+  else if (host) { host.remoteInfo().then(i => { OBS_ON = !!(i && i.obs); pushObs(); }); if (obsCfg().on) setTimeout(obsConnect, 1500);
     host.onRemote(remoteCmd); host.onRemoteError?.(m => toast('Phone remote: ' + m)); host.onDisplaysChanged?.(m => toast('🖥 Displays changed: ' + m)); host.onSongselectFile?.(songselectImport); host.onSongselectWatch?.(ssWatchSet); host.songselectWatching?.().then(ssWatchSet);
     if (host.stockList && !db.settings.stockDone) setTimeout(() => importStock(false), 800);
     host.onOpenFiles?.(openFilesFromWindows); setTimeout(openFilesFromWindows, 600);
-  if (restorePrivacy()) { broadcast(); renderCamBox(); renderStreamState(); }
+  if ([restorePrivacy(), restoreStreamCover()].some(Boolean)) { broadcast(); renderCamBox(); renderStreamState(); renderStreamBox(); }
   setTimeout(offerRecovery, 900);
   // a quiet check of the library at start-up: ids used twice, things pointing at what isn't there (in the log and Diagnostics)
   setTimeout(() => { try { const r = libraryIntegrity(db); if (r.count && host && host.log) host.log('warn', `library check: ${r.count} thing${r.count === 1 ? '' : 's'} don't add up (${Object.entries(r.kinds).map(([k, n]) => `${n} ${k}`).join(', ')}): ${r.list.slice(0, 3).join('; ')}`); } catch {} }, 3000);
@@ -326,6 +330,7 @@ function buildControl(){
       <p><b>To get your library back:</b> 🛟 Backups → <b>Restore from a backup…</b></p><p class="muted">Reason: ${esc(DB_DAMAGED)}</p>`); }, 1200);
   setTimeout(() => { if (backupDue()) runBackup(false); }, 30000);
   setTimeout(() => preflightBadge(), 2500);
+  setTimeout(recurAhead, 1800); setInterval(recurAhead, 30 * 60e3);   // 1.43: regular services, some weeks ahead
   if (host && host.updateCheck) { host.onUpdate(renderUpd); host.updateState().then(renderUpd);
     const auto = () => { if (db.settings.autoUpdate !== false) host.updateCheck(); };
     setTimeout(auto, 20000); setInterval(auto, 6 * 3600e3); }
@@ -378,13 +383,13 @@ function hdrFitWatch(){
 function renderHeader(){
   const cur = svc(), g = svcGroups(), opt = s => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${s.date ? esc(fmtDay(s.date)) + ' · ' : ''}${esc(s.name)}</option>`;
   const past = g.past.slice(0, 8); if (g.past.includes(cur) && !past.includes(cur)) past.push(cur);
-  $('#svcSel').innerHTML = [['Upcoming', g.upcoming], ['No date', g.undated], ['Past', past]].filter(x => x[1].length)
+  $('#svcSel').innerHTML = [['Upcoming', g.upcoming], ['No date', g.undated], ['Past', past], ['Archived', cur.archived ? [cur] : []]].filter(x => x[1].length)
     .map(([n, l]) => `<optgroup label="${n}">${l.map(opt).join('')}</optgroup>`).join('')
     + (g.past.length > past.length ? `<option value="__cal">More past services in 📅 Calendar…</option>` : '');
   $('#svcSel').title = cur.date ? `${cur.name}, ${fmtDay(cur.date, true)}` : cur.name;
 }
 function renderRightState(){
-  renderVidBar(); renderAltBar();
+  renderVidBar(); renderAltBar(); volDraw();
   if ($('#outToggle')) { $('#outToggle').textContent = live.outputOff ? 'Output: OFF' : 'Output: ON'; $('#outToggle').classList.toggle('on', live.outputOff);
     $('#offBadge').hidden = !live.outputOff; $('#preview').classList.toggle('off', live.outputOff); }
   document.querySelectorAll('[data-clr]').forEach(b => { const k = b.dataset.clr; b.classList.toggle('on', k !== 'all' && !!live[k]); });
@@ -399,7 +404,7 @@ function showMediaNow(id){
   const m = mediaItem(id); if (!m) return;
   if (live.bg.deck && live.bg.mediaId === id && !live.clearBg) { live.bg = live.deckPrev || {kind: 'none'}; live.clearText = false; broadcast(); return; }
   if (!live.bg.deck) live.deckPrev = live.bg;
-  live.bg = {kind: m.type, mediaId: m.id, deck: true, loop: true}; live.clearBg = false; live.clearText = true; live.black = false; broadcast();
+  mediaUsed(id); live.bg = {kind: m.type, mediaId: m.id, deck: true, loop: true}; live.clearBg = false; live.clearText = true; live.black = false; broadcast();
 }
 function renderCue(){
   if (!cueStage) return;
@@ -407,7 +412,7 @@ function renderCue(){
   $('#cueTitle').textContent = ui.cue ? 'Cued — review' : 'Next up';
   $('#cueLabel').textContent = sl ? `${itemTitle(it)} · ${p.index + 1}${sl.label ? ' · ' + sl.label : ''}` : '— end of schedule —';
   const bg = sl?.yt ? {kind: 'youtube', vid: sl.yt.vid} : sl?.media ? {kind: sl.media.type, mediaId: sl.media.id, fit: sl.media.fit} : (it?.bgMediaId && mediaItem(it.bgMediaId) ? {kind: mediaItem(it.bgMediaId).type, mediaId: it.bgMediaId} : (themeBg(it) || (live.bg.deck ? (live.clearBg ? null : live.deckPrev) || {kind: 'none'} : live.clearBg ? {kind: 'none'} : live.bg)));
-  cueStage.render({slide: sl && !sl.media ? sl : null, theme: itemTheme(it), bg, clearBg: false, transition: 0, timer: {showOnOutput: false}, logo: {}, bug: {}, aspect: db.settings.screens.output.aspect});
+  cueStage.render({slide: sl && !sl.media ? sl : null, theme: itemTheme(it), bg, clearBg: false, transition: 0, timer: {showOnOutput: false}, logo: {}, bug: {}, aspect: db.settings.screens.output.aspect}); volDraw();
 }
 function renderLeft(){
   document.querySelectorAll('#libTabs [data-tab]').forEach(b => b.classList.toggle('sel', b.dataset.tab === ui.tab));

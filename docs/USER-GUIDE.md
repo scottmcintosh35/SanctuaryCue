@@ -152,6 +152,7 @@ A **screen layout** places what an output shows anywhere on its screen: the word
 Press **Ctrl+K** or click **🔍** and type: song titles, hymn numbers, authors and lyrics, Bible references (*jn 3:16*), pictures and videos (and their tags), audio, YouTube, presentations, schedules and help. **↑ ↓** choose, **Enter** opens, **Ctrl+Enter** or **＋** adds to the schedule, **Esc** closes.
 
 ## Songs
+- **Several at once (1.46):** tick the boxes for tags, favourites, a theme, export or delete. Songs that come in twice are not added again; for the same title with other words you are asked.
 - **Big libraries:** the song list shows 200 songs at a time and loads more as you scroll down (or click **Show more**). Search always looks through every song.
 - **Editor side panel (1.6):** **Slide** (choose a theme from pictures, show/hide the words, song credit, background: theme / none / colour / gradient / image or video) · **Text** (any font installed on this computer, searchable, with recently used at the top; size **Auto** fills the slide or **Fixed**; colour, line spacing, alignment, bold, CAPS, shadow, outline, text box, margin) · **Transition** (Cut, Fade, Push, Rise, Zoom, Blur, Wipe, with duration and preview; advance on click or automatically) · **Layout** (aspect ratio, lines per slide, loop) · **Info**. Tick **Apply changes to items in schedules** before OK to make schedule items drop their own theme and lines-per-slide.
 - **Online → SongSelect** (Songs tab): **Open SongSelect in my web browser** opens CCLI's SongSelect site in your normal browser. Sign in with your CCLI account there, find a song and choose **Download → Lyrics**: when the file lands in your Downloads folder it is added to the library straight away, with title, authors, copyright, CCLI # and sections (SanctuaryCue watches for 3 hours after you click). Downloading a song again updates it. Needs a SongSelect subscription; SanctuaryCue never sees your password.
@@ -185,8 +186,11 @@ Press **Ctrl+K** or click **🔍** and type: song titles, hymn numbers, authors 
 - Tick **sound** (top right of the middle panel) to start a video with its sound on.
 - While a video is live, the bar under the **Live** preview controls it on every screen: **⏸ / ▶** pause and play, **⏮** start again, the position slider to jump to any point, **🔊 / 🔇** sound on or off, and the volume slider (remembered).
 
-## Media tags and missing files
-- **✎** on a picture or video changes its name and **tags** (Christmas, Easter, countdown…). Click a tag under **Tags** in the Media list to show only those; search and Ctrl+K find tags too.
+## Media: folders, tags, recycle bin and missing files (1.46)
+- **Folders, collections, categories, tags and ★ favourites** are at the side of Media. Tick the boxes on several cards to change them all at once. **✎** changes one.
+- **Deleted files wait in the 🗑 Recycle bin** for 30 days. Restore one and everything that used it works again.
+- **✓ Check and clean up…** finds missing, damaged, double and unused files. **⇪ Export…** takes media to another computer. **Media packs…** adds seasonal backgrounds.
+- All of it, with what you can type in the search: [Managing your media, songs and presentations](MEDIA_LIBRARY.md).
 - If a file goes missing, its thumbnail says so. **Replace file…** (on the thumbnail, in ✎, or in **✓ Check**) picks it again, or a new file, and every schedule, theme and song that used it is fixed. For audio, use **⇄**.
 
 ## Arranging the window
@@ -195,10 +199,12 @@ Everything here is remembered the next time you open SanctuaryCue.
 - **Schedule pictures:** **−** / **＋** next to *Drag items here*, or **Ctrl + mouse wheel** over the Schedule.
 - **Slide size:** the **Slide size** bar at the bottom right of the slides, or **Ctrl + mouse wheel** over the slides.
 - **Library height:** drag the line above the library.
-- **Right-hand boxes** (Live, Audio, Next up, Audience alert, Scrolling ticker, Stage message, Sermon notes, Timer): drag a box by the **⠿** in its corner to move it, or click **×** to hide it. **⚙ Arrange boxes** at the bottom of the column brings hidden boxes back, and **Reset** restores the original layout.
+- **Right-hand boxes** (Live, Live cameras, Livestream, Audio, Next up, Audience alert, Lower third, Scrolling ticker, Stage message, Sermon notes, Timer): drag a box by the **⠿** in its corner to move it, or click **×** to hide it. **⚙ Arrange boxes** at the bottom of the column brings hidden boxes back, and **Reset** restores the original layout.
 
 ## Help
-Click **❓ Help** at the top (or press **?**) for a searchable guide: getting started, building a schedule, planning at home and presenting at church, moving from EasyWorship, going live, songs, scriptures, media, audio, YouTube, PowerPoint, countdown, themes, alerts, screens, phone remote, backup and keyboard shortcuts.
+Click **❓ Help** at the top (or press **?**) for a searchable guide to everything SanctuaryCue does, from getting started, planning and rehearsing to the livestream, the sound mixer, volunteers, backups and keyboard shortcuts. **Shift + F1**, or the **?** in a window, opens the part about what you are doing, beside your work.
+
+Longer guides, to read or print, are in the [docs](.) folder: [OBS livestream setup](OBS_LIVESTREAM_SETUP.md), [Behringer X32 and SSL 2](AUDIO_SETUP_X32_SSL2.md), [the sound mixer](AUDIO_MANAGEMENT.md), [planning and rehearsing](SERVICE_PLANNING_REHEARSAL.md), [animations, tables and charts](PRESENTATION_ANIMATIONS.md), [volunteers](VOLUNTEER_TRAINING.md) and [media](MEDIA_LIBRARY.md).
 
 ## Sermon notes on the foldback
 The **Sermon notes** box on the right holds the preacher's notes for the current schedule. **✎ Notes…** lets you type, paste, or open a Word (.docx) or text file; lines starting with `#` (and Word headings) become headings. **Show on foldback** (or **N**) puts them on the left of the foldback screen, beside the current and next slide; **▲ / ▼** (or **[** and **]**) turn the pages, and the phone remote has the same buttons. The audience never sees them, and they travel with **💾 Save**.
@@ -222,8 +228,22 @@ Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`
 ## Sunday check
 Click **☀ Sunday check** at the top when you arrive. It counts the displays, opens the screens, shows a test slide to read from the back (then puts back what was showing), plays a test sound, runs ✓ Check, checks that the library is being saved and backed up, checks the phone remote, and shows when the service starts. **↻ Run again** repeats it after a fix.
 
-## Volunteer mode
-**⚙ Settings → 🔒 Volunteer mode…** switches to a simpler screen for volunteers: the schedule, slides and live controls, alerts, lower thirds and the timer, without the library, editing or settings. Set an optional PIN to leave it, and choose whether SanctuaryCue always starts this way. Click **🔒 Volunteer mode** at the top to go back to the full app.
+## Volunteer mode (1.45)
+**⚙ Settings → 🔒 Volunteer mode…** switches to a screen for whoever runs the service, without the library, editing or settings. Click **🔒 Volunteer mode** at the top to go back; a PIN can be asked for.
+
+![The simple volunteer screen](screenshots/volunteer.png)
+
+- **Simple:** large buttons for touch, **LIVE NOW** and **NEXT** side by side, signs at the top that say what is on, your own buttons, and **🚨 Emergency**. **Classic** is the usual window with less on it.
+- **What volunteers may do:** switch parts off, or allow changing the order and correcting a spelling mistake.
+- **🎓 Practise:** a sample service in a window of its own with a coach. Nothing in it reaches the screens or the library.
+- **🖨 Quick-reference guide:** one page for the desk, made from your choices.
+
+More, with a plan for a training evening: [Volunteers: the simple screen, practising and training](VOLUNTEER_TRAINING.md).
+
+## Setting up step by step, and accessibility (1.45)
+- **⚙ Settings → 🧭 Set up step by step…**: eight guides (first start, main displays, foldback, OBS, USB audio, cameras, branding, backups) that look at your computer and say what is done.
+- **⚙ Settings → ♿ Accessibility…**: text and buttons up to 150%, high contrast, less movement. This changes this computer's console, never the screens.
+- **Keyboard:** Tab goes from part to part, the arrows inside a list, Space presses, Enter is like a double-click, Alt + ↑ ↓ moves an item, Esc closes a window without saving. **Shift + F1** opens help about the part you are in, beside your work. The **?** in a window does the same.
 
 ## 📷 Live cameras
 Show a camera live behind the words on the Output, the Alternate output or the Stream window: a USB webcam, an HDMI capture card, a Logitech Mevo Start in webcam mode, or an NDI camera through NDI Tools' free Webcam Input.
@@ -242,6 +262,7 @@ Show a camera live behind the words on the Output, the Alternate output or the S
 - **🔒 Privacy** shows a privacy screen on the livestream only (and mutes its sound if you like); the room's screens carry on. Right-click to set the text and background.
 - **🔐 Lock** (next to Privacy) keeps privacy on: phones, Stream Deck / Companion, scenes and the Production window can't turn it off, only the main window, and the stream's sound is always muted. After a restart within 6 hours privacy comes back locked. Recordings of the Stream window record the privacy screen; recordings of the Output (the room) carry on, and while one does, the Live cameras box shows **⚠ Room recording continues: privacy does not cover it**.
 - **🔊 Stream sound** (Production window): the soundboard and camera mics, with level, mute, lip-sync delay, *With [camera]*, and meters. It's mixed in the Stream window and can be sent to another program through an audio output.
+- **🎚 Mixer** (Livestream box): the full mixer, with equalizer, compressor, noise gate, limiter, separate room mix, headphones, presets and a guide for new sources. See [The sound mixer](AUDIO_MANAGEMENT.md) and [Behringer X32 and SSL 2](AUDIO_SETUP_X32_SSL2.md).
 - Layouts can show a **picture or looping video from Media** in a box. If the Program camera (or a camera in a layout) stops, the Production window can switch to a **standby picture**.
 - A **scene** can also set the screens the Program goes to, and the brand, the ticker and stream privacy.
 - **● Record** can record the Stream window, the Output (the room's picture), or both as two files. It saves the Stream window with the sound to *Videos\SanctuaryCue Recordings*, written as it goes; with FFmpeg installed it is also turned into an MP4.
@@ -249,6 +270,18 @@ Show a camera live behind the words on the Output, the Alternate output or the S
 - **🩺 Diagnostics** shows the computer's load, each window's frames a second, the cameras, sound and recording, the library and backup, and the remote, and saves a report. **Warning levels…** sets when a line is marked ⚠. See [Diagnostics](DIAGNOSTICS.md).
 - Stream Deck / Companion (privacy, recording and the camera commands need their tick in 📱 Phone Remote → *Control links may also change*): `privacy`, `recStart`, `recStop`, `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
 - See the [Mevo Start setup guide](MEVO_START_SETUP.md) and the [live video roadmap](LIVE_VIDEO_ROADMAP.md).
+
+## 🎚 Sound mixer (1.42)
+**Livestream box → 🎚 Mixer** mixes what the livestream and the recordings hear. It doesn't replace your sound desk. Keep the Stream window open: the sound is mixed there.
+
+![The sound mixer](screenshots/mixer.png)
+
+- **＋ Add a source…** leads you through a new input and lets you listen before it is added.
+- **Each source** has mute, solo in the headphones, stereo or one channel, gain, balance, delay, equalizer, compressor and noise gate. A red frame means it arrives too loud.
+- **Stream**, **Room** (a separate mix for a lobby or crying room) and **Headphones** are the outputs. The stream has a limiter.
+- **🎧 Record and listen** plays you eight seconds of the finished mix. **★ Save as…** keeps the whole mixer as a preset.
+
+More: [The sound mixer](AUDIO_MANAGEMENT.md) and [Behringer X32 and SSL 2](AUDIO_SETUP_X32_SSL2.md).
 
 ## Lower thirds
 **🎨 Style** offers five looks (band, full-width bar, name tag, text only, frosted glass) and six ways to come in and go out (slide, rise, wipe, fade, zoom, none).
@@ -258,7 +291,10 @@ The **Lower third** box on the right shows a name and a second line (*Pastor Sam
 **Media → ▶ New playlist…** makes a slideshow of pictures and videos that plays by itself: click them in order, or use *Everything tagged* a tag so new pictures join automatically. Set the seconds per picture (videos play to the end, silently) and whether it loops, then **Add to the schedule**. **✎ Edit playlist** changes it. Run it on the lobby screen with **➜ Alternate**.
 
 ## Service timing
-Click **⏱ Timing** above the schedule: set the start time and a planned length for each item (*5* or *3:30*), or click **Suggest lengths**. The schedule shows each item's planned start, plus the total and end time. During the service a bar under the Live preview, and the foldback, show the time left for the item on screen and whether you're ahead or behind; it turns red when an item runs over. The run sheet prints the times.
+Click **📋 Plan** above the schedule: set the start time and a planned length for each item (*5* or *3:30*), or click **Suggest lengths**. The schedule shows each item's planned start, plus the total and end time. During the service a bar under the Live preview, and the foldback, show the time left for the item on screen and whether you're ahead or behind; it turns red when an item runs over. The run sheet prints the times.
+
+## Planning and rehearsing (1.43)
+**📋 Plan** also has the team, notes and a to-do list, **📅** has the month, the week, regular services, people and the archive, and **🎭 Rehearse…** goes through the whole service in a window that reaches neither the screens nor the livestream. See [Planning and rehearsing a service](SERVICE_PLANNING_REHEARSAL.md).
 
 ## Run sheet, undo and crash recovery
 - **🖨 Run sheet** prints the current schedule (or saves it as a PDF): every item with its song order, slide timers, stop times and notes, plus the sermon notes on their own page if you want them.
@@ -300,10 +336,11 @@ Media → **▶ YouTube**. Click **＋ Add a YouTube link** (or press Ctrl+V on 
 - **Stage message**: shown to the band and speaker only.
 - **Cut / Fade**: switch instantly between hard cuts and fades.
 - **Brand**: shows your logo (Media → **L**), or the church name, in the corner.
-- **Stream Overlay** → **OBS Browser Source** (recommended): tick *Send the words to OBS as a Browser Source*, then in OBS add **Sources → ＋ → Browser** with the address shown (**Copy**), Width 1920, Height 1080. The lyrics are see-through over your camera feed, with no chroma key. The address carries its own key (**New key** makes a new one). OBS on another computer can use the network address.
-- **Stream Overlay → Full service**: the Stream window shows everything the room sees (backgrounds, pictures, videos, designed slides, the logo, alerts and lower thirds), so the whole schedule is on the livestream. Choose it once; it is remembered after a restart. Then **Open the Stream window** and capture it in OBS with *Window Capture*; there is no green to key out. Privacy covers it, and Output OFF makes it black. Videos are silent in this window: take their sound from the computer or the soundboard. A camera chosen for the Stream window is shown instead, with the words over it. The OBS Browser Source stays words only.
+- **Stream Overlay** → **OBS Browser Source** (recommended): tick *Give OBS a Browser Source*, then in OBS add **Sources → ＋ → Browser** with the address shown (**Copy**), Width 1920, Height 1080. The lyrics are see-through over your camera feed, with no chroma key. The address carries its own key (**New key** makes a new one). OBS on another computer can use the network address. **Connect OBS step by step…** does all of it for you: it finds OBS, connects, adds the source to a scene, and checks it. *Words and graphics* is see-through; *Full service* shows everything the room sees, with (silent) pictures and videos. See [OBS_LIVESTREAM_SETUP.md](OBS_LIVESTREAM_SETUP.md).
+- **Livestream box** (right-hand side; *Stream Overlay → Show the Livestream box*): **Stream black**, standby, technical-difficulties, before- and after-service screens, speaker names, the Scripture reference and church branding, on the livestream only. The room never changes with it. **✓ Ready?** checks picture, sound, OBS and internet. **🎨 Graphics…** has the looks, timed lower thirds and presets.
+- **Stream Overlay → Full service**: the Stream window shows everything the room sees (backgrounds, pictures, videos, designed slides, the logo, alerts and lower thirds), so the whole schedule is on the livestream. Choose it once; it is remembered after a restart. Then **Open the Stream window** and capture it in OBS with *Window Capture*; there is no green to key out. Privacy covers it, and Output OFF makes it black. Videos are silent in this window: take their sound from the computer or the soundboard. A camera chosen for the Stream window is shown instead, with the words over it.
 - **Stream Overlay → Words only → Open the green-screen window**: for vMix and others, capture the window and add a *Chroma Key* filter.
-- **OBS scene switching**: in OBS 28+, *Tools → WebSocket Server Settings → Enable*, and copy the password from *Show Connect Info*. In SanctuaryCue, **Stream Overlay → Set up OBS scene switching…**: tick *Connect to OBS*, paste the password, and choose scenes for *when a video goes live*, *when anything else goes live* and *when the screens are cleared*.
+- **OBS scene switching**: in OBS 28+, *Tools → WebSocket Server Settings → Enable*, and copy the password from *Show Connect Info*. In SanctuaryCue, **Stream Overlay → Set up OBS scene switching…**: tick *Connect to OBS*, paste the password, and choose scenes for *when a video goes live*, *when anything else goes live* and *when the screens are cleared*, or one for each kind of item. Sets of scenes can be saved. The Livestream box shows OBS's scenes, with Preview and Take. If OBS closes or hangs, SanctuaryCue keeps trying and then switches to the scene that should be on.
 
 ## Slide actions (⚡)
 Point at a slide in the middle panel and click **⚡** to make it do things when it goes live: play / stop / fade out audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or go to the next item after N seconds. Actions belong to that slide in that schedule, and come along when you copy the schedule or save it to a file.
@@ -322,14 +359,15 @@ The app remembers the last translation you used. Public-domain translations (KJV
 References: `jn 3:16-18`, `rom 8:28,31`, `ps 23`, `jn 3:35-4:2`, `ruth 1-2`.
 **📖 Scripture themes:** under **Look on the screen** in the Scriptures tab (or **📖 Scripture themes…** in the Themes tab), click one of the ready-made looks: Parchment, Night Watch, Lectern, Clean Light, Still Waters, Dawn, Royal, Stone, Memory Verse or Livestream Verse. Every Bible passage then uses it. **Edit** changes it, including where the reference goes (above or below), its style (plain, spaced caps, italic), size, colour and an accent line. One passage can still have its own theme.
 
-## ✦ Presentation Designer (1.39)
-Design slides of your own on the **Presentations** tab: **＋ New designed presentation**, then a template (20 built in, plus any of yours marked **⋯ → Use as a template**) and a slide size. The designer opens full-window.
+## ✦ Presentation Designer (1.39, 1.44)
+Design slides of your own on the **Presentations** tab: **＋ New designed presentation**, then a template (23 built in, for every kind of service and event, plus any of yours marked **⋯ → Use as a template**) and a slide size. The designer opens full-window.
 
 - **Draft, then publish.** Every change is a draft, saved as you go (and kept if SanctuaryCue closes). The screens show the published version until you press **✓ Publish**, also while the presentation is live: the slide showing moves to its new version. If you deleted the slide that is showing, it stays up until you move on, and the slide strip says so. A change you make while it is publishing stays a draft. If your last change can't be saved, closing the designer asks first. **Discard draft** goes back; **⋯ → Earlier versions** keeps the last 10 published versions.
 - **Slides** (left): click, Shift-click or Ctrl-click to choose; drag to reorder; add, duplicate, hide (skipped on the screens) and delete; give slides a section. Each slide uses a **master** (background and placeholders for the title, body, Scripture and logo): **Masters** edits them, and every slide using a master follows it except where you moved or changed a placeholder on that slide.
-- **Elements:** text, Scripture (words and reference, filled from your Bibles), pictures, videos, shapes (rectangle, rounded, ellipse, line, arrow), 10 decorative shapes, a QR code, your logo, a clock and a countdown. Drag, resize and rotate on the canvas or type exact values on the right; snap, guides, grid and the safe area are in the toolbar. **Layers** orders, hides, locks and groups. Double-click words to edit them with bold, italic, underline, colour, size, font, case, alignment and lists; pasted text comes in as plain words.
+- **Elements:** text, Scripture (words and reference, filled from your Bibles), pictures, videos, 20 shapes and 10 decorations, a QR code, your logo, a clock and a countdown, and tables and charts. Drag, resize and rotate on the canvas or type exact values on the right; snap, guides, grid and the safe area are in the toolbar. **Layers** orders, hides, locks and groups. Double-click words to edit them with bold, italic, underline, colour, size, font, case, alignment and lists; pasted text comes in as plain words.
 - **Backgrounds:** a colour, a gradient, a picture or a video (muted and looping by default), with fit, focus, blur, brightness, opacity and dim. A background video carries on across slides that share it.
 - **Transitions and timing:** cut, fade, dissolve, or a push left, right, up or down, for each slide or the whole presentation; each slide can move on after some seconds, and after the last slide it stops, starts again, or goes back to the first.
+- **Animations, tables, charts, cropping, shapes and My elements (1.44)** have a guide of their own: [Animations, tables, charts and pictures](PRESENTATION_ANIMATIONS.md).
 - **Speaker notes** go only to the Foldback and confidence screens. The audience screens never show them, and the livestream and OBS show a designed slide's words only.
 - **▶ Preview** plays it full-window as the screens will. **⋯ → Check before Sunday** finds missing pictures and videos, empty or all-hidden slides and fonts this PC doesn't have; the Sunday **✓ Check** also lists them, and a draft that isn't published.
 - **Export** (⋯ in the designer or on the card): a `.sancuepres` file with its pictures and videos, to open on another computer (double-click it, drag it onto the window, or Import); a **PDF** with a page a slide; or **PNG/JPEG** pictures, one a slide. Hidden slides are left out, a video becomes one picture from it, and notes are never in the PDF or pictures. Schedule files carry designed presentations too, and every backup includes them.
@@ -345,6 +383,8 @@ Design slides of your own on the **Presentations** tab: **＋ New designed prese
 - **✕ problems:** a missing song, picture, video, audio file, PowerPoint slide or background; a display chosen in 🖥 Displays or the Display Manager that isn't connected, or identical displays SanctuaryCue needs you to confirm; no internet for a YouTube video, or a YouTube video that can no longer play.
 - **! things to look at:** a song with no words, a countdown to a time that has passed, a font that isn't installed, more screens switched on than displays, a sound output that isn't plugged in, a failed or week-old backup.
 
+- **1.43:** every picture, video and sound is opened, so a file this computer can't play is found; OBS and its scenes; cameras that aren't there; room on the disk, memory and the graphics chip; someone on the team who can't come.
+
 Click a line to jump to that schedule item. The check also runs by itself at start-up, when you switch schedules and when you open the screens; a red number on **✓ Check** means it found something.
 
 ## Updates and the diagnostic log
@@ -354,6 +394,8 @@ Click a line to jump to that schedule item. The check also runs by itself at sta
 - SanctuaryCue keeps a **diagnostic log** of start-ups, screens, displays connecting and disconnecting, crashes and errors (never song words or anything you type). If something goes wrong, ⚙ Settings → **Save the log to send…** saves a copy to send to whoever is helping you, or to attach to a GitHub issue.
 
 ## Backup
+Backups (⚙ Settings → 🛟 Backups…) have everything, media included; since 1.46 also the earlier versions of designed presentations and what is in the recycle bin.
+
 **Export** saves your songs, schedules, themes and settings as JSON. **Import** reads it back. Media files aren't included in the backup; to move one schedule with its media, use **💾 Save**.
 
 ## Developing

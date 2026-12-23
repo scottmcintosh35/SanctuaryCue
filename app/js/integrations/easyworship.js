@@ -12,7 +12,7 @@ async function ewStoreFiles(files){
     const ext = (x.name.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || '', blob = new Blob([x.bytes], {type: EW_MIME[ext] || ''}), id = uid();
     await idb.put(id, blob);
     if (x.kind === 'audio') db.audio.push({id, name: x.name.replace(/\.[^.]+$/, ''), file: x.name, dur: await probeAudio(blob), how: 'from EasyWorship', added: Date.now(), ewFile: ref});
-    else db.media.push({id, name: x.name.replace(/\.[^.]+$/, ''), type: x.kind, ewFile: ref});
+    else db.media.push({id, name: x.name.replace(/\.[^.]+$/, ''), type: x.kind, ewFile: ref, added: Date.now()});
     ids[ref] = id;
   }
   return ids;

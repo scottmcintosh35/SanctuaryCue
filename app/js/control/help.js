@@ -5,6 +5,7 @@ const K = k => `<kbd>${k}</kbd>`;
 const HELP = [
  ['start', 'Getting started', `<h3>Getting started</h3>
   <p>SanctuaryCue shows song lyrics, Bible verses, pictures, videos and announcements on the screens in your church while you control everything from this window.</p>
+  <div class="tip">Setting up for the first time? <b>⚙ Settings → 🧭 Set up step by step…</b> looks at what is there and leads you through the rest. See <a href="#" data-help="guides">Set up step by step</a>.</div>
   <h4>Your first Sunday in five steps</h4><ol>
    <li><b>Connect the projector or TV</b> as a second display, then click <b>🖥 Displays</b> to choose which screen shows the Output (Auto picks the next free display).</li>
    <li><b>Build the schedule</b> (the order of service, top-left): drag songs, scriptures, media and presentations from the library at the bottom into it, or select one and click <b>＋</b>.</li>
@@ -107,8 +108,19 @@ const HELP = [
    <li>Video sound plays <b>only from the Output screen</b> (the projector), so open the screens to hear it. The previews in this window, the Alternate output and the foldback stay silent.</li>
    <li>While a video is live, the bar under the Live preview controls it on every screen: <b>⏸ / ▶</b> pause and play, <b>⏮</b> start again, drag the position slider to jump, <b>🔊 / 🔇</b> sound on or off, and the volume slider.</li>
    <li><b>L</b> on a picture makes it your logo: ${K('F4')} shows the logo screen and ${K('F6')} a small brand mark in the corner.</li>
-   <li><b>✎</b> on a picture or video changes its name and its <b>tags</b>, such as <i>Christmas</i>, <i>Easter</i> or <i>countdown</i>. Tags appear under <b>Tags</b> in the Media list on the left; click one to show only those. Searching (and ${K('Ctrl+K')}) finds tags too.</li>
+   <li><b>✎</b> on a picture or video changes its name, folder, category, <b>tags</b> and where it is from. More: <i>Folders, recycle bin and cleaning up</i>.</li>
    <li>If a file goes missing, its thumbnail says so. <b>Replace file…</b> (there, in ✎, or in <b>✓ Check</b>) picks the file again, or a new one, and every schedule, theme and song that used it gets it. For audio, use <b>⇄</b>.</li></ul>`],
+ ['medialib', 'Folders, recycle bin and cleaning up', `<h3>Folders, recycle bin and cleaning up</h3><ul>
+   <li><b>At the side of Media:</b> favourites, recently used, folders, collections, categories and tags. Click one; click it again to stop. Drag cards onto a folder.</li>
+   <li><b>Several at once:</b> tick the boxes on the cards (${K('Shift')} + click for all between). The bar above them changes tags, folder and more, exports, or deletes. While something is ticked, a click only chooses: nothing goes on the screens.</li>
+   <li><b>Search</b> takes words in any order. Also: <i>"two words"</i> together, <i>-easter</i> to leave out, <i>tag:christmas</i>, <i>is:favourite</i>, <i>is:unused</i>, <i>is:missing</i>, <i>size&gt;20mb</i>, <i>longer&gt;3:00</i>.</li>
+   <li><b>🔍</b> shows or plays a file for you alone, and says what uses it.</li>
+   <li><b>Deleted files</b> wait in the <b>🗑 Recycle bin</b> for 30 days (you can change that there). <b>Restore</b> brings one back, and all that used it works again. A file that something still uses is never deleted by itself.</li>
+   <li><b>✓ Check and clean up…</b> finds missing files, files this computer can't show, exact duplicates and files nothing uses.</li>
+   <li><b>⇪ Export…</b> makes one file with pictures, videos and audio for another computer. Drop it on SanctuaryCue there.</li>
+   <li><b>Media packs…</b> has backgrounds for Christmas, Easter, Communion and more. They need no internet and are free to use.</li>
+   <li><b>Songs and presentations</b> have boxes too, for tags, favourites, export and delete. <b>⋯</b> on a presentation sets its folder.</li>
+   <li><b>⚙ Settings → ✓ Check the library…</b> finds links that lead nowhere and puts them right.</li></ul>`],
  ['audio', 'Audio', `<h3>Audio</h3><ul>
    <li>Media → <b>♪ Audio</b>: add MP3, WAV, M4A, FLAC, OGG and more. Click ▶ to play; the <b>Audio</b> box on the right has volume, seek, loop and fade out.</li>
    <li>Drag audio into the schedule to play it as part of the service. It plays without changing the screens.</li>
@@ -168,14 +180,48 @@ const HELP = [
    <li><b>Test slide:</b> shows a test slide on the screens. Walk to the back and check you can read it, then click <b>Yes</b> or <b>No</b>. Afterwards the screens go back to exactly what was showing.</li>
    <li><b>Test sound:</b> plays two chimes through the sound output chosen for audio, to check the mixer channel and volume.</li>
    <li><b>Check the schedule:</b> runs ✓ Check (missing files, fonts, backups and more). <b>See the details</b> opens the full list.</li>
-   <li><b>Time:</b> when the service starts, if it has a start time in ⏱ Timing.</li></ul>
+   <li><b>Time:</b> when the service starts, if it has a start time in 📋 Plan.</li>
+   <li><b>This computer:</b> room on the disk, free memory and the graphics chip.</li>
+   <li><b>Cameras, OBS and sound inputs:</b> what is set up but isn't there.</li></ul>
   <p><b>↻ Run again</b> repeats the automatic steps after you fix something.</p>`],
- ['volunteer', 'Volunteer mode', `<h3>🔒 Volunteer mode</h3><ul>
-   <li>A simpler screen for whoever runs the service: the schedule, the slides, Live, audio, alerts, lower thirds, the timer, ☀ Sunday check, ✓ Check and the run sheet.</li>
-   <li>It hides the library, editing, settings, Displays, export and import, and you can't drag, add or remove schedule items, so nothing gets changed by accident.</li>
-   <li>Turn it on in <b>⚙ Settings → 🔒 Volunteer mode…</b>. You can set a <b>PIN</b> that's needed to leave it, and choose to <b>always start</b> SanctuaryCue in volunteer mode.</li>
-   <li>To go back to the full app, click <b>🔒 Volunteer mode</b> at the top (and type the PIN, if there is one).</li>
-   <li>The PIN prevents accidents; it isn't a security lock for the computer. The phone remote and Stream Deck buttons keep working.</li></ul>`],
+ ['volunteer', 'Volunteer mode', `<h3>🔒 Volunteer mode</h3>
+   <p>A screen for whoever runs the service. The library, editing, settings, Displays, export and import are hidden, so nothing gets changed by accident. Turn it on in <b>⚙ Settings → 🔒 Volunteer mode…</b>.</p>
+   <h4>The simple screen</h4><ul>
+   <li><b>The signs at the top</b> say what is going on: <i>Screens on</i>, <i>BLACK</i>, <i>Alert is showing</i>, <i>Livestream is on</i>. A sign with ✕ is switched off by pressing it.</li>
+   <li><b>LIVE NOW</b> is what everyone sees. <b>NEXT</b> is what the Next button will show.</li>
+   <li>Press <b>▶</b> next to an item to show it. Press a slide in the middle to show that slide.</li>
+   <li><b>Back</b>, <b>Next</b>, <b>Clear</b> (words off, background stays), <b>Black</b> and <b>Logo</b> are at the bottom, then the buttons you chose, then <b>More</b>: audio, alerts, lower thirds, the timer and the rest.</li>
+   <li><b>🚨 Emergency</b>: everything black, hide the livestream, stop all sound, and who to ask for help.</li></ul>
+   <h4>For the person who sets it up</h4><ul>
+   <li><b>Simple or Classic</b>: Classic is the usual window with less on it.</li>
+   <li><b>What volunteers may do</b>: switch parts off, or allow changing the order of the schedule and correcting a spelling mistake. The words are corrected in the library too, everywhere that line stands in the item.</li>
+   <li><b>Their own buttons</b>: up to eight, such as an alert, a name, a song from Audio, a five-minute timer, a livestream screen, a camera scene. A button works even if you switched that part off.</li>
+   <li><b>PIN</b>: needed to go back to the full app with <b>🔒 Volunteer mode</b> at the top. It prevents accidents; it isn't a security lock for the computer. The phone remote and Stream Deck buttons keep working.</li>
+   <li><b>🖨 Quick-reference guide</b>: one page to print for the desk, made from what you chose here.</li></ul>
+   <p>New volunteers: see <a href="#" data-help="training">Practising</a>.</p>`],
+ ['training', 'Practising: 🎓', `<h3>🎓 Practising</h3><ul>
+   <li><b>🎓 Practise</b> (at the top in volunteer mode, or in Settings → 🔒 Volunteer mode…) opens a window with a sample service and the volunteer's screen.</li>
+   <li>A coach asks for one thing at a time: start the service, go on, go back, jump to a slide, take the words off, show an alert, start a timer, put a mistake right, handle an emergency. <b>Show me</b> points at what to press, <b>Skip</b> goes on.</li>
+   <li>Nothing in that window reaches the screens, the livestream, OBS or your library, so it can be done at any time, even during a service on the same computer.</li>
+   <li><b>Practise with</b> your own schedule opens it without the coach. To go through a service with timing and OBS, use <a href="#" data-help="rehearse">Rehearsing a service</a>.</li>
+   <li>What was done is remembered on this computer only. <b>Start over for someone new</b> clears it.</li></ul>`],
+ ['guides', '🧭 Set up step by step', `<h3>🧭 Set up step by step</h3><ul>
+   <li><b>⚙ Settings → 🧭 Set up step by step…</b> has a guide for the first start, the main displays, foldback monitors, OBS, USB audio, cameras, branding and backups.</li>
+   <li>Each step looks at your computer and says what it found: a green ✓ is done. The button opens the window where you do it, and <b>🧭 Back to…</b> at the bottom brings you back to the guide.</li>
+   <li>Steps marked <i>if you want</i> can be left out.</li></ul>`],
+ ['access', '♿ Accessibility', `<h3>♿ Accessibility</h3><p><b>⚙ Settings → ♿ Accessibility…</b>. These change this window and the Production window on this computer, never the screens or the livestream.</p><ul>
+   <li><b>Size of the text and buttons</b>: 100, 110, 125 or 150%, as far as the window has room.</li>
+   <li><b>High contrast</b>, and <b>less movement</b>. Windows' own contrast themes and <i>Animation effects</i> are followed too.</li></ul>
+   <h4>Without a mouse</h4><table>
+   <tr><td>${K('Tab')}, ${K('Shift')}+${K('Tab')}</td><td>From part to part. A yellow ring shows where you are</td></tr>
+   <tr><td>${K('↑')} ${K('↓')} ${K('←')} ${K('→')} ${K('Home')} ${K('End')}</td><td>Inside a list: the schedule, the slides, songs, pictures</td></tr>
+   <tr><td>${K('Space')}</td><td>Press it: choose the item, show the slide</td></tr>
+   <tr><td>${K('Enter')}</td><td>The same as a double-click: show the item, add the song to the schedule</td></tr>
+   <tr><td>${K('Alt')}+${K('↑')} ${K('↓')}</td><td>Move an item in the schedule</td></tr>
+   <tr><td>${K('Esc')}</td><td>Close a window without saving. With no window open: clear the screens</td></tr>
+   <tr><td>${K('Shift')}+${K('F1')}</td><td>Help about the part you are in</td></tr></table>
+   <p>While the ring is on something, ${K('Space')}, ${K('Enter')} and the arrows belong to it. Click anywhere with the mouse, or use ${K('Page Down')} and ${K('Page Up')}, and they run the service again.</p>
+   <p>Every button and field has a name for screen readers (Narrator, NVDA). What is on the screens is said when it changes in the simple volunteer screen.</p>`],
  ['lowerthird', 'Lower thirds: names and references', `<h3>Lower thirds: names and references</h3><ul>
    <li>The <b>Lower third</b> box on the right puts a name and a second line (a title, a Bible reference) in a band at the bottom of the screen, over whatever is showing. The slide stays as it is.</li>
    <li>Type the two lines, choose how long (or <i>Until hidden</i>) and click <b>Show</b>. <b>📖</b> fills them in from what's on screen: the Bible reference, or the song and its author.</li>
@@ -223,8 +269,23 @@ const HELP = [
   <ul><li>The preacher can turn the pages from a phone too: the <b>📱 Phone Remote</b> has Notes, ▲ and ▼ buttons.</li>
    <li>Notes belong to the schedule they were written in, and go with it in <b>💾 Save</b>, so you can write them at home.</li>
    <li>PowerPoint speaker notes still show in the foldback's <i>Current</i> box for each slide.</li></ul>`],
+ ['plan', 'Planning a service: team, notes, calendar', `<h3>Planning a service</h3>
+  <p><b>📋 Plan</b> above the schedule has four pages:</p><ul>
+   <li><b>Order of service:</b> the start, how long each item takes, a <b>fixed start</b> for an item, who does it, and what the technicians should know.</li>
+   <li><b>Team:</b> who serves and whether they said yes. SanctuaryCue sends nobody a message: print the plan or save it as a PDF.</li>
+   <li><b>Notes</b> for the worship team, production and the technicians, and a list of things <b>to do</b>.</li></ul>
+  <p><b>📅</b> shows the month and the week. <b>Regular services</b> makes, for example, every Sunday's service from a template some weeks ahead; one you delete isn't made again. <b>People</b> keeps the names, and <b>Archive</b> the services you put away. <b>Overview…</b> prints several weeks on one page.</p>`],
+ ['rehearse', 'Rehearsing a service', `<h3>🎭 Rehearsing a service</h3>
+  <p><b>📋 Plan → 🎭 Rehearse…</b> opens the whole service in a window with a purple edge. <b>Nothing in it reaches the screens, the livestream or your library.</b></p><ol>
+   <li><b>▶ From the top</b> starts the clock and shows the first item. Go through the service as on Sunday.</li>
+   <li><b>⏩ Skip the wait</b> jumps to the last ten seconds of a countdown, a timed slide or a <i>stop at</i> time.</li>
+   <li><b>Report…</b> compares the times with the plan, and lists what would have happened outside and what went wrong, such as a scene OBS doesn't have.</li>
+   <li><b>Use these times as the plan…</b> sends them to the main window, where you choose which to use.</li></ol>
+  <ul><li>Sound cues run without sound until you tick <b>Sound</b>.</li>
+   <li>OBS is only written in the report until you tick <b>Switch OBS for real</b>. The bar turns red then: if OBS is streaming, people see it.</li>
+   <li>It doesn't test the projector, cables, cameras or sound desk. <a href="#" data-help="sunday">☀ Sunday check</a> is for those.</li></ul>`],
  ['timing', 'Service timing: ahead or behind', `<h3>Service timing: ahead or behind</h3><ul>
-   <li>Click <b>⏱ Timing</b> above the schedule. Type the time the service starts and a planned length for each item: minutes (<i>5</i>) or minutes and seconds (<i>3:30</i>). <b>Suggest lengths</b> fills in the empty ones from song slides, countdowns, audio and timed slides; check the songs.</li>
+   <li>Click <b>📋 Plan</b> above the schedule. Type the time the service starts and a planned length for each item: minutes (<i>5</i>) or minutes and seconds (<i>3:30</i>). <b>Suggest lengths</b> fills in the empty ones from song slides, countdowns, audio and timed slides; check the songs.</li>
    <li>Each item in the schedule then shows its planned start and length (<i>⏱ 10:42 · 5 min</i>), and the window shows the total and when the service should end.</li>
    <li>During the service, a green bar under the Live preview shows the <b>time left</b> for the item on screen, whether you're <b>ahead or behind</b>, and when the service will end at this rate. It turns amber when you're more than 2 minutes behind and red when the item runs over.</li>
    <li>The foldback shows the same time left and ahead / behind, so the preacher can see it. Untick <b>Service timing</b> in 🖥 Displays to hide it, or place it where you like with <a href="#" data-help="fblayout">your own layout</a>.</li>
@@ -258,10 +319,14 @@ const HELP = [
    <li><b>Sermon notes</b> and <b>stage messages</b> show only on confidence monitors that may show private content, never on audience or livestream outputs. <b>Privacy Lock</b> replaces a livestream output's layout with the privacy screen.</li>
    <li><b>⇩ Export</b> and <b>📂 Import…</b> move layouts between computers (<i>.sclayout</i> files, without any display settings). Layouts are in every backup.</li></ul>`],
  ['pdes', '✦ Presentation Designer', `<h3>✦ Presentation Designer (designed presentations)</h3>
-  <p>Design slides yourself: words in any font, colour and size, Scripture, pictures, videos, shapes, a QR code, your logo, a clock or a countdown, on a background of your own. Click <b>＋ New designed presentation</b> on the Presentations tab, then pick one of the 20 templates (or one of your own: ⋯ → <b>Use as a template</b> on a presentation).</p><ul>
+  <p>Design slides yourself: words in any font, colour and size, Scripture, pictures, videos, shapes, a QR code, your logo, a clock or a countdown, on a background of your own. Click <b>＋ New designed presentation</b> on the Presentations tab, then pick one of the 23 templates (or one of your own: ⋯ → <b>Use as a template</b> on a presentation).</p><ul>
    <li><b>Drafts and publishing.</b> Everything you change is a draft, saved as you go. The screens keep showing the published version until you press <b>✓ Publish</b>, even while the presentation is live; <b>Discard draft</b> goes back. If the slide on the screens was deleted, it stays up until you move on. ⋯ → <b>Earlier versions</b> keeps the last 10.</li>
    <li><b>Slides</b> (left): click to edit, Shift/Ctrl-click to choose several, drag to reorder; add, duplicate, hide (skipped on the screens) or delete; sections group them. Each slide uses a <b>master</b> for its background and placeholders: <b>Masters</b> edits them, and changing a master changes every slide using it.</li>
    <li><b>Editing:</b> drag on the canvas, or set exact values on the right. Double-click words to type; the small bar sets bold, italic, underline, colour, size, font, case, alignment and lists. Pasted text arrives as plain words. <b>Layers</b> orders, hides, locks and groups. Ctrl+Z/Ctrl+Y undo and redo; press <b>?</b> in the designer for every key.</li>
+   <li><b>Animations:</b> select an element and choose how it <b>comes in</b> and <b>goes out</b> (fade, slide or zoom), how long it takes and its turn. With nothing selected, <b>Animation order</b> lists them; <b>▶ Play</b> shows them on the canvas. What goes out never holds up Black, Clear, Privacy or the next song.</li>
+   <li><b>Tables and charts</b> are in the toolbar: type into the sheet or paste cells from Excel or Google Sheets. Double-click one to change it. <b>◇ Shapes</b> has 20 shapes, 10 decorations and <b>My elements</b>: your own parts, kept with <b>☆ Keep in My elements…</b>.</li>
+   <li><b>Pictures:</b> <b>✂ Crop…</b>, flip, and <b>Adjust the picture</b> (brightness, contrast, colour, blur, black and white). The file in Media stays as it is.</li>
+   <li><b>Several elements at once:</b> select them and change fonts, colours, sizes and animations together, line them up with each other or the slide, or spread them evenly. <b>⚠</b> marks words that don't fit their box.</li>
    <li><b>Transitions and timing:</b> each slide has its own transition (cut, fade, dissolve, or a push left, right, up or down) and can move on by itself after some seconds; ⋯ → <b>Timing and transitions for every slide</b> sets them all, and what happens after the last slide (stop, start again, or back to the first).</li>
    <li><b>Speaker notes</b> (under the canvas) show only on the Foldback and confidence screens: never on the audience screens, the livestream or OBS. The livestream and OBS show a designed slide's words only.</li>
    <li><b>▶ Preview</b> plays it full-window as the screens will. ⋯ → <b>Check before Sunday</b> finds missing pictures and videos, empty slides and fonts this computer doesn't have; the Sunday ✓ Check does too, and says when a draft isn't published.</li>
@@ -286,7 +351,7 @@ const HELP = [
    <li><b>Livestream:</b> with a camera on the <i>Stream window</i> (Stream Overlay → green-screen window), that window shows the camera with the words on it, ready to capture as it is.</li>
    <li><b>Framing:</b> in the Cameras window, zoom with the slider or the mouse wheel and drag the picture to pan and tilt, then <b>＋ Save this framing as a preset</b> (e.g. <i>Pastor close-up</i>, <i>Choir</i>). During the service, click a preset in the Live cameras box and the screen glides to it. <b>Move it live</b> makes the screens follow while you adjust.</li>
    <li>If a camera is unplugged or busy, the screen says so and SanctuaryCue keeps trying until it is back.</li>
-   <li>Sound from cameras isn't used yet: use the soundboard feed for the livestream.</li></ul>
+   <li>Camera microphones can be added in the livestream's sound mixer. The soundboard's feed usually sounds better.</li></ul>
   <h4>🔒 Privacy, 🔊 sound and ● recording (livestream)</h4><ul>
    <li><b>🔒 Privacy</b> (Live cameras box or Production window) shows a privacy screen on the livestream only (the Stream window, recordings and the OBS page) while the room's screens carry on; it can mute the stream's sound too. Right-click it to set the text and background. It's red while on. If you use OBS's own camera, privacy can't hide that: switch OBS's scene too.</li>
    <li><b>🔐 Lock</b> (next to Privacy, or in its settings) keeps privacy on: phones, Stream Deck / Companion, scenes and the Production window can't turn it off, only the main window, and the stream's sound is always muted. If SanctuaryCue restarts within 6 hours, privacy comes back locked. Recordings of the Output (the room's screens) carry on during privacy; recordings of the Stream window record the privacy screen. While an Output recording runs, the Live cameras box says <b>⚠ Room recording continues: privacy does not cover it</b>.</li>
@@ -294,6 +359,7 @@ const HELP = [
    <li>A layout's boxes and background can also show a <b>picture or looping video from Media</b> (a logo, a "live" badge, a church sign).</li>
    <li><b>If the Program camera stops</b> (Production window, bottom): switch to a backup camera, show the slides, <b>show a standby picture</b> from Media, hold, or fade to black. It watches every camera in a layout too.</li>
    <li>A <b>scene</b> can also set, when it is taken to Program, which screens the Program goes to, and turn the brand (corner logo), the ticker and stream privacy on or off. For example, a "Pre-service" scene with privacy and the ticker on, and a "Sermon" scene with them off.</li>
+   <li><b>🎚 Mixer</b> (Livestream box, or <i>Full mixer…</i> in the Production window) has the rest: left or right channel only, equalizer, compressor, noise gate, limiter, a separate mix for the room or lobby, headphones with solo (<b>S</b>), and presets. <b>＋ Add a source…</b> guides you through a new input and lets you listen before it is added. A red frame means it arrives too loud: turn it down at the desk. The strips warn when a source goes silent or is unplugged.</li>
    <li><b>● Record</b> records the Stream window with the sound mix into <i>Videos › SanctuaryCue Recordings</i> (📁 opens it). It is written as it goes, so a crash or power cut keeps all but the last second. With FFmpeg on the computer, each recording is also turned into an MP4 for editing programs. Next to the button, choose what to record: the Stream window (with the sound mix), the Output (the room's picture, without sound), or both as two files. Then choose the size: 1920 × 1080 (the default), 1280 × 720, or the Stream window's own size.</li>
    <li>Stream Deck: <i>privacy</i>, <i>privacy?on=1</i>, <i>recStart</i>, <i>recStop</i> (allow them first in 📱 Phone remote: control links need permission for privacy and recording).</li></ul>
   <h4>📡 Network cameras and 🩺 diagnostics</h4><ul>
@@ -315,26 +381,55 @@ const HELP = [
    <li><b>Scenes</b> (above the cameras): <b>＋ Scene</b> saves what's on Preview with a transition and a lower third (e.g. <i>Sermon</i>: close-up of the pulpit, dip to black, <i>Pastor Sam Lee · Lead Pastor</i>). Click a scene for Preview, double-click or ▶ to take it now; <b>Alt+1–9</b>. ✎ edits it. Preview keeps its own framing, so a close-up waiting on Preview never moves the Program.</li>
    <li>Stream Deck / Companion: <i>camScene?n=1</i> or <i>camScene?n=Sermon&amp;go=1</i>, <i>camPreview?cam=2</i>, <i>camCut?cam=2</i>, <i>camAuto</i>, <i>camPreset?cam=1&amp;preset=2</i>, <i>camBlack</i>, <i>camFreeze</i>, <i>camPrevious</i> (see <a href="#" data-help="remote">Phone remote</a>). Cameras by number or name.</li></ul>
   <p>The <b>Mevo Start setup guide</b> (link in the Cameras window) covers USB webcam mode, NDI over Wi-Fi or Ethernet, and troubleshooting.</p>`],
+ ['mixer', '🎚 Sound mixer (livestream)', `<h3>🎚 Sound mixer</h3>
+  <p>It mixes what the livestream and the recordings hear: the sound desk, microphones and cameras' sound. It doesn't replace your sound desk; the room's loudspeakers stay with the desk. Open it with <b>🎚 Mixer</b> in the Livestream box, or <b>Full mixer…</b> in the Production window. The sound is mixed in the Stream window, so keep that open.</p>
+  <h4>Adding a source</h4>
+  <p><b>＋ Add a source…</b> leads you through it: choose the input, see which side has sound, set its level, record a few seconds and listen, and give it a name. Nothing changes until the last step.</p>
+  <h4>The strips</h4><ul>
+   <li>The bars show the level before the slider; the white line is the average. Double-click the slider for 0 dB.</li>
+   <li><b>M</b> mutes it everywhere. <b>S</b> lets you hear only this one in the headphones; the livestream doesn't change.</li>
+   <li><b>Stream</b> and <b>Room</b> choose where it goes.</li>
+   <li>A <b>red frame</b> means it arrives too loud: turn it down at the desk.</li>
+   <li>Click a name for its settings: channels, input gain, balance, delay, equalizer, compressor, noise gate, and a warning when it is silent. <i>Start from…</i> has equalizer settings for speech, singing and music.</li></ul>
+  <h4>The outputs</h4><ul>
+   <li><b>Stream</b> is the finished mix. Its limiter keeps it from distorting.</li>
+   <li><b>Room</b> is a second mix for a lobby or crying room. It is slightly late, so don't use it for live microphones in the same room.</li>
+   <li><b>Headphones</b>: what is on solo, or the stream mix with <b>Mix</b>.</li></ul>
+  <ul><li><b>🎧 Record and listen</b> records eight seconds of the finished mix and plays them to you.</li>
+   <li><b>★ Save as…</b> keeps the whole mixer under a name, for example <i>Sunday morning</i>.</li>
+   <li><b>Lining up sound and picture:</b> clap in front of the camera while recording. If you hear the clap before you see it, raise <b>Delay</b>.</li>
+   <li>If a device is unplugged, its strip says so, and SanctuaryCue carries on with the same settings when it is back.</li></ul>
+  <p>Playing music files is under <a href="#" data-help="audio">Audio</a>; cameras and recording under <a href="#" data-help="cameras">Live cameras</a>.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
-   <li>Click <b>Stream Overlay</b> and tick <b>Send the words to OBS as a Browser Source</b>.</li>
+   <li>Click <b>Stream Overlay</b> and tick <b>Give OBS a Browser Source</b>. Or let SanctuaryCue do all of this: <b>Stream Overlay → Connect OBS step by step…</b> finds OBS, connects, adds the source to a scene for you, and checks it.</li>
    <li>In OBS: <b>Sources → ＋ → Browser</b>. Paste the address SanctuaryCue shows as the <b>URL</b> (<b>Copy</b> copies it), and set <b>Width 1920</b> and <b>Height 1080</b>.</li>
    <li>Put the browser source above your camera. The words appear over the picture with nothing to key out.</li></ol>
   <ul><li>The words use the <b>Stream overlay theme</b> in ⚙ Settings (the free <i>Lower Third</i> theme by default). Clear, black and Output OFF clear the overlay too.</li>
    <li>OBS on another computer works too: use the address with this computer's network number, and allow SanctuaryCue through the Windows firewall on <b>Private networks</b>.</li>
    <li>The address carries its own key (not the phone remote's PIN). <b>New key</b> in Stream Overlay makes a new address; paste it into OBS.</li>
-   <li>Only the words travel to OBS: no sermon notes, pictures or videos.</li></ul>
+   <li>With <b>Words and graphics</b> only those travel to OBS. With <b>Full service</b> the page shows everything the room sees, with pictures and videos (silent). Speaker and sermon notes never go to OBS. While <b>Privacy</b> is on, the full page shows the privacy screen, and no picture or video can be fetched.</li>
+   <li>A camera SanctuaryCue puts on the livestream can't be opened inside OBS: the full page is then see-through over OBS's own camera.</li></ul>
   <h4>The whole service on the stream</h4><ol>
    <li>Click <b>Stream Overlay</b> and choose <b>Full service</b>. SanctuaryCue remembers it.</li>
    <li>Click <b>Open the Stream window</b>, and capture that window in OBS (<b>Sources → ＋ → Window Capture</b>). There is no green to key out.</li></ol>
   <ul><li>It shows what the room sees: backgrounds, pictures, videos, designed slides, the logo, alerts and lower thirds. <b>Privacy</b> covers it, and Output OFF makes it black.</li>
    <li>Videos are silent in this window: take their sound from the computer or the soundboard.</li>
-   <li>A camera chosen for the <b>Stream window</b> is shown instead, with the words over it. The Browser Source above stays words only.</li></ul>
+   <li>A camera chosen for the <b>Stream window</b> is shown instead, with the words over it.</li></ul>
+  <h4>Graphics and safety for the livestream only</h4><p>The <b>Livestream</b> box on the right (hidden until you use OBS or the full service: <b>Stream Overlay → Show the Livestream box</b>). The room's screens never change with it.</p><ul>
+   <li><b>■ Stream black</b> makes the livestream black at once, and silent. <b>Standby</b>, <b>Technical difficulties</b>, <b>Before the service</b> and <b>After the service</b> are full screens with your own words, picture and countdown. They stay on, whatever you show in the room, until you take them off. After a crash they are still on.</li>
+   <li><b>Speaker</b>: shows a name and title on the livestream only. <b>🎨 Graphics…</b> keeps your list of speakers and sets the look, the Scripture reference, the church's branding (still, or gently moving), what the stream leaves out (alerts, the ticker, the room's lower thirds), and how fast graphics come and go.</li>
+   <li><b>Timed</b> (in Graphics…): a lower third a few seconds after an item starts, or at a time of day. For one exact slide use its <b>⚡</b> actions.</li>
+   <li><b>Presets</b> (in Graphics…) keep the whole setup of the livestream under a name.</li>
+   <li><b>✓ Ready?</b> goes through picture, sound, OBS and internet. The lines at the top of the box say how they are doing now. SanctuaryCue can't see what arrives at YouTube or Facebook: watch it on a phone.</li>
+   <li>What wins: <b>Privacy</b>, then <b>Stream black</b>, then a livestream screen, then the service.</li></ul>
   <h4>Green-screen window</h4><ul><li>For vMix and other programs: <b>Stream Overlay → Words only → Open the green-screen window</b>, capture the window and key out the green.</li></ul>
   <h4>Switching OBS scenes</h4><ul>
    <li>In OBS (version 28 or later): <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, and copy the password from <b>Show Connect Info</b>.</li>
    <li>In SanctuaryCue: <b>Stream Overlay → Set up OBS scene switching…</b>, tick <b>Connect to OBS</b>, paste the password and click <b>Connect now</b>. It shows <i>Connected</i> and your scenes.</li>
-   <li>Choose a scene for <b>when a video goes live</b>, <b>when anything else goes live</b> and <b>when the screens are cleared</b>. Leave a box empty to leave OBS alone.</li>
+   <li>Choose a scene for <b>when a video goes live</b>, <b>when anything else goes live</b> and <b>when the screens are cleared</b>. Leave a box empty to leave OBS alone. <b>A scene for each kind of item</b> goes further (songs, Scripture, videos…), and <b>★ Save as…</b> keeps sets of scenes, for example for Sunday and for a funeral.</li>
+   <li>The <b>Livestream</b> box shows OBS's scenes: click one to switch. With <b>Preview and Program</b> (OBS's studio mode) it waits on Preview until you click <b>Take</b>.</li>
+   <li>If OBS closes or hangs, SanctuaryCue says so, keeps trying, and then switches to the scene that should be on.</li>
    <li>Any slide can switch to its own scene with a slide action (<b>⚡</b>): see <a href="#" data-help="actions">Slide actions</a>.</li></ul>`],
  ['actions', 'Slide actions (⚡)', `<h3>Slide actions (⚡)</h3>
   <p>A slide can do things by itself when it goes live. Point at a slide in the middle and click <b>⚡</b> in its corner (it stays lit, with a number, once the slide has actions).</p><ul>
@@ -394,7 +489,7 @@ const HELP = [
    <tr><td>${K('N')}</td><td>Show or hide the sermon notes on the foldback</td></tr>
    <tr><td>${K('[')} / ${K(']')}</td><td>Sermon notes: previous / next page</td></tr>
    <tr><td>${K('Ctrl')} + mouse wheel</td><td>Over the slides: slide size · over the Schedule: picture size</td></tr>
-   <tr><td>${K('?')}</td><td>This help</td></tr>
+   <tr><td>${K('?')} · ${K('Shift')}+${K('F1')}</td><td>This help · help about the part you are in</td></tr>
    <tr><td>${K('F')} or double-click</td><td>Full screen (on an Output window)</td></tr></table>`]];
 function openHelp(topic){
   const m = modal('SanctuaryCue Help', `<div class="help"><nav><input id="hQ" placeholder="🔍 Search help"><div id="hList"></div></nav><article id="hBody"></article></div>`);

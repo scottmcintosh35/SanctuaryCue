@@ -24,6 +24,8 @@ Mark each line, or write down why it was skipped. A skipped hardware check goes 
   listeners, camera pictures, remote response times and what is left over after closing, not real hardware.
 - [ ] Outputs stress (1.37): `npm run test:stress -- --minutes 60 --outputs 6`. The outputs' lines (stayed open, memory
   and elements steady, the console answers while an output is busy) say PASS.
+- [ ] Sound and livestream load (1.46): `--minutes 60 --outputs 6 --livestream`. Eight hours: `npm run test:endurance`.
+- [ ] `npm run guides`: the PDFs in `docs/pdf` are made again when a guide or a screenshot changed.
 
 What the automated tests cover, so it isn't repeated by hand (and what they can't):
 
@@ -61,6 +63,17 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Publishing (1.39.2): edits meanwhile, double clicks, overlapping, failed and cancelled publishes, autosaves, closing, discarding, renaming; closing the app with the designer open | e2e "presentations 1.39.2: publishing takes exactly…", "…closing, discarding…", "closing the app…" | |
 | Media (1.39.2): the same number with other contents in .sancuepres and .sancue files, damaged and failed imports, themes and YouTube in schedule files; what needs a file before it is removed | e2e "presentations 1.39.2: an imported file…", "…schedule files keep…", "…removing a picture…" | a schedule saved on one computer and opened on another |
 | Full service on the Stream window (1.40): the same picture as the Output for a song, picture, video, designed slide, alert, lower third, timer, logo and Black; silent; Output OFF black; Privacy first; a camera still wins; remembered | unit `outputs`; e2e "Full service: chosen in Stream Overlay…" | OBS capturing it; PowerPoint and YouTube items; a projector beside it |
+| Livestream graphics (1.41): own lower thirds, reference, branding, tickers and alerts left out; stream black and standby screens leave the room alone; Privacy above them all; presets; timed lower thirds; a crash keeps the stream's state | unit `stream-graphics`; e2e "livestream graphics 1.41…" | how it looks on the real platform |
+| OBS (1.41): found, connected, password asked for, Browser Source added, scenes by kind of item, Preview and Take, lost and hung OBS found again; the full-service page gives only files that are live, none under Privacy | unit `obs-media`; e2e "OBS 1.41…", "full-service OBS page 1.41…" (**simulated** OBS server) | a real OBS, on this and another computer (§5) |
+| Sound mixer (1.42): gain, channels, balance, equalizer, compressor, gate, limiter, delay, room, headphones; presets; meters and warnings; lost and returned devices | unit `audio`; e2e "sound mixer 1.42…" (measured, **simulated** microphone) | X32, SSL 2, capture devices, cameras' microphones (§5) |
+| Planning (1.43): times, team, notes, to-dos, templates, regular services, archive, calendar, printing, files | unit `planning`; e2e "service planning 1.43…" | the printed page on the church's printer |
+| Rehearsal (1.43): nothing reaches the screens, the stored library, OBS or the stream; OBS for real only when switched on | unit `planning`; e2e "rehearsal 1.43…" | a real rehearsal beside a running stream (§5) |
+| Presentation Designer (1.44): elements coming in and going out, never holding up black, Clear or Privacy; tables, charts, crop, looks, groups, keys, templates, overflow | unit `presentations-model`; e2e "designer 1.44…" | smooth movement on the church's computer |
+| Volunteers (1.45): the simple screen at every size, what is not allowed can't be done with a key, a click or a file; practice; set-up guides; printed guide | unit `volunteer`; e2e "volunteer 1.45…", "practice 1.45…", "guides 1.45…" | a touch screen; a volunteer who hasn't seen it before |
+| Accessibility (1.45): keyboard only, names, contrast 4.5:1, larger text, reduced motion | e2e "accessibility 1.45…" | a screen reader (Narrator or NVDA), Windows contrast themes |
+| Media (1.46): folders, collections, tags, search, bin, check, double files, collections as a file; versions and the bin in backups; library check | unit `media-library`, `library-load`; e2e "media 1.46…", "library 1.46…", "backups 1.46…" | a church's own library, copied first |
+| Names with HTML in them are text in every window and on printed pages (1.46) | e2e "security 1.46…" | |
+| 500 slides, 1500 pictures, no video players in lists, bounded caches (1.46) | e2e "performance 1.46…", "media 1.46: 1500 pictures…"; stress `--livestream` | the church's computer |
 | Private elements (1.38): sermon notes and stage messages only on a confidence monitor that may show them, even from a malformed layout; Privacy Lock covers a livestream layout; a Foldback with a layout stays hidden without the operator's display | unit `layouts-model` (public copies); e2e "layout designer: sermon notes…", "…a Foldback with a Pastor layout…" | real displays (§5) |
 | An output with a layout through a display change and a crashed page; layouts in backups, restored; layout files | e2e "layout designer: an output showing a layout…", "…in backups and restored…" | |
 | A camera window that is slow, frozen or answers twice | e2e "a window that stops answering…", unit `frame-gate` | a real camera on a slow PC |
@@ -209,6 +222,12 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
 - [ ] **Low disk with a recording (1.37.2):** record onto a drive with less free space than the recording plus 2 GB,
   stop it: it is kept as MKV and the log says copying it to MP4 needs more free space; nothing else fails for lack of
   space.
+- [ ] **OBS (1.41):** with the church's OBS and scenes: *Connect OBS step by step* from start to finish; both pictures (words and graphics, full service); close OBS during a song and open it again; stream black, standby and Privacy watched **on the platform**, on a phone.
+- [ ] **Sound desk (1.42)** (write down the desk or interface, its driver and firmware): an X32 over USB, an SSL 2: the channels chosen are the ones heard; 30 minutes without crackling or drift; the USB cable pulled and put back during a service; picture and sound together with a clap; headphones and room outputs on the right devices.
+- [ ] **Rehearsal (1.43)** while the main window shows something else on the projector: the projector never changes.
+- [ ] **A volunteer (1.45)** who hasn't used SanctuaryCue runs a service with the simple screen and the printed guide, on the touch screen if there is one.
+- [ ] **Screen reader (1.45):** open a schedule, go live, next, black, with Narrator and the keyboard only.
+- [ ] **An integrated-graphics computer (1.46)**, for example an OptiPlex Micro: the real service with its video backgrounds for an hour; Diagnostics at the start and at the end.
 - [ ] **A display disconnected:** unplug the projector during a song; the Output becomes a window on the console monitor (not covering the console); plug it in and the Output is back full screen on it within a few seconds.
 - [ ] **Resolution change / sleep:** change the projector's resolution while live; put the PC to sleep and wake it; the screens are back on their displays.
 - [ ] **Audio interruption:** unplug the USB audio interface the stream sound uses, then plug it back; the mixer says so and recovers.

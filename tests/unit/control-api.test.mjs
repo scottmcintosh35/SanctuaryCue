@@ -10,7 +10,9 @@ test('every command 1.34 accepted is still accepted', () => {
   const old = ['next', 'prev', 'take', 'clear', 'clearText', 'clearBg', 'logo', 'bug', 'black', 'output', 'timer', 'notes', 'ticker', 'notesUp', 'notesDown', 'hideMsg', 'msg', 'goto', 'item',
     'audioPlay', 'audioStop', 'audioFade', 'nextItem', 'prevItem', 'altItem', 'altNext', 'altPrev', 'altMirror', 'lt', 'ltHide', 'camPreview', 'camCut', 'camAuto', 'camBlack', 'camFreeze',
     'camPrevious', 'camPreset', 'camScene', 'privacy', 'recStart', 'recStop'];
-  assert.deepEqual([...API_NAMES].sort(), [...old].sort());
+  const since141 = ['slt', 'sltHide', 'streamBlack', 'streamScreen', 'streamBrand', 'streamRef', 'obsScene', 'obsPreview', 'obsTake'];   // the livestream's own graphics and OBS
+  assert.deepEqual([...API_NAMES].sort(), [...old, ...since141].sort());
+  for (const c of since141) { assert.ok(checkCommand('api', c, {}, ALL).ok, c); assert.equal(checkCommand('api', c, {}, {}).status, 403, c + ' needs its permission'); }
   for (const c of old) assert.ok(checkCommand('api', c, {}, ALL).ok, c);
 });
 

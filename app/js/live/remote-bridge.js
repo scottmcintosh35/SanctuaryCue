@@ -1,11 +1,11 @@
 "use strict";
 /* --- phone remote bridge --- */
 function pushRemote(){
-  if (!host || VIEW !== 'control') return;
+  if (!host || !host.pushState || VIEW !== 'control') return;
   const p = livePayload();
   host.pushState({service: svc().name, slide: p.slide && {text: p.slide.text, label: p.slide.label}, next: p.next && {text: p.next.text, label: p.next.label},
     liveItem: live.itemId, liveIndex: live.index, message: live.message,
-    flags: {clearText: live.clearText, clearBg: live.clearBg, logo: live.logo, bug: live.bug, black: live.black, outputOff: live.outputOff, notesOn: live.notesOn, tickerOn: !!live.ticker, privacy: !!live.privacy, privacyLock: !!live.privacyLock},
+    flags: {clearText: live.clearText, clearBg: live.clearBg, logo: live.logo, bug: live.bug, black: live.black, outputOff: live.outputOff, notesOn: live.notesOn, tickerOn: !!live.ticker, privacy: !!live.privacy, privacyLock: !!live.privacyLock, streamBlack: !!sgNow().black, streamScreen: sgNow().screen || ''},
     notes: notesDoc() ? {on: live.notesOn, page: live.notesPage + 1, pages: live.notesPages || 0} : null,
     timer: {label: live.timer.label, running: live.timer.running, endAt: live.timer.endAt, remaining: live.timer.remaining},
     templates: db.settings.msgTemplates,
@@ -40,6 +40,16 @@ function remoteCmd(c){
     case 'lt': { if (c.n) { const x = ltList()[(+c.n || 1) - 1]; if (x) ltShow(x.l1, x.l2, c.secs != null ? +c.secs : 15); else toast(`There is no saved lower third ${c.n}`); }
       else ltShow(String(c.l1 || c.text || '').slice(0, 120), String(c.l2 || '').slice(0, 160), +c.secs || 0); break; }
     case 'ltHide': ltHide(); break;
+    // the livestream's own graphics and safety, and OBS (1.41)
+    case 'slt': { if (c.n) { const x = speakers()[(+c.n || 1) - 1]; if (x) sltShow(x.name, x.title, c.secs != null ? +c.secs : 15, x.style); else toast(`There is no speaker ${c.n}`); } else sltShow(c.l1 || c.text || '', c.l2 || '', +c.secs || 0); break; }
+    case 'sltHide': sltHide(); break;
+    case 'streamBlack': streamBlack(c.on); break;
+    case 'streamScreen': streamScreen(String(c.name || ''), c.on); break;
+    case 'streamBrand': streamBrand(c.on); break;
+    case 'streamRef': streamRef(c.on); break;
+    case 'obsScene': obsScene(String(c.name || '')); break;
+    case 'obsPreview': obsPreview(String(c.name || '')); break;
+    case 'obsTake': obsTake(); break;
     // live production (cameras): cam is a number in the camera list (1 = first) or a name; preset a number or a name
     case 'camPreview': prodCmd({cmd: 'preview', cam: c.cam}); break;
     case 'camCut': prodCmd({cmd: 'cut', cam: c.cam}); break;

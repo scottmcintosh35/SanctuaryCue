@@ -3,12 +3,13 @@
 const stockName = f => f.replace(/\.\w+$/, '').replace(/-loop$/, '').split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ') + (/-loop\./.test(f) ? ' (loop)' : '');
 async function importStock(asked){
   let list = []; try { list = await host.stockList(); } catch {}
-  const have = new Set(db.media.map(m => m.stockFile).filter(Boolean)); let n = 0;
+  const have = new Set([...db.media, ...db.mediaBin.map(b => b.item)].map(m => m.stockFile).filter(Boolean)); let n = 0;
+  if (asked) for (const b of db.mediaBin.filter(b => list.some(f => f.file === b.item.stockFile))) n += mediaRestoreQuiet(b.id);   // deleted once, wanted again
   for (const f of list) { if (have.has(f.file)) continue;
     const bytes = await host.stockRead(f.file); if (!bytes) continue;
     const video = /\.webm$/i.test(f.file), id = uid();
     await idb.put(id, new Blob([bytes], {type: video ? 'video/webm' : 'image/jpeg'}));
-    db.media.push({id, name: stockName(f.file), type: video ? 'video' : 'image', stockFile: f.file}); n++; }
+    db.media.push({id, name: stockName(f.file), type: video ? 'video' : 'image', stockFile: f.file, folder: 'Media packs/Backgrounds and loops', cat: video ? 'Loop' : 'Background', added: Date.now()}); n++; }
   db.settings.stockDone = true; save();
   if (ui.tab === 'media') renderMedia();
   if (n) toast(`Added ${n} free backgrounds and video loops to Media`); else if (asked) toast('All the free backgrounds are already in Media');
@@ -27,7 +28,7 @@ function addCountdown(){
 /* What happens when a live countdown reaches zero. */
 /* "Stop at" a time of day: a looping presentation ends by itself (e.g. at 11:00 when the service starts) and the next item goes live */
 function stopTarget(it){ if (!it || !it.stopAt) return 0; const [h, m] = String(it.stopAt).split(':').map(Number); if (isNaN(h)) return 0; const d = new Date(); d.setHours(h, m || 0, 0, 0); return +d; }
-function armStop(it){ const t = stopTarget(it); live.stopEnd = t > Date.now() ? t : 0; live.stopItem = live.stopEnd ? it.id : null; }
+function armStop(it){ const t = REHEARSAL && stopTarget(it) ? rhStopAt(it) : stopTarget(it); live.stopEnd = t > Date.now() ? t : 0; live.stopItem = live.stopEnd ? it.id : null; }
 function stopCheck(){
   if (!live.stopEnd || Date.now() < live.stopEnd) return;
   const id = live.stopItem; live.stopEnd = 0; live.stopItem = null;

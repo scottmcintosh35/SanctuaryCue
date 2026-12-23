@@ -14,7 +14,7 @@ function parseArrangements(text, old){
     id: (old || []).find(a => a.name === name.trim())?.id || uid(), name: name.trim(), order: order.split(',').map(x => x.trim()).filter(Boolean)}));
 }
 
-function openEditor(kind, ref, opts = {}){
+function openEditor(kind, ref, opts = {}){ if (volNo('setup')) return;
   const src = kind === 'song' ? (ref ? song(ref) : null) : kind === 'pres' ? (ref ? pres(ref) : null) : ref;
   if (ref && !src) return;
   const blank = kind === 'song' ? {title:'', author:'', copyright:'', ccli:'', themeId:'', lines:'', arrangements:[], text:'[Verse 1]\n\n\n[Chorus]\n'}
@@ -188,8 +188,8 @@ function openEditor(kind, ref, opts = {}){
       } else if (bt === 'media') {
         O.innerHTML = db.media.length ? `<div class="medpick">${db.media.map(m => `<div data-mid="${m.id}" class="${d.bg && d.bg.mediaId === m.id ? 'sel' : ''}" title="${esc(m.name)}"><div class="vis"></div><span>${m.type === 'video' ? '▶ ' : ''}${esc(m.name)}</span></div>`).join('')}</div>`
           : '<p class="muted">No images or videos yet. Add some in the <b>Media</b> tab of the library, then pick one here.</p>';
-        O.querySelectorAll('[data-mid]').forEach(async c => { const mm = mediaItem(c.dataset.mid), u = await opMediaURL(mm.id);
-          if (u) c.querySelector('.vis').innerHTML = mm.type === 'video' ? `<video src="${u}#t=1" muted preload="metadata"></video>` : `<img src="${u}">`;
+        O.querySelectorAll('[data-mid]').forEach(async c => { const mm = mediaItem(c.dataset.mid), u = mediaPic(mm.id);
+          u.then(x => { if (x) c.querySelector('.vis').innerHTML = `<img src="${x}" alt="">`; });
           c.onclick = () => { d.bg = {kind: mm.type, mediaId: mm.id}; touched(true); drawRight(); after(); }; });
       }
       $('#edBgType').onchange = e => { const v = e.target.value;

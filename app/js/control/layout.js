@@ -2,9 +2,10 @@
 /* ------------------------------------------------------------------ */
 /* CONTROL view — UI                                                   */
 /* ------------------------------------------------------------------ */
-function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2400); }
+function toast(t){ if (REHEARSAL && /^⚠|missing|could not|couldn.t|isn.t connected|not available/i.test(t)) rhLog('bad', t.replace(/^⚠\s*/, '')); const el = $('#toast'), m = $('#modal'); t = String(t); el.setAttribute('role', /^⚠|^🔐/.test(t) ? 'alert' : 'status'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), Math.min(9000, Math.max(2400, 1200 + t.length * 55)));
+  if (m && m.classList.contains('open') && m._saving) a11yError(m, t); }
 /* right-hand boxes: drag to reorder, × to hide, "Arrange boxes" to bring them back */
-const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['lt', 'Lower third'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer'], ['cam', 'Live cameras']];
+const PANELS = [['live', 'Live output'], ['audio', 'Audio'], ['next', 'Next up'], ['alert', 'Audience alert'], ['lt', 'Lower third'], ['ticker', 'Scrolling ticker'], ['stage', 'Stage message'], ['notes', 'Sermon notes'], ['timer', 'Timer'], ['strm', 'Livestream'], ['cam', 'Live cameras']];
 const panelEl = id => document.querySelector(`#right .box[data-panel="${id}"]`);
 function panelCfg(){ const c = db.settings.panels ||= {}; c.order = (c.order || []).filter(id => PANELS.some(p => p[0] === id)); for (const [id] of PANELS) if (!c.order.includes(id)) c.order.push(id); c.hidden ||= []; return c; }
 function applyPanels(){ const c = panelCfg(), R = $('#right'), btn = $('#panelsBtn');
@@ -42,15 +43,16 @@ function openPanels(){
 let modalRaised = false, modalWatch = null;
 function modal(title, bodyHTML, onSave, saveLabel = 'Save'){
   const m = $('#modal');
-  if (!modalWatch) { modalWatch = new MutationObserver(() => { if (modalRaised && !m.classList.contains('open')) { modalRaised = false; host?.raiseBack?.(); } });
+  if (!modalWatch) { modalWatch = new MutationObserver(() => { if (!m.classList.contains('open')) a11yDialogClosed(); if (modalRaised && !m.classList.contains('open')) { modalRaised = false; host?.raiseBack?.(); } });
     modalWatch.observe(m, {attributes: true, attributeFilter: ['class']}); }
   if (!modalRaised && host?.raiseMain && !document.hasFocus()) { modalRaised = true; host.raiseMain(); }
-  m.innerHTML = `<div class="card"><h2>${esc(title)}</h2><div class="mb">${bodyHTML}</div><div class="foot"><button data-x>${onSave ? 'Cancel' : 'Close'}</button>${onSave ? `<button class="acc" data-s>${esc(saveLabel)}</button>` : ''}</div></div>`;
-  m.classList.add('open');
+  const again = m.classList.contains('open'), topic = helpForTitle(title);
+  m.innerHTML = `<div class="card"><h2><span id="mTitle">${esc(title)}</span>${topic ? '<button class="sm mHelp" title="What is this? (Shift+F1)" aria-label="Help for this window">?</button>' : ''}</h2><div class="mb">${bodyHTML}</div><div class="foot"><button data-x>${onSave ? 'Cancel' : 'Close'}</button>${onSave ? `<button class="acc" data-s>${esc(saveLabel)}</button>` : ''}</div></div>`;
+  m.classList.add('open'); a11yDialog(m, again); if (topic) m.querySelector('.mHelp').onclick = () => helpSide(topic);
   const close = () => m.classList.remove('open');
   m.querySelector('[data-x]').onclick = close;
   m.onclick = e => { if (e.target === m) close(); };
-  if (onSave) m.querySelector('[data-s]').onclick = () => { if (onSave(m) !== false) close(); };
+  if (onSave) m.querySelector('[data-s]').onclick = () => { a11yError(m, ''); m._saving = true; let r; try { r = onSave(m); } finally { m._saving = false; } if (r !== false) close(); };   // _saving: what is said while saving fails is shown in the window too
   return m;
 }
 function ask(title, value = '', type = 'text'){

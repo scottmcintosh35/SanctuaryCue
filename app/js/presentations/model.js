@@ -6,9 +6,13 @@
    The deck lives in IndexedDB (store.js); the library keeps a small entry (db.presentations, kind 'visual').
    Uses the value checks of layouts/model.js (slStr, slLine, slHex, slNum, slInt, slOne, SL_ID, slNewId, slIso).
    No page access: tests/unit/presentations-*.test.mjs run it on its own. --- */
-const PD_SCHEMA = 1, PD_FORMAT = 'sanctuarycue-presentation';
+// Schema 2 (1.44): animations, tables, charts, more shapes, cropped and adjusted pictures, text that grows. A deck is only
+// saved as schema 2 when it uses one of them (pdNeeds2), so a deck that doesn't still opens in 1.39 to 1.43, and one that
+// does is refused there instead of quietly losing them.
+const PD_SCHEMA = 2, PD_FORMAT = 'sanctuarycue-presentation';
 const PD_LIMITS = {slides: 500, elements: 120, masters: 10, text: 5000, paras: 200, runs: 400, title: 80, section: 40, notes: 20000,
-  name: 60, canvasMin: 160, canvasMax: 7680, versions: 10, json: 16 * 1048576, tags: 12, tag: 30, colors: 8, ms: 5000, auto: 3600};
+  name: 60, canvasMin: 160, canvasMax: 7680, versions: 10, json: 16 * 1048576, tags: 12, tag: 30, colors: 8, ms: 5000, auto: 3600,
+  animMs: 5000, animDelay: 20000, animOrder: 50, exitMs: 3000, rows: 30, cols: 12, cell: 300, labels: 12, series: 4, parts: 60, partEls: 40};
 const PD_TYPES = {
   rich: {n: 'Text', g: 'Text', w: 1200, h: 220, text: true},
   scripture: {n: 'Scripture text', g: 'Text', w: 1500, h: 520, text: true},
@@ -17,12 +21,16 @@ const PD_TYPES = {
   video: {n: 'Video', g: 'Media', w: 640, h: 360},
   shape: {n: 'Shape', g: 'Shapes', w: 400, h: 300},
   decor: {n: 'Decoration', g: 'Shapes', w: 300, h: 300},
+  table: {n: 'Table', g: 'Data', w: 1200, h: 480},
+  chart: {n: 'Chart', g: 'Data', w: 1100, h: 620},
   qr: {n: 'QR code', g: 'Media', w: 300, h: 300},
   logo: {n: 'Church logo', g: 'Media', w: 360, h: 200},
   countdown: {n: 'Countdown', g: 'Live', w: 520, h: 180, text: true},
   clock: {n: 'Clock', g: 'Live', w: 420, h: 140, text: true},
 };
-const PD_SHAPES = ['rect', 'ellipse', 'line', 'arrow'];
+const PD_SHAPES1 = ['rect', 'ellipse', 'line', 'arrow'];
+const PD_SHAPES = [...PD_SHAPES1, 'triangle', 'rtriangle', 'diamond', 'pentagon', 'hexagon', 'octagon', 'trapezoid', 'para', 'star5', 'heart', 'cross', 'speech', 'cloud', 'ring', 'tag', 'pointer'];   // 1.44: from 'triangle' on
+const PD_CHARTS = [['column', 'Columns'], ['bar', 'Bars'], ['line', 'Lines'], ['pie', 'Pie (parts of a whole)'], ['goal', 'Progress to a goal']];
 const PD_DECOR = ['star', 'burst', 'chevron', 'wave', 'corner', 'frame', 'divider', 'badge', 'ribbon', 'circles'];
 const PD_TRANSITIONS = [['', 'Presentation default'], ['cut', 'Cut'], ['fade', 'Fade'], ['dissolve', 'Dissolve'], ['slide-left', 'Slide left'],
   ['slide-right', 'Slide right'], ['slide-up', 'Slide up'], ['slide-down', 'Slide down']];
@@ -71,16 +79,63 @@ const PD_BOX = {
   padding: v => slInt(v, 0, 400, 0), letter: v => slNum(v, -20, 100, 0), line: v => slNum(v, 0, 4, 1.2),
   shadow: pdTrue, outline: v => slInt(v, 0, 20, 0), outlineColor: v => slHex(v) || '#000000',
   fill: slHex, fillOpacity: v => slNum(v, 0, 1, 1), radius: v => slInt(v, 0, 2000, 0),
-  fit: v => slOne(v, ['shrink', 'none'], 'shrink'), minSize: v => slInt(v, 8, 600, 24), maxSize: v => slInt(v, 8, 600, 600),
+  fit: v => slOne(v, ['shrink', 'none', 'grow'], 'shrink'), minSize: v => slInt(v, 8, 600, 24), maxSize: v => slInt(v, 8, 600, 600),
 };
 const PD_MEDIA = {mediaId: v => slLine(v, 80), fit: v => slOne(v, ['cover', 'contain', 'fill'], 'cover'), radius: v => slInt(v, 0, 2000, 0),
   border: v => slInt(v, 0, 60, 0), borderColor: v => slHex(v) || '#ffffff', focusX: v => slNum(v, 0, 100, 50), focusY: v => slNum(v, 0, 100, 50)};
+/* 1.44: what an element may have besides: only kept when it changes something, so other decks stay as they were. */
+// crop: how much of the picture is cut off each side, in per cent; at least 5 % of it stays
+function pdCleanCrop(c){
+  if (!c || typeof c !== 'object') return null;
+  const o = {}; for (const k of ['l', 't', 'r', 'b']) o[k] = Math.round(slNum(c[k], 0, 95, 0) * 10) / 10;
+  if (o.l + o.r > 95) o.r = Math.max(0, Math.round((95 - o.l) * 10) / 10); if (o.t + o.b > 95) o.b = Math.max(0, Math.round((95 - o.t) * 10) / 10);
+  return o.l || o.t || o.r || o.b ? o : null;
+}
+const PD_ADJ = {brightness: [0.2, 2, 1], contrast: [0.2, 2, 1], saturation: [0, 2, 1], gray: [0, 1, 0], sepia: [0, 1, 0], blur: [0, 40, 0]};
+function pdCleanAdj(a){
+  if (!a || typeof a !== 'object') return null; const o = {};
+  for (const [k, [lo, hi, d]] of Object.entries(PD_ADJ)) { const v = Math.round(slNum(a[k], lo, hi, d) * 100) / 100; if (v !== d) o[k] = v; }
+  for (const k of ['flipH', 'flipV']) if (a[k] === true) o[k] = true;
+  return Object.keys(o).length ? o : null;
+}
+// anim: how it comes in and goes out: {in: {kind, dir, ms, delay}, out: {…}, order}. Those with the same order go together.
+const PD_ANIMS = [['', 'None'], ['fade', 'Fade'], ['slide', 'Slide'], ['zoom', 'Zoom']], PD_ANIM_DIRS = [['left', 'left'], ['right', 'right'], ['up', 'top'], ['down', 'bottom']];
+function pdCleanAnim(a){
+  if (!a || typeof a !== 'object') return null; const o = {};
+  for (const w of ['in', 'out']) { const x = a[w]; if (!x || typeof x !== 'object' || !['fade', 'slide', 'zoom'].includes(x.kind)) continue;
+    o[w] = {kind: x.kind, ...(x.kind === 'slide' ? {dir: slOne(x.dir, ['left', 'right', 'up', 'down'], 'left')} : {}), ms: slInt(x.ms, 50, PD_LIMITS.animMs, 600), delay: slInt(x.delay, 0, PD_LIMITS.animDelay, 0)}; }
+  if (!o.in && !o.out) return null; o.order = slInt(a.order, 1, PD_LIMITS.animOrder, 1); return o;
+}
+// When each element starts: [{id, kind, dir, ms, delay}] and how long all of it takes. Each order starts when the one before has ended.
+function pdAnimPlan(elements, way = 'in'){
+  const l = (Array.isArray(elements) ? elements : []).filter(e => e && !e.hidden && e.anim && e.anim[way]), items = []; let at = 0;
+  for (const n of [...new Set(l.map(e => e.anim.order))].sort((a, b) => a - b)) { let end = at;
+    for (const e of l) if (e.anim.order === n) { const x = e.anim[way]; items.push({id: e.id, kind: x.kind, dir: x.dir || '', ms: x.ms, delay: at + x.delay}); end = Math.max(end, at + x.delay + x.ms); } at = end; }
+  return {items, total: at};
+}
+// a table: rows of plain words, every row as long as the longest
+function pdCleanCells(v){
+  const rows = (Array.isArray(v) ? v : []).filter(Array.isArray).slice(0, PD_LIMITS.rows), n = Math.max(1, Math.min(PD_LIMITS.cols, ...[Math.max(0, ...rows.map(r => r.length))]));
+  return (rows.length ? rows : [[]]).map(r => Array.from({length: n}, (_, i) => pdText(r[i] === null || r[i] === undefined ? '' : String(r[i]), PD_LIMITS.cell)));
+}
+// a chart's numbers: labels, and up to four series of a number (or nothing) for each label
+const pdNumOr = v => { if (v === null || v === undefined || v === '') return null; v = +v; return Number.isFinite(v) ? Math.max(-1e12, Math.min(1e12, v)) : null; };
+function pdCleanData(d){
+  d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+  const labels = (Array.isArray(d.labels) ? d.labels : []).slice(0, PD_LIMITS.labels).map(x => slLine(String(x ?? ''), 60));
+  const series = (Array.isArray(d.series) ? d.series : []).filter(s => s && typeof s === 'object').slice(0, PD_LIMITS.series)
+    .map(s => ({name: slLine(s.name, 60), color: slHex(s.color), values: labels.map((_, i) => pdNumOr(Array.isArray(s.values) ? s.values[i] : null))}));
+  return {labels: labels.length ? labels : [''], series: series.length ? series : [{name: '', color: '', values: labels.length ? labels.map(() => null) : [null]}]};
+}
 // Each type's own fields: [name, check]. Shared box fields for the text types are in PD_BOX (element.box).
 const PD_FIELDS = {
   rich: {doc: v => pdCleanDoc(v)},
   scripture: {doc: v => pdCleanDoc(v), ref: v => slLine(v, 120), tr: v => slLine(v, 20)},
   scriptureRef: {doc: v => pdCleanDoc(v, 200), ref: v => slLine(v, 120)},
   image: PD_MEDIA,
+  table: {cells: pdCleanCells, colW: v => (Array.isArray(v) ? v : []).slice(0, PD_LIMITS.cols).map(x => slNum(x, 0.2, 10, 1)), head: v => v !== false, headCol: pdTrue, headFill: slHex, headColor: slHex, stripe: slHex,
+    lineColor: v => slHex(v) || '#8a93a3', lineWidth: v => slInt(v, 0, 20, 2), cellPad: v => slInt(v, 0, 100, 14)},
+  chart: {kind: v => slOne(v, PD_CHARTS.map(c => c[0]), 'column'), data: pdCleanData, title: v => slLine(v, 120), pre: v => slLine(v, 8), suf: v => slLine(v, 12), goal: v => slNum(v, 0, 1e12, 100), values: v => v !== false},
   video: {...PD_MEDIA, loop: v => v !== false},
   shape: {shape: v => slOne(v, PD_SHAPES, 'rect'), fill: v => slHex(v), fillOpacity: v => slNum(v, 0, 1, 1), stroke: v => slHex(v), strokeWidth: v => slInt(v, 0, 60, 0),
     radius: v => slInt(v, 0, 2000, 0), arrowStart: pdTrue, arrowEnd: v => v !== false},
@@ -90,7 +145,7 @@ const PD_FIELDS = {
   countdown: {mode: v => slOne(v, ['mins', 'time'], 'mins'), mins: v => slNum(v, 0, 600, 5), time: v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '10:30', endText: v => slLine(v, 120)},
   clock: {format: v => slOne(v, ['12', '24'], '12'), seconds: pdTrue},
 };
-const PD_BOXED = new Set(['rich', 'scripture', 'scriptureRef', 'countdown', 'clock', 'logo']);
+const PD_BOXED = new Set(['rich', 'scripture', 'scriptureRef', 'countdown', 'clock', 'logo', 'table', 'chart']);
 // what a slide's placeholder element brings itself (its content); the rest comes from the master's placeholder
 const PD_CONTENT = {rich: ['doc'], scripture: ['doc', 'ref', 'tr'], scriptureRef: ['doc', 'ref'], image: ['mediaId'], video: ['mediaId'], qr: ['text'], logo: [], decor: []};
 const PD_GEOM = ['x', 'y', 'w', 'h', 'rot', 'opacity', 'hidden'];
@@ -116,6 +171,7 @@ function pdCleanEl(e, z = 0, canvas = {w: 1920, h: 1080}, onSlidePh = false){
     if (ov.rot !== undefined) o.rot = slNum(ov.rot, -360, 360, 0); if (ov.opacity !== undefined) o.opacity = slNum(ov.opacity, 0, 1, 1);
     if (ov.hidden !== undefined) o.hidden = ov.hidden === true;
     if (PD_BOXED.has(e.type) && ov.box) { const b = pdCleanBox(ov.box, true); if (Object.keys(b).length) o.box = b; }
+    if (e.anim && typeof e.anim === 'object') r.anim = pdCleanAnim(e.anim) || {};   // {}: none here, whatever its master's does
     r.ov = o; r.z = z; return r;
   }
   Object.assign(r, {x: slInt(e.x, -W, 2 * W, 0), y: slInt(e.y, -H, 2 * H, 0), w: slInt(e.w, 4, 2 * W, Math.min(T.w, W)), h: slInt(e.h, 4, 2 * H, Math.min(T.h, H)),
@@ -123,6 +179,9 @@ function pdCleanEl(e, z = 0, canvas = {w: 1920, h: 1080}, onSlidePh = false){
     group: typeof e.group === 'string' && SL_ID.test(e.group) ? e.group : ''});
   for (const [k, f] of Object.entries(PD_FIELDS[e.type])) r[k] = f(e[k]);
   if (PD_BOXED.has(e.type)) r.box = pdCleanBox(e.box);
+  if (e.type === 'image' || e.type === 'video') { const c = pdCleanCrop(e.crop), a = pdCleanAdj(e.adj); if (c) r.crop = c; if (a) r.adj = a; }
+  if (e.type === 'table') r.colW = r.cells[0].map((_, i) => r.colW[i] || 1);
+  const an = pdCleanAnim(e.anim); if (an) r.anim = an;
   return r;
 }
 // A background: colour, gradients, transparent, picture or video, with fit and adjustments.
@@ -177,7 +236,7 @@ function pdCleanDefaults(d){
   const f = d.fonts && typeof d.fonts === 'object' ? d.fonts : {};
   return {transition: pdCleanTr(d.transition) || {mode: 'fade', ms: 600}, auto: slNum(d.auto, 0, PD_LIMITS.auto, 0), end: slOne(d.end, PD_ENDS, 'stop'),
     fonts: {head: slLine(f.head, 120) || 'Georgia, "Times New Roman", serif', body: slLine(f.body, 120) || '"Segoe UI", Arial, sans-serif'},
-    colors: (Array.isArray(d.colors) ? d.colors : []).map(slHex).filter(Boolean).slice(0, PD_LIMITS.colors)};
+    colors: (Array.isArray(d.colors) ? d.colors : []).map(slHex).filter(Boolean).slice(0, PD_LIMITS.colors), ...(d.noAnim === true ? {noAnim: true} : {})};
 }
 function pdCleanCanvas(c){
   c = c && typeof c === 'object' ? c : {};
@@ -193,11 +252,14 @@ function pdClean(d){
   const masters = (Array.isArray(d.masters) ? d.masters : []).slice(0, PD_LIMITS.masters).map(m => pdCleanMaster(m, canvas, mseen)).filter(Boolean);
   const mids = new Set(masters.map(m => m.id)), sseen = new Set();
   const slides = (Array.isArray(d.slides) ? d.slides : []).slice(0, PD_LIMITS.slides).map(s => pdCleanSlide(s, canvas, sseen, mids)).filter(Boolean);
-  return {format: PD_FORMAT, schema: PD_SCHEMA, id: typeof d.id === 'string' && PD_DECK_ID.test(d.id) ? d.id : '', title: slLine(d.title, PD_LIMITS.name) || 'Presentation',
+  const needs = [...masters, ...slides].some(s => s.elements.some(pdNeeds2));
+  return {format: PD_FORMAT, schema: needs ? 2 : 1, id: typeof d.id === 'string' && PD_DECK_ID.test(d.id) ? d.id : '', title: slLine(d.title, PD_LIMITS.name) || 'Presentation',
     canvas, defaults: pdCleanDefaults(d.defaults), masters, slides: slides.length ? slides : [pdNewSlide(masters[0] ? masters[0].id : '', sseen)],
     rev: slInt(d.rev, 0, 1e9, 0), modified: slIso(d.modified)};
 }
-// Older schemas become this one here (none yet); a newer schema is not guessed at.
+// Does it use something that versions before 1.44 don't know?
+const pdNeeds2 = e => e.type === 'table' || e.type === 'chart' || !!e.anim || !!e.crop || !!e.adj || (e.type === 'shape' && !PD_SHAPES1.includes(e.shape)) || !!(e.box && e.box.fit === 'grow') || !!(e.ov && e.ov.box && e.ov.box.fit === 'grow');
+// Older schemas become this one here (nothing to change yet: 2 only adds); a newer schema is not guessed at.
 function pdMigrate(d){
   if (d.format !== undefined && d.format !== PD_FORMAT) return null;
   const schema = d.schema === undefined ? PD_SCHEMA : +d.schema;
@@ -236,17 +298,28 @@ function pdResolve(deck, slide){
       for (const k of PD_GEOM) if (e.ov[k] !== undefined) r[k] = e.ov[k];
       if (base.box) r.box = {...base.box, ...(e.ov.box || {})};
       for (const k of PD_CONTENT[e.type] || []) if (e[k] !== undefined) r[k] = e[k];
+      if (e.anim) { if (e.anim.in || e.anim.out) r.anim = e.anim; else delete r.anim; }
       if (!r.hidden) out.push(r);
     } else if (!e.hidden) out.push(e);
   }
   const bg = slide.background || (m ? m.background : null) || pdCleanBg({kind: 'color', color: '#000000'});
+  if (deck.defaults && deck.defaults.noAnim) for (let i = 0; i < out.length; i++) if (out[i].anim) { const {anim, ...r} = out[i]; void anim; out[i] = r; }
   return {canvas: T, background: bg, elements: out};
 }
 // The words of a slide (search, the phone remote, words-only screens, OBS): its text elements, top to bottom.
 function pdSlideText(resolved){
-  return resolved.elements.filter(e => e.doc && (e.type === 'rich' || e.type === 'scripture' || e.type === 'scriptureRef'))
-    .sort((a, b) => a.y - b.y || a.x - b.x).map(e => pdDocText(e.doc).trim()).filter(Boolean).join('\n');
+  return resolved.elements.filter(e => (e.doc && (e.type === 'rich' || e.type === 'scripture' || e.type === 'scriptureRef')) || e.type === 'table' || e.type === 'chart')
+    .sort((a, b) => a.y - b.y || a.x - b.x).map(e => (e.type === 'table' ? pdTableText(e) : e.type === 'chart' ? pdChartText(e) : pdDocText(e.doc)).trim()).filter(Boolean).join('\n');
 }
+const pdTableText = e => e.cells.map(r => r.map(c => c.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ')).filter(Boolean).join('\n');
+// a chart in words: its title, then each label with its numbers
+function pdChartText(e){
+  const D = e.data, f = v => pdFmt(v, e), out = e.title ? [e.title] : [];
+  if (e.kind === 'goal') { const v = D.series[0].values[0]; out.push(`${f(v || 0)} of ${f(e.goal)}`); return out.join('\n'); }
+  D.labels.forEach((l, i) => { const v = D.series.map(s => s.values[i] === null ? '' : (D.series.length > 1 && s.name ? s.name + ' ' : '') + f(s.values[i])).filter(Boolean); if (v.length) out.push((l ? l + ': ' : '') + v.join(', ')); });
+  return out.join('\n');
+}
+const pdFmt = (v, e = {}) => (v < 0 ? '−' : '') + (e.pre || '') + Math.abs(Math.round(v * 100) / 100).toLocaleString('en-US') + (e.suf || '');
 // The slides the screens use: visible ones, each with its id, words, notes, timing, transition and what to draw.
 function pdLiveSlides(deck){
   const out = [];
@@ -269,6 +342,28 @@ function pdFonts(deck){
     if (e.doc) for (const p of e.doc.paras) for (const r of p.runs) if (r.font) f.add(r.font); };
   deck.masters.forEach(m => m.elements.forEach(el)); deck.slides.forEach(s => s.elements.forEach(el));
   return [...f].filter(Boolean);
+}
+
+/* 1.44: elements kept to use again ("My elements"): a group, or one styled shape, in db.pdParts:
+   [{id, name, w, h, els}]. w and h are the size of what was saved, so it comes in at the right size on another canvas. */
+function pdCleanParts(list){
+  const out = [], seen = new Set();
+  for (const p of Array.isArray(list) ? list : []) { if (out.length >= PD_LIMITS.parts) break; if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+    const els = pdCleanEls((Array.isArray(p.els) ? p.els : []).slice(0, PD_LIMITS.partEls).map(e => { if (!e || typeof e !== 'object') return e; const {ph, ov, master, ...r} = e; void ph; void ov; void master; return r; }), {w: PD_LIMITS.canvasMax, h: PD_LIMITS.canvasMax}, false);
+    if (!els.length) continue; const id = typeof p.id === 'string' && SL_ID.test(p.id) && !seen.has(p.id) ? p.id : slNewId('p', seen); seen.add(id);
+    out.push({id, name: slLine(p.name, 40) || 'My element', w: slInt(p.w, 1, 2 * PD_LIMITS.canvasMax, 400), h: slInt(p.h, 1, 2 * PD_LIMITS.canvasMax, 300), els}); }
+  return out;
+}
+// the selection as a part: its elements from its own top left corner
+function pdPartFrom(els, name, seen){
+  const x0 = Math.min(...els.map(e => e.x)), y0 = Math.min(...els.map(e => e.y)), w = Math.max(...els.map(e => e.x + e.w)) - x0, h = Math.max(...els.map(e => e.y + e.h)) - y0;
+  return pdCleanParts([{id: slNewId('p', seen), name, w, h, els: els.map(e => ({...structuredClone(e), x: e.x - x0, y: e.y - y0, locked: false, hidden: false}))}])[0] || null;
+}
+// a part's elements for a canvas: in the middle, made smaller if it is larger than the slide; as one group when there are several
+function pdPartEls(part, canvas, used){
+  const k = Math.min(1, canvas.w * 0.9 / part.w, canvas.h * 0.9 / part.h), ox = (canvas.w - part.w * k) / 2, oy = (canvas.h - part.h * k) / 2, ids = new Set(used), g = part.els.length > 1 ? slNewId('g', ids) : '';
+  return part.els.map(e => { const c = structuredClone(e); c.id = slNewId('e', ids); ids.add(c.id); c.group = g; c.x = Math.round(ox + e.x * k); c.y = Math.round(oy + e.y * k); c.w = Math.max(4, Math.round(e.w * k)); c.h = Math.max(4, Math.round(e.h * k));
+    if (k < 1) { if (c.box) for (const f of ['size', 'minSize', 'maxSize']) c.box[f] = Math.max(8, Math.round(c.box[f] * k)); if (c.strokeWidth) c.strokeWidth = Math.max(1, Math.round(c.strokeWidth * k)); if (c.radius) c.radius = Math.round(c.radius * k); } return c; });
 }
 
 /* Editing helpers (pure: each returns a new deck or changes the one given, as noted). */
@@ -333,6 +428,8 @@ function pdCheckDecks(entries, decks){
     if (why) { problems.push({id: p.id, title: p.title, why}); continue; }
     const g = {id: p.id, title: p.title, pub: {...pdClean(x.pub), id: p.id}, draft: null};
     if (x.draft) { if (typeof x.draft === 'object' && !pdRecordProblem(x.draft.deck)) g.draft = {deck: {...pdClean(x.draft.deck), id: p.id}, saved: +x.draft.saved || 0}; else problems.push({id: p.id, title: p.title, why: 'damaged', draft: true}); }
+    // 1.46: earlier versions, only whole ones (the presentation is whole without them)
+    if (Array.isArray(x.vers)) g.vers = x.vers.slice(0, PD_LIMITS.versions).filter(v => !pdRecordProblem(v)).map(v => ({...pdClean(v), id: p.id}));
     good.push(g);
   }
   return {good, problems};

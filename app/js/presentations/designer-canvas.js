@@ -14,7 +14,7 @@ function pdFit(onlyIfAuto){
 function pdZoomTo(scale, px, py){ if (!PD.zoom) return; const B = pdStageBox(); PD.zoom = {...slZoomAt(PD.zoom, px ?? B.w / 2, py ?? B.h / 2, scale), auto: false}; pdApplyZoom(); }
 const pdZoomBy = (f, px, py) => PD.zoom && pdZoomTo(PD.zoom.scale * f, px, py);
 function pdApplyZoom(){ if (!PD || !PD.view || !PD.zoom) return; PD.view.setView(PD.zoom.scale, PD.zoom.ox, PD.zoom.oy); pdDrawOverlay(); pdRichPlace(); const z = $('#pdZv'); if (z) z.textContent = Math.round(PD.zoom.scale * 100) + '%'; }
-const pdPt = ev => { const r = pdStageBox().r; return {x: ev.clientX - r.left, y: ev.clientY - r.top}; };
+const pdPt = ev => { const {r, w} = pdStageBox(), z = w && r.width ? w / r.width : 1; return {x: (ev.clientX - r.left) * z, y: (ev.clientY - r.top) * z}; };   // z: larger text (1.45)
 const pdMovable = e => e && !e.locked && !e.master;
 function pdDrawOverlay(){
   const ov = $('#pdOv'); if (!ov || !PD) return; if (!PD.zoom) { ov.innerHTML = ''; return; }
@@ -29,6 +29,7 @@ function pdDrawOverlay(){
   if (sel.length === 1 && pdMovable(sel[0]) && !PD.rich) { const e = sel[0];
     h += `<div class="ldHand" style="${box(e.x, e.y, e.w, e.h)};transform:rotate(${e.rot || 0}deg)">${LD_HANDLES.map(k => `<span class="ldH h-${k}" data-h="${k}" title="Resize (Shift keeps the proportions)"></span>`).join('')}
       <span class="ldRot" data-h="rot" title="Rotate (Shift: 15° steps)"></span></div>`; }
+  if ((PD.over || []).length) for (const e of pdResolved().elements) if (PD.over.includes(e.id)) h += `<div class="pdOver" style="left:${z.ox + e.x * s}px;top:${z.oy + (e.y + e.h) * s}px" title="These words don't fit, even at their smallest size">⚠ Too many words</div>`;   // 1.44
   for (const g of PD.lines || []) h += g.axis === 'x' ? `<div class="ldGuide v" style="left:${z.ox + g.pos * s}px"></div>` : `<div class="ldGuide h" style="top:${z.oy + g.pos * s}px"></div>`;
   if (PD.marq) { const m = PD.marq; h += `<div class="ldMarq" style="left:${Math.min(m.x0, m.x1)}px;top:${Math.min(m.y0, m.y1)}px;width:${Math.abs(m.x1 - m.x0)}px;height:${Math.abs(m.y1 - m.y0)}px"></div>`; }
   ov.innerHTML = h;
@@ -42,7 +43,7 @@ function pdWireCanvas(){
     if (ev.ctrlKey) return pdZoomBy(ev.deltaY < 0 ? 1.1 : 1 / 1.1, p.x, p.y);
     PD.zoom.ox -= ev.shiftKey ? ev.deltaY : ev.deltaX; PD.zoom.oy -= ev.shiftKey ? 0 : ev.deltaY; PD.zoom.auto = false; pdApplyZoom(); }, {passive: false});
   st.ondblclick = ev => { if (PD.rich) return; const c = slToCanvas(pdPt(ev).x, pdPt(ev).y, PD.zoom), e = pdHitAt(c); if (!e || e.master) return;
-    PD.sel = [e.id]; pdPanels(); if (PD_TYPES[e.type].text && e.type !== 'countdown' && e.type !== 'clock') pdRichStart(e.id); else if (e.type === 'image' || e.type === 'video') pdPickMedia(e.type, e.id); };
+    PD.sel = [e.id]; pdPanels(); pdEditSel(e.id); };
   st.onpointerdown = ev => {
     if (!PD || !PD.zoom) return; if (PD.rich && ev.target.closest && ev.target.closest('.pdRich')) return;
     if (PD.rich) pdRichStop();

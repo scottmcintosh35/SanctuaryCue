@@ -45,7 +45,7 @@ async function buildScheduleFile(s){
   }
   for (const p of b.presentations) if (p.kind === 'visual' && !PD_PUB.get(p.id)) missing.push(`the designed presentation “${p.title}”`);
   const manifest = {format: 'sanctuarycue-schedule', version: 1, saved: new Date().toISOString(),
-    schedule: {name: s.name, items: s.items, ...(s.notes ? {notes: s.notes} : {})}, songs: b.songs, presentations: b.presentations,
+    schedule: {name: s.name, items: s.items, ...(s.start ? {start: s.start} : {}), ...(s.plan ? {plan: s.plan} : {}), ...(s.notes ? {notes: s.notes} : {}), ...(s.ltCues && s.ltCues.length ? {ltCues: s.ltCues} : {})}, songs: b.songs, presentations: b.presentations,
     decks: Object.fromEntries(b.presentations.filter(p => p.kind === 'visual' && PD_PUB.get(p.id)).map(p => [p.id, PD_PUB.get(p.id)])),   // 1.39: published versions only
     themes: b.themes, youtube: b.youtube,
     media: db.media.filter(m => b.media.has(m.id)), audio: db.audio.filter(a => b.audio.has(a.id)), blobs};
@@ -57,7 +57,7 @@ async function saveScheduleFile(){
   const {zip, missing, name} = await buildScheduleFile(s), mb = (zip.length / 1048576).toFixed(zip.length > 1048576 ? 0 : 1);
   if (host && host.saveFile) { const where = await host.saveFile(name, zip, 'schedule'); if (!where) return;
     toast(`Saved ${where.replace(/^.*[\\/]/, '')} (${mb} MB)`); }
-  else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([zip], {type: 'application/octet-stream'})); a.download = name; a.click(); }
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([zip], {type: 'application/octet-stream'})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   if (missing.length) modal('Saved, but some media was missing', `<p>These files weren’t found on this computer, so they aren’t in the schedule file:</p><ul>${missing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
 }
 const asBlob = f => f instanceof Blob ? f : new Blob([f.bytes]);
@@ -93,7 +93,7 @@ async function openScheduleFile(f){
   try { await idb.putAll(plan.put); if (jobs.size) await pdPublishAll([...jobs.values()]); }
   catch (e) { await idb.delAll(ids).catch(() => {}); throw e; }
   // written: now the library, at one go
-  db.media.push(...media); db.audio.push(...audio);
+  db.media.push(...media); db.audio.push(...audio); mlClean(db);   // (one that was in the recycle bin leaves it)
   for (const x of m.youtube || []) if (!db.youtube.some(y => y.id === x.id)) db.youtube.push(x);
   for (const x of m.themes || []) if (!db.themes.some(t => t.id === x.id)) db.themes.push(x);
   const norm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim(), n = {added: 0, updated: 0, same: 0}, songMap = {}, presMap = {};
@@ -115,9 +115,12 @@ async function openScheduleFile(f){
     presMap[x.id] = ex.id;
     if (ex.id === x.id && JSON.stringify(ex) !== JSON.stringify(x)) { Object.assign(ex, x); n.updated++; } else n.same++;
   }
-  const items = m.schedule.items.map(it => ({...structuredClone(it), id: uid(),
+  const itemMap = new Map(), newId = old => { const id = uid(); itemMap.set(old, id); return id; };
+  const items = m.schedule.items.map(it => ({...structuredClone(it), id: newId(it.id),
     ...(it.songId ? {songId: songMap[it.songId] || it.songId} : {}), ...(it.presId ? {presId: presMap[it.presId] || it.presId} : {})}));
   const target = addSchedule(m.schedule.name || 'Schedule', items, m.schedule.notes);
+  for (const k of ['plan', 'start']) if (m.schedule[k] !== undefined) target[k] = m.schedule[k]; planCleanService(target);   // 1.43: the plan and start time
+  { const cues = ltCuesClean(m.schedule.ltCues).map(c => ({...c, id: uid(), itemId: itemMap.get(c.itemId) || ''})).filter(c => c.on === 'clock' || c.itemId); if (cues.length) target.ltCues = cues; else delete target.ltCues; }   // 1.41: timed lower thirds
   save(); renderAll(); broadcast();
   modal('Schedule opened', `<p><b>${esc(target.name)}</b> — ${items.length} item${items.length === 1 ? '' : 's'}, now the current schedule.</p>
     <p class="muted">Library: ${n.added} added${n.updated ? `, ${n.updated} updated to the version in the file` : ''}${n.same ? `, ${n.same} already here` : ''}.</p>${notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`);

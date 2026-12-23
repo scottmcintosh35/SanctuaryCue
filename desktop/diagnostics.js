@@ -55,7 +55,8 @@ function register() {
   ipc.handle('diag-info', 'main', async () => {
     const wins = new Map(BrowserWindow.getAllWindows().map(w => { try { return [w.webContents.getOSProcessId(), w.getTitle().replace(/^SanctuaryCue — /, '')]; } catch { return [0, '']; } }));
     const procs = app.getAppMetrics().map(p => ({ name: p.type === 'Browser' ? 'Main process' : p.type === 'GPU' ? 'Graphics (GPU process)' : p.type === 'Tab' ? (wins.get(p.pid) || 'Window') : (p.name || p.type),
-      cpu: p.cpu.percentCPUUsage || 0, mem: (p.memory.workingSetSize || 0) * 1024 }));
+      cpu: (p.cpu.percentCPUUsage || 0) * os.cpus().length,   // Electron gives the share of the whole computer; here: of one core
+      mem: (p.memory.workingSetSize || 0) * 1024 }));
     const ffs = netcams.running(), recFolder = recording.recFolder();
     let recFree = 0; try { const st = await fs.promises.statfs(fs.existsSync(recFolder) ? recFolder : app.getPath('videos')); recFree = st.bavail * st.bsize; } catch {}
     const kids = children.list(), kidMem = await childMemory();
@@ -70,7 +71,8 @@ function register() {
       procs: [...procs, ...(ffs ? [{ name: `FFmpeg for network cameras (${ffs})`, cpu: 0, mem: 0, note: 'running (its own programs: see Task Manager for their use)' }] : [])].filter(p => p.cpu >= 0.05 || p.mem > 30e6 || p.note),
       netcams: netcams.summary(), rec: recording.recState(), recFolder, recFree, ffmpeg: !!findFfmpeg(), remote: remote.status() };
   });
-  ipc.on('log', 'main', (_e, level, msg) => { if (['info', 'warn', 'error'].includes(level) && typeof msg === 'string') log(level, msg.slice(0, 2000)); });
+  const FROM = { rehearsal: 'rehearsal: ', stream: 'livestream window: ' };   // the livestream window mixes the sound (1.42)
+  ipc.on('log', ['main', 'rehearsal', 'stream'], (e, level, msg) => { if (['info', 'warn', 'error'].includes(level) && typeof msg === 'string') log(level, (FROM[ctx.senderRole(e)] || '') + msg.slice(0, 2000)); });
   ipc.handle('log-open', 'main', () => { log('info', 'log folder opened'); shell.showItemInFolder(logFile()); });
   ipc.handle('log-save', 'main', async () => {
     const day = new Date().toISOString().slice(0, 10);

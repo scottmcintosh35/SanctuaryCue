@@ -67,6 +67,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Schedules by date:** each service has a date; the list sorts them into Upcoming and Past, and **📅** shows a calendar and the archive of past services.
 - **Templates and last week:** start a new schedule from a template of your usual order of service, or from a copy of last week's, then change only what's different.
 - **Find anything (Ctrl+K):** one box for songs (titles, hymn numbers, authors and lyrics), Bible verses, pictures, videos, audio, schedules and help. Enter opens a result; Ctrl+Enter adds it to the schedule.
+- **📋 Plan a service:** times, team, notes and a to-do list; a calendar with regular services made ahead; run sheets and overviews to print or save as PDF. **🎭 Rehearse** goes through all of it in a window that reaches neither the screens nor the livestream. [How it works](docs/SERVICE_PLANNING_REHEARSAL.md).
 - **✓ Pre-service check:** one click lists anything missing before you go live: songs, pictures, videos, audio, backgrounds, PowerPoint slides, a disconnected projector, fonts that aren't installed, YouTube videos that won't play, sound outputs and backups. It also runs by itself when the screens open.
 - **Crash recovery:** if Windows or the app closes unexpectedly, SanctuaryCue offers to put back exactly what was on the screens.
 - **Arrange the window your way:** resize the Schedule and its pictures, make the slides bigger or smaller, and drag the right-hand boxes into any order or hide the ones you don't use.
@@ -80,7 +81,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Alternate output with its own content:** the lobby or overflow screen can copy the Output or run its own item (an announcements loop, a countdown) by itself while the Output shows something else.
 - **Foldback 2:** a second confidence monitor with its own display, layout and options.
 - **Display Manager:** name your displays ("Main projector", "Lobby TV") and keep the names when Windows renumbers them; add outputs from ten ready-made ones (choir and pastor monitors, confidence monitor, livestream, nursery, overflow room, fellowship hall, lobby announcements…), each with its own theme, aspect ratio or resolution, layers, camera and content; show one output on several displays with **groups**. Identical monitors are confirmed with *Identify*, never guessed: a confidence or livestream output is never put on the wrong display. Each output runs in its own process, so a stuck one restarts by itself without touching the console.
-- **✦ Presentation Designer (1.39):** design slides yourself (text with rich formatting, Scripture, pictures, videos, shapes, QR codes, the logo, a clock or countdown) on masters with placeholders, from 20 original templates or your own; drafts that reach the screens only when published, transitions and timing for each slide, private speaker notes for the confidence screens, and export to a `.sancuepres` file, PDF or pictures.
+- **✦ Presentation Designer:** design slides yourself (text with rich formatting, Scripture, pictures, videos, shapes, QR codes, the logo, a clock or countdown) on masters with placeholders, from 23 original templates or your own; elements that fade, slide or zoom in and out in turn, tables and charts you paste from a spreadsheet, picture cropping and adjustments, 30 shapes and your own reusable elements; drafts that reach the screens only when published, transitions and timing for each slide, private speaker notes for the confidence screens, and export to a `.sancuepres` file, PDF or pictures.
 - **▦ Screen layouts (Layout Designer, 1.38):** place the words, Scripture and its reference, pictures, videos, live cameras, the logo, a countdown, the clock, a lower third, shapes, announcements, a ticker, the current and next slide, sermon notes, stage messages, chords and QR codes anywhere on a screen, per output. A canvas at the output's exact shape (1080p, 4K, portrait, ultra-wide) with snapping, smart guides, align and distribute, groups, layers, rotation and undo; 16 original templates (worship, Scripture, livestream lower third, pastor, choir and band monitors, lobby, nursery, countdown, camera layouts, vertical and ultra-wide). Changes are a **draft** until **✓ Apply to Live**, so a layout can be edited during the service. Each output (the four screens and the church's own) keeps drawing itself or shows a layout; sermon notes and stage messages stay on the confidence monitors that may show them. Layouts are in backups and can be exported and imported as `.sclayout` files. See the [user guide](docs/USER-GUIDE.md#-screen-layouts-layout-designer-138).
 - **Foldback layout designer:** drag and resize the current and next slide, clock, timer, stage message, sermon notes, audience view and key & tempo, with ready-made Preacher, Band and Audience layouts.
 - **Foldback layouts:** current + next, current only, what the audience sees + next, or your own. Optional clock, timer, section names, **chords**, **key & tempo**, **sermon notes** and stage messages.
@@ -112,7 +113,7 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Countdown** to a time of day or for a number of minutes. At zero it can hold, show a message, or go to the next item.
 - **Pictures and videos** as backgrounds or full-screen slides. 12 free backgrounds and 6 seamless 1080p video loops are included.
 - **Video controls** under the Live preview: pause, restart, jump to any point, sound on/off and volume. Video sound plays only from the projector screen, never twice.
-- **Tags** on pictures and videos (Christmas, Easter, countdown…) to filter the Media library.
+- **Media library:** folders, collections, tags, favourites, search and changes to many files at once; a **recycle bin**; what uses each file; duplicates and unused files; one file to take media to another computer; seasonal background packs. See [Managing your media](docs/MEDIA_LIBRARY.md).
 - **Replace a missing file** once and every schedule, theme and song that used it is fixed; ✓ Check offers it too.
 - **YouTube** videos play full screen with sound (needs internet), with start and stop times.
 - **Audio** playback with fade out and loop, for walk-in music.
@@ -137,7 +138,9 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - **Big libraries:** stays quick with thousands of songs. The song list shows 200 at a time and loads more as you scroll, and search finds any song by number, title, author or lyrics.
 - **☀ Sunday check:** one button opens the screens, shows a test slide (then puts back what was showing), plays a test sound, checks the schedule, the library and backup, and the remote, step by step.
 - **🩺 Diagnostics:** the computer, screens, cameras, sound, recording, library and remote, measured live, with warning levels you can set. See [Diagnostics](docs/DIAGNOSTICS.md) and [Troubleshooting](docs/TROUBLESHOOTING.md).
-- **Volunteer mode:** a simpler screen with only the controls for running the service, and an optional PIN to leave it.
+- **Volunteer mode:** a simple screen with large buttons, what is live and what comes next, your own quick buttons, an emergency panel, permissions, and an optional PIN to leave it. **🎓 Practise** teaches it with a coach, away from the screens. See [Volunteers](docs/VOLUNTEER_TRAINING.md).
+- **Set up step by step:** eight guides that look at your computer and say what is done.
+- **Accessibility:** everything works from the keyboard, names for screen readers, larger text, high contrast, less movement.
 - **Lower thirds:** a name and title, or a Bible reference, in a band at the bottom of the screen over whatever is showing; saved for next week, styled, and on the livestream too.
 - **Media playlists:** pictures and videos that play by themselves, chosen one by one or everything with a tag, for pre-service loops and lobby screens.
 - **Service timing:** a start time and planned length for each item; during the service the Live panel and foldback show the time left and whether you're ahead or behind.
@@ -149,6 +152,20 @@ A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in 
 - Built-in **Help** (press `?`) with searchable topics, keyboard shortcuts, and a short tour for new volunteers.
 
 A longer walk-through of every feature is in the **[User guide](docs/USER-GUIDE.md)**. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+Guides, to read here or to print:
+
+| Guide | Print |
+| --- | --- |
+| [OBS livestream setup](docs/OBS_LIVESTREAM_SETUP.md) | [PDF](docs/pdf/OBS_LIVESTREAM_SETUP.pdf) |
+| [Behringer X32 and SSL 2](docs/AUDIO_SETUP_X32_SSL2.md) | [PDF](docs/pdf/AUDIO_SETUP_X32_SSL2.pdf) |
+| [Professional audio management](docs/AUDIO_MANAGEMENT.md) | [PDF](docs/pdf/AUDIO_MANAGEMENT.pdf) |
+| [Service planning and rehearsal](docs/SERVICE_PLANNING_REHEARSAL.md) | [PDF](docs/pdf/SERVICE_PLANNING_REHEARSAL.pdf) |
+| [Animations, tables and charts](docs/PRESENTATION_ANIMATIONS.md) | [PDF](docs/pdf/PRESENTATION_ANIMATIONS.pdf) |
+| [Volunteers and training](docs/VOLUNTEER_TRAINING.md) | [PDF](docs/pdf/VOLUNTEER_TRAINING.pdf) |
+| [Media library](docs/MEDIA_LIBRARY.md) | [PDF](docs/pdf/MEDIA_LIBRARY.pdf) |
+
+Something wrong? [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ---
 
@@ -184,6 +201,7 @@ npm install
 npm start          # run SanctuaryCue
 npm run lint       # check the code with ESLint
 npm test           # unit, QR and end-to-end tests (the last starts the app: close SanctuaryCue first)
+npm run guides     # the printable guides, docs/pdf
 npm run test:unit  # unit tests only (no app);  also test:qr, test:e2e, test:security, test:release
 npm run test:e2e -- "remote|privacy"   # only the end-to-end tests whose names contain one of these
 npm run dist       # build the installer and portable exe into dist/

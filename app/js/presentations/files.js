@@ -94,7 +94,7 @@ async function pdImportFile(f, notes = []){
   deck.title = db.presentations.some(p => p.title === title) ? `${title} (opened ${new Date().toLocaleDateString()})` : title;
   // all of it checked: now it is written, and taken away again if the presentation can't be
   const ids = plan.put.map(x => x.id), added = new Set(items.map(x => x.id)); mediaTrash(ids);   // (stopped half way: the next start removes what nothing uses)
-  let p; try { await idb.putAll(plan.put); db.media.push(...items); p = await pdCreate(deck, {tags: pdTags(Array.isArray(m.tags) ? m.tags : [])}); }
+  let p; try { await idb.putAll(plan.put); db.media.push(...items); mlClean(db); p = await pdCreate(deck, {tags: pdTags(Array.isArray(m.tags) ? m.tags : [])}); }
   catch (e) { db.media = db.media.filter(x => !added.has(x.id)); saveNoUndo(); await idb.delAll(ids).catch(() => {}); throw e; }
   notes.push(...planNotes(plan, list)); if (gone) notes.push(`“${title}”: ${gone} picture${gone === 1 ? ' or video is' : 's or videos are'} not in the file and not here`);
   save(); renderAll();
@@ -133,7 +133,7 @@ async function pdExportPages(deck, slideIds){
         const n = box.querySelectorAll('img,video').length; same = n === last ? same + 1 : 0; last = n; }
       await Promise.all([...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
       await Promise.all([...box.querySelectorAll('video')].map(vd => vd.readyState >= 2 ? 0 : new Promise(r => { vd.addEventListener('loadeddata', r, {once: true}); setTimeout(r, 5000); })));
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await new Promise(r => whenDrawn(() => whenDrawn(r)));
       const copy = v.el.cloneNode(true);
       for (const img of copy.querySelectorAll('img')) { const id = byUrl.get(img.getAttribute('src')); if (!id) { img.remove(); continue; }
         if (!files.has(id)) { const b = await idb.get(id); if (b) files.set(id, {name: 'm-' + id + ext(b.type), data: new Uint8Array(await b.arrayBuffer())}); }

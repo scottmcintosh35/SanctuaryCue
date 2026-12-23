@@ -1,7 +1,7 @@
 {
   "name": "sanctuarycue",
   "productName": "SanctuaryCue",
-  "version": "1.40.0",
+  "version": "1.46.0",
   "description": "Worship presentation software: lyrics, scripture, media, stage display and timers",
   "main": "main.js",
   "license": "MIT",
@@ -12,8 +12,9 @@
     "test:unit": "node scripts/test-unit.mjs",
     "test:qr": "node tests/qr.mjs app/js/studio/qr.js",
     "test:e2e": "node tests/e2e.mjs",
-    "test:security": "node scripts/test-unit.mjs auth http-util payload ipc-path control-api && node tests/e2e.mjs \"remote server|remote credentials|credentials: no PIN|IPC:|privacy lock|OBS Browser Source\"",
+    "test:security": "node scripts/test-unit.mjs auth http-util payload ipc-path control-api && node tests/e2e.mjs \"remote server|remote credentials|credentials: no PIN|IPC:|privacy lock|OBS Browser Source|rehearsal 1.43|practice 1.45|volunteer 1.45: what|security 1.46|livestream graphics 1.41: own|full-service OBS page|OBS 1.41: the setup|a collection goes to another\"",
     "test:release": "node scripts/test-unit.mjs verify-release",
+    "guides": "electron scripts/guides-pdf.js",
     "test:stress": "node tests/stress.mjs",
     "test:endurance": "node tests/stress.mjs --minutes 480 --outputs 6",
     "test": "npm run test:unit && npm run test:qr && npm run test:e2e"
@@ -28,6 +29,7 @@
       "main.js",
       "desktop/**/*",
       "preload.js",
+      "preload-rehearsal.js",
       "easyworship.js",
       "app/**/*"
     ],
@@ -53,6 +55,11 @@
         "ext": "sancuepres",
         "name": "SanctuaryCue presentation",
         "description": "SanctuaryCue presentation"
+      },
+      {
+        "ext": "sancuemedia",
+        "name": "SanctuaryCue media",
+        "description": "SanctuaryCue media"
       }
     ],
     "publish": [

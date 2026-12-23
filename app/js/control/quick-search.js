@@ -38,6 +38,7 @@ function quickSearch(raw){
   return top.sort((a, b) => (best[b.g] - best[a.g]) || order.indexOf(a.g) - order.indexOf(b.g) || b.score - a.score);
 }
 function openQuickSearch(){
+  if (volNo('setup')) return;
   let el = $('#qs');
   if (!el) { el = document.createElement('div'); el.id = 'qs';
     el.innerHTML = `<div class="box card"><input id="qsIn" placeholder="Find a song, hymn number, Bible verse, picture, video, schedule or help topic…" autocomplete="off" spellcheck="false"><div class="res" id="qsRes"></div>

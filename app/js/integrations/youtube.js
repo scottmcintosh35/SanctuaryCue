@@ -102,7 +102,7 @@ function renderSlides(){
   const head = $('#centerHead'), grid = $('#slides'); const it = findItem(ui.selItemId);
   if (it && it.type === 'audio') return renderAudioItem(it, head, grid);
   if (it && it.type === 'youtube') return renderYtItem(it, head, grid);
-  if (!it) { head.innerHTML = '<h2 class="muted">Nothing selected</h2>'; grid.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick something from the schedule' + (volOn() ? '' : ' or the library below it') + '.<br><br>New here? Click <b>❓ Help</b> at the top for a quick tour.<br><br>Keys: → / Space next · ← previous · Enter take cued slide · Esc clear all · F2 text · F3 background · F4 logo · F6 brand · B black · T timer<br><br>＋ Countdown (above the schedule) adds a clock before the service · Media → ▶ YouTube plays YouTube videos</div>'; return; }
+  if (!it) { head.innerHTML = '<h2 class="muted">Nothing selected</h2>'; grid.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick something from the schedule' + (volOn() ? '' : ' or the library below it') + '.<br><br>' + (volOn() ? '' : 'New here? <button class="acc" id="emGuide">🧭 Set up step by step</button> <button id="emTrain">🎓 Practise a service</button><br><br>') + 'Click <b>❓ Help</b> at the top for a quick tour.<br><br>Keys: → / Space next · ← previous · Enter take cued slide · Esc clear all · F2 text · F3 background · F4 logo · F6 brand · B black · T timer<br><br>＋ Countdown (above the schedule) adds a clock before the service · Media → ▶ YouTube plays YouTube videos</div>'; if ($('#emGuide')) { $('#emGuide').onclick = openGuides; $('#emTrain').onclick = () => openTraining(); } return; }
   const slides = slidesFor(it), th = itemTheme(it), isPreview = ui.preview && it === ui.preview, tbg = themeBg(it);
   const s = it.type === 'song' ? song(it.songId) : null;
   head.innerHTML = `<h2 ${isPreview ? 'draggable="true" data-newtype="preview" title="Drag onto the schedule"' : ''}>${esc(itemTitle(it))} <span class="muted">${it.type}${isPreview ? ' · preview, not in schedule' : ''}</span></h2>
@@ -146,6 +146,7 @@ function renderSlides(){
   if ($('#itLoop')) { $('#itLoop').checked = it.loop !== false; $('#itLoop').onchange = e => { it.loop = e.target.checked; save(); }; $('#itAudio').checked = !!it.audio; $('#itAudio').onchange = e => { it.audio = e.target.checked; save(); }; }
   const pr = it.type === 'presentation' ? pres(it.presId) : null;
   if ($('#itAlt')) $('#itAlt').onclick = () => live.altOwn && live.altOwn.itemId === it.id ? altMirror() : altShow(it.id, 0);
+  if (volOn() && !isPreview && !REHEARSAL && volMay('words') && volWordsFor(it)) { head.insertAdjacentHTML('beforeend', '<button id="itWords" class="vkeep">✎ Correct the words</button>'); $('#itWords').onclick = () => volWords(it); }
   if ($('#itEdit')) $('#itEdit').onclick = () => s ? editSong(s.id) : pr && pr.kind === 'visual' ? openPresDesigner(pr.id) : pr ? editPres(pr.id) : editText(it);
   if (live.pdStale && live.pdStale.itemId === it.id) head.insertAdjacentHTML('beforeend', '<div class="pdStale" role="status">The slide on the screens was deleted in the designer and stays up until you move on. Next goes to the slide after it.</div>');
   const fontCss = `font-family:${esc(th.font)};color:${th.color};font-weight:${th.bold?700:400};text-transform:${th.upper?'uppercase':'none'};text-align:${th.align};background:${tbg && tbg.kind === 'color' ? esc(tbg.color) : '#000'}`;
@@ -169,11 +170,10 @@ function renderSlides(){
     el.ondblclick = () => goLive(it.id, +el.dataset.i);
   });
   const ibg = takesBg(it) && it.bgMediaId && mediaItem(it.bgMediaId);
-  if (ibg) opMediaURL(ibg.id).then(u => { if (!u) return; grid.querySelectorAll('.vis:not([data-media])').forEach(v => {
-    if (ibg.type === 'video') { v.style.position = 'relative'; v.insertAdjacentHTML('afterbegin', `<video src="${u}#t=1" muted preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0"></video>`);
-      v.style.isolation = 'isolate'; [...v.childNodes].filter(n => n.nodeType === 3).forEach(n => { const sp = document.createElement('span'); sp.style.cssText = 'position:relative;z-index:1'; sp.textContent = n.textContent; n.replaceWith(sp); }); }
-    else { v.style.backgroundImage = `url("${u}")`; v.style.backgroundSize = 'cover'; v.style.backgroundPosition = 'center'; } }); });
-  grid.querySelectorAll('[data-media]').forEach(async el => { const m = slides[+el.closest('.slide').dataset.i]?.media; if (!m) return; const u = await opMediaURL(m.id); if (!u) return; el.style.backgroundSize = m.fit === 'contain' ? 'contain' : 'cover'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat';
-    if (m.type === 'video') el.innerHTML = `<video src="${u}#t=1" muted preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`; else el.style.backgroundImage = `url("${u}")`; });
+  // A video shows its small picture here (1.46): a player for each slide of a song filled the graphics memory of small
+  // computers. It moves in the previews and on the screens.
+  const bgPic = m => m.type === 'video' ? mediaPic(m.id) : opMediaURL(m.id), put = (v, u, fit) => { v.style.backgroundImage = `url("${u}")`; v.style.backgroundSize = fit; v.style.backgroundPosition = 'center'; v.style.backgroundRepeat = 'no-repeat'; };
+  if (ibg) bgPic(ibg).then(u => { if (u) grid.querySelectorAll('.vis:not([data-media])').forEach(v => put(v, u, 'cover')); });
+  grid.querySelectorAll('[data-media]').forEach(async el => { const m = slides[+el.closest('.slide').dataset.i]?.media, u = m && await bgPic(m); if (u) put(el, u, m.fit === 'contain' ? 'contain' : 'cover'); });
 }
 

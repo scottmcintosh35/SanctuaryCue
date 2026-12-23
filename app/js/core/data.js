@@ -25,7 +25,7 @@ const idb = {
     t.oncomplete = () => res(r && r.result); t.onerror = fail; t.onabort = fail; }); },
   // every put is remembered for the next backup (1.36): a picture, drawing, audio file or Bible stored again under the
   // same id (edited, replaced) is sent again even though the backup folder already has a file of that name
-  put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store).then(r => { bkMarkChanged(store === 'bibles' ? `bibles/${k}.json` : `media/${k}`); return r; }); },
+  put(k, v, store){ return this.tx('readwrite', s => s.put(v, k), store).then(r => { bkMarkChanged(store === 'bibles' ? `bibles/${k}.json` : `media/${k}`); if (store !== 'bibles' && typeof miForget === 'function') miForget(k); return r; }); },
   get(k, store){ return this.tx('readonly', s => s.get(k), store); },
   del(k, store){ return this.tx('readwrite', s => s.delete(k), store); },
   // several files, all or none (1.39.2: importing a file); [{id, blob}]
@@ -126,6 +126,15 @@ function migrate(d){
     if (!d.cameras.length) { const p = d.settings.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('cam')) p.hidden.push('cam'); } }
   d.settings.screens = {output: {...sc0.output, ...sc.output}, alt: {...sc0.alt, ...sc.alt}, foldback: {...sc0.foldback, ...sc.foldback}, foldback2: {...sc0.foldback2, ...sc.foldback2}};
   if (!hadV2) { for (const t of DEFAULT_THEMES) if (t.bg && !d.themes.some(x => x.id === t.id)) d.themes.push(structuredClone(t)); d.settings.themesV2 = true; }
+  mlClean(d);   // 1.46: folders, collections, the recycle bin
+  d.people = peopleClean(d.people); d.recur = recurClean(d.recur); for (const s of [...d.services, ...d.svcTemplates]) planCleanService(s);   // 1.43: planning
+  // 1.41: the livestream's graphics, speakers, timed lower thirds, output presets, and the OBS rules, checked
+  { const st = d.settings; { const v = volClean(st.vol, {old: !!(st.volOn || st.volStart || st.volPin)}); if (v) st.vol = v; else delete st.vol; }   // 1.45: the volunteer screen
+    if (st.mix !== undefined) st.mix = mixClean(st.mix); d.mixPresets = mixCleanPresets(d.mixPresets);   // 1.42: the sound mixer
+    st.sg = sgClean(st.sg); d.sgSpeakers = sgCleanSpeakers(d.sgSpeakers); d.sgPresets = sgCleanPresets(d.sgPresets); d.pdParts = pdCleanParts(d.pdParts);
+    if (st.obs !== undefined) { const o = obsClean(st.obs); if (o) st.obs = o; else delete st.obs; }
+    for (const s of d.services) if (s && s.ltCues !== undefined) { s.ltCues = ltCuesClean(s.ltCues); if (!s.ltCues.length) delete s.ltCues; }
+    if (!st.sgBoxV1) { st.sgBoxV1 = true; if (!(st.obs && st.obs.on) && !st.streamFull) { const p = st.panels ||= {}; p.hidden ||= []; if (!p.hidden.includes('strm')) p.hidden.push('strm'); } } }   // the Livestream box starts hidden for churches that don't stream
   d.outputs = outNormalize(d.outputs);   // 1.37: the four screens as built-in outputs, and the church's own outputs, checked
   // 1.38: the church's screen layouts, checked (an unusable one is dropped, not guessed at); a built-in screen's layout
   // is its layoutId ('' = drawn as before)
@@ -137,10 +146,21 @@ function migrate(d){
   return d;
 }
 let db, DB_DAMAGED = '';
+/* What changes all through a service (the sound mixer's levels, the livestream's branding and reference, which songs were
+   shown today) is stored on its own in a big library (1.46): writing several megabytes each time held up cameras and slides.
+   They belong to one stored library, known by its mark; storing the library again takes them in and clears them. */
+const ASIDE_KEY = 'sanctuary-db-aside', ASIDE = {mix: d => d.settings, sg: d => d.settings, songUse: d => d, ccliLog: d => d}; let asideNow = {}, storedMark = '';
+function libMark(j){ let h = 2166136261; for (let i = 0, step = Math.max(1, Math.floor(j.length / 65536)); i < j.length; i += step) h = Math.imul(h ^ j.charCodeAt(i), 16777619); return j.length + ':' + (h >>> 0); }
+function asideRead(d, raw){
+  if (!d || !d.settings) return d; storedMark = libMark(raw);
+  try { const a = JSON.parse(localStorage.getItem(ASIDE_KEY) || 'null'); if (a && a.of === storedMark && a.set && typeof a.set === 'object') for (const k in ASIDE) if (Object.hasOwn(a.set, k)) asideNow[k] = ASIDE[k](d)[k] = a.set[k]; } catch {}
+  return d; }
+function asideWrite(ks){ if (!storedMark || SAVE_ERROR) return false; for (const k of ks) asideNow[k] = ASIDE[k](db)[k];
+  try { localStorage.setItem(ASIDE_KEY, JSON.stringify({of: storedMark, set: asideNow})); return true; } catch { return false; } }
 // A stored library that can't be read is kept, as it was, under its own name before the app starts with a fresh one,
 // so nothing is lost by the next save (Settings tells the person, and the diagnostic log has the reason).
 { const raw = localStorage.getItem('sanctuary-db');
-  try { db = migrate(JSON.parse(raw) || freshDB()); }
+  try { db = migrate(asideRead(JSON.parse(raw), raw) || freshDB()); }
   catch (err) { db = migrate(freshDB()); if (raw) { DB_DAMAGED = String(err && err.message || err);
     try { localStorage.setItem('sanctuary-db-damaged-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-'), raw); } catch {} } } }
 setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
@@ -149,6 +169,7 @@ setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
 // that), and undoing a restore brings their decks back too (1.39.2; presentations/store.js pdReplaceLibrary, undoRedo).
 const UNDO = {past: [], future: [], cur: null, t: 0, max: 40, busy: false};
 function saveNoUndo(){ const a = UNDO.applying; UNDO.applying = true; try { save(); } finally { UNDO.applying = a; } }
+function savePart(...ks){ save.only = ks; try { save(); } finally { save.only = null; } }   // these parts (ASIDE) are all that changed
 function save(){ const j = JSON.stringify(db);
   // a big library keeps fewer undo steps, so they don't fill the memory (at least 10 steps, up to 40)
   const keep = Math.max(10, Math.min(UNDO.max, Math.floor(60e6 / Math.max(1, j.length))));
@@ -160,12 +181,13 @@ function save(){ const j = JSON.stringify(db);
 /* Several saves in quick succession (typing, dragging) write to disk once. Anything waiting is written straight away when the window closes. */
 let SAVE_PENDING = null, SAVE_ERROR = '';
 function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; storeLibrary(j); return; }
+  if (save.only && SAVE_PENDING === null && asideWrite(save.only)) return;
   SAVE_PENDING = j; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
 function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; storeLibrary(j); }
 // The one place the library is written. If it can't be (storage full), the stored library stays as it was (the
 // browser writes all of it or none), the operator is told once, and it is tried again in 30 s and at every change.
 function storeLibrary(j){
-  try { localStorage.setItem('sanctuary-db', j);
+  try { localStorage.setItem('sanctuary-db', j); storedMark = libMark(j); if (Object.keys(asideNow).length) { asideNow = {}; localStorage.removeItem(ASIDE_KEY); }
     if (SAVE_ERROR) { SAVE_ERROR = ''; host?.log?.('info', 'library saved again'); if (VIEW === 'control') toast('Your library is being saved again'); }
     return true; }
   catch (e) { const first = !SAVE_ERROR;
@@ -221,7 +243,7 @@ function itemTitle(it){
   if (!it) return '';
   if (it.type === 'song') { const s = song(it.songId); if (!s) return '(missing song)'; const a = (s.arrangements||[]).find(a => a.id === it.arrangementId); return s.title + (a ? ` (${a.name})` : ''); }
   if (it.type === 'presentation') return pres(it.presId)?.title || '(missing presentation)';
-  if (it.type === 'media') return mediaItem(it.mediaId)?.name || '(missing media)';
+  if (it.type === 'media') return mediaItem(it.mediaId)?.name || (db.mediaBin.some(b => b.id === it.mediaId) ? `${db.mediaBin.find(b => b.id === it.mediaId).item.name} (in the recycle bin)` : '(missing media)');
   if (it.type === 'audio') return audioItem(it.audioId)?.name || '(missing audio)';
   if (it.type === 'youtube') return ytItem(it.ytId)?.title || '(missing video)';
   if (it.type === 'countdown') return it.mode === 'time' ? 'Countdown to ' + clock12(it.time) : fmtTime((+it.mins || 0) * 60000) + ' countdown';

@@ -12,6 +12,11 @@
 .pdel .layph{opacity:.45;font-style:italic}
 .pdel.layhid{opacity:.35!important;outline:2px dashed #e0b84d}
 .pd-shape .pdin,.pd-decor .pdin{overflow:visible}
+/* 1.44: tables and charts */
+.pdtable{display:grid;width:100%;height:100%;grid-auto-rows:minmax(min-content,1fr);box-sizing:border-box}
+.pdcell{padding:calc(var(--pad)*.5) var(--pad);display:block;align-content:center;min-width:0;overflow-wrap:break-word;white-space:pre-wrap;box-sizing:border-box}
+.pdcell.hd,.pdcell.hc{font-weight:700}
+.pd-chart svg{display:block;overflow:visible}
 .stage .layer.txt>.pdlayer{position:absolute;inset:0}
 
 /* the Presentation Designer (the Layout Designer's look: layouts.css) */
@@ -75,3 +80,15 @@ body:has(#pdes.open) #toast{z-index:80}
 /* the control strip: a live slide deleted in the designer (1.39) */
 .pdStale{margin:6px 0 0;padding:6px 10px;border-radius:6px;background:#5a3b0a;color:#ffe3a8;font-size:12px}
 #pdState.onair{color:#ff8a80;font-weight:600}
+/* 1.44: the designer's tools */
+.pdOver{position:absolute;transform:translateY(4px);background:#7a4b00;color:#ffe3a8;font-size:12px;padding:2px 8px;border-radius:6px;pointer-events:none;white-space:nowrap}
+.pdAnR{display:flex;align-items:center;gap:3px;margin:2px 0}.pdAnR.with{margin-left:14px}.pdAnN{width:16px;text-align:center;color:var(--dim);font-size:12px}
+.pdAnE{text-align:left;padding:3px 6px;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pdAnE small{display:block;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.pdAdj{margin:4px 0;font-size:12px}.pdAdj summary{cursor:pointer;color:var(--dim)}.pdAdj input[type=range]{width:100%}
+.pdCropW{display:flex;justify-content:center;background:#0b0d11;padding:10px;border-radius:6px;overflow:hidden}
+.pdCrop{position:relative;width:100%;touch-action:none;overflow:hidden}.pdCrop>img,.pdCrop>video{display:block;width:100%;height:100%;user-select:none;pointer-events:none}
+.pdCropR{position:absolute;box-shadow:0 0 0 4000px rgba(0,0,0,.6);outline:2px solid #4fa3ff;cursor:move}.pdCropR .ldH{pointer-events:auto}
+.pdSheet{overflow:auto;max-height:56vh}.pdSheet table{border-collapse:collapse}.pdSheet td{padding:1px}.pdSheet input{width:150px;min-width:90px;border-radius:2px}.pdSheet input.hd{font-weight:700;background:#222a36}.pdSheet th{font-weight:400}
+.pdShG{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}.pdShG button{height:62px;padding:8px}.pdShG svg{width:100%;height:100%;display:block}
+.pdParts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.pdPart{position:relative}.pdPart>button:first-child{width:100%;display:flex;flex-direction:column;gap:4px;padding:6px;text-align:left}.pdPart>.ldIco{position:absolute;right:4px;top:4px;background:var(--panel)}
+.pdPartTh{position:relative;display:block;width:100%;height:84px;background:#20242c;border-radius:4px;overflow:hidden}

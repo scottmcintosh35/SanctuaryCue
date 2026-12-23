@@ -30,7 +30,7 @@ async function runBackupNow(manual){
     // the library is taken at the same moment as its decks: what is made while the media are read is in the next backup
     const {decks, problems} = await pdBackupPayload(), lib = JSON.stringify(db);
     // 1.39.2: PowerPoint slides' pictures too, and any picture or video only a deck or its draft uses
-    const blobs = {}, sizes = {}, ids = new Set([...db.media.map(m => m.id), ...db.audio.map(a => a.id), ...mediaIdsIn(db.presentations), ...mediaIdsIn(decks)]);
+    const blobs = {}, sizes = {}, ids = new Set([...db.media.map(m => m.id), ...db.audio.map(a => a.id), ...db.mediaBin.map(b => b.id), ...mediaIdsIn(db.presentations), ...mediaIdsIn(decks)]);
     for (const id of ids) { const b = await idb.get(id); if (b) { blobs[id] = b.type || 'application/octet-stream'; sizes[id] = b.size; } }
     // stored again since the last backup (edited or replaced under the same id): sent again whatever the folder has
     let changed = {}; try { changed = JSON.parse(localStorage.getItem(BK_CHANGED) || '{}') || {}; } catch {}
@@ -115,6 +115,7 @@ async function scanBackup(){
 }
 function renderBackupInfo(){ const e = $('#bkStatus'); if (e) e.textContent = backupStatus(); const f = $('#bkFull'); if (f) f.textContent = db.settings.backupRoot ? 'Backup folder ' + fullCheckStatus() : ''; }
 function openBackups(){
+  if (volNo('setup')) return;
   const st = db.settings, can = !!(host && host.backupLibrary);
   const m = modal('Backups', `<p class="muted" style="margin-top:0">Every day, and again when you close SanctuaryCue after making changes, it copies your songs, schedules, presentations, themes and settings to a folder you choose, ideally a <b>USB stick</b> or a <b>OneDrive / Google Drive</b> folder, so a broken computer can't take them with it. Pictures, videos, audio and imported Bibles are copied once each. The last ${+st.backupKeep || 14} days are kept.</p>
     ${can ? '' : '<p><b>Backups need the SanctuaryCue desktop app.</b></p>'}
@@ -220,14 +221,14 @@ function rememberLive(){
   clearTimeout(rememberLive._t); rememberLive._t = setTimeout(() => { try {
     localStorage.setItem(RECOVER_KEY, JSON.stringify({clean: false, t: Date.now(), svcId: svc().id, itemId: live.itemId, index: live.index, slideId: (live.slides[live.index] || {}).id || '',
       bg: live.bg, deckPrev: live.deckPrev, clearText: live.clearText, clearBg: live.clearBg, black: live.black, logo: live.logo, outputOff: live.outputOff,
-      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock}));
+      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock, sg: live.sg ? {black: live.sg.black, screen: live.sg.screen, screenAt: live.sg.screenAt} : null}));
     if (host && host.flushStorage) host.flushStorage(); } catch {} }, 300);
 }
 // only the console's own close is a clean close: a screen or the Stream window closing must not mark it so (1.35.2)
 if (VIEW === 'control') window.addEventListener('beforeunload', () => { try { const r = JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); if (r) { r.clean = true; localStorage.setItem(RECOVER_KEY, JSON.stringify(r)); if (host && host.flushStorage) host.flushStorage(); } } catch {} });
 // While privacy is on, what is remembered is kept fresh (1.36): the 6 hours below count from the last change, so a
 // stream kept private with nothing changing for hours (an overnight vigil) would otherwise come back unprotected.
-function keepRecoveryFresh(){ if (live.privacy || live.privacyLock) rememberLive(); }
+function keepRecoveryFresh(){ if (live.privacy || live.privacyLock || (live.sg && (live.sg.black || live.sg.screen))) rememberLive(); }
 if (VIEW === 'control') setInterval(keepRecoveryFresh, 10 * 60e3);
 // Stream privacy never drops by surprise: after a crash it comes back on, and a locked privacy comes back locked after
 // any restart or reload within 6 hours (a clean close and reopen included).

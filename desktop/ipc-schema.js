@@ -4,10 +4,11 @@
 // are refused. Every channel registered through ipc.js must be listed here (a test checks).
 const SCHEMAS = {
   // remote control
-  'remote-state': ['obj'], 'remote-info': [], 'remote-enable': ['bool', 'str?'], 'obs-live': ['str'], 'remote-newpin': [],
+  'remote-state': ['obj'], 'remote-info': [], 'remote-enable': ['bool', 'str?'], 'obs-live': ['str'], 'obs-media-piece': ['str', 'int', 'str', 'bytes', 'bool'], 'obs-media-forget': ['str'], 'obs-detect': [], 'remote-newpin': [],
   'remote-retire-pin': [], 'remote-newkey': ['str'], 'remote-set': ['obj'],
   // windows and screens
   'screens-config': ['obj'], 'displays': [], 'identify-displays': [], 'raise-main': [], 'raise-back': [], 'close-ready': [],
+  'rehearsal-open': ['str', 'bool?'],
   // the Display Manager (1.37)
   'outputs-config': ['arr'], 'output-open': ['str', 'bool?'], 'output-close': ['str'], 'output-place': [], 'display-state': [],
   'display-assign': ['str', 'str', 'str?'], 'display-rename': ['str', 'str'], 'display-forget': ['str'], 'display-confirm': ['str', 'str'], 'display-use': ['str', 'str'],

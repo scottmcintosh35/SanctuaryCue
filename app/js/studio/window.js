@@ -40,7 +40,7 @@ async function dsClose(){
       const obs = new MutationObserver(() => { if (!m.classList.contains('open')) { obs.disconnect(); res('cancel'); } }); obs.observe(m, {attributes: true, attributeFilter: ['class']}); });
     if (r === 'cancel') return; if (r === 'save') await dsSaveNow(true);
   }
-  $('#studio')?.classList.remove('open'); DS = null; if (ui.tab === 'media') renderMedia();
+  $('#studio')?.classList.remove('open'); DS = null; DS_BMP.clear(); if (ui.tab === 'media') renderMedia();
 }
 async function dsSaveNow(quiet){
   if (!DS.d.name.trim()) DS.d.name = 'Design';
@@ -50,7 +50,7 @@ async function dsSaveNow(quiet){
 async function dsExport(){
   const blob = await dsBlob(DS.d), bytes = new Uint8Array(await blob.arrayBuffer()), name = (DS.d.name || 'design').replace(/[\\/:*?"<>|]/g, '_') + '.png';
   if (host && host.saveFile) { const w = await host.saveFile(name, bytes, 'png'); if (w) toast('Saved ' + w); }
-  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 }
 /* undo inside the Studio */
 function dsChange(fn, merge){ const before = JSON.stringify(DS.d);
@@ -85,7 +85,7 @@ function dsHit(px, py){
 function dsWireStage(){
   const ov = $('#dsOv');
   ov.onpointerdown = ev => {
-    const r = ov.getBoundingClientRect(), k = DS.k, px = (ev.clientX - r.left) / k, py = (ev.clientY - r.top) / k, h = ev.target.dataset.h;
+    const r = ov.getBoundingClientRect(), k = DS.k * (ov.offsetWidth ? r.width / ov.offsetWidth : 1), px = (ev.clientX - r.left) / k, py = (ev.clientY - r.top) / k, h = ev.target.dataset.h;
     const e = h ? dsEl(DS.sel) : dsHit(px, py);
     if (!e) { DS.sel = null; dsOverlay(); dsProps(); return; }
     if (DS.sel !== e.id) { DS.sel = e.id; dsProps(); if (DS.tool === 'layers') dsPane(); }
@@ -154,7 +154,7 @@ function dsPane(){
       ${db.designs.length ? `<div class="dsH">Your designs</div><div class="dsGrid">${db.designs.slice().sort((a, b) => (b.saved || 0) - (a.saved || 0)).map(d => `<button data-open="${d.id}" title="${esc(d.name)}"><img data-thumb="${d.mediaId || ''}"><span>${esc(d.name)}</span><b data-deld="${d.id}" title="Remove this design (its picture stays in Media)">✕</b></button>`).join('')}</div>` : ''}`;
     P.querySelectorAll('[data-prev]').forEach(async c => { const s = STARTERS.find(x => x.k === c.dataset.prev), g = s.make(B);
       const x = c.getContext('2d'); x.scale(.1, .1); await dsDraw(x, {w: DS_W, h: DS_H, ...g}); });
-    P.querySelectorAll('[data-thumb]').forEach(async im => { const u = await opMediaURL(im.dataset.thumb); if (u) im.src = u; });
+    P.querySelectorAll('[data-thumb]').forEach(async im => { const u = await mediaPic(im.dataset.thumb); if (u) im.src = u; });
     P.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { if (DS.d.els.length && DS.dirty && !confirm('Start again from this template? (↶ Undo brings your design back)')) return;
       const n = dsNew(b.dataset.st); dsChange(() => { DS.d.bg = n.bg; DS.d.els = n.els; if (!DS.d.mediaId) { DS.d.name = n.name; $('#dsName').value = n.name; } const [w, h] = [DS.d.w, DS.d.h]; if (w !== DS_W || h !== DS_H) { DS.d.w = DS_W; DS.d.h = DS_H; } });
       DS.sel = null; dsLayout(); dsProps(); });
@@ -182,7 +182,7 @@ function dsPane(){
     P.innerHTML = `<div class="dsH">Add a picture from Media</div>${pics.length ? `<div class="dsPics">${pics.map(m => `<img data-pic="${m.id}" title="${esc(m.name)}">`).join('')}</div>` : '<p class="muted">No pictures in Media yet. Add some on the Media tab first.</p>'}
       ${B.logoMediaId && mediaItem(B.logoMediaId) ? '<button class="sm" id="dsLogo" style="margin-top:8px;width:100%">★ Add the church logo</button>' : ''}
       <p class="muted">Click a picture to add it. To use one behind everything, choose <b>◐ Background</b>.</p>`;
-    P.querySelectorAll('[data-pic]').forEach(async im => { const u = await opMediaURL(im.dataset.pic); if (u) im.src = u;
+    P.querySelectorAll('[data-pic]').forEach(async im => { const u = await mediaPic(im.dataset.pic); if (u) im.src = u;
       im.onclick = async () => { const b = await dsBitmap(im.dataset.pic), r = b ? b.width / b.height : 1.5, w = Math.min(800, DS.d.w * .5), h = w / r;
         dsAdd({id: dsId(), t: 'image', mediaId: im.dataset.pic, x: cx - w / 2, y: cy - h / 2, w, h, rot: 0, op: 1, fit: 'cover', mask: 'none'}); }; });
     if ($('#dsLogo')) $('#dsLogo').onclick = async () => { const b = await dsBitmap(B.logoMediaId), r = b ? b.width / b.height : 1, h = 220, w = h * r;
@@ -211,7 +211,7 @@ function dsPane(){
       if ($('#dbC1')) { $('#dbC1').oninput = e => set('c1', e.target.value, 'bg1'); $('#dbC2').oninput = e => set('c2', e.target.value, 'bg2');
         $('#dbAng').oninput = e => { set('angle', +e.target.value, 'bga'); $('#dbAv').textContent = e.target.value + '°'; }; }
       dsWireSwatches(O, (k, c) => { set(k === 'c' ? 'color' : k, c); opts(); });
-      O.querySelectorAll('[data-bgp]').forEach(async im => { const u = await opMediaURL(im.dataset.bgp); if (u) im.src = u; im.onclick = () => { set('mediaId', im.dataset.bgp); opts(); }; });
+      O.querySelectorAll('[data-bgp]').forEach(async im => { const u = await mediaPic(im.dataset.bgp); if (u) im.src = u; im.onclick = () => { set('mediaId', im.dataset.bgp); opts(); }; });
       if ($('#dbDim')) { $('#dbDim').oninput = e => { set('dim', +e.target.value, 'bgd'); e.target.previousElementSibling.lastElementChild.textContent = Math.round(e.target.value * 100) + '%'; };
         $('#dbBlur').oninput = e => set('blur', +e.target.value, 'bgb'); } };
     $('#dbKind').onchange = e => { dsChange(() => { const b = DS.d.bg; b.kind = e.target.value; if (b.kind === 'gradient') { b.c1 ||= B.colors[3]; b.c2 ||= B.colors[0]; } if (b.kind === 'color') b.color ||= B.colors[0];

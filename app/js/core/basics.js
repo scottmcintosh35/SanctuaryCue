@@ -1,5 +1,15 @@
 "use strict";
-const VIEW = location.protocol.startsWith('http') && location.pathname === '/obs' ? 'obs' : new URLSearchParams(location.search).get('view') || 'control';
+// Addresses of files (blob:), kept by id with the one used last at the end, at most about `most` of them (1.46). Letting
+// one go that an element still shows could stop a video, so those are kept, and so are the newest ones, which may be on
+// their way to an element.
+function urlTouch(cache, id){ const u = cache[id]; if (u) { delete cache[id]; cache[id] = u; } return u; }
+function urlTrim(cache, most, alsoUsed = []){
+  const ids = Object.keys(cache); if (ids.length <= most) return 0; const used = new Set(alsoUsed); let n = 0;
+  for (const e of document.querySelectorAll('[src^="blob:"],[style*="blob:"]')) { const s = e.getAttribute('src'); if (s) used.add(s.split('#')[0]); for (const m of (e.getAttribute('style') || '').matchAll(/blob:[^"')\s]+/g)) used.add(m[0]); }
+  for (const id of ids.slice(0, -30)) { if (ids.length - n <= most * .75) break; const u = cache[id]; if (used.has(u)) continue; URL.revokeObjectURL(u); delete cache[id]; n++; }
+  return n;
+}
+const VIEW = REHEARSAL ? 'control' : location.protocol.startsWith('http') && location.pathname === '/obs' ? 'obs' : new URLSearchParams(location.search).get('view') || 'control';
 // sliders: keep the coloured fill in step with the dot, also when code sets the value
 { const vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   const rf = el => { if (!el || el.type !== 'range') return; const mn = el.min === '' ? 0 : +el.min, mx = el.max === '' ? 100 : +el.max;
@@ -9,10 +19,13 @@ const VIEW = location.protocol.startsWith('http') && location.pathname === '/obs
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches('input[type=range]')) rf(n); n.querySelectorAll('input[type=range]').forEach(rf); } })
     .observe(document.documentElement, {childList: true, subtree: true}); }
 const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('sanctuary-live') : null;
-const host = window.sanctuaryHost || null;   // desktop bridge (phone remote); absent in a plain browser
+const host = REHEARSAL ? rhHost() : window.sanctuaryHost || null;   // desktop bridge (phone remote); absent in a plain browser
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = (s, r = document) => r.querySelector(s);
+// Runs fn once the window has been drawn; or after a moment when it isn't drawn at all (minimized, the screen asleep):
+// requestAnimationFrame alone would wait for ever then, and keep everything fn uses in memory. Returns how to call it off.
+const whenDrawn = (fn, ms = 400) => { let r = 0, t = 0; const off = () => { cancelAnimationFrame(r); clearTimeout(t); }, go = () => { off(); fn(); }; r = requestAnimationFrame(go); t = setTimeout(go, ms); return off; };
 const okOrigin = o => o === location.origin || o === 'null';
 
 const GROUP_COLORS = {verse:'#2f6db5',chorus:'#b53a3a',refrain:'#b53a3a','pre-chorus':'#b5762f',prechorus:'#b5762f',bridge:'#7a3ab5',tag:'#2f9a8f',intro:'#555',outro:'#555',ending:'#555',interlude:'#555',instrumental:'#555',vamp:'#2f9a8f',scripture:'#3d7a46',media:'#6b5b2f',text:'#4b5563'};

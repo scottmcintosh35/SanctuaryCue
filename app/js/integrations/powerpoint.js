@@ -40,8 +40,8 @@ async function pptxText(f){
     out.push(x.split('</a:p>').map(p => unx([...p.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => m[1]).join('')).trim()).filter(Boolean).join('\n')); }
   return out;
 }
-async function deletePres(p){
-  if (!p || !confirm(`Remove “${p.title}” from SanctuaryCue?`)) return;
+async function deletePres(p, asked = false){
+  if (!p || !asked && !confirm(`Remove “${p.title}” from SanctuaryCue?`)) return;
   // its slide pictures go at the next start, unless something needs them then: a designed copy, its draft or an earlier
   // version of it, or this presentation brought back with undo (1.39.2)
   if (p.pptx) mediaTrash(p.pptx.slides.map(x => x.mediaId).filter(Boolean));

@@ -1,6 +1,7 @@
 "use strict";
 /* --- phone remote --- */
 async function openRemote(){
+  if (volNo('setup')) return;
   if (!host) return modal('Phone remote', '<p>The phone remote is available in the SanctuaryCue desktop app.</p>');
   const m = modal('Phone remote', '<p class="muted">Loading…</p>');
   const draw = info => {
@@ -17,6 +18,9 @@ async function openRemote(){
         <table class="lt" style="font-size:12px"><tbody>${[['next', 'Next slide'], ['prev', 'Previous slide'], ['nextItem', 'Next schedule item'], ['prevItem', 'Previous schedule item'], ['item?n=3', 'Item 3 of the schedule (headers don\'t count); add &slide=2 for its 2nd slide'],
           ['clear', 'Clear everything (Esc)'], ['clearText', 'Clear / bring back the words'], ['black', 'Black screen on/off'], ['logo', 'Logo screen on/off'], ['output', 'Output ON/OFF'],
           ['msg?text=Nursery%3A%20%2342&secs=30', 'Show an alert for 30 seconds'], ['hideMsg', 'Hide the alert'], ['lt?n=1&secs=15', 'Show saved lower third 1 for 15 seconds'], ['lt?l1=Pastor%20Sam&l2=Lead%20Pastor', 'Show a lower third with these two lines'], ['ltHide', 'Hide the lower third'],
+          ['slt?n=1', 'Livestream only: show speaker 1'], ['slt?l1=Pastor%20Sam&l2=Lead%20Pastor&secs=15', 'Livestream only: a lower third with these lines'], ['sltHide', 'Livestream only: hide the lower third'], ['streamBlack', 'Livestream only: black on or off (streamBlack?on=1, on=0)'],
+          ['streamScreen?name=standby', 'Livestream screen on or off (standby, technical, pre, post)'], ['streamBrand', 'Livestream: church branding on or off'], ['streamRef', 'Livestream: Scripture reference on or off'],
+          ['obsScene?name=Main', 'OBS: switch to this scene'], ['obsPreview?name=Main', 'OBS: put this scene on Preview'], ['obsTake', 'OBS: take the Preview'],
           ['camPreview?cam=2', 'Production: camera 2 on Preview'], ['camCut?cam=2', 'Production: cut to camera 2'], ['camAuto', 'Production: take Preview with the transition'],
           ['camPreset?cam=1&preset=2', 'Production: camera 1 to its preset 2'], ['camBlack', 'Production: fade to black / back'], ['camFreeze', 'Production: freeze / unfreeze'], ['camPrevious', 'Production: back to the previous camera'],
           ['privacy', 'Stream privacy on / off'], ['recStart', 'Start recording the stream'], ['recStop', 'Stop recording'],

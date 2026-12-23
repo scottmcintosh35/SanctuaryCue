@@ -7,24 +7,34 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/layouts.css">
 <link rel="stylesheet" href="css/presentations.css">
+<link rel="stylesheet" href="css/access.css">
 </head>
 <body>
 <!-- The scripts run in this order and share their top-level names (see docs/ARCHITECTURE.md). -->
+<script src="js/rehearsal/guard.js"></script>
 <script src="js/core/basics.js"></script>
 <script src="js/video/sources.js"></script>
 <script src="js/video/layouts.js"></script>
+<script src="js/audio/model.js"></script>
+<script src="js/audio/dsp.js"></script>
 <script src="js/video/sound.js"></script>
 <script src="js/output/stage.js"></script>
+<script src="js/output/stream-graphics.js"></script>
+<script src="js/integrations/obs-rules.js"></script>
 <script src="js/output/receivers.js"></script>
 <script src="js/output/outputs.js"></script>
 <script src="js/layouts/model.js"></script>
 <script src="js/presentations/model.js"></script>
+<script src="js/planning/model.js"></script>
+<script src="js/volunteer/model.js"></script>
+<script src="js/library/model.js"></script>
 <script src="js/layouts/templates.js"></script>
 <script src="js/layouts/bindings.js"></script>
 <script src="js/layouts/geometry.js"></script>
 <script src="js/layouts/history.js"></script>
 <script src="js/layouts/render.js"></script>
 <script src="js/presentations/render.js"></script>
+<script src="js/presentations/draw.js"></script>
 <script src="js/core/validate.js"></script>
 <script src="js/core/data.js"></script>
 <script src="js/presentations/store.js"></script>
@@ -34,19 +44,27 @@
 <script src="js/output/foldback-layout.js"></script>
 <script src="js/output/alternate.js"></script>
 <script src="js/features/volunteer.js"></script>
+<script src="js/volunteer/workspace.js"></script>
 <script src="js/features/sunday-check.js"></script>
 <script src="js/features/playlists.js"></script>
 <script src="js/features/lower-thirds.js"></script>
 <script src="js/features/slide-actions.js"></script>
 <script src="js/integrations/obs.js"></script>
 <script src="js/output/stream-overlay.js"></script>
+<script src="js/integrations/obs-studio.js"></script>
+<script src="js/audio/mixer-window.js"></script>
+<script src="js/audio/wizard.js"></script>
+<script src="js/video/stream-studio.js"></script>
+<script src="js/video/stream-studio-window.js"></script>
 <script src="js/library/import.js"></script>
 <script src="js/library/bible-import.js"></script>
 <script src="js/library/audio.js"></script>
 <script src="js/control/layout.js"></script>
+<script src="js/control/access.js"></script>
 <script src="js/output/screens.js"></script>
 <script src="js/output/display-manager.js"></script>
 <script src="js/control/schedule.js"></script>
+<script src="js/library/manage.js"></script>
 <script src="js/library/songs.js"></script>
 <script src="js/studio/qr.js"></script>
 <script src="js/studio/templates.js"></script>
@@ -61,6 +79,7 @@
 <script src="js/presentations/designer.js"></script>
 <script src="js/presentations/designer-canvas.js"></script>
 <script src="js/presentations/designer-panels.js"></script>
+<script src="js/presentations/designer-tools.js"></script>
 <script src="js/presentations/richtext.js"></script>
 <script src="js/presentations/library.js"></script>
 <script src="js/presentations/files.js"></script>
@@ -68,7 +87,11 @@
 <script src="js/control/fonts.js"></script>
 <script src="js/editor/editor.js"></script>
 <script src="js/library/scriptures.js"></script>
+<script src="js/library/info.js"></script>
+<script src="js/library/uses.js"></script>
 <script src="js/library/media.js"></script>
+<script src="js/library/media-manage.js"></script>
+<script src="js/library/media-pack.js"></script>
 <script src="js/library/presentations.js"></script>
 <script src="js/library/themes.js"></script>
 <script src="js/control/slide-grid.js"></script>
@@ -86,6 +109,8 @@
 <script src="js/library/media-tags.js"></script>
 <script src="js/control/quick-search.js"></script>
 <script src="js/control/calendar.js"></script>
+<script src="js/planning/window.js"></script>
+<script src="js/features/readiness.js"></script>
 <script src="js/features/service-check.js"></script>
 <script src="js/video/cameras.js"></script>
 <script src="js/video/layout-editor.js"></script>
@@ -94,6 +119,9 @@
 <script src="js/video/stream-out.js"></script>
 <script src="js/video/diagnostics.js"></script>
 <script src="js/video/production-window.js"></script>
+<script src="js/rehearsal/window.js"></script>
+<script src="js/volunteer/training.js"></script>
+<script src="js/volunteer/guides.js"></script>
 <script src="js/start.js"></script>
 </body>
 </html>
