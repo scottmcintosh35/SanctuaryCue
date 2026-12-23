@@ -39,17 +39,20 @@ async function mediaDelete(ids, asked = false){
   UNDO.t = 0; save(); if (ui.tab === 'media') renderMedia(); renderService(); renderSlides(); toast(`${ms.length === 1 ? `“${ms[0].item.name}” is` : `${ms.length} files are`} in the recycle bin (Ctrl+Z brings ${ms.length === 1 ? 'it' : 'them'} back)`); return true;
 }
 const binSays = () => `\n\nIt goes to the recycle bin${db.settings.binDays ? ` and stays there ${db.settings.binDays} days` : ''}: Media → 🗑 Recycle bin brings it back.`;
-function mediaRestore(ids){ const s = new Set(ids), back = db.mediaBin.filter(b => s.has(b.id)); for (const b of back) { const l = b.kind === 'audio' ? db.audio : db.media; if (!l.some(m => m.id === b.id)) l.push(b.item); } db.mediaBin = db.mediaBin.filter(b => !s.has(b.id)); save(); if (ui.tab === 'media') renderMedia(); renderService(); renderSlides(); return back.length; }
+function mediaRestore(ids){ const s = new Set(ids.filter(id => !MEDIA_GOING.has(id))), back = db.mediaBin.filter(b => s.has(b.id)); for (const b of back) { const l = b.kind === 'audio' ? db.audio : db.media; if (!l.some(m => m.id === b.id)) l.push(b.item); } db.mediaBin = db.mediaBin.filter(b => !s.has(b.id)); save(); if (ui.tab === 'media') renderMedia(); renderService(); renderSlides(); return back.length; }
 // For good. The files first: an entry whose file is still there can be tried again.
-async function mediaPurge(ids){
-  const out = []; for (const id of ids) try { await idb.del(id); out.push(id); if (opMediaCache[id]) { URL.revokeObjectURL(opMediaCache[id]); delete opMediaCache[id]; } sendForget(id); } catch (e) { host?.log?.('warn', 'a file in the recycle bin could not be deleted: ' + (e && e.message || e)); }
+// 1.46.1: one that was restored meanwhile stays, one being deleted can't be restored half-way, and `still` (the sweep)
+// stops it as soon as the library or a presentation changed: what uses the files must be looked up again then.
+const MEDIA_GOING = new Set(), mediaStamp = () => { const u = UNDO.cur, n = pdChanged.n; return () => UNDO.cur === u && pdChanged.n === n; };
+async function mediaPurge(ids, still = () => true){
+  const out = []; for (const id of ids) try { if (!mediaBinned(id) || mediaAny(id)) continue; if (!still()) break; MEDIA_GOING.add(id); try { await idb.del(id); } finally { MEDIA_GOING.delete(id); } out.push(id); if (opMediaCache[id]) { URL.revokeObjectURL(opMediaCache[id]); delete opMediaCache[id]; } sendForget(id); } catch (e) { host?.log?.('warn', 'a file in the recycle bin could not be deleted: ' + (e && e.message || e)); }
   mediaForget(out); miForget(out); const s = new Set(out); db.mediaBin = db.mediaBin.filter(b => !s.has(b.id)); host?.log?.('info', `recycle bin: ${mlPlural(out.length, 'file')} deleted for good`); return out.length;
 }
 // At the start and twice a day: those whose days are over, unless something uses them.
 async function mediaBinSweep(){
   if (DB_DAMAGED || REHEARSAL || !db.mediaBin.length || !db.settings.binDays) return 0; const days = db.settings.binDays; if (!mlBinDue(db.mediaBin, days, () => false).length) return 0;
-  await pdLoadAll(); await PD_TIDY; let U; try { U = await mediaUseIndex(); } catch { return 0; } const due = mlBinDue(db.mediaBin, days, id => U.has(id)); if (!due.length) return 0;
-  const n = await mediaPurge(due.map(b => b.id)); saveNoUndo(); if (ui.tab === 'media') renderMedia(); return n;
+  await pdLoadAll(); await PD_TIDY; saveFlush(); const still = mediaStamp(); let U; try { U = await mediaUseIndex(); } catch { return 0; } const due = mlBinDue(db.mediaBin, days, id => U.has(id)); if (!due.length) return 0;
+  const n = await mediaPurge(due.map(b => b.id), still); if (n) saveNoUndo(); if (ui.tab === 'media') renderMedia(); return n;
 }
 if (typeof VIEW !== 'undefined' && VIEW === 'control' && !REHEARSAL) { setTimeout(() => mediaBinSweep().catch(() => {}), 20000); setInterval(() => mediaBinSweep().catch(() => {}), 12 * 3600e3); }
 function renderMediaBin(P){
