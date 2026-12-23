@@ -13,7 +13,9 @@ const procs = require('./procs');
 
 // Free space: a recording needs minFreeMB to start, and stops by itself (cleanly) if the drive gets below stopFreeMB
 // while recording (checked every checkMs). quitWaitMs: how long closing SanctuaryCue waits for recordings to finish.
-const LIMITS = { minFreeMB: 2048, stopFreeMB: 500, checkMs: 10000, quitWaitMs: 8000, stalledMs: 20000 };
+const LIMITS = { minFreeMB: 2048, stopFreeMB: 500, checkMs: 10000, quitWaitMs: 8000, stalledMs: 20000, queueBytes: 192 * 1048576 };
+// queueBytes: how much may wait in memory for a drive that is too slow (about 3 minutes of video). Beyond it the
+// recording ends, with everything up to then kept, instead of filling the memory during a service (1.46.1).
 const MB = 1048576;
 async function freeBytes(dir) { try { const st = await fs.promises.statfs(dir); return st.bavail * st.bsize; } catch { return null; } }
 const gb = b => (b / 1073741824).toFixed(b < 10 * 1073741824 ? 1 : 0);
@@ -121,7 +123,8 @@ function register() {
     if (!recs.size) return { ok: false, error: 'Recording could not start: ' + notes.join('; ') };
     return { ok: true, ...recState(), note: notes.join('; ') };
   });
-  ipc.on('rec-chunk', recKind, (e, bytes) => { const r = recs.get(recKind(e)); if (!r || !(bytes instanceof Uint8Array)) return; r.out.write(Buffer.from(bytes)); r.bytes += bytes.length; r.lastChunk = Date.now(); if (r.stalled) { r.stalled = false; recTell(); } });
+  ipc.on('rec-chunk', recKind, (e, bytes) => { const r = recs.get(recKind(e)); if (!r || !(bytes instanceof Uint8Array)) return; r.out.write(Buffer.from(bytes)); r.bytes += bytes.length; r.lastChunk = Date.now(); if (r.stalled) { r.stalled = false; recTell(); }
+    if (r.out.writableLength > LIMITS.queueBytes && !r.slow) { r.slow = true; const k = recKind(e), why = 'the recordings drive is too slow'; log('error', `recording ${k}: ${why}`); e.sender.executeJavaScript(`recEnd(${JSON.stringify(why)})`, true).catch(() => recClose(why, k)); } });
   ipc.on('rec-end', recKind, (e, why) => recClose(typeof why === 'string' ? why.slice(0, 200) : '', recKind(e)));
   ipc.handle('rec-stop', 'main', async () => { if (recs.size) await recStopAll(''); return recState(); }, () => recState());
   // Closing SanctuaryCue while recording: the windows finish their files first (at most quitWaitMs), then it closes.
