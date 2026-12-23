@@ -108,7 +108,7 @@ function soundEngine(mix, force){
   sndCtx();
   if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {});
   if (sndHas(mix) && !SND.wkOk) return void sndWorklet().then(ok => { SND.wkOk = true; SND.wkBad = !ok; soundEngine(SND.mix, force); });
-  if (SND.wkBad) { for (const s of mix.sources) s.gate.on = s.comp.on = false; mix.master.lim.on = mix.room.lim.on = false; }   // sound first: without the processing rather than not at all
+  if (SND.wkBad) { mix = structuredClone(mix); for (const s of mix.sources) s.gate.on = s.comp.on = false; mix.master.lim.on = mix.room.lim.on = false; }   // sound first: without the processing rather than not at all (in a copy: SND.mix keeps what was asked for, for the next try)
   // the outputs
   const solo = new Set(mix.solo.filter(id => mix.sources.some(s => s.id === id))), hear = !!mix.mon.sink && (solo.size > 0 || mix.mon.all);
   const room = sndBus('room', mix.room.on), mon = sndBus('mon', hear); SND.all = mon && mix.mon.all && !solo.size;

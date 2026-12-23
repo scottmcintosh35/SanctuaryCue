@@ -2128,6 +2128,26 @@ test('recording: refuses to start without enough free space, and stops cleanly w
   }
 });
 
+test('recording 1.46.1: a lost piece does not end it, a drive that is too slow ends it with what there is, and sound processing that did not load is tried again', async () => {
+  const L = `process.mainModule.require('./desktop/recording').LIMITS`, keep = await inMain(`({...${L}})`);
+  await page.run(`await mxDevices(); const ai = mxInputs(); db.settings.mix = undefined; openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} mixCmd({op: 'add', deviceId: ai[0].deviceId, label: ai[0].label, set: {name: 'Desk'}}); ${W(1200)} return 1;`);
+  const st = await connect(u => u.includes('view=stream'));
+  try {
+    // one piece can't be read: the ones after it still arrive, and it still stops
+    const a = await page.run(`return await host.recStart();`); ok(a.ok, JSON.stringify(a)); await sleep(2500);
+    await st.run(`const real = Blob.prototype.arrayBuffer; let n = 0; Blob.prototype.arrayBuffer = function () { if (!n++) { Blob.prototype.arrayBuffer = real; return Promise.reject(new Error('lost')); } return real.call(this); }; return 1;`); await sleep(2500);
+    const one = (await page.run(`return await host.recState();`)).bytes; await sleep(2500); const two = await page.run(`const s = await host.recState(); await host.recStop(); ${W(1500)} return [s.bytes, (await host.recState()).on];`); ok(two[0] > one && !two[1], `it goes on after the lost piece: ${one} → ${two[0]}, and stops: ${!two[1]}`);
+    // what waits for the drive passes the limit
+    const b = await page.run(`return await host.recStart();`); ok(b.ok, JSON.stringify(b)); await sleep(2500); await inMain(`(() => { ${L}.queueBytes = -1; return 1; })()`); let s; for (let i = 0; i < 40; i++) { await sleep(250); s = await page.run(`return await host.recState();`); if (!s.on) break; }
+    ok(!s.on && /too slow/.test(s.last.why) && s.last.bytes > 10000, 'ended, and what there is was kept: ' + JSON.stringify(s));
+    // the processing's code doesn't load the first time: the sound goes on without it, and has it later
+    await st.run(`const T = window.setTimeout; window.setTimeout = (f, ms, ...x) => T(f, ms === 30000 ? 2500 : ms, ...x); window.__T = T; SND.wk = null; SND.wkOk = SND.wkBad = false; const w = SND.ctx.audioWorklet; w.addModule = () => { delete w.addModule; return Promise.reject(new Error('not now')); }; return 1;`);
+    await page.run(`const id = mixCfg().sources[0].id, set = (field, value) => mixCmd({op: 'set', id, field, value}); set('comp.th', -24); set('comp.ratio', 4); set('comp.on', true); return 1;`); await sleep(1200);
+    const lv = () => page.run(`return diag.meters.bus.stream.l;`), without = await lv(); let withIt = without; for (let i = 0; i < 30 && withIt > -18; i++) { await sleep(300); withIt = await lv(); } await st.run(`window.setTimeout = window.__T; return 1;`);
+    ok(without > -14, 'heard without the compressor: ' + without); ok(withIt < -18, 'and with it after another try: ' + withIt);
+  } finally { await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`); st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.mix = undefined; save(); broadcast(); return 1;`); }
+});
+
 test('a picture in a layout, the standby picture when a camera in a layout stops, and recordings of a still scene at a fixed size', async () => {
   const id = await page.run(`if (!db.media.some(x => x.type === 'image')) await importStock(); const d = (await camDevices())[0], img = db.media.find(x => x.type === 'image');
     db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
