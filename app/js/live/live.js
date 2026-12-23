@@ -222,10 +222,11 @@ function agoText(iso){ if (!iso) return 'never'; const days = Math.round((dayOf(
   if (days <= 0) return 'today'; if (days === 1) return 'yesterday'; if (days < 14) return `${days} days ago`; if (days < 60) return `${Math.round(days / 7)} weeks ago`;
   if (days < 365) return `${Math.round(days / 30.4)} months ago`; const y = Math.floor(days / 365); return y === 1 ? 'over a year ago' : `over ${y} years ago`; }
 function logSongUse(s){
-  if (!s) return; const today = isoDay(new Date()), u = (db.songUse ||= {})[s.id] ||= [];
-  if (!u.includes(today)) { u.push(today); u.sort(); save(); }
+  if (!s) return; let noted = false; const today = isoDay(new Date()), u = (db.songUse ||= {})[s.id] ||= [];
+  if (!u.includes(today)) { u.push(today); u.sort(); noted = true; }
   const d = new Date().toISOString().slice(0, 10);
-  if (!db.ccliLog.some(x => x.date === d && x.songId === s.id)) { db.ccliLog.push({date: d, songId: s.id, title: s.title, author: s.author || '', ccli: s.ccli || ''}); save(); }
+  if (!db.ccliLog.some(x => x.date === d && x.songId === s.id)) { db.ccliLog.push({date: d, songId: s.id, title: s.title, author: s.author || '', ccli: s.ccli || ''}); noted = true; }
+  if (noted) savePart('songUse', 'ccliLog');
 }
 function exportCcli(){
   const rows = [['Date','Title','Author','CCLI Song #'], ...db.ccliLog.map(x => [x.date, x.title, x.author, x.ccli])];

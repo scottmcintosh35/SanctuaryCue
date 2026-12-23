@@ -25,7 +25,7 @@ earlier releases are summarised at the end.
   too low (24 times on a computer with 24), and its warning hardly ever came. The figures "about 1.2 %" in earlier notes
   on this page were really about 29 % of the test computer, with six outputs, cameras and a recording.
 - Over a long service, slides that have gone are let go of even when the SanctuaryCue window is minimized or the screen is asleep. Before, they stayed in memory until the window was drawn again.
-- With a big song library, moving a sound mixer fader or switching the livestream's branding stores only that setting. Storing the whole library each time could hold up cameras and slides for half a second.
+- With a big song library, moving a sound mixer fader, switching the livestream's branding or showing a song for the first time that day stores only that. Storing the whole library each time could hold up cameras and slides for half a second.
 - Pictures from network cameras are decoded without waiting for other work.
 - The Songs list starts at its first page again when you come back to it.
 - With animations switched off in Windows, words fit their boxes in the designer and the previews.

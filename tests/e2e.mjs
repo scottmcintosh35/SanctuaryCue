@@ -2897,16 +2897,16 @@ test('long services 1.46: slides that have gone are let go of while the window i
   eq([r.views, r.layers, r.text], [1, 1, 'Slide 11'], 'only the slide that is on is kept'); eq([r.seen, r.fitted], ['1', true], 'and it is shown, its words fitted'); ok(r.strays <= 2, 'views taken off the page go when the next one is made: ' + r.strays);
 });
 
-test('big library 1.46: a touch of the sound mixer or the branding stores only that; nothing is lost, and an old copy is never used', async () => {
-  const r = await page.run(`const songs = db.songs, mix = structuredClone(db.settings.mix), sg = structuredClone(db.settings.sg), set = Storage.prototype.setItem, wrote = []; let out = {};
+test('big library 1.46: a touch of the sound mixer or the branding, or a song shown, stores only that; nothing is lost, and an old copy is never used', async () => {
+  const r = await page.run(`const songs = db.songs, mix = structuredClone(db.settings.mix), sg = structuredClone(db.settings.sg), use = structuredClone(db.songUse), log = structuredClone(db.ccliLog), set = Storage.prototype.setItem, wrote = []; let out = {};
     try { db.songs = [...songs, ...Array.from({length: 1500}, (_, i) => ({...structuredClone(songs[0]), id: 'aside' + i, title: 'Aside ' + i, text: 'Verse 1\\n' + 'words of a song '.repeat(60)}))]; save(); saveFlush();
       Storage.prototype.setItem = function(k, v){ if (String(k).startsWith('sanctuary-db')) wrote.push([k, String(v).length]); return set.call(this, k, v); };
-      for (let i = 1; i <= 5; i++) mixCmd({op: 'master', field: 'gain', value: -i}); streamBrand(true); ${W(500)} out.touch = wrote.map(x => x[0]); out.max = Math.max(...wrote.map(x => x[1]));
-      const raw = localStorage.getItem('sanctuary-db'), again = asideRead(JSON.parse(raw), raw); out.back = [again.settings.mix.master.gain, again.settings.sg.brand.on];
+      for (let i = 1; i <= 5; i++) mixCmd({op: 'master', field: 'gain', value: -i}); streamBrand(true); logSongUse(db.songs.at(-1)); logSongUse(db.songs.at(-1)); ${W(500)} out.touch = wrote.map(x => x[0]); out.max = Math.max(...wrote.map(x => x[1]));
+      const raw = localStorage.getItem('sanctuary-db'), again = asideRead(JSON.parse(raw), raw); out.back = [again.settings.mix.master.gain, again.settings.sg.brand.on, (again.songUse.aside1499 || []).length, again.ccliLog.some(x => x.songId === 'aside1499')];
       const other = raw.slice(0, -1) + ' }'; out.other = asideRead(JSON.parse(other), other).settings.mix.master.gain; storedMark = libMark(raw);
       wrote.length = 0; db.songs[0].title += ' '; save(); mixCmd({op: 'master', field: 'gain', value: -7}); ${W(500)} out.full = wrote.map(x => x[0]); out.kept = localStorage.getItem(ASIDE_KEY); out.stored = JSON.parse(localStorage.getItem('sanctuary-db')).settings.mix.master.gain;
-    } finally { Storage.prototype.setItem = set; db.songs = songs; songs[0].title = songs[0].title.trimEnd(); if (mix) db.settings.mix = mix; else delete db.settings.mix; if (sg) db.settings.sg = sg; else delete db.settings.sg; save(); saveFlush(); broadcast(); } return out;`, 60000);
-  ok(r.touch.length === 6 && r.touch.every(k => k === 'sanctuary-db-aside') && r.max < 40000, 'only the settings are written: ' + JSON.stringify([r.touch, r.max])); eq(r.back, [-5, true], 'and come back at the next start');
+    } finally { Storage.prototype.setItem = set; db.songs = songs; songs[0].title = songs[0].title.trimEnd(); if (mix) db.settings.mix = mix; else delete db.settings.mix; if (sg) db.settings.sg = sg; else delete db.settings.sg; if (use) db.songUse = use; else delete db.songUse; db.ccliLog = log; save(); saveFlush(); broadcast(); } return out;`, 60000);
+  ok(r.touch.length === 7 && r.touch.every(k => k === 'sanctuary-db-aside') && r.max < 40000, 'only the settings are written: ' + JSON.stringify([r.touch, r.max])); eq(r.back, [-5, true, 1, true], 'and come back at the next start');
   ok(r.other !== -5, 'settings kept beside one library are not used with another'); eq([r.full, r.kept, r.stored], [['sanctuary-db'], null, -7], 'storing the library takes them in');
 });
 
