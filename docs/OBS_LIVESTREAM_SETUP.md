@@ -47,7 +47,17 @@ Prefer to capture a window? **Stream Overlay → Full service → Open the Strea
 - **Scripture reference** and **Church branding**: corner graphics.
 - OBS's scenes: red is live; green is waiting on Preview. Tick **Preview and Program** to prepare a scene and **Take** it.
 
-What wins: **Privacy → Stream black → a livestream screen → the service**.
+What wins: **Privacy → Stream black → a livestream screen → the service**. This also holds for an OBS that is slow: SanctuaryCue
+never lets older pictures arrive after Privacy or black. It breaks that connection off, and OBS starts again with the
+privacy screen.
+
+None of these mute **sound that OBS takes itself** (a desk or microphone added in OBS). Mute that in OBS. See
+[The sound mixer](AUDIO_MANAGEMENT.md).
+
+**When OBS or the network has trouble** (1.46.1): the Browser Source connects again by itself, within about 10 seconds, after
+OBS, SanctuaryCue or the network was away. Up to 10 can be connected; one that has stopped answering is let go of. A video
+for the livestream can be up to 4 GB, and SanctuaryCue always leaves 1 GB free on the disk. If a picture or video can't be
+sent, a message says why, and the livestream keeps its words. **🩺 Diagnostics** shows what is connected.
 
 ## 4. Livestream graphics
 

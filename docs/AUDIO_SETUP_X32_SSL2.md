@@ -48,6 +48,25 @@ SanctuaryCue mixes the sound in its **Stream window**. Keep that window open.
 - Then **remove or mute the desk itself in OBS**, or everything is heard twice. SanctuaryCue checks this and warns you.
 - Or don't use SanctuaryCue's mixer at all: add the desk in OBS only. That is fine too.
 
+## On a small computer (for example a Dell OptiPlex Micro)
+
+- Plug the desk or interface **straight into the computer**, not into a hub, monitor or dock. Use the USB sockets on the
+  back for it, and other sockets for USB cameras and sticks.
+- In Windows: **Power → Power mode → Best performance**, and sleep off while it is plugged in. In **Device Manager → USB
+  Root Hub → Power Management**, untick *Allow the computer to turn off this device*.
+- Set the desk, the interface and Windows (**Sound → the device → Format**) to **48 kHz**. SanctuaryCue mixes at 48 kHz.
+- The computer's own headphone socket is fine for checking with **Headphones**. Don't use it as a source for the stream.
+
+## Privacy and black
+
+They mute what SanctuaryCue mixes. If OBS also takes the desk **directly**, that sound goes on: mute it in OBS.
+
+## Unplugged, or moved to another socket
+
+The strip says *not connected*. SanctuaryCue tries again every few seconds, and finds the device by its name when it comes
+back in another socket. The settings stay. A device that Windows shows but that doesn't answer is given up after 15
+seconds and tried again. A recording goes on without that sound.
+
 ## If something is wrong
 
 | What you see | What to do |

@@ -47,6 +47,9 @@ More: [Professional audio management](AUDIO_MANAGEMENT.md).
 | The livestream is black, the room is not | **Stream black** is on | Livestream box → **■ Stream black** again |
 | "Technical difficulties" or another screen stays online | it stays until you end it | Livestream box → **Back to the service** |
 | A name shows on the stream but not in the room (or the other way round) | the livestream has its own lower third | Livestream box → *Speaker* for the stream, *Lower third* for the room |
+| The Browser Source in OBS stood still, then came back | OBS or the network stopped for a while. SanctuaryCue lets go of a connection that doesn't answer for 15 seconds, so it can't slow down the room | nothing: it connects again by itself. If it happens often, look at OBS's *Stats* and the network |
+| "… is not shown in OBS’s Browser Source" | the picture or video is over 4 GB, or the disk has too little room (1 GB always stays free) | free some space, or use a smaller video. The words are still shown |
+| Sound goes on under Privacy or Stream black | OBS takes the desk or a microphone itself, not through SanctuaryCue's mixer | mute it in OBS |
 | OBS is not connected | OBS is closed, or its WebSocket server is off | **Stream Overlay → 🧭 Connect OBS step by step…** |
 | OBS switches scenes by itself when you don't want it | a scene is chosen for that kind of item | **Set up OBS scene switching…** → *Don't switch* |
 
@@ -76,6 +79,7 @@ More: [Media library](MEDIA_LIBRARY.md).
 | You see | Why | What to do |
 |---|---|---|
 | "⚠ Changes are not being saved" | the library is too big for the page storage | 🛟 Backups → Back up now; then remove old schedules or unused songs: it saves again by itself |
+| "The recordings drive is too slow" and the recording ended | what waited to be written reached 192 MB | the part up to then is saved; record to a faster drive (not a USB stick) |
 | "Your library couldn't be read" at start-up | the stored library was damaged | 🛟 Backups → Restore from a backup (the damaged copy is kept) |
 | "Backup failed: the backup drive is full" (or read-only, not there) | the USB stick or folder | free space, plug it in, or choose another folder; the previous backup is untouched |
 | "This backup is damaged" | the file changed since it was made | pick an earlier backup |

@@ -381,6 +381,14 @@ Backups, schedule files (`.sancue`) and dropped library files are checked by `ap
 
 **Parts stored on their own (1.46).** In a library over 1 MB, what changes all through a service (`settings.mix`, `settings.sg`, `songUse`, `ccliLog`: the `ASIDE` table in `core/data.js`) is stored in `sanctuary-db-aside` with `savePart()`, because writing the whole library keeps Electron's I/O thread busy for up to half a second. That key carries the mark (length and hash) of the library it belongs to: at the start it is read over that library only, and the next `storeLibrary()` takes it in and removes it.
 
+**Only what changed (1.46.1).** In a library over 1 MB a change no longer stores all of it. `core/library-parts.js` takes a
+picture of the library as text per record (`lpSnap`; what didn't change is shared with the picture before, also in the undo
+steps), finds the records that changed (`lpDelta`) and puts them back (`lpApply`). `sanctuary-db-aside` then holds
+`{v: 2, of: <mark of the stored library>, delta}`: one value, so written whole or not at all. The library is put together
+again (`saveWhole`) when nothing is on the screens, when the changes pass a third of the library or 1.5 M characters, and
+when the app closes. The mark covers every character. Only the console reads the library; the other windows live on
+messages. An older version ignores a newer aside, which is why closing always stores the whole library.
+
 **Windows that aren't drawn (1.46).** `requestAnimationFrame`, `ResizeObserver` and `IntersectionObserver` don't call back while a window is minimized or the screen is asleep. Whatever lets go of memory must not wait for them: use `whenDrawn()` (`core/basics.js`), which also has a timer.
 
 **Storage errors (1.35.2).** Every library write goes through `storeLibrary()`: if the page storage is full, the previous library stays stored, the operator is told once, Diagnostics and the Sunday check say so, and it is retried every 30 s and on every change. IndexedDB transactions settle on abort as well as on error (a full disk used to leave an import or backup waiting for ever), and a closed connection is reopened.
@@ -391,6 +399,17 @@ Damaged data can't silently replace good backups:
 - While the stored library couldn't be read, automatic backups don't run (a manual one asks first).
 - If a library with less than half the songs and schedules of the day's backup is written over it, the earlier file is kept beside it as `library-<day>-kept-<time>.json` (with its checksum) and offered for restoring.
 - Before a restore, the backup folder is checked for every media, audio and Bible file the backup needs (`backup-missing`); missing ones are named before anything changes. If the safety copy of the current library can't be written, the restore asks before going on.
+
+## OBS connections and media (1.46.1)
+
+- `obs-clients.js`: at most 10 connections. Each holds one connection buffer; beyond that **only the newest state** waits.
+  A connection that takes nothing for 15 s, or a page that doesn't answer a sign of life (`/obs/alive`) for 45 s, is
+  closed. A state that hides something (Privacy, black) never waits behind an older one: the slow connection is cut, and
+  the next one begins with the hidden picture. The page (`output/receivers.js`) connects again after 1 to 10 s.
+- `obs-media.js`: `LIMITS` has them all: 4 GB for the cache and for one file, 1 GB of the disk left free, 3 files coming
+  at once, 24 waiting requests, 32 open downloads, a time for each step. What is live is never thrown out; when it doesn't
+  fit, the request is refused, the console says why and the words go on. Privacy closes every open download at once.
+  Folders left by a crash are removed at the next start.
 
 ## Releases
 
@@ -403,5 +422,12 @@ The Release workflow (pushing a `v*` tag) lints, tests, builds, writes a Cyclone
 `npm test` runs, in order: the unit tests (`npm run test:unit`: `scripts/test-unit.mjs` passes each `tests/unit/*.test.mjs` to `node --test` by path, because a directory argument isn't read the same way by every Node version), the QR code check, and the end-to-end suite (`tests/e2e.mjs`), which starts the real app with a throwaway profile, its own ports, a simulated camera and microphone, and drives the pages over DevTools and the main process over the inspector.
 
 `npm run test:stress` (1.36, `tests/stress.mjs`, not part of `npm test`) runs a long, busy service the same way, with simulated network cameras, remote clients, network loss and low disk, samples CPU, memory, event-loop delay, timers, each window's JavaScript memory, DOM nodes and event listeners, camera pictures and remote response times, closes everything and counts what is left, and writes a report with PASS or CHECK for each measure (`--minutes`, `--cameras`, `--clients`, `--out`; 1.37: `--outputs N` opens N of the church's own outputs, blocks one now and then and measures the console's answer time). `--livestream` (1.46) adds a sound mix with processing, livestream graphics and work in the media library; `npm run test:endurance` is eight hours with six outputs.
+
+Since 1.46.1 `--full` adds everything of 1.41–1.46 (`tests/stress-full.mjs`): five simulated OBS pages (two that keep up,
+one slow, one that freezes, one that comes and goes), an 80 MB video, malformed requests, Privacy Lock and livestream black
+with a check that nothing gets out under them, crashed outputs, backups, changes in the big library, the Alternate output
+and the foldback; and it compares the first with the last hour. `npm run test:endurance` runs it for eight hours.
+`npm run test:library` measures the pauses in libraries of 1,000 to 20,000 songs. `tests/memory-probe.cjs` measures the
+main process's memory for one activity at a time.
 
 `npm run guides` (1.46, `scripts/guides-pdf.js`) prints the guides in `docs/*.md` to `docs/pdf` with the Electron that is installed.

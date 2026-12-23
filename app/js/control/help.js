@@ -398,7 +398,8 @@ const HELP = [
   <ul><li><b>🎧 Record and listen</b> records eight seconds of the finished mix and plays them to you.</li>
    <li><b>★ Save as…</b> keeps the whole mixer under a name, for example <i>Sunday morning</i>.</li>
    <li><b>Lining up sound and picture:</b> clap in front of the camera while recording. If you hear the clap before you see it, raise <b>Delay</b>.</li>
-   <li>If a device is unplugged, its strip says so, and SanctuaryCue carries on with the same settings when it is back.</li></ul>
+   <li>If a device is unplugged, its strip says so, and SanctuaryCue carries on with the same settings when it is back, also in another USB socket.</li></ul>
+  <p><b>Sound that OBS takes itself</b> (the desk, a microphone or a camera added as a source in OBS) doesn't go through this mixer. <b>Privacy</b>, <b>Privacy Lock</b> and <b>Stream black</b> can't mute it: mute it in OBS as well, or let SanctuaryCue mix it and remove it from OBS.</p>
   <p>Playing music files is under <a href="#" data-help="audio">Audio</a>; cameras and recording under <a href="#" data-help="cameras">Live cameras</a>.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>

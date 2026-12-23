@@ -4,6 +4,27 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.46.1: Reliability (not released yet)
+
+No new features. What was measured, found and corrected is in
+[docs/STABILITY_1.46.1_IMPLEMENTATION.md](docs/STABILITY_1.46.1_IMPLEMENTATION.md).
+
+**Fixed**
+- **Big song libraries no longer hold up the screens.** Publishing a presentation, applying a layout or correcting a song
+  stored the whole library each time. With 20,000 songs that stopped the cameras for a third of a second; now one picture at
+  most is late. SanctuaryCue also needs less memory: 1.4 instead of 2.5 GB with 20,000 songs.
+- **An OBS that freezes or is slow** can no longer use up memory. It gets the newest slide, not every slide in between, and
+  is let go of when it doesn't answer. Privacy and black never wait behind older slides.
+- **OBS's Browser Source connects again by itself** after SanctuaryCue, OBS or the network was away. Before, one error could
+  end it until OBS was refreshed.
+- **Pictures and videos for the livestream** have limits that hold: 4 GB in all, and 1 GB of the disk stays free. If one
+  can't be sent you are told why. Temporary files left by a crash are removed.
+- **Sound:** a device that stops answering is given up and tried again. The sound comes back by itself when Windows' own sound was
+  away for longer.
+- **Recording:** a drive that is too slow ends the recording with everything up to then saved, instead of filling the memory.
+- **Recycle bin:** a file restored or used again at the very moment the bin is emptied keeps its contents.
+- **Small screens and Windows' scaling (125–200%):** the main window fits, and nothing is out of reach.
+
 ## 1.46.0: Media and library (23 December 2026)
 
 **New**

@@ -17,7 +17,7 @@ Nothing in Diagnostics or its report contains a password, the phone PIN, a key, 
 | Library | songs, schedules, media; things that don't add up; **backup** (last one, failed, missing files; since 1.36 when the backup folder was last fully checked, and what that found); **stored size**; storage errors | the console |
 | Stream sound | each source's level, the master | the Stream window |
 | Recording | now, folder and free space (in hours), the last recording, FFmpeg | the main process |
-| Remote and security | what is on and where it listens; **PIN and keys encrypted or not** (1.35.3: as stored, and whether encryption failed or the settings could not be saved); **wrong PINs or keys** in the last 15 minutes and lock-outs; older settings still on | `desktop/remote-server.js` `status()` |
+| Remote and security | what is on and where it listens; since 1.46.1 **OBS's Browser Sources**: connected, behind, let go of, and the disk their media uses; **PIN and keys encrypted or not** (1.35.3: as stored, and whether encryption failed or the settings could not be saved); **wrong PINs or keys** in the last 15 minutes and lock-outs; older settings still on | `desktop/remote-server.js` `status()` |
 
 ## Warning levels
 
