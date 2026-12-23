@@ -7,6 +7,8 @@
 //   ipc-frames      a 250 KB picture sent to a window and answered, like a network camera picture (30 a second)
 //   child-procs     a child process started and ended (FFmpeg restarted when a camera is unplugged)
 //   http            HTTP requests to a server in this process (the phone remote, the OBS page)
+// and since 1.46.1: storage-big (the whole library stored, as before 1.46.1), storage-small (only a change), blobs, idb,
+// pipe-in (a camera's pictures from FFmpeg), file-out (a recording), send-many (the live state), metrics (Diagnostics)
 // Run:  npx electron tests/memory-probe.cjs [--scale 1] [--phases idle,windows,windows]   (a few minutes; a table on the console)
 // "after GC" lower than "after" means the growth is garbage that JavaScript had not collected yet (its small heap
 // rarely needs a full collection); growth that stays after GC is kept by something.
@@ -64,7 +66,22 @@ const phases = {
     await new Promise(r => srv.close(r));
     return `${n} requests`;
   },
+  // 1.46.1: what a window makes the main process keep for it
+  async 'storage-big'() { return inPage(`for (let i = 0; i < ${Math.round(150 * scale)}; i++) { localStorage.setItem('lib', String(i).padEnd(5800000, 'x' + i)); await new Promise(r => setTimeout(r, 60)); } return '${Math.round(150 * scale)} × 5.8 MB stored';`); },
+  async 'storage-small'() { return inPage(`localStorage.setItem('lib', 'x'.repeat(5800000)); for (let i = 0; i < ${Math.round(600 * scale)}; i++) { localStorage.setItem('aside', String(i).padEnd(2000, 'x' + i)); await new Promise(r => setTimeout(r, 15)); } return '${Math.round(600 * scale)} × 2 KB stored';`); },
+  async blobs() { return inPage(`for (let i = 0; i < ${Math.round(4000 * scale)}; i++) { const u = URL.createObjectURL(new Blob([new Uint8Array(300000).fill(i)])); await fetch(u).then(r => r.arrayBuffer()).catch(() => {}); URL.revokeObjectURL(u); } return '${Math.round(4000 * scale)} files of 300 KB';`); },
+  async idb() { return inPage(`const d = await new Promise(r => { const q = indexedDB.open('p', 1); q.onupgradeneeded = () => q.result.createObjectStore('m'); q.onsuccess = () => r(q.result); }); for (let i = 0; i < ${Math.round(500 * scale)}; i++) await new Promise((a, b) => { const t = d.transaction('m', 'readwrite'); t.objectStore('m').put(new Blob([new Uint8Array(400000).fill(i)]), i % 20); t.oncomplete = a; t.onerror = b; }); return '${Math.round(500 * scale)} pictures stored';`); },
+  // a network camera's pictures coming in: a program's output, read all the time
+  async 'pipe-in'() { const p = spawn(process.execPath, ['-e', 'const b=Buffer.alloc(250000,7);const t=setInterval(()=>process.stdout.write(b),4)'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'ignore'] }); let n = 0; p.stdout.on('data', d => { n += d.length; }); await sleep(30000 * scale); p.kill(); await new Promise(r => p.on('exit', r)); return `${Math.round(n / 1048576)} MB read`; },
+  // a recording: pieces of 1 MB written to a file
+  async 'file-out'() { const f = path.join(app.getPath('userData'), 'rec.bin'), o = fs.createWriteStream(f), n = Math.round(1500 * scale); for (let i = 0; i < n; i++) { if (!o.write(Buffer.alloc(1048576, i))) await new Promise(r => o.once('drain', r)); if (i % 10 === 9) await sleep(5); } await new Promise(r => o.end(r)); fs.rmSync(f); return `${n} MB written`; },
+  // the live state sent to eight windows
+  async 'send-many'() { const w = []; for (let i = 0; i < 8; i++) { const x = new BrowserWindow(winOpts); await x.loadURL(page); w.push(x); } const n = Math.round(3000 * scale), s = { words: 'x'.repeat(20000) }; for (let i = 0; i < n; i++) { for (const x of w) x.webContents.send('state', s); await sleep(5); } for (const x of w) x.destroy(); return `${n} × 8 states`; },
+  // Diagnostics' own look at the processes, once a second in the stress test's windows
+  async metrics() { const n = Math.round(1500 * scale); for (let i = 0; i < n; i++) { app.getAppMetrics(); process.getActiveResourcesInfo(); await sleep(5); } return `${n} looks`; },
 };
+// code run in a window of its own, on a page that may store things
+async function inPage(code) { const f = path.join(app.getPath('userData'), 'probe.html'); fs.writeFileSync(f, '<!doctype html><title>probe</title>'); const w = new BrowserWindow(winOpts), other = new BrowserWindow(winOpts); await w.loadFile(f); await other.loadFile(f); await other.webContents.executeJavaScript('localStorage.length'); const r = await w.webContents.executeJavaScript(`(async () => { ${code} })()`); w.destroy(); other.destroy(); return r; }
 
 app.whenReady().then(async () => {
   app.on('window-all-closed', () => {});   // keep running between phases
