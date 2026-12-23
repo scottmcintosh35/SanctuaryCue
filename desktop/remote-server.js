@@ -1,7 +1,7 @@
 // The remote server: one small web server on the local network for three kinds of client, each switched on
 // separately and each with its own credential (see auth.js):
 //   phone remote  GET /  (the page, no credential), GET /state, POST /cmd           – PIN
-//   OBS overlay   GET /obs, GET /obs/events                                         – OBS key
+//   OBS overlay   GET /obs, /obs/events, /obs/alive                                     – OBS key
 //   control links POST /api/<command> (GET too, if allowed), GET /api/state        – control-link key
 // Every request is checked for host name, origin, method, credential, command and parameters (control-api.js) before
 // anything reaches the app. Bounded: connections, request size, time to send a request, wrong-credential tracking.
@@ -62,7 +62,7 @@ function route(req, res) {
   const ip = req.socket.remoteAddress || '';
   const u = new URL(req.url, 'http://local');
   const p = u.pathname;
-  const scope = p === '/obs' || p === '/obs/events' || p.startsWith('/obs/media/') ? 'obs' : p === '/api' || p.startsWith('/api/') ? 'api' : 'phone';
+  const scope = p === '/obs' || p === '/obs/events' || p === '/obs/alive' || p.startsWith('/obs/media/') ? 'obs' : p === '/api' || p.startsWith('/api/') ? 'api' : 'phone';
   const on = scope === 'obs' ? C().obs : scope === 'api' ? C().api : C().enabled;
   if (!on) return send(res, 404, 'Switched off in SanctuaryCue');
   // Strict security: whatever the server is listening on, nothing from another computer is answered (1.35.3; the
@@ -90,6 +90,7 @@ function route(req, res) {
   if (scope === 'obs') {
     if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
     if (p === '/obs') return send(res, 200, obs.obsPage(), 'text/html; charset=utf-8');
+    if (p === '/obs/alive') return send(res, obs.alive(String(u.searchParams.get('c') || ''), parseInt(u.searchParams.get('n'), 10)) ? 200 : 410, '');   // 1.46.1: a page's answer to a ping
     if (p.startsWith('/obs/media/')) { let id = ''; try { id = decodeURIComponent(p.slice(11)); } catch {} return obs.media.serve(req, res, id).catch(e => { log('warn', 'obs media: ' + e.message); res.destroy(); }); }
     if (!obs.addClient(req, res, ip)) return send(res, 503, `Too many overlays (${obs.MAX_CLIENTS})`);
     return;
@@ -164,7 +165,7 @@ function restart() { stopRemote(); syncServer(); }
 const remoteInfo = () => ({ enabled: C().enabled, obs: C().obs, api: C().api, pin: C().pin, obsKey: C().obsKey, apiKey: C().apiKey,
   legacyPin: !!C().legacyPin, legacyUse: { ...legacyUse }, legacySince, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet,
   encrypted: settings.credentialsEncrypted(), storage: settings.storage(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local', perms: { ...C().perms }, bind: C().bind, port: C().port, urls: lanUrls(),
-  local: `http://127.0.0.1:${C().port}`, running: !!server, error: serverErr, obsClients: obs.count(),
+  local: `http://127.0.0.1:${C().port}`, running: !!server, error: serverErr, obsClients: obs.count(), obsStatus: obs.status(),
   nets: Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address) });
 function register() {
   ipc.on('remote-state', 'main', (_e, s) => { if (s && typeof s === 'object') remoteState = s; });
@@ -190,7 +191,7 @@ function register() {
     return remoteInfo();
   });
   ipc.on('obs-live', 'main', (_e, s) => { if (typeof s === 'string') obs.setLive(s); });
-  ipc.handle('obs-media-piece', 'main', (_e, id, seq, type, bytes, last) => obs.media.piece(id, seq, type, bytes, last), false);
+  ipc.handle('obs-media-piece', 'main', (_e, id, seq, type, bytes, last, token, total) => obs.media.piece(id, seq, type, bytes, last, token, total), false);
   ipc.on('obs-media-forget', 'main', (_e, id) => obs.media.forget(id));
   // is OBS on this computer set up for SanctuaryCue? Its own settings file says whether the WebSocket server is on and
   // on which port. The password in that file is not read out of it, logged or passed on (1.41).
@@ -208,5 +209,5 @@ function register() {
 // For Diagnostics: the remote's state with no PIN, keys or addresses carrying them.
 const status = () => ({ enabled: !!C().enabled, obs: !!C().obs, api: !!C().api, running: !!server, error: serverErr, bind: C().bind, port: C().port,
   encrypted: settings.credentialsEncrypted(), storage: settings.storage(), strictSecure: !!C().strictSecure, limitedToLocal: strictLocal() && C().bind !== 'local',
-  legacyPin: !!C().legacyPin, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet, obsClients: obs.count(), addressesWithFailedTries: [...failures.map.values()].filter(f => Date.now() - f.last < failures.forgetMs).length, lockedOut: [...failures.map.values()].filter(f => f.until > Date.now()).length });
+  legacyPin: !!C().legacyPin, shortPin: auth.shortPin(C().pin), apiGet: !!C().apiGet, obsClients: obs.count(), obsStatus: obs.status(), addressesWithFailedTries: [...failures.map.values()].filter(f => Date.now() - f.last < failures.forgetMs).length, lockedOut: [...failures.map.values()].filter(f => f.until > Date.now()).length });
 module.exports = { register, syncServer, stopRemote, status, cfgDefaults: auth.migrateCfg, LIMITS };

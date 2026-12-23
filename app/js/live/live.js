@@ -97,16 +97,18 @@ function obsPayload(p){
 }
 // The web server asks for a picture or video the OBS page shows: sent in pieces, one at a time, so a big video never
 // sits in memory whole. It stops when the server no longer wants it (privacy, or something else is on).
-const OBS_PIECE = 4 * 1048576, obsSending = new Set();
-async function obsSendMedia(id){
-  if (obsSending.has(id)) return; obsSending.add(id);
-  try { const b = await idb.get(id), type = b && b.type || (mediaItem(id) || {}).mime || '';
-    if (!b || !b.size) return void await host.obsMediaPiece(id, 0, '', new Uint8Array(0), true);
-    for (let at = 0, n = 0; at < b.size; at += OBS_PIECE, n++) if (!await host.obsMediaPiece(id, n, type, new Uint8Array(await b.slice(at, at + OBS_PIECE).arrayBuffer()), at + OBS_PIECE >= b.size)) return; }
+const OBS_PIECE = 4 * 1048576, obsSending = new Map();   // id → the request being answered (1.46.1: asked again, the earlier answer stops)
+async function obsSendMedia(id, token = 0){
+  obsSending.set(id, token); const mine = () => obsSending.get(id) === token;
+  try { const b = await idb.get(id), type = b && b.type || (mediaItem(id) || {}).mime || ''; if (!mine()) return;
+    if (!b || !b.size) return void await host.obsMediaPiece(id, 0, '', new Uint8Array(0), true, token, 0);
+    for (let at = 0, n = 0; at < b.size && mine(); at += OBS_PIECE, n++) { const bytes = new Uint8Array(await b.slice(at, at + OBS_PIECE).arrayBuffer());
+      if (!mine() || !await host.obsMediaPiece(id, n, type, bytes, at + OBS_PIECE >= b.size, token, b.size)) return; } }
   catch (e) { host.log?.('warn', 'a picture or video could not be sent to OBS: ' + (e && e.message || e)); }
-  finally { obsSending.delete(id); }
+  finally { if (mine()) obsSending.delete(id); }
 }
-if (VIEW === 'control' && host && host.onObsMediaNeed) host.onObsMediaNeed(id => obsSendMedia(String(id)));
+if (VIEW === 'control' && host && host.onObsMediaNeed) host.onObsMediaNeed((id, token) => obsSendMedia(String(id), +token || 0));
+if (VIEW === 'control' && host && host.onObsMediaProblem) host.onObsMediaProblem(p => { const m = p && mediaItem(p.id); toast(`“${m ? m.name : 'A picture or video'}” is not shown in OBS’s Browser Source: ${p && p.why || 'it could not be sent'}. The livestream carries on without it.`); });
 // 1.46: when a file was last shown or played (saved with the next change)
 function mediaUsed(id){ const m = mediaItem(id) || audioItem(id); if (m && !REHEARSAL && Date.now() - (m.used || 0) > 60000) m.used = Date.now(); }
 const opMediaCache = {};
