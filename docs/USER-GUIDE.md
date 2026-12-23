@@ -199,10 +199,12 @@ Everything here is remembered the next time you open SanctuaryCue.
 - **Schedule pictures:** **−** / **＋** next to *Drag items here*, or **Ctrl + mouse wheel** over the Schedule.
 - **Slide size:** the **Slide size** bar at the bottom right of the slides, or **Ctrl + mouse wheel** over the slides.
 - **Library height:** drag the line above the library.
-- **Right-hand boxes** (Live, Audio, Next up, Audience alert, Scrolling ticker, Stage message, Sermon notes, Timer): drag a box by the **⠿** in its corner to move it, or click **×** to hide it. **⚙ Arrange boxes** at the bottom of the column brings hidden boxes back, and **Reset** restores the original layout.
+- **Right-hand boxes** (Live, Live cameras, Livestream, Audio, Next up, Audience alert, Lower third, Scrolling ticker, Stage message, Sermon notes, Timer): drag a box by the **⠿** in its corner to move it, or click **×** to hide it. **⚙ Arrange boxes** at the bottom of the column brings hidden boxes back, and **Reset** restores the original layout.
 
 ## Help
-Click **❓ Help** at the top (or press **?**) for a searchable guide: getting started, building a schedule, planning at home and presenting at church, moving from EasyWorship, going live, songs, scriptures, media, audio, YouTube, PowerPoint, countdown, themes, alerts, screens, phone remote, backup and keyboard shortcuts.
+Click **❓ Help** at the top (or press **?**) for a searchable guide to everything SanctuaryCue does, from getting started, planning and rehearsing to the livestream, the sound mixer, volunteers, backups and keyboard shortcuts. **Shift + F1**, or the **?** in a window, opens the part about what you are doing, beside your work.
+
+Longer guides, to read or print, are in the [docs](.) folder: [OBS livestream setup](OBS_LIVESTREAM_SETUP.md), [Behringer X32 and SSL 2](AUDIO_SETUP_X32_SSL2.md), [the sound mixer](AUDIO_MANAGEMENT.md), [planning and rehearsing](SERVICE_PLANNING_REHEARSAL.md), [animations, tables and charts](PRESENTATION_ANIMATIONS.md), [volunteers](VOLUNTEER_TRAINING.md) and [media](MEDIA_LIBRARY.md).
 
 ## Sermon notes on the foldback
 The **Sermon notes** box on the right holds the preacher's notes for the current schedule. **✎ Notes…** lets you type, paste, or open a Word (.docx) or text file; lines starting with `#` (and Word headings) become headings. **Show on foldback** (or **N**) puts them on the left of the foldback screen, beside the current and next slide; **▲ / ▼** (or **[** and **]**) turn the pages, and the phone remote has the same buttons. The audience never sees them, and they travel with **💾 Save**.
@@ -268,6 +270,18 @@ Show a camera live behind the words on the Output, the Alternate output or the S
 - **🩺 Diagnostics** shows the computer's load, each window's frames a second, the cameras, sound and recording, the library and backup, and the remote, and saves a report. **Warning levels…** sets when a line is marked ⚠. See [Diagnostics](DIAGNOSTICS.md).
 - Stream Deck / Companion (privacy, recording and the camera commands need their tick in 📱 Phone Remote → *Control links may also change*): `privacy`, `recStart`, `recStop`, `camScene?n=Sermon&go=1`, `camPreview?cam=2`, `camCut?cam=2`, `camAuto`, `camPreset?cam=1&preset=2`, `camBlack`, `camFreeze`, `camPrevious`.
 - See the [Mevo Start setup guide](MEVO_START_SETUP.md) and the [live video roadmap](LIVE_VIDEO_ROADMAP.md).
+
+## 🎚 Sound mixer (1.42)
+**Livestream box → 🎚 Mixer** mixes what the livestream and the recordings hear. It doesn't replace your sound desk. Keep the Stream window open: the sound is mixed there.
+
+![The sound mixer](screenshots/mixer.png)
+
+- **＋ Add a source…** leads you through a new input and lets you listen before it is added.
+- **Each source** has mute, solo in the headphones, stereo or one channel, gain, balance, delay, equalizer, compressor and noise gate. A red frame means it arrives too loud.
+- **Stream**, **Room** (a separate mix for a lobby or crying room) and **Headphones** are the outputs. The stream has a limiter.
+- **🎧 Record and listen** plays you eight seconds of the finished mix. **★ Save as…** keeps the whole mixer as a preset.
+
+More: [The sound mixer](AUDIO_MANAGEMENT.md) and [Behringer X32 and SSL 2](AUDIO_SETUP_X32_SSL2.md).
 
 ## Lower thirds
 **🎨 Style** offers five looks (band, full-width bar, name tag, text only, frosted glass) and six ways to come in and go out (slide, rise, wipe, fade, zoom, none).
@@ -350,7 +364,7 @@ Design slides of your own on the **Presentations** tab: **＋ New designed prese
 
 - **Draft, then publish.** Every change is a draft, saved as you go (and kept if SanctuaryCue closes). The screens show the published version until you press **✓ Publish**, also while the presentation is live: the slide showing moves to its new version. If you deleted the slide that is showing, it stays up until you move on, and the slide strip says so. A change you make while it is publishing stays a draft. If your last change can't be saved, closing the designer asks first. **Discard draft** goes back; **⋯ → Earlier versions** keeps the last 10 published versions.
 - **Slides** (left): click, Shift-click or Ctrl-click to choose; drag to reorder; add, duplicate, hide (skipped on the screens) and delete; give slides a section. Each slide uses a **master** (background and placeholders for the title, body, Scripture and logo): **Masters** edits them, and every slide using a master follows it except where you moved or changed a placeholder on that slide.
-- **Elements:** text, Scripture (words and reference, filled from your Bibles), pictures, videos, shapes (rectangle, rounded, ellipse, line, arrow), 10 decorative shapes, a QR code, your logo, a clock and a countdown. Drag, resize and rotate on the canvas or type exact values on the right; snap, guides, grid and the safe area are in the toolbar. **Layers** orders, hides, locks and groups. Double-click words to edit them with bold, italic, underline, colour, size, font, case, alignment and lists; pasted text comes in as plain words.
+- **Elements:** text, Scripture (words and reference, filled from your Bibles), pictures, videos, 20 shapes and 10 decorations, a QR code, your logo, a clock and a countdown, and tables and charts. Drag, resize and rotate on the canvas or type exact values on the right; snap, guides, grid and the safe area are in the toolbar. **Layers** orders, hides, locks and groups. Double-click words to edit them with bold, italic, underline, colour, size, font, case, alignment and lists; pasted text comes in as plain words.
 - **Backgrounds:** a colour, a gradient, a picture or a video (muted and looping by default), with fit, focus, blur, brightness, opacity and dim. A background video carries on across slides that share it.
 - **Transitions and timing:** cut, fade, dissolve, or a push left, right, up or down, for each slide or the whole presentation; each slide can move on after some seconds, and after the last slide it stops, starts again, or goes back to the first.
 - **Animations, tables, charts, cropping, shapes and My elements (1.44)** have a guide of their own: [Animations, tables, charts and pictures](PRESENTATION_ANIMATIONS.md).

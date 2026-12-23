@@ -18,6 +18,7 @@ earlier releases are summarised at the end.
 - **Songs that come in twice** are not added again; for the same title with other words you are asked.
 - **✓ Check the library** finds links that lead nowhere and puts them right.
 - Backups have the earlier versions of designed presentations and what is in the recycle bin.
+- Help has a topic about the sound mixer, and **?** in the mixer opens it.
 - New guide: [Managing your media](docs/MEDIA_LIBRARY.md). All seven guides can be printed: [docs/pdf](docs/pdf).
 
 **Changed**
@@ -37,7 +38,7 @@ earlier releases are summarised at the end.
   choosers. Each slide had a video player of its own before. The Studio lets go of its pictures when it closes.
 
 **Tested** (simulated cameras, remotes and outputs; no real hardware)
-- Unit 252, end-to-end 147, security 37 and 18: all pass. Stress runs with six outputs: 60 minutes, 60 minutes without layouts and
+- Unit 252, end-to-end 148, security 37 and 18: all pass. Stress runs with six outputs: 60 minutes, 60 minutes without layouts and
   presentations, and four hours with sound and livestream work: every check passed. Over the four hours memory grew 63 MB an hour
   (limit 200) and SanctuaryCue took 18.5 % of the test computer. An eight-hour run was not made.
 - **Still so:** with about 5,000 songs, publishing a presentation or applying a screen layout can hold up cameras for half a second.

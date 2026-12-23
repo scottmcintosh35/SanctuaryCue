@@ -381,6 +381,25 @@ const HELP = [
    <li><b>Scenes</b> (above the cameras): <b>＋ Scene</b> saves what's on Preview with a transition and a lower third (e.g. <i>Sermon</i>: close-up of the pulpit, dip to black, <i>Pastor Sam Lee · Lead Pastor</i>). Click a scene for Preview, double-click or ▶ to take it now; <b>Alt+1–9</b>. ✎ edits it. Preview keeps its own framing, so a close-up waiting on Preview never moves the Program.</li>
    <li>Stream Deck / Companion: <i>camScene?n=1</i> or <i>camScene?n=Sermon&amp;go=1</i>, <i>camPreview?cam=2</i>, <i>camCut?cam=2</i>, <i>camAuto</i>, <i>camPreset?cam=1&amp;preset=2</i>, <i>camBlack</i>, <i>camFreeze</i>, <i>camPrevious</i> (see <a href="#" data-help="remote">Phone remote</a>). Cameras by number or name.</li></ul>
   <p>The <b>Mevo Start setup guide</b> (link in the Cameras window) covers USB webcam mode, NDI over Wi-Fi or Ethernet, and troubleshooting.</p>`],
+ ['mixer', '🎚 Sound mixer (livestream)', `<h3>🎚 Sound mixer</h3>
+  <p>It mixes what the livestream and the recordings hear: the sound desk, microphones and cameras' sound. It doesn't replace your sound desk; the room's loudspeakers stay with the desk. Open it with <b>🎚 Mixer</b> in the Livestream box, or <b>Full mixer…</b> in the Production window. The sound is mixed in the Stream window, so keep that open.</p>
+  <h4>Adding a source</h4>
+  <p><b>＋ Add a source…</b> leads you through it: choose the input, see which side has sound, set its level, record a few seconds and listen, and give it a name. Nothing changes until the last step.</p>
+  <h4>The strips</h4><ul>
+   <li>The bars show the level before the slider; the white line is the average. Double-click the slider for 0 dB.</li>
+   <li><b>M</b> mutes it everywhere. <b>S</b> lets you hear only this one in the headphones; the livestream doesn't change.</li>
+   <li><b>Stream</b> and <b>Room</b> choose where it goes.</li>
+   <li>A <b>red frame</b> means it arrives too loud: turn it down at the desk.</li>
+   <li>Click a name for its settings: channels, input gain, balance, delay, equalizer, compressor, noise gate, and a warning when it is silent. <i>Start from…</i> has equalizer settings for speech, singing and music.</li></ul>
+  <h4>The outputs</h4><ul>
+   <li><b>Stream</b> is the finished mix. Its limiter keeps it from distorting.</li>
+   <li><b>Room</b> is a second mix for a lobby or crying room. It is slightly late, so don't use it for live microphones in the same room.</li>
+   <li><b>Headphones</b>: what is on solo, or the stream mix with <b>Mix</b>.</li></ul>
+  <ul><li><b>🎧 Record and listen</b> records eight seconds of the finished mix and plays them to you.</li>
+   <li><b>★ Save as…</b> keeps the whole mixer under a name, for example <i>Sunday morning</i>.</li>
+   <li><b>Lining up sound and picture:</b> clap in front of the camera while recording. If you hear the clap before you see it, raise <b>Delay</b>.</li>
+   <li>If a device is unplugged, its strip says so, and SanctuaryCue carries on with the same settings when it is back.</li></ul>
+  <p>Playing music files is under <a href="#" data-help="audio">Audio</a>; cameras and recording under <a href="#" data-help="cameras">Live cameras</a>.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
    <li>Click <b>Stream Overlay</b> and tick <b>Give OBS a Browser Source</b>. Or let SanctuaryCue do all of this: <b>Stream Overlay → Connect OBS step by step…</b> finds OBS, connects, adds the source to a scene for you, and checks it.</li>
