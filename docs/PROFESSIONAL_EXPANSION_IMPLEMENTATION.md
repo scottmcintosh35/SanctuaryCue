@@ -119,11 +119,11 @@ end-to-end suite passes; then it is committed and this file updated.
 - [x] Version history in backups, portable collections, optional offline media packs
 
 ### Performance, tests, documents
-- [x] Bounded caches and complete cleanup reviewed · [ ] 60-minute runs with and without presentations and layouts
-- [ ] Four-hour run with six outputs · [x] stream and sound load · [x] large libraries and 500 slides · [ ] eight hours if practical
+- [x] Bounded caches and complete cleanup reviewed · [x] 60-minute runs with and without presentations and layouts
+- [x] Four-hour run with six outputs · [x] stream and sound load · [x] large libraries and 500 slides · [ ] eight hours if practical: **not run**
 - [x] README, CHANGELOG, user guide, architecture, release checklist, troubleshooting, built-in help
 - [x] Guides: OBS, X32 and SSL 2, audio, planning and rehearsal, animations, volunteers, media; screenshots; PDFs
-- [ ] Installer and portable program built and checked
+- [x] Installer and portable program built; checksums right, the portable program and the unpacked one start (the installer itself was not run)
 
 ## 7. Baseline (1.40.0)
 
@@ -145,6 +145,39 @@ i7-13700T, 32 GB, Intel UHD 770; `node tests/stress.mjs --minutes 60 --outputs 6
 | Event loop, main process | p99 6.9 ms at most, longest wait 866 ms |
 | Remote clients | p95 24 ms at most |
 
+### 1.46.0, the final code (commit c69f375, 22 and 23 December 2026)
+
+The same computer. Everything is simulated: cameras, microphone, remote clients, outputs as windows. No real camera, sound
+desk, display, OBS computer or network was tested.
+
+| Measure | 60 min, everything | 60 min, no layouts or presentations | 240 min, with livestream work |
+| --- | --- | --- | --- |
+| Checks | 29 of 29 | 27 of 27 | 32 of 32 |
+| Memory, all processes | 3626 → 3925 MB, at most 4594 | 3446 → 3836 MB, at most 3948 | 4061 → 4427 MB, at most 4427 |
+| Growth after warm-up | 9 MB/h | 49 MB/h | 63 MB/h (66, then 65 by half) |
+| Main process, native, by half | +11, then -1 MB/h | +7, then -3 MB/h | +7, then +5 MB/h |
+| Console process | | | 890 → 968 MB, 31 MB/h |
+| CPU, whole computer | 17.5 % (19.1 at most) | 18.3 % (19.4) | 18.5 % (21.2) |
+| Event loop, main process | p99 10.5 ms, longest wait 352 ms | 10.6 ms, 294 ms | 5.5 ms, 372 ms |
+| Remote clients, p95 at most | 12 ms | 16 ms | 13 ms |
+| Console answers while an output is blocked | 33 ms at most | 36 ms | 155 ms |
+
+The 60-minute runs ended at night, when the test computer's screen was probably asleep, so their CPU figures may be low. With
+the screen on, the first 170 minutes of the four-hour run took 18.6 % on average; the same time before the last fixes, 27.2 %.
+In the four-hour run the samples fell between the designed slides (which were live every fourth cycle, without a failed step).
+
+500 slides: made in 8 to 22 ms, live 26 ms, the next slide 31 to 61 ms, the designer open in 42 to 192 ms, published in 61 to 142 ms. 1500
+pictures: Media opens in 26 to 44 ms, a search 5 ms.
+
+**What the first four-hour run found** (commit 36302bf; 29 of 32 checks passed):
+- About three hours in, designed slides that had gone began to stay in memory: 396 views, 258,000 elements, the console process
+  935 → 2162 MB. Letting go of them waited for the next drawn frame, and a window that is minimized isn't drawn at all
+  (measured: 0 frames a second, and the pile-up came back at once). Now a timer does it when no frame comes (`whenDrawn`).
+- The console took up to 1159 ms to answer (limit 500). Each touch of the mixer, and each song shown for the first time that
+  day, stored the whole library (11 MB with 5,000 songs), which kept Electron's I/O thread busy for half a second; every
+  camera picture waited for that thread. Those parts are now stored on their own, and pictures decoded from memory.
+- Still so: publishing a presentation or applying a screen layout stores the whole library, about half a second at 5,000 songs.
+
 ## 9. Where the work stands
 
 1.41.0 is written; its own end-to-end tests and all unit tests pass (whole suite: see section 8). 1.42.0 is
@@ -153,5 +186,6 @@ written the same way (`app/js/audio/`, `video/sound.js`). 1.43.0 is written
 (`presentations/draw.js`, `designer-tools.js`, the stage's hold for what goes out). 1.45.0 is written
 (`app/js/volunteer/`, `control/access.js`, `css/access.css`). 1.46.0 is written
 (`app/js/library/`: model, uses, info, media, media-manage, media-pack, manage). The performance and security reviews are done
-(bounded caches; names with HTML in every window; no scripts in media given to OBS). Left: the long runs, the whole
-suite on the last commit, the Windows builds, the pull request.
+(bounded caches; names with HTML in every window; no scripts in media given to OBS). On the final code: lint 0 errors,
+unit 252, end-to-end 147, security 37 and 18, QR and release checks pass; GitHub's checks too. Left: the hardware lines of the
+release checklist, and the owner's decision to merge and publish.

@@ -36,6 +36,12 @@ earlier releases are summarised at the end.
 - **Less memory and graphics work:** a video background shows as a picture in the slide list, the schedule and the
   choosers. Each slide had a video player of its own before. The Studio lets go of its pictures when it closes.
 
+**Tested** (simulated cameras, remotes and outputs; no real hardware)
+- Unit 252, end-to-end 147, security 37 and 18: all pass. Stress runs with six outputs: 60 minutes, 60 minutes without layouts and
+  presentations, and four hours with sound and livestream work: every check passed. Over the four hours memory grew 63 MB an hour
+  (limit 200) and SanctuaryCue took 18.5 % of the test computer. An eight-hour run was not made.
+- **Still so:** with about 5,000 songs, publishing a presentation or applying a screen layout can hold up cameras for half a second.
+
 ## 1.45.0: Volunteers and accessibility (part of 1.46.0; not released on its own)
 
 **New**
