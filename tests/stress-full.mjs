@@ -21,7 +21,7 @@ const dirMB = d => { let n = 0; try { for (const f of fs.readdirSync(d, { withFi
 
 export async function startFull({ page, inMain, WEB, PROFILE, event, outIds, windowOf, stopped }) {
   const X = `process.mainModule.require('./desktop/obs-server')`, R = { obs: { states: 0, pings: 0, answered: 0, gapMax: 0, media: 0, mediaBytes: 0, mediaErr: [], leaks: [], reconnects: 0, frozenCut: 0, flaps: 0 }, privacy: 0, crashes: 0, back: 0, backups: 0, backupBad: [], console: [], bad: 0, badAnswers: {}, saves: 0 };
-  const pid = await inMain('process.pid'), backupDir = path.join(PROFILE, 'backup'); fs.mkdirSync(backupDir, { recursive: true });
+  const pid = await inMain('process.pid'), backupDir = path.join(PROFILE, 'backup');   // (stress.mjs makes it and allows it before the app starts)
   const key = await page.run(`const o = db.settings.screens; db.settings.sg = sgClean({...(db.settings.sg || {}), obsFull: true}); o.alt.enabled = true; o.foldback.enabled = true; db.settings.backupRoot = ${JSON.stringify(backupDir)}; db.settings.backupOn = true;
     // an 80 MB video: a real one, with an empty part (EBML Void) behind it that players skip
     const v = db.media.find(m => m.type === 'video'), b = await idb.get(v.id), pad = new Uint8Array(80 * 1048576); crypto.getRandomValues(pad.subarray(0, 65536)); const n = pad.length - 9; pad[0] = 0xEC; pad[1] = 1; for (let i = 0; i < 7; i++) pad[8 - i] = Math.floor(n / 256 ** i) % 256;
@@ -37,19 +37,19 @@ export async function startFull({ page, inMain, WEB, PROFILE, event, outIds, win
       await new Promise(done => {
         const r = http.get({ ...base, path: `/obs/events?${q}` }, m => {
           if (m.statusCode !== 200) { m.resume(); return done(); }
-          let buf = '', last = Date.now(), n = 0, frozen = false; const born = Date.now(); m.setEncoding('utf8');
-          if (how === 'frozen') setTimeout(() => { frozen = true; m.pause(); }, 10000);
+          let buf = '', last = Date.now(), n = 0, frozen = false; m.setEncoding('utf8');
+          if (how === 'frozen') { setTimeout(() => { frozen = true; m.pause(); }, 10000); setTimeout(() => { if (m.destroyed) return; m.resume(); setTimeout(() => r.destroy(), 2000); }, 75000); }   // (a stream that isn't read doesn't notice that it was closed: looked at again after 75 s)
           if (how === 'flap') setTimeout(() => { R.obs.flaps++; r.destroy(); }, 4000 + Math.random() * 6000);
           m.on('data', d => {
             const now = Date.now(); if (how === 'good') R.obs.gapMax = Math.max(R.obs.gapMax, now - last); last = now;
             if (how === 'slow') { m.pause(); setTimeout(() => m.resume(), 700); }
             buf += d; let i; while ((i = buf.indexOf('\n\n')) >= 0) { const e = buf.slice(0, i), data = (/^data: (.*)$/m.exec(e) || [])[1], ev = (/^event: (.*)$/m.exec(e) || [])[1]; buf = buf.slice(i + 2);
-              if (ev === 'hello') r.id = data; else if (ev === 'ping') { R.obs.pings++; if (how !== 'frozen') { R.obs.answered++; get(`/obs/alive?${q}&c=${encodeURIComponent(r.id)}&n=${n}`); } }
+              if (ev === 'hello') r.id = data; else if (ev === 'ping') { R.obs.pings++; if (!frozen) { R.obs.answered++; get(`/obs/alive?${q}&c=${encodeURIComponent(r.id)}&n=${n}`); } }
               else if (data) { n = +(/^id: (\d+)$/m.exec(e) || [])[1] || n; R.obs.states++; let L; try { L = JSON.parse(data); } catch { R.obs.mediaErr.push('state not whole'); continue; }
                 const since = hiddenSince; if (since && how === 'good' && now - since > 1500 && !L.privacy && !(L.sg && L.sg.black)) R.obs.leaks.push(`${how}: content ${now - since} ms after it was hidden`);
                 if (how === 'good') fetchMedia(L); } }
           });
-          const over = () => { if (how === 'frozen' && frozen && Date.now() - born > 11000) R.obs.frozenCut++; R.obs.reconnects++; done(); }; m.on('close', over);
+          const over = () => { if (how === 'frozen' && frozen) R.obs.frozenN = (R.obs.frozenN || 0) + 1; R.obs.reconnects++; done(); }; m.on('close', over);
         }); r.on('error', () => done()); });
       await sleep(how === 'frozen' ? 20000 : 1000);
     }
@@ -63,7 +63,8 @@ export async function startFull({ page, inMain, WEB, PROFILE, event, outIds, win
   // measured inside the Stream window: the longest time without a picture from the camera on air, and without sound going on
   let stream = null; const WATCH = `if (!window.__sw) { const S = window.__sw = {pic: 0, snd: 0, picN: 0, sndN: 0, last: 0, n: -1, t: performance.now(), at: -1, st: performance.now()}; setInterval(() => { const now = performance.now(), on = [...netFeeds.values()], n = on.reduce((a, f) => a + f.frames, 0);
       if (n !== S.n || !on.length) { const g = now - S.t; if (on.length && S.n >= 0) { if (g > S.pic) S.pic = g; if (g > 500) S.picN++; } S.n = n; S.t = now; }
-      const c = typeof SND !== 'undefined' && SND.ctx; if (c) { if (c.currentTime !== S.at) { const g = now - S.st; if (S.at >= 0) { if (g > S.snd) S.snd = g; if (g > 500) S.sndN++; } S.at = c.currentTime; S.st = now; } } }, 40); }`;
+      const c = typeof SND !== 'undefined' && SND.ctx; if (c) { if (S.at >= 0) { const lost = now - S.st - (c.currentTime - S.at) * 1000;   // time that passed without sound going on (a page held up is not that: its sound goes on)
+        S.run = lost > 20 ? (S.run || 0) + lost : 0; if (S.run > S.snd) S.snd = S.run; if (S.run > 500 && S.run - lost <= 500) S.sndN++; } S.at = c.currentTime; S.st = now; } }, 40); }`;
   const gpuPid = () => inMain(`(process.mainModule.require('electron').app.getAppMetrics().find(p => p.type === 'GPU') || {}).pid`);
   // the graphics chip, as Task Manager shows it: the busiest of its engines, this program's share
   const gpu = async () => { const p = await gpuPid(); if (!p || process.platform !== 'win32') return null; return new Promise(res => execFile('typeperf', ['-sc', '1', `\\GPU Engine(pid_${+p}_*)\\Utilization Percentage`], { windowsHide: true, timeout: 15000, maxBuffer: 4 << 20 }, (e, out) => {
@@ -101,7 +102,7 @@ export async function startFull({ page, inMain, WEB, PROFILE, event, outIds, win
   function report(check, S, end) {
     const F = S.map(s => s.full).filter(Boolean), mx = f => Math.max(0, ...F.map(f).filter(Number.isFinite)), o = R.obs, MBs = b => Math.round(b / 1048576);
     check('OBS: a page that keeps up is never left without a sign of life', o.states > 0 && o.gapMax < 15000, `${o.states} states, ${o.pings} pings, the longest time without either ${o.gapMax} ms, ${o.reconnects} times connected again, ${o.flaps} by a page that comes and goes`);
-    check('OBS: a frozen page is let go of, and little waits for slow ones', o.frozenCut > 0 && mx(f => f.obs && f.obs.bytes) < 16e6, `${o.frozenCut} times cut; at most ${Math.round(mx(f => f.obs && f.obs.bytes) / 1024)} KB waiting for all connections; ${F.at(-1)?.obs?.skipped ?? '?'} older states left out; at most ${mx(f => f.obs && f.obs.count)} connected`);
+    check('OBS: a frozen page is let go of, and little waits for slow ones', mx(f => f.obs && f.obs.cut) > 0 && mx(f => f.obs && f.obs.bytes) < 16e6, `${mx(f => f.obs && f.obs.cut)} let go of, of ${o.frozenN || 0} that froze; at most ${Math.round(mx(f => f.obs && f.obs.bytes) / 1024)} KB waiting for all connections; ${F.at(-1)?.obs?.skipped ?? '?'} older states left out; at most ${mx(f => f.obs && f.obs.count)} connected`);
     check('OBS: nothing hidden ever goes out', !o.leaks.length && R.privacy > 0, `${R.privacy} times Privacy Lock or livestream black; ${o.leaks.length ? [...new Set(o.leaks)].slice(0, 3).join('; ') : 'no content after it, and no file'}`);
     check('OBS: pictures and videos are served within their limits', o.media > 0 && !o.mediaErr.length && F.every(f => !f.obs || f.obs.media.bytes <= f.obs.media.limit), `${o.media} files, ${MBs(o.mediaBytes)} MB; the cache held at most ${MBs(mx(f => f.obs && f.obs.media.bytes))} MB (on disk ${mx(f => f.tmp)} MB), ${mx(f => f.obs && f.obs.media.open)} downloads open${o.mediaErr.length ? '; ' + [...new Set(o.mediaErr)].join(', ') : ''}`);
     check('malformed requests are refused and harm nothing', R.bad > 0 && !R.badAnswers[500] && !R.badAnswers.timeout, `${R.bad}: ${Object.entries(R.badAnswers).map(([k, v]) => `${k} × ${v}`).join(', ')}`);

@@ -86,6 +86,7 @@ const log = (...a) => console.log(oneLine(format(new Date().toISOString().slice(
 const say = (...a) => console.log(oneLine(format(...a)));   // the same, without the time
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: true, obs: true, api: true, port: WEB, pin: PIN }));
 fs.mkdirSync(OUT, { recursive: true });
+if (FULL) { fs.mkdirSync(path.join(PROFILE, 'backup')); fs.writeFileSync(path.join(PROFILE, 'backup-folders.json'), JSON.stringify([path.join(PROFILE, 'backup')])); }   // as if chosen in the folder dialog
 
 /* ---------- DevTools client (as in tests/e2e.mjs) ---------- */
 async function targets() { try { return await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch { return []; } }
