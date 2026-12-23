@@ -17,7 +17,7 @@ Windows 10 or 11. The app isn't code-signed, so Windows SmartScreen may say *"Wi
 
 ## See it in action
 
-A pre-service countdown, the welcome slide, a hymn verse by verse, John 3:16 in two versions side by side and a hymn brought up by typing its number. Then the Production window for the livestream: scenes that change the camera, the name titles and the ticker in one click, the words beside the camera, and recording:
+A pre-service countdown, a hymn verse by verse and John 3:16 found as it is typed. Then the service plan and its team, a designed slide with a chart, the media library, the sound mixer and the simple screen for volunteers. Last, the Production window for the livestream: scenes that change the camera, name titles, and the words with the camera in a corner. (The camera picture is a drawing standing in for a real camera, and test sound stands in for the microphones.)
 
 ![SanctuaryCue demo](docs/demo.gif)
 
