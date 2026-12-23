@@ -64,8 +64,30 @@ Open question from then (issue #13): the main process's native memory grew 20–
 | M4 | Files were written while everything else in the main process waited | Written in the background, in order | `obs-media.test.mjs` |
 | M5 | A file no longer wanted was still fetched to the end; one asked for again could mix with the earlier answer | Cancelled; answers carry the number of their request | `obs-media.test.mjs` |
 | M6 | Temporary folders stay after a crash | Removed at the next start | `obs-media.test.mjs` |
+| S1 | A sound device whose driver never answers held its source “opening” for ever | Given up after 15 s and tried again; a late answer is let go of | e2e “sound mixer 1.46.1” |
+| S2 | Sound processing (gate, compressor, limiter) that failed to load once stayed off until the window was opened again | Tried again after 30 s | e2e “recording 1.46.1” |
+| S3 | When Windows' sound was away for longer than one try, the mix stayed stopped | Asked again every 3 s | e2e “sound mixer 1.46.1” |
+| R1 | A recording to a drive that is too slow kept what waits in memory, without limit | Ends with everything up to then saved once 192 MB wait | e2e “recording 1.46.1” |
+| R2 | One lost piece of a recording stopped all later pieces | The chain goes on | e2e “recording 1.46.1” |
+| B1 | A file restored or used again while the recycle bin was being emptied could lose its contents | Checked again just before each deletion | e2e “media 1.46.1” |
+| A1 | On small screens, and with Windows' scaling at 125–200 %, the console's smallest size (1100 × 650) was larger than the screen: what is at the right and the bottom was out of reach | The windows' smallest size is never more than their display has; below about 1000 × 560 the controls get smaller | e2e “accessibility 1.46.1”: 5 resolutions × 5 scalings, every window |
+| A2 | The Production window was 3 to 80 pixels too tall at many sizes | It takes the height it needs into account | the same test |
+| D1 | The health of OBS connections was not shown anywhere | Diagnostics → Remote and security → OBS Browser Source | e2e “OBS Browser Source 1.46.1” |
 
-(continued in section 4 as the work goes on)
+### Memory of the main process (issue #13)
+
+`tests/memory-probe.cjs` repeats one activity at a time in an empty app. Nothing kept growing when it was repeated: windows,
+messages, 5.8 MB library writes, blob files, IndexedDB, the live state to eight windows, child processes, HTTP. Two
+activities hold memory that JavaScript has finished with but not collected yet:
+
+| Repeated | Memory of the process, after each round | Then idle for 30 s |
+|---|---|---|
+| Writing a recording (750 MB each time) | 27 → 192 → 112 → 244 MB | **59 MB** |
+| Reading a camera's pictures (780 MB each time) | 28 → 37 → 36 → 53 MB | **28 MB** |
+
+The main process has a small JavaScript heap (about 7 MB), so a full collection is rare, and the buffers of recordings and
+cameras wait for it. It goes up and down by up to 200 MB and comes back: not a leak. Slopes measured over an hour catch
+part of such a wave, which is why different runs showed −1 to +40 MB an hour.
 
 ## 4. Order of work
 
@@ -89,3 +111,38 @@ described the old way of storing, it is replaced by one at least as strict and n
 
 Publishing and applying a layout no longer depend on the size of the library. Changing a song or a schedule looks at all
 of it (30 ms at 20,000 songs) and stores only that record.
+
+## 6. Tests that were changed
+
+- **e2e “big library 1.46”** said that after a song is changed the whole library is stored. That is no longer so, on purpose
+  (L1). It now says that the change is stored beside the library, and that `saveWhole()` puts it together. The tests that
+  nothing is lost and that an old copy is never used are unchanged, and `library-parts.test.mjs` adds more.
+- **e2e “recording recovery”** slept 2.5 s after a crash and then used the console. On a busy computer the console was not
+  back yet, and the tests after it failed too. It now waits until the console is there. What it checks is the same.
+- No limit was raised, here or in the stress test.
+
+### Failures on the way, and their causes
+
+| Failure | Cause | Resolution |
+|---|---|---|
+| “recording recovery” and the tests after it, once | the fixed wait above, while other tests ran at the same time | waits for the console |
+| “Scripture themes” and “live cameras”: page not found | the suite was run in three parts; these tests use the Output opened by an earlier part | each part opens it first (`E2E_SHARD`) |
+| “media 1.46: 1500 pictures”, only when run alone (also on 1.46.0) | the bundled backgrounds are in sight as well then: 135 small pictures, the limit is 130 | none needed: each of the 135 was on the screen; passes in the full suite |
+| Stress trial: “backups were made”, “the sound went on”, “a frozen page is let go of” | faults in the new test code: folder not allowed; a page held up on purpose was counted as silence; the simulated OBS never answered at all | corrected |
+
+## 7. Hardware
+
+**Tested on real hardware:** the computer named at the top (an OptiPlex Micro with integrated graphics), with one monitor.
+Everything else in this document is simulated. These checks are **outstanding**; each needs the equipment. Write down the date,
+the model, the driver or firmware, and what was seen.
+
+- [ ] **Behringer X32 by USB:** both channels heard; 48 kHz; 30 minutes without crackling; unplugged and plugged into another socket during a recording
+- [ ] **SSL 2:** line inputs, gain at −18 to −6 dB; the same unplugging test
+- [ ] **OBS Studio:** Browser Source with words and with the whole service; OBS closed and opened during a service; its network cable out for a minute; Privacy while OBS is recording
+- [ ] **Projector as Output**, and a second screen as Alternate: switched off and on, unplugged, the computer asleep and awake
+- [ ] **Confidence monitors** (Foldback, Foldback 2): never shown on the projector when their own screen is unplugged
+- [ ] **USB cameras** and **network cameras**: an hour; unplugged and back; the Wi-Fi off for a minute
+- [ ] **Sound and picture in step:** a clap in front of the camera; the delay in the mixer
+- [ ] **A recording of a whole livestream:** 90 minutes, plays to the end, in step at the end too
+- [ ] **A full service** with volunteers: every screen, camera, the mixer, OBS and a phone remote, from the check to the last song
+
