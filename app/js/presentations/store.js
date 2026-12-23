@@ -41,7 +41,7 @@ const pdDb = {
   keys(prefix){ return this.tx('readonly', s => s.getAllKeys(prefix ? IDBKeyRange.bound(prefix, prefix + '\uffff') : undefined)); },
 };
 // Decks changed: the next backup (also the one when closing) has something to save. (They travel inside the library file.)
-const pdChanged = () => { try { localStorage.setItem('sanctuary-backup-dirty', '1'); } catch {} };
+const pdChanged = () => { pdChanged.n = (pdChanged.n || 0) + 1; try { localStorage.setItem('sanctuary-backup-dirty', '1'); } catch {} };
 let PD_Q = Promise.resolve();
 const pdQueue = fn => { const r = PD_Q.then(fn); PD_Q = r.catch(() => {}); return r; };   // one at a time, in the order asked
 const pdEntries = () => db.presentations.filter(p => p && p.kind === 'visual');
@@ -133,7 +133,7 @@ async function pdPublishAll(list){
     pdChanged();
     for (const {id, d} of jobs) { PD_PUB.set(id, d); PD_LIVE.delete(id); const p = pdEntry(id); if (p) { Object.assign(p, pdEntryFields(d)); delete p.broken; } }
     // the library's Ctrl+Z covers a new presentation, not a published version (Earlier versions does that)
-    if (jobs.some(j => j.first && pdEntry(j.id))) save(); else saveNoUndo();
+    if (jobs.some(j => j.first && pdEntry(j.id))) save(); else { const a = UNDO.applying; UNDO.applying = true; try { savePart('presentations', 'media', 'designs', 'pdParts'); } finally { UNDO.applying = a; } }   // (1.46.1: not the songs)
     for (const j of jobs) pdOnPublished(j.id);
     return jobs.map(j => j.d);
   });

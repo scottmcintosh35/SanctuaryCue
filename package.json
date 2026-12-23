@@ -16,6 +16,7 @@
     "test:release": "node scripts/test-unit.mjs verify-release",
     "guides": "electron scripts/guides-pdf.js",
     "test:stress": "node tests/stress.mjs",
+    "test:library": "node tests/bench-library.mjs",
     "test:endurance": "node tests/stress.mjs --minutes 480 --outputs 6",
     "test": "npm run test:unit && npm run test:qr && npm run test:e2e"
   },

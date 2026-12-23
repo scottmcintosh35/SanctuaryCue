@@ -68,7 +68,7 @@ async function runBackupNow(manual){
 if (VIEW === 'control' && host && host.onClosing) host.onClosing(async () => {
   // the designer's last changes first (1.39.2)
   if (typeof pdFlushDraft === 'function') try { await Promise.race([pdFlushDraft(), new Promise(r => setTimeout(r, 5000))]); } catch {}
-  saveFlush(); const st = db.settings;
+  saveWhole(); const st = db.settings;
   if (st.backupOn && st.backupRoot && localStorage.getItem(BK_DIRTY) !== '0') {
     document.body.insertAdjacentHTML('beforeend', '<div id="closingBk" style="position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff">🛟 Saving a backup before closing…</div>');
     try { await Promise.race([runBackup(false), new Promise(r => setTimeout(r, 15000))]); } catch {}
