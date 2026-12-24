@@ -2129,7 +2129,7 @@ test('recording: refuses to start without enough free space, and stops cleanly w
 });
 
 test('recording 1.46.1: a lost piece does not end it, a drive that is too slow ends it with what there is, and sound processing that did not load is tried again', async () => {
-  const L = `process.mainModule.require('./desktop/recording').LIMITS`, keep = await inMain(`({...${L}})`);
+  const L = `process.mainModule.require('./desktop/recording').LIMITS`, KEEP = `globalThis.recLimitsBefore`; await inMain(`(() => { ${KEEP} = {...${L}}; return 1; })()`);
   await page.run(`await mxDevices(); const ai = mxInputs(); db.settings.mix = undefined; openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} mixCmd({op: 'add', deviceId: ai[0].deviceId, label: ai[0].label, set: {name: 'Desk'}}); ${W(1200)} return 1;`);
   const st = await connect(u => u.includes('view=stream'));
   try {
@@ -2145,7 +2145,7 @@ test('recording 1.46.1: a lost piece does not end it, a drive that is too slow e
     await page.run(`const id = mixCfg().sources[0].id, set = (field, value) => mixCmd({op: 'set', id, field, value}); set('comp.th', -24); set('comp.ratio', 4); set('comp.on', true); return 1;`); await sleep(1200);
     const lv = () => page.run(`return diag.meters.bus.stream.l;`), without = await lv(); let withIt = without; for (let i = 0; i < 30 && withIt > -18; i++) { await sleep(300); withIt = await lv(); } await st.run(`window.setTimeout = window.__T; return 1;`);
     ok(without > -14, 'heard without the compressor: ' + without); ok(withIt < -18, 'and with it after another try: ' + withIt);
-  } finally { await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`); st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.mix = undefined; save(); broadcast(); return 1;`); }
+  } finally { await inMain(`(() => { Object.assign(${L}, ${KEEP}); return 1; })()`); st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.mix = undefined; save(); broadcast(); return 1;`); }
 });
 
 test('a picture in a layout, the standby picture when a camera in a layout stops, and recordings of a still scene at a fixed size', async () => {
@@ -4043,6 +4043,8 @@ test('accessibility 1.45: everything has a name, can be reached without a mouse 
   const bad = []; const look = async (n, js) => { const r = await page.run(`${AUDIT} const shut = () => { for (const s of ['#modal', '#qs', '#editor', '#studio', '#laydes', '#pdes']) document.querySelector(s)?.classList.remove('open'); }; ${js} ${W(350)} return audit();`, 30000); for (const k of ['noName', 'mouseOnly', 'lowContrast']) if (r[k].length) bad.push(`${n}: ${k}: ${r[k].slice(0, 6).join(' | ')}`); };
   for (const t of ['songs', 'bible', 'media', 'pres', 'themes']) await look(t, `shut(); ui.tab = '${t}'; renderAll();`);
   for (const [n, js] of Object.entries(EVERY_WINDOW)) await look(n, `shut(); await ${js.includes(';') ? `(async () => { ${js}; })()` : js};`);
+  // 1.46.1: a saved layout whose picture shows no words is still named
+  await look('saved layouts', `shut(); window.auditLayout = slAdd(null, 'Without words').id; await openLayoutDesigner(); LD.tab = 'saved'; ldLeft();`); await page.run(`slRemove(window.auditLayout); delete window.auditLayout; ldLoad(''); return 1;`);
   const id = await pdrun(`const p = await pdCreate(H.deck('Audit', 'Words')); await openPresDesigner(p.id); return p.id;`); await look('presentation designer', ''); await pdrun(`await pdClose?.(); await pdRemove('${id}'); return 1;`).catch(() => 0);
   await look('simple screen', `shut(); ${VOLQ} volEnter(true); volMore(true);`); await look('emergency', `volMore(false); volEmergency(true);`); await look('high contrast', `volEmergency(false); a11ySet({contrast: 'high'});`); await page.run(`${volReset} for (const s of ['#pdes', '#laydes', '#studio', '#editor']) document.querySelector(s)?.classList.remove('open'); return 1;`); await page.run(`SONG_SEL.clear(); MEDIA_SEL.clear(); ui.tab = 'songs'; renderAll(); return 1;`); eq(bad, [], 'names, keyboard and contrast');
 });
