@@ -78,8 +78,8 @@ Command: `npm run test:endurance` (`tests/stress.mjs --minutes 480 --outputs 6 -
 - **The livestream's camera picture** stood still for over half a second 544 times, at most 9.3 s. In that time the test unplugged a
   camera 285 times and blocked the Output or Production window, which share a process with the Stream window, 383 times. All but 5 of
   the gaps are in samples with such an event. The test reports this without judging it.
-- **The longest single wait of the main process** was 606 ms, in the minutes after the simulated full drive ended the recording; otherwise at most
-  425 ms. The cause was not traced. Its p99 was at most 16 ms.
+- **The longest single wait of the main process** was 606 ms, in the minutes after the simulated full drive ended the recording; before that at most
+  374 ms. The cause was not traced. Its p99 was at most 16 ms.
 - **The slowest remote answer** (577 ms) was not traced either. Such single slow answers came in every hour, 350 to 580 ms.
 - This was one computer, and one run that passed.
 
