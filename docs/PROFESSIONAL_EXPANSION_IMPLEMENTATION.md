@@ -177,7 +177,7 @@ pictures: Media opens in 26 to 44 ms, a search 5 ms.
   day, stored the whole library (11 MB with 5,000 songs), which kept Electron's I/O thread busy for half a second; every
   camera picture waited for that thread. Those parts are now stored on their own, and pictures decoded from memory.
 - Still so in 1.46.0: publishing a presentation or applying a screen layout stores the whole library, about half a second at 5,000 songs.
-  Put right in 1.46.1, with the answer to issue 13 (native memory): [STABILITY_1.46.1_IMPLEMENTATION.md](STABILITY_1.46.1_IMPLEMENTATION.md).
+  Put right in 1.46.1, with the answer to issue 13 (native memory): [STABILITY_1.46.1_IMPLEMENTATION.md](STABILITY_1.46.1_IMPLEMENTATION.md). The 8-hour run: [ENDURANCE_1.46.1.md](ENDURANCE_1.46.1.md).
 
 ## 9. Where the work stands
 

@@ -7,7 +7,8 @@ earlier releases are summarised at the end.
 ## 1.46.1: Reliability (not released yet)
 
 No new features. What was measured, found and corrected is in
-[docs/STABILITY_1.46.1_IMPLEMENTATION.md](docs/STABILITY_1.46.1_IMPLEMENTATION.md).
+[docs/STABILITY_1.46.1_IMPLEMENTATION.md](docs/STABILITY_1.46.1_IMPLEMENTATION.md). It passed a full
+8-hour test with six outputs and simulated equipment: [docs/ENDURANCE_1.46.1.md](docs/ENDURANCE_1.46.1.md).
 
 **Fixed**
 - **Big song libraries no longer hold up the screens.** Publishing a presentation, applying a layout or correcting a song

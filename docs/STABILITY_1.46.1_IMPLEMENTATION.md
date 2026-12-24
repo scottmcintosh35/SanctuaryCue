@@ -149,7 +149,8 @@ level. The console answered within 159 ms while an output was blocked for 2 seco
 
 ### First 8-hour run: did not pass
 
-480 of 480 minutes, six outputs, everything of `stress-full.mjs`: **44 of 45 checks**. “The console answers while an output is
+480 of 480 minutes, six outputs, everything of `stress-full.mjs`: **42 of 43 judged checks** (two more
+lines are only measured). “The console answers while an output is
 busy” (limit 500 ms) had 751 ms once. The answers, in the order of the run, show why:
 
 | Part of the run | Typical answer (median) | Slowest |
@@ -160,7 +161,7 @@ busy” (limit 500 ms) had 751 ms once. The answers, in the order of the run, sh
 | 7 h 16 min: the library stored whole, the changes cleared | – | 751 ms |
 | after that | 2 ms | 160 ms |
 
-That is defect L5. It was corrected, and the 8 hours begin again on the corrected program. Short runs of the same work that begin
+That is defect L5. It was corrected, and the 8 hours were run again on the corrected program. Short runs of the same work that begin
 with 1,100 songs changed already (`--changed 1100`), in this order:
 
 | Run | Console answers while an output is busy | Processor | Main process (100 % = one core) |
@@ -176,6 +177,28 @@ with 1,100 songs changed already (`--changed 1100`), in this order:
 with the same work, was at 35 to 41 % after four minutes. So it did not build up in SanctuaryCue: the same work cost more on this
 computer that morning than in the night. What made the difference (the monitor on, someone at the computer) was not measured.
 This is also the likeliest explanation of the steps in the short runs above.
+
+### Second 8-hour run: passed
+
+480 of 480 minutes on the corrected program: **43 of 43 judged checks**. The console answered within 168 ms while an output was busy,
+with a median of 2 to 3 ms from the beginning to the end. Memory 3,844 → 5,016 MB (at most 5,322), 62 MB an hour: 88 in the first half, 35 in the
+second. Processor 33.9 %, at most 41.9 %. Everything measured, by hour and by process, and what remains unexplained:
+[ENDURANCE_1.46.1.md](ENDURANCE_1.46.1.md).
+
+The comparisons of 60 and 240 minutes above were made before L5 was corrected; the 8 hours cover the corrected program.
+
+### Windows builds
+
+Built from the same program files on the test computer; not published. The Release workflow makes its own when a version is tagged, so
+the published files will have other checksums.
+
+| Check | Result |
+|---|---|
+| Installer (187 MB) and portable program (170 MB) | built; both archives whole; version 1.46.1 |
+| Program files inside | the same as in the repository |
+| `latest.yml`, `SHA256SUMS.txt`, SBOM | `verify-release.mjs`: passed |
+| Unpacked program and portable program started, with a profile of their own | console complete, no errors, closed by itself |
+| Installer run | **not done:** it would replace the SanctuaryCue installed on that computer |
 
 ## 6. Tests that were changed
 
