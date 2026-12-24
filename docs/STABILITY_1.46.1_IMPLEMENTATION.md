@@ -72,6 +72,7 @@ Open question from then (issue #13): the main process's native memory grew 20–
 | B1 | A file restored or used again while the recycle bin was being emptied could lose its contents | Checked again just before each deletion | e2e “media 1.46.1” |
 | A1 | On small screens, and with Windows' scaling at 125–200 %, the console's smallest size (1100 × 650) was larger than the screen: what is at the right and the bottom was out of reach | The windows' smallest size is never more than their display has; below about 1000 × 560 the controls get smaller | e2e “accessibility 1.46.1”: 5 resolutions × 5 scalings, every window |
 | A2 | The Production window was 3 to 80 pixels too tall at many sizes | It takes the height it needs into account | the same test |
+| A3 | In the layout designer, the picture of a saved layout without words had no name for screen readers | It is named “Open …” | e2e “accessibility 1.45: everything has a name” (saved layouts) |
 | D1 | The health of OBS connections was not shown anywhere | Diagnostics → Remote and security → OBS Browser Source | e2e “OBS Browser Source 1.46.1” |
 
 ### Memory of the main process (issue #13)
@@ -112,6 +113,39 @@ described the old way of storing, it is replaced by one at least as strict and n
 Publishing and applying a layout no longer depend on the size of the library. Changing a song or a schedule looks at all
 of it (30 ms at 20,000 songs) and stores only that record.
 
+### Stress runs, six outputs, compared with 1.46.0
+
+Everything is simulated: cameras, microphone, remote clients, outputs as windows.
+
+| Run | | Memory, all processes | Growth after warm-up | Processor | Checks |
+|---|---|---|---|---|---|
+| 60 min | 1.46.0 | 3,626 → 3,925 MB | 9 MB/h | 17.5 % | 29 of 29 |
+| | 1.46.1 | 3,471 → 3,396 MB, at most 3,771 | −488 MB/h (by half: +146, −262) | 20.0 % | all |
+| 60 min, no layouts or presentations | 1.46.0 | 3,446 → 3,836 MB | 49 MB/h | 18.3 % | 27 of 27 |
+| | 1.46.1 | 3,182 → 3,506 MB, at most 3,614 | 89 MB/h (by half: +157, −20) | 17.2 % | all |
+| 240 min, with the livestream | 1.46.0 | 4,061 → 4,427 MB | 63 MB/h | 18.5 %, at most 21.2 % | 32 of 32 |
+| | 1.46.1 | 3,602 → 4,047 MB, at most 4,142 | 54 MB/h (by half: +69, +57) | 18.6 %, at most 22.3 % | 32 of 32 |
+
+**The processor.** 20.0 % against 17.5 % was looked into with short runs (7 or 8 minutes, everything on), one after another:
+
+| Order | 1.46.0 | 1.46.1 |
+|---|---|---|
+| old, new, old, new | 16.6, 16.6 % | 18.1, 18.0 % |
+| new, old | flat, about 17 % | 17, then about 20 % |
+| new, old (with one timed piece of work beside it) | flat, about 17 % | flat, about 17 % |
+| new, new, old, old | 17.0, 16.9 % | 16.5, 16.6 % |
+
+In three of six runs, 1.46.1 went from 17 to 20 % after three to four minutes; 1.46.0 never did, in six. All busy processes rose
+by about the same share, FFmpeg too, whose work is always the same; the work done (pictures, slide changes) and the clock speed were
+alike. That fits a computer that was slower for a time better than a program that does more, but the cause was **not found**.
+No code was changed for it. Over 240 minutes the two versions use the same: 18.6 % against 18.5 %. By hour, 1.46.1 took 17.9, 18.7,
+18.9 and 19.0 %.
+
+**240 minutes.** Growth is a little lower than in 1.46.0 and still there: 54 MB an hour in all processes, of which about 30 in the
+console window, 15 in the graphics process and 5 in the main process. JavaScript memory, listeners, DOM nodes and timers stay
+level. The console answered within 159 ms while an output was blocked for 2 seconds (277 times). Nothing was in the error log.
+[Graphs](stress-1.46.1-240min.svg).
+
 ## 6. Tests that were changed
 
 - **e2e “big library 1.46”** said that after a song is changed the whole library is stored. That is no longer so, on purpose
@@ -128,6 +162,8 @@ of it (30 ms at 20,000 songs) and stores only that record.
 | “recording recovery” and the tests after it, once | the fixed wait above, while other tests ran at the same time | waits for the console |
 | “Scripture themes” and “live cameras”: page not found | the suite was run in three parts; these tests use the Output opened by an earlier part | each part opens it first (`E2E_SHARD`) |
 | “media 1.46: 1500 pictures”, only when run alone (also on 1.46.0) | the bundled backgrounds are in sight as well then: 135 small pictures, the limit is 130 | none needed: each of the 135 was on the screen; passes in the full suite |
+| CI: “accessibility 1.45: everything has a name”: `layout designer: noName` | a real defect (A3): a layout saved by an earlier test had no words. Run in three parts, that test and this one were in different parts, so it did not show here | corrected; the test makes such a layout itself now |
+| The same test, once: contrast 3.4 on a message | run right after a recording test, it met that test’s message during its 0.2 s fade; at rest the message is readable | none needed; passes alone and in the suite’s order |
 | Stress trial: “backups were made”, “the sound went on”, “a frozen page is let go of” | faults in the new test code: folder not allowed; a page held up on purpose was counted as silence; the simulated OBS never answered at all | corrected |
 
 ## 7. Hardware
