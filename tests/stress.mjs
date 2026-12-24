@@ -63,6 +63,8 @@ const DECKS = !process.argv.includes('--no-presentations');
 // --full (1.46.1): that, and everything in stress-full.mjs: OBS pages that are slow, freeze or come and go, big videos,
 // Privacy Lock, crashes, backups, changes in the big library, the Alternate output and the foldback
 const FULL = process.argv.includes('--full'), LIVESTREAM = FULL || process.argv.includes('--livestream');
+// --changed 1100 (1.46.1): begin as late in a long day: with that many songs changed since the library was stored whole
+const CHANGED = +(process.argv[process.argv.indexOf('--changed') + 1] || 0) * process.argv.includes('--changed');
 const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs', 'layouts', 'decks'];
 const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
 if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
@@ -302,6 +304,7 @@ async function sample() {
 }
 
 if (FULL) { full = await startFull({ page, inMain, WEB, PROFILE, event, outIds, windowOf, stopped: () => stopClients }); log('full: OBS pages, protection, crashes, backups, the Alternate output and the foldback as well'); }
+if (CHANGED) { await page.run(`for (let i = 0; i < ${CHANGED}; i++) { db.songs[1000 + i].title += ' ~'; save(); saveFlush(); if (i % 5 === 0) await new Promise(r => setTimeout(r, 1)); } return 1;`, 300000); log(`library: ${CHANGED} songs changed already`); }
 let cycle = 0, lowDiskDone = false, nextSample = Date.now() + 5000;
 const songItems = await page.run(`return svc().items.filter(i => i.type === 'song').map(i => i.id);`);
 const scriptItems = await page.run(`return svc().items.filter(i => i.type === 'scripture').map(i => i.id);`);

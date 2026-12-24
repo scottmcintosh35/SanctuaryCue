@@ -14,7 +14,7 @@ export function loadLibrary(stored, upTo = 'js/core/data.js', more = {}, search 
     document: any, BroadcastChannel: class { postMessage() {} }, ResizeObserver: any, MutationObserver: any, Element: class {}, HTMLElement: class {}, HTMLInputElement: class {}, HTMLMediaElement: class {}, Node: class {}, Image: class {}, Audio: class {}, FontFace: class {} });
   ctx.window = ctx; ctx.self = ctx;
   for (const f of order.slice(0, order.indexOf(upTo) + 1)) vm.runInContext(app(f), ctx, { filename: f });
-  return { ...JSON.parse(vm.runInContext('JSON.stringify({db, damaged: DB_DAMAGED})', ctx)), keys: [...store.keys()] };
+  return { ...JSON.parse(vm.runInContext('JSON.stringify({db, damaged: DB_DAMAGED})', ctx)), keys: [...store.keys()], ctx, store };
 }
 const id = 'svc00001', full = () => ({ songs: [{ id: 's1', title: 'My song', sections: [], lines: '' }], currentServiceId: id, themes: [{ id: 'classic', name: 'Mine' }],
   people: [{ id: 'pp1', name: 'Ann', roles: 'Sound' }], recur: [{ id: 'rr1', name: 'Sunday', dow: 0, start: '10:00', from: '2031-01-05' }],

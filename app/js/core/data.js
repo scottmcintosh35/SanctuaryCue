@@ -149,27 +149,51 @@ let db, DB_DAMAGED = '';
 /* How the library is stored. Whole, as JSON, in 'sanctuary-db'. In a big one (BIG_LIB characters) that is not done at every
    change: it held up cameras, slides and the messages between windows (1.46: the mixer and branding; 1.46.1: everything).
    What changed since the library was last stored whole is written beside it instead, in 'sanctuary-db-aside': one value,
-   so a crash leaves either all of a change or none of it. It names the library it belongs to (storedMark) and is used with
-   no other. The library is stored whole again, and the changes with it cleared, when they grow large, when SanctuaryCue
-   closes, and when nothing is on (libTidy): so what an older version, or a copy of the file, finds is up to date. */
-const ASIDE_KEY = 'sanctuary-db-aside', ASIDE_BAD = 'sanctuary-db-aside-unread', BIG_LIB = 1e6, ASIDE_MAX = 1.5e6;
+   so a crash leaves either all of a change or none of it. Once that is larger than ASIDE_PIECE it is closed as a numbered
+   piece ('sanctuary-db-aside-1', -2 …) and what changes from then on starts a new one, so a save after eight hours writes
+   no more than one after a minute. Each names the library it belongs to (storedMark) and how many pieces come before it, and
+   is used with nothing else. When the pieces grow large they are made one again (a layout changed fifty times is in them
+   fifty times). The library is stored whole again, and the changes with it cleared, when they grow large, when SanctuaryCue
+   closes, and when nothing is on (libTidy): so what an older version, or a copy of the file, finds is up to date. During a
+   service they may grow larger (ASIDE_LIVE): a library stored whole is sent to every open window, and in the 8-hour test
+   that held the console up for 0.75 s. */
+const ASIDE_KEY = 'sanctuary-db-aside', ASIDE_BAD = 'sanctuary-db-aside-unread', BIG_LIB = 1e6, ASIDE_MAX = 1.5e6, ASIDE_LIVE = 6e6, ASIDE_PIECE = 48e3;
 const ASIDE = {mix: d => d.settings, sg: d => d.settings, songUse: d => d, ccliLog: d => d};   // 1.46.0's form, read once after an update
 let storedMark = '', storedSnap = null, asideOn = false;   // storedSnap: the library as 'sanctuary-db' has it (a big one only)
+let asideP = {n: 0, chars: 0, snap: null};   // the closed pieces: how many, how long together, and the library with them taken in (null: storedSnap);
+                                             // next: when to see again whether they can be made one
+const somethingOn = () => (typeof anyScreenOpen === 'function' && anyScreenOpen()) || (typeof recNow !== 'undefined' && !!recNow.on);
+const asideKey = i => ASIDE_KEY + '-' + i;
+// from the last to the first, so what is left after a crash never has a gap
+function asideDrop(from = 1){ let n = from - 1; while (localStorage.getItem(asideKey(n + 1)) !== null) n++; for (; n >= from; n--) localStorage.removeItem(asideKey(n)); }
 const libMark = j => { let h = 2166136261, g = 5381; for (let i = 0; i < j.length; i++) { const c = j.charCodeAt(i); h = Math.imul(h ^ c, 16777619); g = Math.imul(g, 33) + c | 0; } return j.length + ':' + (h >>> 0) + ':' + (g >>> 0); };
 function libMark146(j){ let h = 2166136261; for (let i = 0, step = Math.max(1, Math.floor(j.length / 65536)); i < j.length; i += step) h = Math.imul(h ^ j.charCodeAt(i), 16777619); return j.length + ':' + (h >>> 0); }
 function asideRead(d, raw){
-  if (!d || !d.settings) return d; storedMark = ''; storedSnap = null; asideOn = false; const t = localStorage.getItem(ASIDE_KEY); if (raw.length < BIG_LIB && !t) return d;
-  storedMark = libMark(raw); storedSnap = lpSnap(d); if (!t) return d;
-  try { const a = JSON.parse(t); if (!a || typeof a !== 'object') return d;
-    if (a.v === 2) { if (a.of === storedMark && a.delta) { d = lpApply(d, a.delta); asideOn = true; } }
-    else if (a.of === libMark146(raw) && a.set && typeof a.set === 'object') { for (const k in ASIDE) if (Object.hasOwn(a.set, k)) ASIDE[k](d)[k] = a.set[k]; asideOn = true; } }
-  catch (e) { // can't happen to a value that was written whole; kept, and said, rather than lost without a word
-    d = JSON.parse(raw); asideOn = false; try { localStorage.setItem(ASIDE_BAD, t); } catch {} if (typeof host !== 'undefined' && host) host.log?.('error', 'the latest changes to the library could not be read: ' + (e && e.message || e)); }
+  if (!d || !d.settings) return d; storedMark = ''; storedSnap = null; asideOn = false; asideP = {n: 0, chars: 0, snap: null}; const t = localStorage.getItem(ASIDE_KEY); if (raw.length < BIG_LIB && !t && localStorage.getItem(asideKey(1)) === null) return d;
+  storedMark = libMark(raw); storedSnap = lpSnap(d); const pieces = []; for (let i = 1, p; (p = localStorage.getItem(asideKey(i))) !== null; i++) pieces.push(p);
+  if (!t && !pieces.length) return d;
+  try { const a = t ? JSON.parse(t) : null, mine = a && typeof a === 'object' && a.v === 2 && a.of === storedMark && a.delta ? a : null;
+    if (mine && mine.all) asideDrop();   // stopped while the pieces were made one: this has all of them
+    else for (const p of pieces) { const x = JSON.parse(p); if (x.of !== storedMark || x.n !== asideP.n) { asideDrop(asideP.n + 1); break; }   // of another library
+      d = lpApply(d, x.delta); asideP.n++; asideP.chars += p.length; asideOn = true; }
+    if (asideP.n) asideP.snap = lpSnap(d, storedSnap);
+    if (mine) { const n = mine.n || 0; if (n > asideP.n) throw new Error('a piece of the changes is missing'); if (n === asideP.n) { d = lpApply(d, mine.delta); asideOn = true; } }   // fewer: it was closed as a piece just before a crash
+    else if (a && !asideP.n && a.of === libMark146(raw) && a.set && typeof a.set === 'object') { for (const k in ASIDE) if (Object.hasOwn(a.set, k)) ASIDE[k](d)[k] = a.set[k]; asideOn = true; } }
+  catch (e) { // can't happen to values that were written whole; kept, and said, rather than lost without a word
+    d = JSON.parse(raw); asideOn = false; asideP = {n: 0, chars: 0, snap: null}; try { localStorage.setItem(ASIDE_BAD, pieces.length ? JSON.stringify([...pieces, t]) : t); asideDrop(); } catch {} if (typeof host !== 'undefined' && host) host.log?.('error', 'the latest changes to the library could not be read: ' + (e && e.message || e)); }
   return d; }
 // The changes since the library was stored whole. False: they are too many, or can't be written; then the whole library is.
 function asideWrite(s){ if (!storedMark || !storedSnap || SAVE_ERROR) return false;
-  const x = lpDelta(s, storedSnap); if (x.length > Math.min(ASIDE_MAX, storedSnap.length / 3)) return false;
-  try { if (x) { localStorage.setItem(ASIDE_KEY, `{"v":2,"of":${JSON.stringify(storedMark)},"delta":${x}}`); asideOn = true; } else if (asideOn) { localStorage.removeItem(ASIDE_KEY); asideOn = false; } return true; } catch { return false; } }
+  const most = Math.min(ASIDE_MAX, storedSnap.length / 3), put = (key, delta, all) => localStorage.setItem(key, `{"v":2,"of":${JSON.stringify(storedMark)},"n":${asideP.n}${all ? ',"all":1' : ''},"delta":${delta}}`);
+  let x = lpDelta(s, asideP.snap || storedSnap);
+  try {
+    if (asideP.chars + x.length > (somethingOn() && asideP.next || most)) { const all = asideP.n ? lpDelta(s, storedSnap) : x;
+      if (asideP.n && all.length <= most * .75) { x = all; asideP = {n: 0, chars: 0, snap: null}; put(ASIDE_KEY, x || '{"set":[],"gone":[]}', true); asideDrop(); }
+      else { const far = Math.min(ASIDE_LIVE, storedSnap.length); if (!somethingOn() || asideP.chars + x.length > far) return false; asideP.next = Math.min(far, (asideP.chars + x.length) * 1.5); } }
+    if (x.length > ASIDE_PIECE) { put(asideKey(asideP.n + 1), x); localStorage.removeItem(ASIDE_KEY); asideP = {n: asideP.n + 1, chars: asideP.chars + x.length, snap: s, next: asideP.next}; }
+    else if (x) put(ASIDE_KEY, x); else if (asideOn) localStorage.removeItem(ASIDE_KEY);
+    asideOn = !!x || asideP.n > 0; return true; }
+  catch { return false; } }   // the whole library is stored then, and clears them all
 // The screens, the Stream window, the foldback and the Production window get all they show from the console: they don't
 // read the library (1.46.1; each kept a copy of all of it, private notes too, and was sent every change to it).
 const HAS_LIB = typeof VIEW === 'undefined' || VIEW === 'control';
@@ -177,7 +201,7 @@ const HAS_LIB = typeof VIEW === 'undefined' || VIEW === 'control';
 // so nothing is lost by the next save (Settings tells the person, and the diagnostic log has the reason).
 { const raw = HAS_LIB ? localStorage.getItem('sanctuary-db') : null;
   try { db = migrate(asideRead(JSON.parse(raw), raw) || freshDB()); }
-  catch (err) { db = migrate(freshDB()); storedMark = ''; storedSnap = null; asideOn = false; if (raw) { DB_DAMAGED = String(err && err.message || err);
+  catch (err) { db = migrate(freshDB()); storedMark = ''; storedSnap = null; asideOn = false; asideP = {n: 0, chars: 0, snap: null}; if (raw) { DB_DAMAGED = String(err && err.message || err);
     try { localStorage.setItem('sanctuary-db-damaged-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-'), raw); } catch {} } } }
 if (HAS_LIB) setTimeout(() => { if (UNDO.cur === null) UNDO.cur = lpSnap(db, storedSnap); });
 /* Undo / redo: a copy of the library is kept before each change (changes within a second count as one). The copies are
@@ -208,12 +232,12 @@ function saveWhole(){ const waits = SAVE_PENDING !== null; clearTimeout(saveWrit
   if (save.unseen) { save.unseen = false; const s = lpSnap(db, UNDO.cur); if (s !== UNDO.cur) { UNDO.cur = s; return storeWhole(s); } }
   return !(asideOn || waits) || storeWhole(UNDO.cur); }
 // ... when nothing is on: no screen open, nothing recorded, nothing changed for half a minute.
-function libTidy(){ if (!asideOn || !HAS_LIB || REHEARSAL || Date.now() - savedAt < 30000 || anyScreenOpen() || recNow.on || document.querySelector('.modal.open')) return false; return saveWhole(); }
+function libTidy(){ if (!asideOn || !HAS_LIB || REHEARSAL || Date.now() - savedAt < 30000 || somethingOn() || document.querySelector('.modal.open')) return false; return saveWhole(); }
 if (HAS_LIB) setInterval(libTidy, 60000);
 // The one place the library is written. If it can't be (storage full), the stored library stays as it was (the
 // browser writes all of it or none), the operator is told once, and it is tried again in 30 s and at every change.
 function storeLibrary(j){
-  try { localStorage.setItem('sanctuary-db', j); storedMark = j.length < BIG_LIB ? '' : libMark(j); storedSnap = null; if (asideOn) { localStorage.removeItem(ASIDE_KEY); asideOn = false; }
+  try { localStorage.setItem('sanctuary-db', j); storedMark = j.length < BIG_LIB ? '' : libMark(j); storedSnap = null; if (asideOn || asideP.n) { asideDrop(); localStorage.removeItem(ASIDE_KEY); asideOn = false; } asideP = {n: 0, chars: 0, snap: null};
     if (SAVE_ERROR) { SAVE_ERROR = ''; host?.log?.('info', 'library saved again'); if (VIEW === 'control') toast('Your library is being saved again'); }
     return true; }
   catch (e) { const first = !SAVE_ERROR;

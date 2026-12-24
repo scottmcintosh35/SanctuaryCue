@@ -75,9 +75,11 @@ async function one(songs) {
       layout: `async () => { const l = slGet(B.lay), d = slEnsureDraft(l); d.elements[0].x = 60 + i; slApply(l); }`,
       song: `async () => { db.songs[i + 5].title = 'Edited ' + i; save(); }`,
       schedule: `async () => { svc().items.push({id: uid(), type: 'header', title: 'Part ' + i}); save(); }`,
+      late: `async () => { db.songs[i + 5].title = 'Late ' + i; save(); }`,   // the same as song, at the end of a long day: after 1,100 other songs were changed
     };
-    const res = {};
+    const res = {}; let lateMax = null;
     for (const [k, fn] of Object.entries(ops)) { const all = [];
+      if (k === 'late') { if (songs < 1500) continue; lateMax = await page.run(`let m = 0; for (let i = 0; i < 1100; i++) { const t = performance.now(); db.songs[i + 50].title = 'Day ' + i; save(); saveFlush(); m = Math.max(m, performance.now() - t); if (i % 5 === 0) await new Promise(r => setTimeout(r, 1)); } return Math.round(m);`, 300000); }
       for (let i = 0; i < ROUNDS; i++) { await stream.run('G.max = 0; return 1;'); const r = await page.run(`${M} const i = ${i}; return await timed(${fn});`); r.camera = await stream.run('return G.max;'); all.push(r); }
       const med = f => { const a = all.map(x => x[f]).sort((x, y) => x - y); return Math.round(a[a.length >> 1]); }, max = f => Math.round(Math.max(...all.map(x => x[f])));
       res[k] = { ms: med('ms'), block: med('block'), blockMax: max('block'), ipc: med('ipc'), ipcMax: max('ipc'), camera: med('camera'), cameraMax: max('camera') }; }
@@ -92,7 +94,7 @@ async function one(songs) {
     await page.call('Page.reload'); await sleep(4000); page.close(); page = await connect(PORT, isMain); await page.run(ready + 'return 1;');
     const again = await page.run(`const n = performance.getEntriesByType('navigation')[0], got = JSON.stringify([db.songs.length, db.songs.at(-1)?.id, svc().items.length, db.screenLayouts[0] && slWorking(db.screenLayouts[0]).elements[0].x, db.media.length]); return {start: Math.round(n.domContentLoadedEventEnd), whole: got === sessionStorage.getItem('want'), got, want: sessionStorage.getItem('want'), reloaded: typeof B === 'undefined'};`);
     page.close();
-    return { songs, chars: setup.chars, saveError: setup.error || stored.error, ops: res, undo, undoSteps: stored.undo, mem, again };
+    return { songs, chars: setup.chars, saveError: setup.error || stored.error, ops: res, lateMax, undo, undoSteps: stored.undo, mem, again };
   } finally { stop(); await sleep(1500); try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch {} }
 }
 const all = { root: path.basename(ROOT), version: JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, when: new Date().toISOString(), cpu: os.cpus()[0].model, media: MEDIA, slides: SLIDES, results: [] };

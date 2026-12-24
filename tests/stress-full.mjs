@@ -94,7 +94,7 @@ export async function startFull({ page, inMain, WEB, PROFILE, event, outIds, win
     const w = stream ? await stream.run(`${WATCH} const S = window.__sw, r = {pic: Math.round(S.pic), picN: S.picN, snd: Math.round(S.snd), sndN: S.sndN, urls: typeof opMediaCache === 'undefined' ? null : Object.keys(opMediaCache).length, ctx: typeof SND !== 'undefined' && SND.ctx ? SND.ctx.state : ''}; S.pic = 0; S.snd = 0; S.picN = 0; S.sndN = 0; return r;`, 15000).catch(() => null) : null;
     const st = await inMain(`(() => { const s = ${X}.status(); return {count: s.count, cut: s.cut, skipped: s.skipped, refused: s.refused, bytes: s.clients.reduce((a, c) => a + c.bytes, 0), media: s.media}; })()`).catch(() => null);
     const tmp = fs.readdirSync(os.tmpdir()).filter(n => n.startsWith(`sanctuarycue-obs-${pid}-`)).reduce((a, n) => a + dirMB(path.join(os.tmpdir(), n)), 0), c = R.console.splice(0).sort((a, b) => a - b);
-    const lib = await page.run(`return {undo: UNDO.past.length, held: UNDO.past.reduce((a, x) => a + (x.own ?? x.length), 0), aside: (localStorage.getItem('sanctuary-db-aside') || '').length, err: SAVE_ERROR};`).catch(() => null);
+    const lib = await page.run(`return {undo: UNDO.past.length, held: UNDO.past.reduce((a, x) => a + (x.own ?? x.length), 0), aside: (localStorage.getItem('sanctuary-db-aside') || '').length + asideP.chars, pieces: asideP.n, err: SAVE_ERROR};`).catch(() => null);
     return { stream: w, obs: st, tmp, profile: dirMB(path.join(PROFILE, 'logs')) + dirMB(path.join(PROFILE, 'IndexedDB')) + dirMB(path.join(PROFILE, 'Local Storage')), gpu: await gpu(), console: { n: c.length, p50: c[c.length >> 1], max: c.at(-1) }, lib };
   }
   // the end: what was stored is what is there

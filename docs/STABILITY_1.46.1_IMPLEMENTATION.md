@@ -54,6 +54,7 @@ Open question from then (issue #13): the main process's native memory grew 20–
 | L2 | Every screen, the Stream window and the Production window read the whole library at their start (private notes too), made a second copy for undo, and never used either | They don't read it | `library-parts.test.mjs`, e2e |
 | L3 | Each undo step is a full copy of the library | Steps share what didn't change | `library-parts.test.mjs` |
 | L4 | The mark that ties the changes to their library looked at 65,536 characters of it only: an edit elsewhere of the same length gave the same mark | All of it is looked at | `library-parts.test.mjs` |
+| L5 | *In 1.46.1 itself, found by the first 8-hour run:* the changes beside the library (L1) were one value, written again at every save. With hundreds of songs changed the console answered in 125 ms instead of 2, and storing the library whole during the service, to clear them, took 751 ms | The changes are a chain of pieces of about 48,000 characters; a save writes only the last. While a screen is open or something is recorded, the library is not stored whole (up to 6 M characters of changes) | `library-parts.test.mjs`: “a save late in a long day”, “during a service”, “one thing changed again and again”, “stopped at any moment”, “a missing piece” |
 | O1 | A connected OBS that stops reading: every state is queued for it in memory, without limit | At most one connection buffer; only the newest state waits; cut after 15 s | `obs-clients.test.mjs`, e2e |
 | O2 | Privacy Lock or black waits behind older content for a slow OBS | The slow connection is cut at once; the next begins with the hidden picture | `obs-clients.test.mjs` |
 | O3 | A frozen or vanished OBS keeps its place (of 10) and counts as connected | Pages answer a sign of life; silent ones are let go, and make room | `obs-clients.test.mjs` |
@@ -146,6 +147,36 @@ console window, 15 in the graphics process and 5 in the main process. JavaScript
 level. The console answered within 159 ms while an output was blocked for 2 seconds (277 times). Nothing was in the error log.
 [Graphs](stress-1.46.1-240min.svg).
 
+### First 8-hour run: did not pass
+
+480 of 480 minutes, six outputs, everything of `stress-full.mjs`: **44 of 45 checks**. “The console answers while an output is
+busy” (limit 500 ms) had 751 ms once. The answers, in the order of the run, show why:
+
+| Part of the run | Typical answer (median) | Slowest |
+|---|---|---|
+| first 2 hours | 2 ms | 121 ms |
+| hour 4 | 48 ms | 85 ms |
+| hour 6 | 125 ms | 326 ms |
+| 7 h 16 min: the library stored whole, the changes cleared | – | 751 ms |
+| after that | 2 ms | 160 ms |
+
+That is defect L5. It was corrected, and the 8 hours begin again on the corrected program. Short runs of the same work that begin
+with 1,100 songs changed already (`--changed 1100`), in this order:
+
+| Run | Console answers while an output is busy | Processor | Main process (100 % = one core) |
+|---|---|---|---|
+| before, 6 min | 95, 91, 200, 2 ms | about 30 % | – |
+| corrected, 6 min | 2, 2, 5, 1 ms | about 36 % | – |
+| corrected, 4 min | 3, 2, 12 ms | 31.0 % | 21 % |
+| before, 4 min | 93, 79 ms | 29.4 % | 26 % |
+| corrected, 4 min | 2, 2, 52 ms | 30.5 % | 21 % |
+| before, 4 min | 113, 77 ms | 32.1 % | 26 % |
+
+**The processor in that run** rose from 30 to 39 %, and clearing the changes did not lower it. A fresh start straight afterwards,
+with the same work, was at 35 to 41 % after four minutes. So it did not build up in SanctuaryCue: the same work cost more on this
+computer that morning than in the night. What made the difference (the monitor on, someone at the computer) was not measured.
+This is also the likeliest explanation of the steps in the short runs above.
+
 ## 6. Tests that were changed
 
 - **e2e “big library 1.46”** said that after a song is changed the whole library is stored. That is no longer so, on purpose
@@ -153,6 +184,8 @@ level. The console answered within 159 ms while an output was blocked for 2 seco
   nothing is lost and that an old copy is never used are unchanged, and `library-parts.test.mjs` adds more.
 - **e2e “recording recovery”** slept 2.5 s after a crash and then used the console. On a busy computer the console was not
   back yet, and the tests after it failed too. It now waits until the console is there. What it checks is the same.
+- **e2e “big library 1.46.1”** allows the numbered pieces (`sanctuary-db-aside-1` …) beside `sanctuary-db-aside` (L5); that
+  the library itself is not stored, the size of each write, and that everything comes back are checked as before.
 - No limit was raised, here or in the stress test.
 
 ### Failures on the way, and their causes

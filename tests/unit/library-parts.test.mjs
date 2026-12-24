@@ -43,3 +43,46 @@ test('at the start: the changes beside the library are taken in; those of anothe
   for (const bad of ['{"v":2,', `{"v":2,"of":${JSON.stringify(mark(raw))},"delta":{"gone":[],"set":[["songs",{"h":99999,"t":[]}]]}}`]) { r = loadLibrary(L, undefined, { 'sanctuary-db-aside': bad }); assert.equal(r.damaged, ''); assert.equal(r.db.songs.length, 1200); assert.ok(r.keys.includes('sanctuary-db-aside-unread')); }
 });
 test('a screen\'s window does not read the library', () => { for (const v of ['output', 'stream', 'stage', 'out', 'prod', 'alt']) { const L = big(); L.songs[0].title = 'PRIVATE'; const r = loadLibrary(L, undefined, {}, '?view=' + v); assert.ok(!JSON.stringify(r.db).includes('PRIVATE'), v); assert.equal(r.damaged, ''); } });
+
+// The changes beside the library, over a long day (1.46.1): before, every save wrote all of them again, up to 1.5 million
+// characters, and the console answered in 2 ms in the first hour and in 125 ms in the seventh.
+function longDay() {
+  const L = big(); L.songs = Array.from({ length: 1300 }, (_, i) => ({ id: 's' + i, title: 'Song ' + i, text: 'la '.repeat(300), arrangements: [], lines: '', copyright: '' }));
+  const r = loadLibrary(L), { ctx, store } = r, run = js => vm.runInContext(js, ctx), wrote = []; let on = null;
+  ctx.localStorage.setItem = (k, v) => { store.set(k, String(v)); wrote.push([k, String(v).length]); on?.(); }; ctx.localStorage.removeItem = k => { store.delete(k); on?.(); };
+  run('storeWhole(lpSnap(db)); var cur = lpSnap(db);'); wrote.length = 0;
+  // what the app would start with now; its own state is left as it is
+  const read = () => { const keep = new Map(store), w = wrote.length, o = on; on = null; try { return run(`(() => { const k = [storedMark, storedSnap, asideOn, asideP]; try { const raw = localStorage.getItem('sanctuary-db'); return String(lpSnap(asideRead(JSON.parse(raw), raw))); } finally { [storedMark, storedSnap, asideOn, asideP] = k; } })()`); } finally { on = o; store.clear(); for (const [k, v] of keep) store.set(k, v); wrote.length = w; } };
+  return { ctx, run, store, wrote, read, watch: f => { on = f; }, save: js => run(`${js}; cur = lpSnap(db, cur); asideWrite(cur) || (storeWhole(cur), false);`), now: () => run('String(cur)') };
+}
+test('a save late in a long day writes as little as an early one, and everything comes back', () => {
+  const D = longDay(); let whole = 0;
+  for (let i = 0; i < 300; i++) { D.wrote.length = 0; assert.equal(D.save(`db.songs[${i}].title = 'Corrected ${i}'`), true); assert.ok(D.wrote.every(w => w[0] !== 'sanctuary-db' && w[1] < 60e3), `save ${i}: ${JSON.stringify(D.wrote)}`); if (i % 100 === 99) assert.equal(D.read(), D.now()); }
+  assert.ok(D.run('asideP.n') > 4 && D.run('asideP.chars') > 2.5e5);
+  for (let i = 300; i < 500; i++) if (!D.save(`db.songs[${i}].title = 'Corrected ${i}'`)) { whole++; assert.deepEqual([...D.store.keys()].filter(k => /aside/.test(k)), [], 'stored whole: no piece is left'); }
+  assert.equal(whole, 1); assert.equal(D.read(), D.now());
+});
+test('during a service the library is not stored whole, however many songs change; afterwards it is', () => {
+  const D = longDay(); D.ctx.anyScreenOpen = () => true;
+  for (let i = 0; i < 700; i++) { D.wrote.length = 0; assert.equal(D.save(`db.songs[${i}].title = 'In the service ${i}'`), true, 'save ' + i); assert.ok(D.wrote.every(w => w[1] < 60e3), 'save ' + i + JSON.stringify(D.wrote)); }
+  assert.ok(D.run('asideP.chars') > D.run('storedSnap.length / 3')); assert.equal(D.read(), D.now());
+  D.ctx.anyScreenOpen = () => false; assert.equal(D.save("db.songs[0].title = 'After it'"), false, 'stored whole');
+  assert.equal(D.run('asideP.n'), 0); assert.equal(D.read(), D.now());
+});
+test('one thing changed again and again does not fill the pieces: they are made one, and the library is not stored whole', () => {
+  const D = longDay(); for (let i = 0; i < 60; i++) { assert.equal(D.save(`db.settings.big = '${i} ' + 'x'.repeat(50000); db.songs[${i}].title = 'Again ${i}'`), true, 'save ' + i); if (i % 6 === 5) assert.equal(D.read(), D.now()); }
+  assert.ok(D.run('asideP.chars') <= 1.5e6);
+});
+test('stopped at any moment, the library is as before the change or as after it', () => {
+  const D = longDay(); let before = D.now(), bad = 0, seen = 0, after = '';
+  for (let i = 0; i < 24; i++) { const js = `db.settings.big = '${i} ' + 'x'.repeat(${i % 3 ? 50000 : 200}); db.songs[${i * 7}].title = 'Now ${i}'`; const at = [];
+    D.watch(() => { at.push(D.read()); }); D.save(js); D.watch(null); after = D.now(); for (const x of at) { seen++; if (x !== before && x !== after) bad++; } assert.equal(at.at(-1), after); before = after; }
+  assert.ok(seen > 40, String(seen)); assert.equal(bad, 0);
+});
+test('pieces of another library are not used; a missing piece is said, and what was there is kept', () => {
+  const D = longDay(); for (let i = 0; i < 120; i++) D.save(`db.songs[${i}].title = 'Piece ${i}'`); const n = D.run('asideP.n'); assert.ok(n >= 2 && D.store.has('sanctuary-db-aside'));
+  const start = more => { const m = new Map(D.store); more(m); const L = JSON.parse(m.get('sanctuary-db')); m.delete('sanctuary-db'); return loadLibrary(L, undefined, Object.fromEntries(m)); };
+  let r = start(() => {}); assert.equal(r.db.songs[119].title, 'Piece 119'); assert.equal(r.db.songs[0].title, 'Piece 0');
+  r = start(m => m.delete('sanctuary-db-aside-' + n)); assert.equal(r.damaged, ''); assert.equal(r.db.songs[0].title, 'Song 0'); assert.ok(r.keys.includes('sanctuary-db-aside-unread'));
+  r = start(m => { for (const [k, v] of m) if (/aside/.test(k)) m.set(k, v.replace(/"of":"[^"]*"/, '"of":"other"')); }); assert.equal(r.db.songs[0].title, 'Song 0'); assert.ok(!r.keys.some(k => /aside-\d/.test(k)));
+});

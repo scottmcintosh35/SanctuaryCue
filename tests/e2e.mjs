@@ -2955,7 +2955,7 @@ test('big library 1.46: a touch of the sound mixer or the branding, or a song sh
 
 const BIGLIB = `const BL = {songs: db.songs, setItem: Storage.prototype.setItem, wrote: []};
   BL.make = n => { db.songs = [...BL.songs, ...Array.from({length: n}, (_, i) => ({...structuredClone(BL.songs[0]), id: 'blib' + i, title: 'Big ' + i, text: 'Verse 1\\n' + 'words of a song '.repeat(60)}))]; save(); saveFlush(); saveWhole(); Storage.prototype.setItem = function(k, v){ if (String(k).startsWith('sanctuary-db')) BL.wrote.push([k, String(v).length]); return BL.setItem.call(this, k, v); }; };
-  BL.read = () => { const raw = localStorage.getItem('sanctuary-db'), keep = [storedMark, storedSnap, asideOn]; try { return asideRead(JSON.parse(raw), raw); } finally { [storedMark, storedSnap, asideOn] = keep; } };
+  BL.read = () => { const raw = localStorage.getItem('sanctuary-db'), keep = [storedMark, storedSnap, asideOn, asideP]; try { return asideRead(JSON.parse(raw), raw); } finally { [storedMark, storedSnap, asideOn, asideP] = keep; } };
   BL.same = () => { const by = d => JSON.stringify(Object.keys(d).sort().map(k => [k, d[k]])); return by(BL.read()) === by(JSON.parse(JSON.stringify(db))); };
   BL.end = () => { Storage.prototype.setItem = BL.setItem; db.songs = BL.songs; UNDO.past = []; UNDO.future = []; save(); saveFlush(); saveWhole(); };`;
 test('big library 1.46.1: publishing, layouts, songs, schedules, undo and redo store only what changed, and all of it comes back', async () => {
@@ -2973,7 +2973,7 @@ test('big library 1.46.1: publishing, layouts, songs, schedules, undo and redo s
       db.songs[8].title = 'x'; save(); saveFlush(); savedAt = 0; const open = anyScreenOpen(); out.tidyLive = open ? libTidy() : false; closeScreens(); ${W(1500)} out.tidy = [open, anyScreenOpen(), asideOn, libTidy(), asideOn, BL.same()];
       db.screenLayouts = db.screenLayouts.filter(x => x !== l); svc().items = svc().items.filter(i => i.id !== 'blit'); await pdRemove(p.id);
     } finally { BL.end(); openScreens(); ${W(1500)} } return out;`, 90000);
-  for (const k of ['publish', 'layout', 'song', 'schedule', 'remove', 'undo', 'undo2', 'redo', 'redo2']) { ok(/^sanctuary-db-aside(,sanctuary-db-aside)*$/.test(r[k][0]) && r[k][1] < 200000 && r[k][2], k + ': only the changes are stored, and they are complete: ' + JSON.stringify(r[k])); }
+  for (const k of ['publish', 'layout', 'song', 'schedule', 'remove', 'undo', 'undo2', 'redo', 'redo2']) { ok(/^sanctuary-db-aside(-\d+)?(,sanctuary-db-aside(-\d+)?)*$/.test(r[k][0]) && r[k][1] < 200000 && r[k][2], k + ': only the changes are stored, and they are complete: ' + JSON.stringify(r[k])); }
   eq([r.undone - r.count, r.items, r.redone], [1, 0, [r.count, 1]], 'undo and redo'); eq([r.held, r.exact], [true, true], 'the undo steps share what did not change'); eq([r.asideFull[0], r.asideFull[2], r.err1], ['sanctuary-db', true, ''], 'the whole library instead'); eq([r.err2, r.err3], [[true, true], ['', true]], 'storage full');
   eq(r.whole, ['Changed without a save', null], 'stored whole: everything'); eq([r.tidyLive, r.tidy], [false, [true, false, true, true, false, true]], 'put together when nothing is on, never during a service');
 });
