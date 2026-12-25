@@ -383,10 +383,12 @@ Backups, schedule files (`.sancue`) and dropped library files are checked by `ap
 
 **Only what changed (1.46.1).** In a library over 1 MB a change no longer stores all of it. `core/library-parts.js` takes a
 picture of the library as text per record (`lpSnap`; what didn't change is shared with the picture before, also in the undo
-steps), finds the records that changed (`lpDelta`) and puts them back (`lpApply`). `sanctuary-db-aside` then holds
-`{v: 2, of: <mark of the stored library>, delta}`: one value, so written whole or not at all. The library is put together
-again (`saveWhole`) when nothing is on the screens, when the changes pass a third of the library or 1.5 M characters, and
-when the app closes. The mark covers every character. Only the console reads the library; the other windows live on
+steps), finds the records that changed (`lpDelta`) and puts them back (`lpApply`). The changes stand beside the
+library as a chain of pieces of about 48,000 characters: `sanctuary-db-aside` is the current one, `sanctuary-db-aside-1`, `-2` … are
+closed. Each is `{v: 2, of: <mark of the stored library>, n: <pieces before it>, delta}`, written whole or not at all, and a save writes
+only the current one, so a save late in a long day costs no more than an early one. The library is put together again
+(`saveWhole`) when nothing is on the screens or recorded, when the changes pass 1.5 M characters (up to 6 M while something is
+on, so that it doesn't happen during a service), and when the app closes. The mark covers every character. Only the console reads the library; the other windows live on
 messages. An older version ignores a newer aside, which is why closing always stores the whole library.
 
 **Windows that aren't drawn (1.46).** `requestAnimationFrame`, `ResizeObserver` and `IntersectionObserver` don't call back while a window is minimized or the screen is asleep. Whatever lets go of memory must not wait for them: use `whenDrawn()` (`core/basics.js`), which also has a timer.
