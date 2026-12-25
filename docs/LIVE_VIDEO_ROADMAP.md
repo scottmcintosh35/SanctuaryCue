@@ -62,7 +62,7 @@ Nothing here has been checked with a real Mevo Start yet.
 - [x] Stream sound mixer: any audio input (a soundboard through a USB interface, a camera's microphone), level in dB, mute, lip-sync delay up to 2 s, *follows a camera* (only heard while that camera is on the stream), master level and mute 🧪 👀
 - [x] Meters for every source and the stream, ten times a second, with "not connected" / "in use" and reconnecting 🧪 👀
 - [x] The mix can be played to an audio output (e.g. a virtual cable into OBS); by default it isn't played, so it can't echo in the room 👀
-- [x] Recording the Stream window with the mix: H.264 + Opus in MKV, written every second (a crash keeps all but the last second); with FFmpeg on the computer, copied to MP4 afterwards; `recStart` / `recStop` commands 🧪 👀
+- [x] Recording the Stream window with the mix: H.264 + AAC in MP4 (since 1.46.2; MKV before), written every second (a crash keeps all but the last second or two); `recStart` / `recStop` commands 🧪 👀
 - [x] Recording size: 1920 × 1080 (default) or 1280 × 720 whatever the window's size (scaled to fit with black edges), or the window's own size; a steady 30 frames a second, also of a still slide (1.33) 🧪 👀
 - [x] Recording the Output (the room's picture, without sound) as well as, or instead of, the Stream window: a second file named "… Output" (1.34) 🧪
 - NDI output: not planned. To send SanctuaryCue's picture as NDI, NDI Tools' Screen Capture can send a whole screen as NDI, so put the Stream window full screen on a spare display (untested here)

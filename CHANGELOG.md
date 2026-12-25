@@ -4,6 +4,20 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.46.2: Recordings are MP4 (25 December 2026)
+
+**Changed**
+- **● Record saves MP4 from the first second** (H.264 picture, AAC sound), without FFmpeg. Before, it recorded MKV and made an MP4
+  afterwards, only with FFmpeg installed and enough free space; otherwise the MKV stayed.
+- A crash or power cut still keeps all but the last second or two. The file is put in order at the next start.
+- Sound and picture stay in step when Windows' sound is away for a while.
+- Older MKV recordings stay as they are. A Windows without an AAC encoder (the N editions) still records MKV.
+
+**Fixed**
+- **Record pressed twice, or together with a remote,** in the moment a recording takes to start made two recordings in one
+  file, a second of each in turn: the file stuttered and jumped, and the first recorder went on after Stop. Now there is
+  only ever one.
+
 ## 1.46.1: Reliability (24 December 2026)
 
 No new features. What was measured, found and corrected is in

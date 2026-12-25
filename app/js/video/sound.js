@@ -156,25 +156,64 @@ function sndTest(secs){ if (!SND.ctx || SND.testing) return; SND.testing = true;
   mr.onstop = () => { SND.testing = false; rsend({type: 'mixTest', blob: new Blob(out, {type: 'audio/webm'})}); }; mr.start(); setTimeout(() => mr.state !== 'inactive' && mr.stop(), Math.max(1, Math.min(20, +secs || 8)) * 1000); }
 
 /* --- recording: the main process starts it (so this window may capture itself) and writes the file --- */
+const REC_MP4 = 'video/mp4;codecs=avc1,mp4a.40.2';
 let REC = null;
-async function recBegin(){   // called by the main process
+let recStarting = null;
+const recBegin = () => recStarting ||= recBegin1().finally(() => { recStarting = null; });   // called by the main process; never two at once (1.46.2)
+async function recBegin1(){
   if (REC) return {ok: true, mime: REC.mime, ext: REC.ext};
   try {
     const vs = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 30}, audio: false});
     const vt = recScaled(vs.getVideoTracks()[0], SND.recSize || '1080');
     sndCtx(); if (SND.ctx.state === 'suspended') await SND.ctx.resume();
-    // MKV with H.264 (like OBS's default): written every second, so a crash or power cut keeps all but the last second.
-    // (Chromium's MP4 recorder keeps everything in memory until it stops, so it isn't used.)
-    const mime = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
-    const mr = new MediaRecorder(new MediaStream([vt, ...SND.dest.stream.getAudioTracks()]), {mimeType: mime, videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000});
+    // MP4 with H.264 and AAC (1.46.2), in pieces of a second (one key picture each): a crash or power cut keeps all but the
+    // last second. desktop/mp4-finish.js makes it an ordinary MP4 when it ends. A Windows without AAC (the N editions)
+    // records MKV, as before.
+    const mime = [REC_MP4, 'video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    const mp4 = mime === REC_MP4, at = mp4 ? recSound(SND.dest.stream.getAudioTracks()[0], SND.ctx.sampleRate) : SND.dest.stream.getAudioTracks()[0];
+    // both must be running before it starts: in an MP4 each begins at 0, so what is late at the start would stay early
+    if (mp4) await Promise.race([Promise.all([vt.flowing, at.flowing]), new Promise(r => setTimeout(r, 3000))]);
+    const mr = new MediaRecorder(new MediaStream([vt, at]), {mimeType: mime, videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000, ...(mp4 ? {videoKeyFrameIntervalDuration: 1000} : {})});
+    mr.onerror = e => { host.log && host.log('error', 'recording: ' + (e.error && e.error.message || 'the encoder stopped')); recEnd('the picture or sound could not be encoded'); };
     let chain = Promise.resolve();   // pieces go to the file in order
     mr.ondataavailable = e => { if (e.data.size) chain = chain.then(() => e.data.arrayBuffer()).then(b => host.recChunk(new Uint8Array(b))).catch(err => { host.log && host.log('warn', 'recording: a piece could not be handed over: ' + (err && err.message || err)); }); };   // (1.46.1: one lost piece doesn't lose the rest, nor keep the recording from ending)
-    mr.onstop = () => chain.then(() => { host.recEnd(REC && REC.why || ''); vs.getTracks().forEach(t => t.stop()); vt.stop(); REC = null; });
+    mr.onstop = () => chain.then(() => { host.recEnd(REC && REC.why || ''); vs.getTracks().forEach(t => t.stop()); vt.stop(); if (mp4) at.stop(); REC = null; });
     vs.getVideoTracks()[0].addEventListener('ended', () => recEnd('the picture stopped'));
-    REC = {mr, mime, ext: mime.includes('matroska') ? 'mkv' : 'webm'};
+    REC = {mr, mime, ext: mp4 ? 'mp4' : mime.includes('matroska') ? 'mkv' : 'webm'};
     mr.start(1000);
     return {ok: true, mime, ext: REC.ext};
   } catch (e) { return {ok: false, error: e.message || String(e)}; }
+}
+// The recording's sound for an MP4 (1.46.2). An MP4 has no times for its sound, only lengths: a gap of 3 s (Windows' sound
+// away, a device changed) would make everything after it 3 s early. So the sound is written without gaps: silence where there
+// is none, and a sound clock that runs a little faster or slower than the picture's is followed one sample at a time (0.2 %,
+// not heard), so that it is still in step after hours.
+function recSound(track, rate){
+  if (typeof MediaStreamTrackProcessor !== 'function' || typeof MediaStreamTrackGenerator !== 'function') return track;
+  const reader = new MediaStreamTrackProcessor({track, maxBufferSize: 1500}).readable.getReader(), gen = new MediaStreamTrackGenerator({kind: 'audio'}), writer = gen.writable.getWriter();
+  const t0 = performance.now(), due = () => (performance.now() - t0) / 1000 * rate;   // where the sound should be, in samples
+  let written = 0, clock = null, lag = 0, fix = 0, seen = 0, idle = 0, last = t0, stop = false, flow; gen.flowing = new Promise(r => { flow = r; });
+  const put = data => { const n = data.length / 2; writer.write(new AudioData({format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((t0 * 1000) + written / rate * 1e6), data})).catch(() => {}); written += n; flow(); };
+  const silence = n => { for (n = Math.floor(n); n > 0 && !stop; n -= rate / 10) put(new Float32Array(2 * Math.max(1, Math.min(n, Math.round(rate / 10))))); };
+  (async () => {
+    for (;;) {
+      const {value: f, done} = await reader.read(); if (done || stop) { f && f.close(); break; }
+      seen++; const now = performance.now() * 1000; if (clock === null || now - f.timestamp < clock) clock = now - f.timestamp;   // the capture's clock against this one
+      const n = f.numberOfFrames, ch = [0, Math.min(1, f.numberOfChannels - 1)].map(planeIndex => { const a = new Float32Array(n); f.copyTo(a, {planeIndex, format: 'f32-planar'}); return a; });
+      const off = ((f.timestamp + clock) / 1000 - t0) / 1000 * rate - written; f.close();   // > 0: something is missing before this
+      if (off > rate / 20) { silence(off); lag = 0; } else if (off < -rate / 20) continue; else lag += (off - lag) / 200;
+      const ms = rate / 1000; fix = Math.abs(lag) > 15 * ms ? Math.sign(lag) : Math.abs(lag) < 3 * ms ? 0 : fix;
+      const m = n + fix, out = new Float32Array(2 * m); lag -= fix;
+      for (const c of [0, 1]) if (!fix) out.set(ch[c], c * m); else for (let i = 0; i < m; i++) { const x = i * (n - 1) / (m - 1), k = Math.floor(x), a = ch[c][k]; out[c * m + i] = a + ((ch[c][k + 1] ?? a) - a) * (x - k); }
+      put(out);
+    }
+    stop = true;
+  })().catch(() => {});
+  // nothing arrives: silence, as it goes. (After the page was busy, what waits is read first: a late tick doesn't count.)
+  let was = 0; const tick = setInterval(() => { if (stop) { clearInterval(tick); return; }
+    const now = performance.now(); idle = seen === was && now - last < 400 ? idle + 1 : 0; was = seen; last = now; if (idle > 4) silence(due() - written - rate / 10); }, 200);
+  const end = gen.stop.bind(gen); gen.stop = () => { stop = true; clearInterval(tick); reader.cancel().catch(() => {}); end(); };
+  return gen;
 }
 // The recording's picture: every captured frame is drawn into a frame of the chosen size (1920 × 1080 or 1280 × 720,
 // scaled to fit with black edges; 'window' keeps the captured size), and a steady 30 frames a second are written from it.
@@ -185,12 +224,12 @@ function recScaled(track, size){
   const fixed = size === '720' ? [1280, 720] : size === 'window' ? null : [1920, 1080];
   const reader = new MediaStreamTrackProcessor({track}).readable.getReader(), gen = new MediaStreamTrackGenerator({kind: 'video'}), writer = gen.writable.getWriter();
   const cv = new OffscreenCanvas(fixed ? fixed[0] : 16, fixed ? fixed[1] : 16), ctx = cv.getContext('2d');
-  let got = false, busy = false, stop = false;
+  let got = false, busy = false, stop = false, flow; gen.flowing = new Promise(r => { flow = r; });
   (async () => {
     for (;;) {
       const {value: f, done} = await reader.read(); if (done) break;
       try {
-        if (!fixed && (cv.width !== f.displayWidth || cv.height !== f.displayHeight)) { cv.width = f.displayWidth; cv.height = f.displayHeight; }
+        if (!fixed && !got) { cv.width = f.displayWidth & ~1; cv.height = f.displayHeight & ~1; }   // (1.46.2: kept: an MP4 has one size)
         const k = Math.min(cv.width / f.displayWidth, cv.height / f.displayHeight), w = Math.round(f.displayWidth * k), h = Math.round(f.displayHeight * k);
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(f, (cv.width - w) / 2, (cv.height - h) / 2, w, h); got = true;
       } catch {} finally { f.close(); }
@@ -202,7 +241,7 @@ function recScaled(track, size){
     if (!got || busy) return;   // nothing captured yet, or the last frame is still being written
     busy = true;
     const o = new VideoFrame(cv, {timestamp: Math.round((performance.now() - t0) * 1000)});
-    try { await writer.write(o); } catch {} finally { o.close(); busy = false; }
+    try { await writer.write(o); flow(); } catch {} finally { o.close(); busy = false; }
   }, 1000 / 30);
   track.addEventListener('ended', () => { stop = true; gen.stop(); });
   return gen;
