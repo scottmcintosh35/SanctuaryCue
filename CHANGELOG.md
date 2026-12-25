@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.46.2: Recordings are MP4 (not released yet)
+## 1.46.2: Recordings are MP4 (25 December 2026)
 
 **Changed**
 - **● Record saves MP4 from the first second** (H.264 picture, AAC sound), without FFmpeg. Before, it recorded MKV and made an MP4
