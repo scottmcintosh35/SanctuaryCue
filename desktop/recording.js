@@ -130,7 +130,11 @@ function watchRecWin(wc) {
   wc.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) stop('reloaded'); });
 }
 function register() {
-  ipc.handle('rec-start', 'main', async (_e, what) => {
+  // One start at a time (1.46.2). Starting takes a moment; a second click on Record, or a remote, in that moment started a
+  // second recorder in the same window, and both wrote into the same file, a second each in turn.
+  let starting = null;
+  ipc.handle('rec-start', 'main', (_e, what) => starting ||= startRec(what).finally(() => { starting = null; }));
+  async function startRec(what) {
     if (recs.size) return { ok: true, ...recState() };
     const kinds = what === 'both' ? ['stream', 'output'] : what === 'output' ? ['output'] : ['stream'];
     const name = { stream: 'the Stream window', output: 'the Output' }, notes = [];
@@ -155,11 +159,11 @@ function register() {
     recTell(); if (recs.size) startMonitor();
     if (!recs.size) return { ok: false, error: 'Recording could not start: ' + notes.join('; ') };
     return { ok: true, ...recState(), note: notes.join('; ') };
-  });
+  }
   ipc.on('rec-chunk', recKind, (e, bytes) => { const r = recs.get(recKind(e)); if (!r || !(bytes instanceof Uint8Array)) return; r.out.write(Buffer.from(bytes)); r.bytes += bytes.length; r.lastChunk = Date.now(); if (r.stalled) { r.stalled = false; recTell(); }
     if (r.out.writableLength > LIMITS.queueBytes && !r.slow) { r.slow = true; const k = recKind(e), why = 'the recordings drive is too slow'; log('error', `recording ${k}: ${why}`); e.sender.executeJavaScript(`recEnd(${JSON.stringify(why)})`, true).catch(() => recClose(why, k)); } });
   ipc.on('rec-end', recKind, (e, why) => recClose(typeof why === 'string' ? why.slice(0, 200) : '', recKind(e)));
-  ipc.handle('rec-stop', 'main', async () => { if (recs.size) await recStopAll(''); return recState(); }, () => recState());
+  ipc.handle('rec-stop', 'main', async () => { if (starting) await starting.catch(() => {}); if (recs.size) await recStopAll(''); return recState(); }, () => recState());
   // (The console finishes them before its window closes: windows.js. This is for every other way of quitting. It can be
   // asked more than once, and each time it waits until the files are finished.)
   app.on('before-quit', e => { if (idle()) { quitting = true; return; } e.preventDefault(); finishAll(); });

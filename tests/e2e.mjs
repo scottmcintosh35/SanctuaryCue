@@ -2168,6 +2168,19 @@ test('recording 1.46.2: MP4 from the first second, an ordinary one with its leng
   } finally { st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); return 1;`); }
 });
 
+test('recording 1.46.2: Record pressed twice at once (or a remote with it) makes one recording, not two in one file', async () => {
+  await page.run(`openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`); const st = await connect(u => u.includes('view=stream'));
+  try {
+    await st.run(`window.zMade = 0; const M = window.zM = MediaRecorder; window.MediaRecorder = class extends M { constructor(...a) { super(...a); zMade++; } }; return 1;`);
+    const r = await page.run(`const p = [host.recStart(), host.recStart()]; ${W(300)} p.push(host.recStart()); return await Promise.all(p);`);
+    ok(r.every(x => x.ok) && new Set(r.map(x => x.file)).size === 1, JSON.stringify(r)); eq(await st.run(`return zMade;`), 1, 'one recorder');
+    await sleep(3500); const f = path.join(RECDIR, r[0].file); const s = await page.run(`await host.recStop(); ${W(1500)} return await host.recState();`); ok(!s.on, 'it stops');
+    const b = fs.readFileSync(f); let heads = 0; for (const m of [Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from('ftyp')]) for (let i = -1; (i = b.indexOf(m, i + 1)) >= 0;) heads++; eq(heads, 1, 'one recording in the file');
+    // stopped while it is still starting: it does not go on by itself
+    const q = await page.run(`const a = host.recStart(); const b = await host.recStop(); await a; ${W(1500)} return (await host.recState()).on;`); eq(q, false, 'stopped while starting');
+  } finally { await st.run(`if (window.zM) window.MediaRecorder = zM; return 1;`).catch(() => {}); st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); return 1;`); }
+});
+
 test('a picture in a layout, the standby picture when a camera in a layout stops, and recordings of a still scene at a fixed size', async () => {
   const id = await page.run(`if (!db.media.some(x => x.type === 'image')) await importStock(); const d = (await camDevices())[0], img = db.media.find(x => x.type === 'image');
     db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];

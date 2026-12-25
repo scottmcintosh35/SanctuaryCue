@@ -13,6 +13,11 @@ earlier releases are summarised at the end.
 - Sound and picture stay in step when Windows' sound is away for a while.
 - Older MKV recordings stay as they are. A Windows without an AAC encoder (the N editions) still records MKV.
 
+**Fixed**
+- **Record pressed twice, or together with a remote,** in the moment a recording takes to start made two recordings in one
+  file, a second of each in turn: the file stuttered and jumped, and the first recorder went on after Stop. Now there is
+  only ever one.
+
 ## 1.46.1: Reliability (24 December 2026)
 
 No new features. What was measured, found and corrected is in

@@ -158,7 +158,9 @@ function sndTest(secs){ if (!SND.ctx || SND.testing) return; SND.testing = true;
 /* --- recording: the main process starts it (so this window may capture itself) and writes the file --- */
 const REC_MP4 = 'video/mp4;codecs=avc1,mp4a.40.2';
 let REC = null;
-async function recBegin(){   // called by the main process
+let recStarting = null;
+const recBegin = () => recStarting ||= recBegin1().finally(() => { recStarting = null; });   // called by the main process; never two at once (1.46.2)
+async function recBegin1(){
   if (REC) return {ok: true, mime: REC.mime, ext: REC.ext};
   try {
     const vs = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 30}, audio: false});
