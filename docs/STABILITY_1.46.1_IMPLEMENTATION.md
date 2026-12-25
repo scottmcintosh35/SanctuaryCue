@@ -74,6 +74,7 @@ Open question from then (issue #13): the main process's native memory grew 20–
 | A1 | On small screens, and with Windows' scaling at 125–200 %, the console's smallest size (1100 × 650) was larger than the screen: what is at the right and the bottom was out of reach | The windows' smallest size is never more than their display has; below about 1000 × 560 the controls get smaller | e2e “accessibility 1.46.1”: 5 resolutions × 5 scalings, every window |
 | A2 | The Production window was 3 to 80 pixels too tall at many sizes | It takes the height it needs into account | the same test |
 | A3 | In the layout designer, the picture of a saved layout without words had no name for screen readers | It is named “Open …” | e2e “accessibility 1.45: everything has a name” (saved layouts) |
+| A4 | In the Songs list, the count of a song used on several days, “(2×)”, was too faint: contrast 3.3 to 3.9, where 4.5 is needed | Shown like the words beside it | e2e “accessibility 1.45: everything has a name” (songs used twice) |
 | D1 | The health of OBS connections was not shown anywhere | Diagnostics → Remote and security → OBS Browser Source | e2e “OBS Browser Source 1.46.1” |
 
 ### Memory of the main process (issue #13)
@@ -186,10 +187,11 @@ second. Processor 33.9 %, at most 41.9 %. Everything measured, by hour and by pr
 [ENDURANCE_1.46.1.md](ENDURANCE_1.46.1.md).
 
 The comparisons of 60 and 240 minutes above were made before L5 was corrected; the 8 hours cover the corrected program.
+Only A4, a style on one line, came after them.
 
 ### Windows builds
 
-Built from the same program files on the test computer; not published. The Release workflow makes its own when a version is tagged, so
+Built from the final program files (with A4) on the test computer; not published. The Release workflow makes its own when a version is tagged, so
 the published files will have other checksums.
 
 | Check | Result |
@@ -220,6 +222,7 @@ the published files will have other checksums.
 | “media 1.46: 1500 pictures”, only when run alone (also on 1.46.0) | the bundled backgrounds are in sight as well then: 135 small pictures, the limit is 130 | none needed: each of the 135 was on the screen; passes in the full suite |
 | CI: “accessibility 1.45: everything has a name”: `layout designer: noName` | a real defect (A3): a layout saved by an earlier test had no words. Run in three parts, that test and this one were in different parts, so it did not show here | corrected; the test makes such a layout itself now |
 | The same test, once: contrast 3.4 on a message | run right after a recording test, it met that test’s message during its 0.2 s fade; at rest the message is readable | none needed; passes alone and in the suite’s order |
+| CI, twice, on commits that changed only documents: the same test, `lowContrast … “(2×)”` | a real defect (A4), in 1.46.0 too. Both runs went past midnight (UTC), so songs had been used on two days for the first time | corrected; the test gives songs two days itself now, and fails without the correction |
 | Stress trial: “backups were made”, “the sound went on”, “a frozen page is let go of” | faults in the new test code: folder not allowed; a page held up on purpose was counted as silence; the simulated OBS never answered at all | corrected |
 
 ## 7. Hardware

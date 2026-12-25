@@ -1,6 +1,7 @@
 # SanctuaryCue 1.46.1: the 8-hour endurance run
 
-**Passed.** 480 of 480 minutes on 24 December 2026, 9:38 to 17:39, on commit `991af0d`. The program's files have not changed since.
+**Passed.** 480 of 480 minutes on 24 December 2026, 9:38 to 17:39, on commit `991af0d`. One thing in the
+program changed afterwards: the count “(2×)” in the Songs list is no longer dimmed (A4, a style on one line of `songs.js`).
 Of 45 lines in the report, 43 are judged and all 43 passed; two are only measured (the livestream camera's gaps, the graphics
 chip). No limit was raised. It was the second full run: the first [did not pass](STABILITY_1.46.1_IMPLEMENTATION.md#first-8-hour-run-did-not-pass),
 and the fault it found was corrected before this one.

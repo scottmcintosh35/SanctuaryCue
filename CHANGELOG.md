@@ -25,6 +25,7 @@ No new features. What was measured, found and corrected is in
 - **Recording:** a drive that is too slow ends the recording with everything up to then saved, instead of filling the memory.
 - **Recycle bin:** a file restored or used again at the very moment the bin is emptied keeps its contents.
 - **Small screens and Windows' scaling (125–200%):** the main window fits, and nothing is out of reach.
+- **Songs list:** how many times a song was used, such as “(2×)”, is easier to read.
 
 ## 1.46.0: Media and library (23 December 2026)
 
