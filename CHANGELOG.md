@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.46.1: Reliability (not released yet)
+## 1.46.1: Reliability (24 December 2026)
 
 No new features. What was measured, found and corrected is in
 [docs/STABILITY_1.46.1_IMPLEMENTATION.md](docs/STABILITY_1.46.1_IMPLEMENTATION.md). It passed a full
