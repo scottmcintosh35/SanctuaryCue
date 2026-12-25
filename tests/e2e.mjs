@@ -2148,6 +2148,26 @@ test('recording 1.46.1: a lost piece does not end it, a drive that is too slow e
   } finally { await inMain(`(() => { Object.assign(${L}, ${KEEP}); return 1; })()`); st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.mix = undefined; save(); broadcast(); return 1;`); }
 });
 
+// the first boxes of an MP4: ftyp,mdat,moov is an ordinary one, ftyp,moov,moof… one still in pieces
+const mp4Boxes = f => { const b = fs.readFileSync(f), o = []; for (let i = 0; i + 16 <= b.length && o.length < 4;) { let n = b.readUInt32BE(i); if (n === 1) n = Number(b.readBigUInt64BE(i + 8)); o.push(b.toString('latin1', i + 4, i + 8)); if (n < 8) break; i += n; } return o.join(); };
+test('recording 1.46.2: MP4 from the first second, an ordinary one with its length when it ends, in step after the sound was away, and finished at the next start after a crash', async () => {
+  // each track's length in seconds, from its own header
+  const lengths = f => { const b = fs.readFileSync(f), o = []; for (let i = b.lastIndexOf('moov'); (i = b.indexOf('mdhd', i)) > 0; i += 4) { const v1 = b[i + 4] === 1; o.push((v1 ? Number(b.readBigUInt64BE(i + 28)) : b.readUInt32BE(i + 20)) / b.readUInt32BE(i + (v1 ? 24 : 16))); } return o; };
+  await page.run(`openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} return 1;`); const st = await connect(u => u.includes('view=stream'));
+  try {
+    if (!await st.run(`return MediaRecorder.isTypeSupported(REC_MP4);`)) { console.log('    (this Windows has no AAC encoder: recordings are MKV here)'); return; }
+    const a = await page.run(`return await host.recStart();`); ok(a.ok && /\.mp4$/.test(a.file), 'the file is an MP4 at once: ' + JSON.stringify(a)); const f = path.join(RECDIR, a.file);
+    await sleep(4000); const early = path.join(RECDIR, 'SanctuaryCue 2099-01-01 10-00-00.mp4'); fs.copyFileSync(f, early); eq(mp4Boxes(early), 'ftyp,moov,moof,mdat', 'while it records it is in pieces: what a crash leaves');
+    await st.run(`await SND.ctx.suspend(); ${W(3000)} await SND.ctx.resume(); ${W(2500)} return 1;`);
+    const s = await page.run(`await host.recStop(); ${W(1500)} return await host.recState();`); ok(!s.on && s.last.file === a.file, JSON.stringify(s)); eq(mp4Boxes(f), 'ftyp,mdat,moov', 'an ordinary MP4');
+    const [v, d] = lengths(f); ok(v > 7 && Math.abs(v - d) < .35, `the picture is ${v.toFixed(2)} s, the sound ${d.toFixed(2)} s long, 3 s without sound included`);
+    const seen = await page.run(`const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob('${fs.readFileSync(f).toString('base64')}'), c => c.charCodeAt(0))], {type: 'video/mp4'})); await new Promise((r, x) => { v.onloadedmetadata = r; v.onerror = () => x(new Error('does not play: ' + v.error.message)); }); v.currentTime = 6; await new Promise(r => v.onseeked = r); return [v.duration, v.videoWidth, v.currentTime];`, 30000);
+    ok(Math.abs(seen[0] - Math.max(v, d)) < .1 && seen[1] === 1920 && seen[2] === 6, 'it plays, and can be wound: ' + seen);
+    await inMain(`process.mainModule.require('./desktop/recording').finishLeft()`); for (let i = 0; i < 30 && mp4Boxes(early) !== 'ftyp,mdat,moov'; i++) await sleep(200);
+    eq(mp4Boxes(early), 'ftyp,mdat,moov', 'one left by a crash is finished at the next start'); ok(lengths(early)[0] > 1, 'with its length'); fs.unlinkSync(early);
+  } finally { st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); return 1;`); }
+});
+
 test('a picture in a layout, the standby picture when a camera in a layout stops, and recordings of a still scene at a fixed size', async () => {
   const id = await page.run(`if (!db.media.some(x => x.type === 'image')) await importStock(); const d = (await camDevices())[0], img = db.media.find(x => x.type === 'image');
     db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
@@ -2187,7 +2207,7 @@ test('scenes set the screens, brand, ticker and privacy; recording the Stream wi
   eq(await st(), ['stream', false, false, false, null, 'c2'], 'Sermon: Program on the stream only, overlays off');
   // record both: two files, the Output's named so
   const r = await page.run(`db.settings.recWhat = 'both'; save(); broadcast(); ${W(600)} const a = await host.recStart(recWhatCfg()); ${W(3500)} const mid = await host.recState(); await host.recStop(); ${W(3000)} return {ok: a.ok, note: a.note || '', files: mid.files};`);
-  ok(r.ok && !r.note && r.files.length === 2 && r.files.some(f => / Output\.(mkv|webm)$/.test(f)), 'recording both windows starts two files: ' + JSON.stringify(r));
+  ok(r.ok && !r.note && r.files.length === 2 && r.files.some(f => / Output\.(mp4|mkv|webm)$/.test(f)), 'recording both windows starts two files: ' + JSON.stringify(r));
   let files = []; for (let i = 0; i < 20; i++) { files = fs.readdirSync(RECDIR).filter(f => f.includes(r.files[0].replace(/\.(mkv|webm)$/, '')) || f.includes(r.files[1].replace(/\.(mkv|webm)$/, ''))); if (files.length === 2 && files.every(f => fs.statSync(path.join(RECDIR, f)).size > 5000)) break; await sleep(500); }
   ok(files.length === 2, 'both recordings are saved: ' + files);
   await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.recWhat = undefined; db.scenes = []; db.cameras = []; live.prod = null; db.settings.prod = undefined; live.cams = {}; live.ticker = null; save(); broadcast(); return 1;`);
@@ -4260,9 +4280,10 @@ test('closing the app saves a backup of the latest changes, and finishes a recor
   ok(txt.includes('Typed just before closing'), 'and the designer’s last change, as a draft');
   let gone = false; for (let i = 0; i < 40 && !gone; i++) { await sleep(250); gone = !(await targets()).some(x => x.type === 'page' && isMain(x.url)); }
   ok(gone, 'the app closed after the backup');
-  const logs = fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
-  ok(/closing: finishing the recording first/.test(logs) && new RegExp('recording saved: ' + rec.file.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&') + '.*SanctuaryCue was closed').test(logs), 'the recording was finished before closing');
-  const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete');
+  const said2 = new RegExp('recording saved: ' + rec.file.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&') + '.*SanctuaryCue was closed'), read = () => fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n');
+  let logs = read(); for (let i = 0; i < 20 && !said2.test(logs); i++) { await sleep(250); logs = read(); }   // the window is gone first, then the file is finished (1.46.2)
+  ok(/closing: finishing the recording first/.test(logs) && said2.test(logs), 'the recording was finished before closing');
+  const f2 = path.join(RECDIR, rec.file); ok(fs.existsSync(f2) && fs.statSync(f2).size > 20000, 'the recording file is there and complete'); if (f2.endsWith('.mp4')) eq(mp4Boxes(f2), 'ftyp,mdat,moov', 'and an ordinary MP4');
 });
 
 /* ---------- run ---------- */

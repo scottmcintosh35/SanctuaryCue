@@ -435,7 +435,11 @@ function createMain() {
 
   // Before closing, the console gets a few seconds to make a last backup of today's changes.
   mainWin.on('close', e => {
-    if (ctx.closeOk || !ctx.mainWin || mainWin.webContents.isDestroyed()) return;
+    if (ctx.closeOk || !ctx.mainWin || mainWin.webContents.isDestroyed()) {
+      // a recording first: the recorded windows go with this one, and their last seconds with them (1.46.2)
+      const rec = require('./recording'); if (ctx.mainWin && !rec.idle()) { e.preventDefault(); rec.finishAll(); }
+      return;
+    }
     e.preventDefault(); if (ctx.closeAsked) return; ctx.closeAsked = true;
     mainWin.webContents.send('closing');
     setTimeout(() => { ctx.closeOk = true; if (ctx.mainWin) ctx.mainWin.close(); }, 20000);

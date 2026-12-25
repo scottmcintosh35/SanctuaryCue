@@ -46,7 +46,8 @@ What the automated tests cover, so it isn't repeated by hand (and what they can'
 | Delayed recovery (1.37.2): a pending show after the output was set to stay hidden, or while it closes | e2e "displays 1.37.2…" (fails without the fix) | sleep / wake and cable pulls on real displays (§5) |
 | Public payloads (1.37.2): nested presentation content (the Alternate output's own item, own-item outputs, camera layouts, production state); Choir Monitor defaults | unit `outputs` (nested payload, Choir Monitor) | |
 | Network camera back-pressure (1.37.2): never more than 2 + 3 pictures unanswered, measured as the gate's own peak | unit `frame-gate` (the e2e race reproduced; 50 randomized runs); e2e "network cameras: a window that stops answering…" | real cameras over a congested network |
-| Recording MP4 copy on a nearly full disk (1.37.2): not started without room for it | stress test (low-disk stop, counted apart from camera FFmpeg) | a really full disk (§5 *Low disk*) |
+| Recordings are MP4 (1.46.2): in pieces while they are written, ordinary when they end or after a crash; in step after the sound was away; damaged or finished files left alone | unit `mp4-finish`; e2e "recording 1.46.2…" (a simulated microphone) | a long recording with a real sound desk (§5) |
+| Recording MP4 copy of an MKV on a nearly full disk (1.37.2): not started without room for it | stress test (low-disk stop, counted apart from camera FFmpeg) | a really full disk (§5 *Low disk*) |
 | The operator's display (1.37.3): Windows makes a projector primary; no display set for the operator; an identical operator monitor that moved; the operator's monitor set once | unit `display-operator`; e2e "displays 1.37.3…" (fails with the 1.37.2 rule) | real displays (§5, *Private outputs 1.37.3*) |
 | Group copies recover after a guard, never when closing or no longer allowed (1.37.3) | e2e "displays 1.37.3…" (fails without the fix) | sleep / wake and resolution changes on real displays (§5) |
 | Public payloads past the depth limit, and loops, dropped (1.37.3) | unit `outputs`; e2e "displays 1.37.3…" (the live state's depth, nothing dropped) | |
@@ -222,9 +223,10 @@ Service scenarios (each one a rehearsal on the real system, written down with wh
   bars; a 4K display with a 4K canvas: text and pictures sharp.
 - [ ] **The designer on a laptop (1.38):** at 1366 × 768 with Windows scaling at 125% and 150%: every button, the canvas
   and the panels in reach; dragging, resizing and rotating with a touchpad, and (if it has one) the touch screen.
-- [ ] **Low disk with a recording (1.37.2):** record onto a drive with less free space than the recording plus 2 GB,
-  stop it: it is kept as MKV and the log says copying it to MP4 needs more free space; nothing else fails for lack of
-  space.
+- [ ] **Low disk with a recording (1.46.2):** record onto a drive with little more than 2 GB free: it stops by itself when the
+  drive is nearly full, and the MP4 plays to the end with its length shown.
+- [ ] **A recording is an MP4 (1.46.2):** an hour or more with the real sound desk; it opens in Windows' player, on a phone and in the
+  editing program used; a clap at the start and at the end is in step with the picture.
 - [ ] **OBS (1.41):** with the church's OBS and scenes: *Connect OBS step by step* from start to finish; both pictures (words and graphics, full service); close OBS during a song and open it again; stream black, standby and Privacy watched **on the platform**, on a phone.
 - [ ] **Sound desk (1.42)** (write down the desk or interface, its driver and firmware): an X32 over USB, an SSL 2: the channels chosen are the ones heard; 30 minutes without crackling or drift; the USB cable pulled and put back during a service; picture and sound together with a clap; headphones and room outputs on the right devices.
 - [ ] **Rehearsal (1.43)** while the main window shows something else on the projector: the projector never changes.

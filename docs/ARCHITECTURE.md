@@ -35,7 +35,7 @@ SanctuaryCue is an Electron app for Windows. The pages (`app/`) are plain HTML, 
 | `procs.js` | Every child program: one ending each, all stopped on quit | no |
 | `ffmpeg.js` | Finding the church's FFmpeg | yes |
 | `secrets.js` | Camera passwords (Windows data protection), redaction for logs | yes |
-| `recording.js` | Recording the Stream window and/or the Output (below) | yes |
+| `recording.js`, `mp4-finish.js` | Recording the Stream window and/or the Output (below) | yes |
 | `files.js` | Opening schedules, Save dialogs, run sheet, built-in Bible, stock backgrounds, EasyWorship | yes |
 | `backups.js` | Automatic backups into folders the user picked: the IPC side | yes |
 | `backup-store.js` | The backup folder: verified writes, checksums, manifests, one operation at a time (1.35.2; see BACKUP_RECOVERY.md) | no |
@@ -343,7 +343,7 @@ FFmpeg's ending is handled once, however it ends: could not start (a plain messa
 
 ## Recording
 
-The main window starts a recording (`rec-start`); the Stream window and/or the Output capture themselves (`MediaRecorder`, MKV with H.264 where available) and send pieces (`rec-chunk`, accepted only from that window) that the shell writes to `Videos\SanctuaryCue Recordings`. Stopping asks each window to finish; the file is closed after its last piece; with FFmpeg, a copy to MP4 follows and the MKV is removed only once the MP4 is complete.
+The main window starts a recording (`rec-start`); the Stream window and/or the Output capture themselves (`MediaRecorder`, MP4 with H.264 and AAC; MKV where Windows can't encode AAC) and send pieces (`rec-chunk`, accepted only from that window) that the shell writes to `Videos\SanctuaryCue Recordings`. Stopping asks each window to finish; the file is closed after its last piece, and `mp4-finish.js` gives it one index, so it is an ordinary MP4 (1.46.2; see [LIVE_VIDEO_ARCHITECTURE](LIVE_VIDEO_ARCHITECTURE.md)). An MKV is copied to MP4 if FFmpeg is there.
 
 - Needs 2 GB free to start; checks every 10 s and stops cleanly below 500 MB.
 - Write errors in plain words (disk full, no permission); the window's recorder is stopped and the file closed.
