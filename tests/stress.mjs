@@ -4,7 +4,7 @@
 //   npm run test:stress -- --minutes 240     a four-hour service
 //   npm run test:stress -- --minutes 30 --cameras 4 --clients 8 --out C:\somewhere
 //   npm run test:stress -- --minutes 20 --outputs 6   six of the church's own outputs open as well (1.37)
-//   npm run test:endurance                   (1.37.2, optional) eight hours with six outputs: a long day of services
+//   npm run test:endurance                   (1.37.2) eight hours with six outputs and --full: a long day of services
 //
 // Needs FFmpeg (network cameras go through it), as SanctuaryCue does.
 // Everything here is simulated: cameras are HTTP picture streams made by this script (plus Chromium's fake camera and
@@ -31,9 +31,9 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { format } from 'node:util';
+import { startFull } from './stress-full.mjs';
 
 const require = createRequire(import.meta.url);
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
@@ -60,7 +60,11 @@ const DECKS = !process.argv.includes('--no-presentations');
 // compressor, a limiter on the mix, and the levels moved every cycle; livestream lower thirds, reference, branding,
 // standby screens and livestream black in turn; and the Media, Songs and Presentations tabs browsed and searched. Off by
 // default, so runs stay comparable with earlier versions
-const LIVESTREAM = process.argv.includes('--livestream');
+// --full (1.46.1): that, and everything in stress-full.mjs: OBS pages that are slow, freeze or come and go, big videos,
+// Privacy Lock, crashes, backups, changes in the big library, the Alternate output and the foldback
+const FULL = process.argv.includes('--full'), LIVESTREAM = FULL || process.argv.includes('--livestream');
+// --changed 1100 (1.46.1): begin as late in a long day: with that many songs changed since the library was stored whole
+const CHANGED = +(process.argv[process.argv.indexOf('--changed') + 1] || 0) * process.argv.includes('--changed');
 const ACTIONS = ['slides', 'cams', 'remote', 'reopen', 'unplug', 'block', 'lowdisk', 'outputs', 'layouts', 'decks'];
 const ONLY = new Set(String(arg('only', ACTIONS.join(','))).split(',').map(s => s.trim()).filter(a => ACTIONS.includes(a)));
 if (!(MINUTES >= 1)) throw new Error('--minutes: at least 1');
@@ -84,6 +88,7 @@ const log = (...a) => console.log(oneLine(format(new Date().toISOString().slice(
 const say = (...a) => console.log(oneLine(format(...a)));   // the same, without the time
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: true, obs: true, api: true, port: WEB, pin: PIN }));
 fs.mkdirSync(OUT, { recursive: true });
+if (FULL) { fs.mkdirSync(path.join(PROFILE, 'backup')); fs.writeFileSync(path.join(PROFILE, 'backup-folders.json'), JSON.stringify([path.join(PROFILE, 'backup')])); }   // as if chosen in the folder dialog
 
 /* ---------- DevTools client (as in tests/e2e.mjs) ---------- */
 async function targets() { try { return await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch { return []; } }
@@ -256,6 +261,7 @@ const samples = [], events = [], start = Date.now(), end = start + MINUTES * 60e
 const event = (what) => { events.push({ t: Math.round((Date.now() - start) / 1000), what }); };
 let output = null, prod = null, stream = null;
 const windowOf = async (match) => { try { return await connect(match, 8000); } catch { return null; } };
+let full = null;
 async function sample() {
   const t = Math.round((Date.now() - start) / 1000);
   const d = await page.run(`return await host.diagInfo();`, 20000).catch(e => ({ error: e.message }));
@@ -291,11 +297,14 @@ async function sample() {
   const s = { t, cpu: d && d.cpu, cpus: d && d.cpus, mem: d && d.mem, windows: d && d.windows, loop: d && d.main && d.main.loop, rec: d && d.rec && { on: d.rec.on, bytes: d.rec.bytes },
     main, ctl, out, prod: pr, stream: sw, outs, remote: { n: ms.length, p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null },
     camSent: Object.fromEntries(cams.map(c => [c.id, c.sent])), procs: d && d.procs && d.procs.map(p => ({ name: p.name, cpu: Math.round(p.cpu * 10) / 10, mb: Math.round(p.mem / 1048576) })) };
+  if (full) s.full = await full.sample().catch(e => { event('measuring failed: ' + e.message); return null; });
   samples.push(s);
   try { fs.writeFileSync(path.join(OUT, 'stress-samples-running.json'), JSON.stringify({ minutes: MINUTES, samples, events })); } catch {}
   log(`t=${t}s cpu ${s.cpu != null ? (s.cpu / (s.cpus || 1)).toFixed(1) : '?'}% of the computer · mem ${s.mem ? Math.round(s.mem / 1048576) : '?'} MB · main heap ${main ? Math.round(main.heap / 1048576) : '?'} MB · loop p99 ${s.loop ? s.loop.p99Ms : '?'} ms · timers ${main ? main.res.timers : '?'} · nodes ${ctl ? ctl.nodes : '?'} (console ${ctl ? ctl.dom : '?'}, output ${out ? out.dom : '-'}, prod ${pr ? pr.dom : '-'}, stream ${sw ? sw.dom : '-'}) · camera pictures waiting ${[ctl, out, pr, sw].map(w => w ? w.waiters : '-').join('/')} · detached ${[ctl, out, pr, sw].map(w => w && w.detached ? w.detached.nodes : '-').join('/')} · listeners ${ctl ? ctl.listeners : '?'} · windows ${s.windows} · ffmpeg ${main ? main.procs : '?'} · remote p95 ${s.remote.p95} ms · rec ${s.rec && s.rec.on ? Math.round(s.rec.bytes / 1048576) + ' MB' : 'off'}`);
 }
 
+if (FULL) { full = await startFull({ page, inMain, WEB, PROFILE, event, outIds, windowOf, stopped: () => stopClients }); log('full: OBS pages, protection, crashes, backups, the Alternate output and the foldback as well'); }
+if (CHANGED) { await page.run(`for (let i = 0; i < ${CHANGED}; i++) { db.songs[1000 + i].title += ' ~'; save(); saveFlush(); if (i % 5 === 0) await new Promise(r => setTimeout(r, 1)); } return 1;`, 300000); log(`library: ${CHANGED} songs changed already`); }
 let cycle = 0, lowDiskDone = false, nextSample = Date.now() + 5000;
 const songItems = await page.run(`return svc().items.filter(i => i.type === 'song').map(i => i.id);`);
 const scriptItems = await page.run(`return svc().items.filter(i => i.type === 'scripture').map(i => i.id);`);
@@ -313,6 +322,7 @@ try {
     if (LIVESTREAM) await page.run(`const c = ${cycle}, S = mixCfg().sources, s = S[c % Math.max(1, S.length)]; if (s) { mixCmd({op: 'set', id: s.id, field: 'gain', value: -(c % 7)}); mixCmd({op: 'set', id: s.id, field: 'pan', value: (c % 5) * 20 - 40}); }
       if (c % 3 === 0) sltShow('Speaker ' + c, 'Guest', 4); if (c % 5 === 0) streamRef(c % 10 === 0); if (c % 7 === 0) streamBrand(c % 14 === 0); if (c % 8 === 0) { streamScreen('standby', true); ${W(1200)} streamScreen('standby', false); } if (c % 11 === 0) { streamBlack(true); ${W(600)} streamBlack(false); }
       if (c % 4 === 1) { ui.tab = ['media', 'songs', 'pres', 'themes'][(c >> 2) % 4]; ui.mediaQ = c % 8 === 1 ? 'picture ' + (c % 9) : ''; ui.mediaF = 'all'; renderLeft(); ${W(500)} $('#libMain').scrollTop = 1e6; } return 1;`, 30000).catch(e => event('livestream step failed: ' + e.message));
+    if (full) await full.step(cycle).catch(e => event('full step failed: ' + e.message));
     // production: cut or mix to another camera
     if (ONLY.has('cams')) await page.run(`const ids = db.cameras.map(c => c.id); prodCmd({cmd: ${cycle % 2 ? "'cut'" : "'auto'"}, cam: ids[${cycle} % ids.length]}); return 1;`).catch(e => event('camera change failed: ' + e.message));
     // a remote command (as a Stream Deck would send)
@@ -353,10 +363,10 @@ try {
 
 /* ---------- the end: close everything, count what is left ---------- */
 stopClients = true;
+const fullEnd = full ? await full.finish() : null;
 const recEnd = await page.run(`return await host.recStop();`).catch(e => ({ error: e.message }));
 await sleep(3000);
-const before = await inMain(`(() => ({res: ${M('diagnostics')}.resources(), procs: ${M('procs')}.count()}))()`);
-await page.run(`closeScreens(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); winByName['sanctuary-prod'] && winByName['sanctuary-prod'].close();
+await page.run(`${FULL ? "closeScreen('alt'); closeScreen('foldback'); " : ''}closeScreens(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); winByName['sanctuary-prod'] && winByName['sanctuary-prod'].close();
   for (const w of outWins) try { w.close(); } catch {} db.cameras = []; save(); broadcast(); return 1;`).catch(() => {});
 // network cameras stop 5 s after the last picture lets go (pictures are let go within about 4 s): wait up to 30 s
 const closedAt = Date.now(); let left;
@@ -369,7 +379,9 @@ for (;;) {
 left.releasedIn = Math.round((Date.now() - closedAt) / 1000);
 const recFiles = fs.existsSync(RECDIR) ? fs.readdirSync(RECDIR).map(f => ({ f, mb: Math.round(fs.statSync(path.join(RECDIR, f)).size / 1048576) })) : [];
 const logs = fs.existsSync(path.join(PROFILE, 'logs')) ? fs.readdirSync(path.join(PROFILE, 'logs')).map(f => fs.readFileSync(path.join(PROFILE, 'logs', f), 'utf8')).join('\n') : '';
-const errLines = logs.split('\n').filter(l => /\bERROR\b/.test(l));
+// (an output crashed on purpose is an error in the log, once each time; anything else counts)
+let onPurpose = full ? full.R.crashes : 0;
+const errLines = logs.split('\n').filter(l => /\bERROR\b/.test(l)).filter(l => !(onPurpose > 0 && /stopped \((crashed|killed)\): reloading it/.test(l) && onPurpose--));
 for (const c of cams) { c.server.closeAllConnections(); c.server.close(); }
 
 /* ---------- the report ---------- */
@@ -436,6 +448,7 @@ if (LIVESTREAM) { const v = S.filter(s => s.ctl && s.ctl.snd != null), u = S.map
   check('the sound mix kept playing', v.length >= S.length * .8 && v.filter(s => s.ctl.snd > -50).length >= v.length * .9, `${v.filter(s => s.ctl.snd > -50).length} of ${S.length} samples had sound in the mix (${Math.round(Math.min(...v.map(s => s.ctl.snd)))} to ${Math.round(Math.max(...v.map(s => s.ctl.snd)))} dB)`);
   check('addresses of files do not pile up (console)', u.length > 0 && Math.max(...u) <= 700, `at most ${Math.max(0, ...u)}`);
   check('livestream graphics and library steps all ran', !events.some(e => /livestream step failed/.test(e.what)), `${events.filter(e => /livestream step failed/.test(e.what)).length} failed`); }
+if (full) full.report(check, S, fullEnd);
 check('windows closed again at the end', left.windows === 1, `${left.windows} window(s) left (the console only expected)`);
 check('cameras released at the end', left.nc.every(n => !n.pid && !n.shownIn), `after ${left.releasedIn} s: ${JSON.stringify(left.nc)}`);
 check('timers and connections back down at the end', left.res.timers <= (S[0]?.main.res.timers ?? 0) + 5, `timers ${left.res.timers} (at the first sample ${S[0]?.main.res.timers}), connections ${left.res.sockets}, in all ${left.res.total}`);
@@ -454,6 +467,12 @@ const procMb = n => s => ((s.procs || []).find(p => p.name === n) || {}).mb;
 const halves = [['all of SanctuaryCue', s => s.mem / MB], ['main process, outside JavaScript (native)', s => s.main && (s.main.rss - s.main.heap) / MB],
   ['main process, Buffers (camera pictures, recording)', s => s.main && s.main.ab != null ? s.main.ab / MB : null], ...procNames.map(n => [n, procMb(n)])]
   .map(([n, get]) => { const [a, b] = halfRates(get); return { n, a, b }; });
+// 1.46.1: hours compared (runs of two hours or more): the first against the last, and the first half against the second.
+// The first hour starts after warm-up. For each measure the average of the samples in it.
+const hourly = [['Memory, all processes (MB)', s => s.mem / MB], ['Processor (% of the computer)', s => s.cpu / (s.cpus || 1)], ['Console JavaScript (MB)', s => s.ctl && s.ctl.heap / MB], ['Main process JavaScript (MB)', s => s.main.heap / MB], ['Console elements', s => s.ctl && s.ctl.nodes], ['Console listeners', s => s.ctl && s.ctl.listeners], ['Main process timers', s => s.main.res.timers], ['Main process p99 delay (ms)', s => s.loop && s.loop.p99Ms],
+  ...(FULL ? [['Graphics chip (%)', s => s.full && s.full.gpu], ['Console answer, slowest (ms)', s => s.full && s.full.console.max], ['OBS media on disk (MB)', s => s.full && s.full.tmp], ['Library, pictures, logs on disk (MB)', s => s.full && s.full.profile], ['Longest gap in the sound (ms)', s => s.full && s.full.stream && s.full.stream.snd]] : []), ...procNames.map(n => [`${n} (MB)`, procMb(n)])];
+const meanOf = (get, from, to) => { const v = warm.filter(s => s.t >= from && s.t <= to).map(get).filter(x => x != null && Number.isFinite(x)); return v.length ? r1(v.reduce((a, b) => a + b, 0) / v.length) : '–'; };
+const w0 = warm[0]?.t ?? 0, w1 = warm.at(-1)?.t ?? 0, mid = (w0 + w1) / 2, hours = MINUTES >= 120 ? hourly.map(([n, g]) => [n, meanOf(g, w0, w0 + 3600), meanOf(g, w1 - 3600, w1), meanOf(g, w0, mid), meanOf(g, mid, w1)]) : [];
 const cpuAvg = avg(s => s.cpu / (s.cpus || 1)), cpuMax = max(s => s.cpu / (s.cpus || 1));
 const md = `# SanctuaryCue stress test: ${MINUTES} minutes
 
@@ -466,7 +485,7 @@ made by the recording's own limits. No real camera, capture card, display, netwo
 **Load:** ${setup.songs} songs, ${setup.media} media, a looping motion background, a song or Scripture change with three slide
 changes every cycle, a production cut or mix every cycle, the Output, Production and Stream windows open, the Stream window
 recording, a remote command every cycle. The Output closed and reopened every 12 cycles, a camera unplugged for 8 s every 15,
-a window blocked for 2 s every 9.${LIVESTREAM ? ' Livestream work: a sound mix with processing moved every cycle, livestream graphics in turn, the library browsed.' : ''}
+a window blocked for 2 s every 9.${LIVESTREAM ? ' Livestream work: a sound mix with processing moved every cycle, livestream graphics in turn, the library browsed.' : ''}${FULL ? ' Everything of stress-full.mjs as well: five OBS pages (two that keep up, a slow one, one that freezes, one that comes and goes), an 80 MB video, malformed requests, Privacy Lock and livestream black, crashed outputs, a backup every 10 minutes, songs and layouts changed, the Alternate output and the foldback.' : ''}
 
 ## Result: ${checks.every(c => c.pass !== false) ? 'PASS' : `CHECK (${checks.filter(c => c.pass === false).length} of ${checks.length})`}
 
@@ -492,6 +511,7 @@ ${halves.map(h => `| ${h.n} | ${h.a} | ${h.b} |`).join('\n')}
 |---|---|---|---|
 ${growth.map(g => `| ${g.n} | ${g.first} | ${g.last} | ${g.perHour} |`).join('\n')}
 
+${hours.length ? `## Hours compared (averages)\n\n| Measure | first hour | last hour | first half | second half |\n|---|---|---|---|---|\n${hours.map(h => `| ${h.join(' | ')} |`).join('\n')}\n` : ''}
 ## Events
 
 ${events.map(e => `- ${Math.floor(e.t / 60)}:${String(e.t % 60).padStart(2, '0')} ${e.what}`).join('\n') || '- none'}

@@ -18,12 +18,31 @@ function receiverMedia(){
 const PRIV = {now: null, subs: []};
 if (typeof VIEW !== 'undefined' && VIEW !== 'control' && VIEW !== 'obs' && typeof host !== 'undefined' && host && host.onPrivate) host.onPrivate(p => { PRIV.now = p && typeof p === 'object' ? p : {}; PRIV.subs.forEach(f => f(PRIV.now)); });
 function rsend(msg){ try { bc && bc.postMessage(msg); } catch {} try { window.opener && window.opener.postMessage(msg, '*'); } catch {} }
+/* The OBS page's connection (1.46.1). The browser's own EventSource gives up for good when the server answers with an
+   error (SanctuaryCue starting again, the overlay switched off for a moment, too many overlays), and never notices a
+   connection that has gone quiet. So: one that has closed, or that nothing came over for OBS_QUIET ms (the server sends
+   a ping every 5 s), is opened again, after 1, 2, 4 … at most 10 s. The picture stays as it is meanwhile; the first
+   thing a new connection brings is the state as it is now. Each ping is answered, with the last state drawn, so
+   SanctuaryCue knows whether this page is alive (not with a timer: OBS slows those of a hidden source). */
+const OBS_QUIET = 16000;
+function obsListen(auth, fn){
+  let es = null, id = '', last = 0, seen = 0, wait = 1000, again = 0, pings = false;
+  const open = () => { clearTimeout(again); again = 0; if (es) es.close(); seen = Date.now(); pings = false;
+    const e = es = new EventSource('/obs/events?' + auth);
+    e.addEventListener('hello', m => { if (es !== e) return; id = m.data; seen = Date.now(); wait = 1000; });
+    e.addEventListener('ping', () => { if (es !== e) return; seen = Date.now(); pings = true; if (id) fetch(`/obs/alive?${auth}&c=${encodeURIComponent(id)}&n=${last}`, {cache: 'no-store'}).catch(() => {}); });
+    e.onmessage = m => { if (es !== e) return; seen = Date.now(); let L = null; try { L = JSON.parse(m.data); } catch { return; } fn({type: 'live', live: L}); last = +m.lastEventId || last; };
+    e.onerror = () => { if (es === e && e.readyState === 2) later(); }; };
+  const later = () => { if (again) return; again = setTimeout(open, wait); wait = Math.min(10000, wait * 2); };
+  setInterval(() => { if (!again && pings && Date.now() - seen > OBS_QUIET) { es.close(); later(); } }, 2000);
+  window.addEventListener('online', () => { if (es.readyState !== 1) { wait = 1000; open(); } });
+  open();
+}
 function listen(fn){
   if (VIEW === 'obs') {   // OBS Browser Source: the live slides arrive from SanctuaryCue's own small web server
     const q = new URLSearchParams(location.search), key = q.get('key');   // the OBS key (1.35); older addresses carry the PIN
-    const es = new EventSource('/obs/events?' + (key ? 'key=' + encodeURIComponent(key) : 'pin=' + encodeURIComponent(q.get('pin') || '')));
-    es.onmessage = e => { try { fn({type: 'live', live: JSON.parse(e.data)}); } catch {} };
-    return;
+    const q2 = key ? 'key=' + encodeURIComponent(key) : 'pin=' + encodeURIComponent(q.get('pin') || '');
+    obsListen(q2, fn); return;
   }
   bc && (bc.onmessage = e => fn(e.data));
   window.addEventListener('message', e => { if (okOrigin(e.origin) && e.data && e.data.type) fn(e.data); });

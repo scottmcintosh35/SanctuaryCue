@@ -46,7 +46,7 @@ async function mediaFileAdd(r, how = 'merge', col = ''){
   if (col) { const o = db.mediaCols.find(y => y.name.toLowerCase() === col.toLowerCase()), ids = [...map.values()]; if (o) o.ids = [...new Set([...o.ids, ...ids])]; else db.mediaCols.push({id: uid(), name: col, ids}); }
   db.mediaFolders = mlCleanFolders([...db.mediaFolders, ...r.items.map(x => x.entry.folder || '')]); save(); return n;
 }
-function mediaRestoreQuiet(id){ const b = mediaBinned(id); if (!b) return 0; (b.kind === 'audio' ? db.audio : db.media).push(b.item); db.mediaBin = db.mediaBin.filter(x => x !== b); return 1; }
+function mediaRestoreQuiet(id){ const b = mediaBinned(id); if (!b || MEDIA_GOING.has(id)) return 0; (b.kind === 'audio' ? db.audio : db.media).push(b.item); db.mediaBin = db.mediaBin.filter(x => x !== b); return 1; }
 // Asks only when some of it is here already. → words for what was done
 async function mediaFileImport(f){
   toast(`Opening ${f.name || 'the media file'}…`); const r = await mediaFileRead(f), same = r.items.filter(x => x.here).length; if (!r.items.length) throw new Error('nothing in it could be used' + (r.notes.length ? `: ${r.notes[0]}` : ''));

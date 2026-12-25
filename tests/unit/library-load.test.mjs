@@ -6,15 +6,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const app = f => fs.readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8');
-export function loadLibrary(stored, upTo = 'js/core/data.js') {
-  const order = [...app('index.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), store = new Map(stored ? [['sanctuary-db', JSON.stringify(stored)]] : []);
+export function loadLibrary(stored, upTo = 'js/core/data.js', more = {}, search = '') {
+  const order = [...app('index.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), store = new Map([...(stored ? [['sanctuary-db', JSON.stringify(stored)]] : []), ...Object.entries(more || {})]);
   const any = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : any, set: () => true, apply: () => any, construct: () => any });
   const ctx = vm.createContext({ structuredClone, console, URL, URLSearchParams, TextEncoder, TextDecoder, Blob, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, performance, crypto, indexedDB: any, navigator: any, addEventListener() {}, matchMedia: () => any,
-    localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }, location: { search: '', hash: '', href: 'file:///index.html', protocol: 'file:', origin: 'null' },
+    localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }, location: { search, hash: '', href: 'file:///index.html', protocol: 'file:', origin: 'null' },
     document: any, BroadcastChannel: class { postMessage() {} }, ResizeObserver: any, MutationObserver: any, Element: class {}, HTMLElement: class {}, HTMLInputElement: class {}, HTMLMediaElement: class {}, Node: class {}, Image: class {}, Audio: class {}, FontFace: class {} });
   ctx.window = ctx; ctx.self = ctx;
   for (const f of order.slice(0, order.indexOf(upTo) + 1)) vm.runInContext(app(f), ctx, { filename: f });
-  return { ...JSON.parse(vm.runInContext('JSON.stringify({db, damaged: DB_DAMAGED})', ctx)), keys: [...store.keys()] };
+  return { ...JSON.parse(vm.runInContext('JSON.stringify({db, damaged: DB_DAMAGED})', ctx)), keys: [...store.keys()], ctx, store };
 }
 const id = 'svc00001', full = () => ({ songs: [{ id: 's1', title: 'My song', sections: [], lines: '' }], currentServiceId: id, themes: [{ id: 'classic', name: 'Mine' }],
   people: [{ id: 'pp1', name: 'Ann', roles: 'Sound' }], recur: [{ id: 'rr1', name: 'Sunday', dow: 0, start: '10:00', from: '2031-01-05' }],

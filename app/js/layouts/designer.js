@@ -126,7 +126,7 @@ function ldChange(fn, mergeKey = '', quiet = false){
 }
 function ldUndo(dir){
   if (!LD.l) return; const s = dir < 0 ? LD.hist.undo() : LD.hist.redo(); if (!s) return;
-  LD.l.draft = {...s, modified: new Date().toISOString()}; save(); LD.sel = LD.sel.filter(id => s.elements.some(e => e.id === id)); ldRender(); ldPanels();
+  LD.l.draft = {...s, modified: new Date().toISOString()}; savePart('screenLayouts'); LD.sel = LD.sel.filter(id => s.elements.some(e => e.id === id)); ldRender(); ldPanels();
 }
 function ldApply(){
   if (!LD.l || !LD.l.draft) return;

@@ -1,19 +1,22 @@
 // The OBS Browser Source: the app as one self-contained page (/obs), and the live slides as server-sent events
-// (/obs/events). At most MAX_CLIENTS overlays at once.
+// (/obs/events; the connections themselves, and their limits, are in obs-clients.js). At most MAX_CLIENTS overlays at once.
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const ctx = require('./context');
 const { log } = require('./log');
 const { createObsMedia } = require('./obs-media');
+const { createObsClients, MAX_CLIENTS, PING_MS } = require('./obs-clients');
 
 const ROOT = path.join(__dirname, '..');
-const MAX_CLIENTS = 10;
-let obsLive = null;
 // the pictures and videos of the full-service page (1.41): only what the livestream shows now
-const media = createObsMedia({ dir: path.join(os.tmpdir(), `sanctuarycue-obs-${process.pid}`), ask: id => ctx.toMain('obs-media-need', id), log });
+let lastProblem = null;
+const media = createObsMedia({ dir: path.join(os.tmpdir(), `sanctuarycue-obs-${process.pid}`), ask: (id, token) => ctx.toMain('obs-media-need', id, token), problem: p => { lastProblem = { ...p, t: Date.now() }; ctx.toMain('obs-media-problem', { id: p.id, why: p.why, code: p.code }); }, log });
 process.on('exit', () => media.clear());
-const clients = new Set();
+// what a SanctuaryCue that crashed left in the temporary folder (after the start, so it holds nothing up)
+setTimeout(() => { const n = media.sweep(); if (n) log('info', `obs media: removed ${n} temporary folder${n === 1 ? '' : 's'} left from before`); }, 20000).unref();
+const clients = createObsClients({ log });
+setInterval(() => clients.tick(), PING_MS).unref();
 
 // The stylesheet and scripts index.html lists are put inside the page, so OBS needs nothing else from this server.
 function obsPage() {
@@ -23,18 +26,9 @@ function obsPage() {
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => '<style>\n' + read(f) + '</style>')
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => '<script>\n' + read(f) + '</script>');
 }
-// A new overlay connection. False when there are already too many.
-function addClient(req, res, ip) {
-  if (clients.size >= MAX_CLIENTS) return false;
-  req.socket.setTimeout(0);   // stays open; kept alive by the pings below
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
-  res.write('retry: 1500\n\n'); if (obsLive) res.write(`data: ${obsLive}\n\n`);
-  clients.add(res); log('info', `OBS overlay connected from ${ip} (${clients.size} open)`);
-  const gone = () => clients.delete(res);
-  req.on('close', gone); res.on('error', gone);
-  return true;
-}
-function setLive(s) { let o = null; try { o = JSON.parse(s); } catch { return; } media.setLive(o); obsLive = s; for (const r of clients) r.write(`data: ${s}\n\n`); }
-function endAll(clear) { for (const r of clients) { try { r.end(); } catch {} } clients.clear(); if (clear) { obsLive = null; media.setLive(null); } }
-setInterval(() => { for (const r of clients) r.write(': ping\n\n'); }, 15000).unref();
-module.exports = { media, obsPage, addClient, setLive, endAll, count: () => clients.size, MAX_CLIENTS };
+const addClient = (req, res, ip) => clients.add(req, res, ip);
+// Privacy first: the media are cut off before the new state goes out.
+function setLive(s) { let o = null; try { o = JSON.parse(s); } catch { return; } media.setLive(o); clients.setLive(s, o); }
+function endAll(clear) { clients.endAll(clear); if (clear) media.setLive(null); }
+const status = () => { const m = media.stats(); delete m.allowed; return { ...clients.status(), media: { ...m, problem: lastProblem && Date.now() - lastProblem.t < 600000 ? { why: lastProblem.why, code: lastProblem.code, t: lastProblem.t } : null } }; };
+module.exports = { media, obsPage, addClient, setLive, endAll, alive: clients.alive, status, count: clients.count, MAX_CLIENTS };

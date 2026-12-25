@@ -3,6 +3,7 @@
 //   npm test                 run everything
 //   npm run test:e2e -- schedule          run only the tests whose name contains "schedule"
 //   npm run test:e2e -- "remote|privacy"  several, separated by |
+//   E2E_SHARD=1/3                         the first of three parts, one after the other in the file: three at once are quicker
 // Needs nothing beyond the app's own dependencies (Node 22+ for the built-in WebSocket).
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -13,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startMockObs } from './obs-mock.mjs';
-import { AUDIT } from './a11y-audit.mjs';
+import { AUDIT, REACH } from './a11y-audit.mjs';
 
 const require = createRequire(import.meta.url);
 const SECRETS_USED = [];   // passwords the tests type, checked against the logs at the end
@@ -34,8 +35,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const WEB = await freePort(18200, 18800, p => isFree(p + 1000)), PIN = '2468', OBS_PORT = WEB + 1000;
 fs.writeFileSync(path.join(PROFILE, 'remote.json'), JSON.stringify({ enabled: false, obs: true, api: true, port: WEB, pin: PIN }));
 // a backup folder inside the test profile, already allowed (as if chosen with the folder dialog)
-const BKDIR = path.join(PROFILE, 'bk', 'SanctuaryCue Backup'); fs.mkdirSync(BKDIR, { recursive: true });
-fs.writeFileSync(path.join(PROFILE, 'backup-folders.json'), JSON.stringify([BKDIR]));
+const BKDIR = path.join(PROFILE, 'bk', 'SanctuaryCue Backup'); fs.mkdirSync(BKDIR, { recursive: true }); const BKDIR2 = path.join(PROFILE, 'bk', 'Second'); fs.mkdirSync(BKDIR2);
+fs.writeFileSync(path.join(PROFILE, 'backup-folders.json'), JSON.stringify([BKDIR, BKDIR2]));
 const api = async (cmd, pin = PIN) => { const r = await fetch(`http://127.0.0.1:${WEB}/api/${cmd}${cmd.includes('?') ? '&' : '?'}pin=${pin}`); return { status: r.status, body: await r.json().catch(() => null) }; };
 
 /* ---------- a tiny DevTools client ---------- */
@@ -1831,6 +1832,26 @@ test('sound mixer 1.42: the window, presets, record and listen, the guide for a 
   await page.run(`document.querySelector('#modal').classList.remove('open'); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.mix = undefined; db.mixPresets = []; live.mixSolo = []; save(); broadcast(); return 1;`);
 });
 
+test('sound mixer 1.46.1: a device that never answers, is away for long, or comes back; Windows’ sound stopped; settings and presets changed quickly; nothing left behind', async () => {
+  await page.run(`await mxDevices(); const ai = mxInputs(); db.settings.mix = undefined; db.mixPresets = []; live.mixSolo = []; live.prod = null; privacySet(false); streamBlack(false); openWin('stream', 'sanctuary-stream', 'width=640,height=360'); ${W(2500)} mixCmd({op: 'add', deviceId: ai[0].deviceId, label: ai[0].label, set: {name: 'Desk'}}); ${W(1500)} return 1;`);
+  const st = await connect(u => u.includes('view=stream')), m = async (js = '') => page.run(`const id = mixCfg().sources[0].id, set = (field, value) => mixCmd({op: 'set', id, field, value}); ${js} ${W(900)} const M = diag.meters; return {st: M.st[id], src: M.lv[id], L: M.bus.stream.l, clip: !!M.bus.stream.clip};`);
+  let r = await m(); eq(r.st, 'ok', 'heard to begin with'); ok(r.L > -13, 'level ' + r.L);
+  // Windows' sound stops for longer than one try: asked again until it runs
+  await st.run(`const c = SND.ctx, real = c.resume.bind(c); let no = 2; c.resume = () => no-- > 0 ? Promise.reject(new Error('away')) : real(); await c.suspend(); return 1;`); r = await st.run(`for (let i = 0; i < 120 && SND.ctx.state !== 'running'; i++) ${W(100)} delete SND.ctx.resume; return SND.ctx.state;`, 20000); eq(r, 'running', 'running again after two failed tries'); r = await m(); ok(r.L > -13, 'and heard: ' + r.L);
+  // unplugged, and gone for a while: tried every few seconds, one try at a time; then back in another socket
+  await st.run(`const md = navigator.mediaDevices, G = window.__g = {real: md.getUserMedia.bind(md), en: md.enumerateDevices.bind(md), tries: 0, now: 0, most: 0}; md.getUserMedia = async () => { G.tries++; G.now++; G.most = Math.max(G.most, G.now); await new Promise(r => setTimeout(r, 200)); G.now--; const e = new Error('gone'); e.name = 'NotFoundError'; throw e; }; const t = [...SND.cap.values()][0].stream.getAudioTracks()[0]; t.stop(); t.dispatchEvent(new Event('ended')); return 1;`);
+  for (let i = 0; i < 4; i++) await st.run(`navigator.mediaDevices.dispatchEvent(new Event('devicechange')); ${W(500)} return 1;`); r = await m(W(7000)); ok(r.st !== 'ok' && r.L <= -59, 'away: ' + JSON.stringify(r)); r = await st.run(`return [__g.most, __g.tries >= 2 && __g.tries <= 8, SND.cap.size];`); eq(r, [1, true, 1], 'one try at a time');
+  await st.run(`const md = navigator.mediaDevices; delete md.getUserMedia; md.dispatchEvent(new Event('devicechange')); return 1;`); r = await m(W(5500)); eq(r.st, 'ok', 'back'); ok(r.L > -13, 'and heard: ' + r.L);
+  // a driver that never answers does not hold the source for ever, and what it gives later is let go of
+  await st.run(`const md = navigator.mediaDevices, real = md.getUserMedia.bind(md); window.__late = null; md.getUserMedia = o => { delete md.getUserMedia; return new Promise(ok => { window.__late = async () => { const s = await real(o); ok(s); await new Promise(r => setTimeout(r, 200)); return s.getTracks().every(t => t.readyState === 'ended'); }; }); }; const t = [...SND.cap.values()][0].stream.getAudioTracks()[0]; t.stop(); t.dispatchEvent(new Event('ended')); return 1;`);
+  r = await st.run(`for (let i = 0; i < 260 && !([...SND.cap.values()][0]?.state === 'ok'); i++) ${W(100)} return [...SND.cap.values()].map(k => k.state);`, 30000); eq(r, ['ok'], 'opened after the driver did not answer'); eq(await st.run(`return await __late();`), true, 'a late answer is let go of');
+  // presets and settings changed as fast as someone can click: one capture, one source, no parts left over
+  r = await page.run(`const id = mixCfg().sources[0].id, set = (f, v) => mixCmd({op: 'set', id, field: f, value: v}); mixPresetSave('Plain'); for (const [f, v] of [['eq.b', [{f: 100, g: -3}, {}, {}, {}]], ['eq.on', true], ['gate.th', -50], ['gate.on', true], ['comp.on', true], ['cut', 90], ['delay', 60]]) set(f, v); mixPresetSave('Full'); for (let i = 0; i < 40; i++) { mixPresetUse(i % 2 ? 'Plain' : 'Full'); ${W(30)} } mixPresetUse('Plain'); return 1;`); r = await m(W(800)); ok(r.st === 'ok' && r.L > -13, 'still heard: ' + JSON.stringify(r)); eq(await st.run(`return [SND.cap.size, SND.src.size, [...SND.src.values()].filter(e => e.old).length];`), [1, 1, 0], 'nothing left over');
+  // too loud is said; Privacy Lock and livestream black with the mixer: silent for privacy, and the settings are as they were after it
+  r = await m(`mixCmd({op: 'master', field: 'gain', value: 12}); set('trim', 6);`); ok(r.L >= -.1, 'as loud as it goes: ' + r.L); r = await m(`set('trim', 0); mixCmd({op: 'master', field: 'gain', value: 0}); privacyLockSet(true);`); ok(r.L <= -59, 'Privacy Lock: silent: ' + r.L); r = await m(`set('gain', 3); mixPresetUse('Full');`); ok(r.L <= -59, 'and stays silent whatever is changed: ' + r.L); r = await m(`mixPresetUse('Plain'); privacyLockSet(false); privacySet(false);`); ok(r.L > -13, 'heard again: ' + r.L);
+  st.close(); await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.mix = undefined; db.mixPresets = []; live.mixSolo = []; save(); broadcast(); return 1;`);
+});
+
 test('stream sound, privacy and recording: meters, level, follows a camera, privacy screen and mute, a recording written as it goes', async () => {
   await page.run(`const d = (await camDevices())[0]; db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []},
       {id: 'c2', name: 'Pulpit', deviceId: d.deviceId, devLabel: d.label, w: 320, h: 180, fps: 30, presets: []}];
@@ -2057,7 +2078,8 @@ test('recording recovery: the Stream window crashing, reloading or getting stuck
     // the console crashes too: it reloads and closes the screens, as it does after any crash.)
     await start();
     await inMain(`(() => { ${SW}.webContents.forcefullyCrashRenderer(); return 1; })()`);
-    await sleep(2500);
+    // the console is there again (1.46.1: waited for; on a busy computer it can take longer than the 2.5 s this slept)
+    await sleep(2500); for (let i = 0; i < 60 && !(await page.run(`return typeof host === 'object' && !!host && typeof svc === 'function';`).catch(() => false)); i++) await sleep(250);
     let s = await rec();
     ok(!s.on && /stopped unexpectedly: the recording up to then is saved/.test(s.last.why) && s.last.bytes > 10000 && fileOk(s), 'closed after a crash, file kept: ' + JSON.stringify(s));
     page.close(); page = await connect(isMain); await page.run(`for (let i = 0; i < 100 && typeof svc !== 'function'; i++) await new Promise(r => setTimeout(r, 100)); return 1;`);
@@ -2104,6 +2126,26 @@ test('recording: refuses to start without enough free space, and stops cleanly w
     await inMain(`(() => { Object.assign(${L}, ${JSON.stringify(keep)}); return 1; })()`);
     await page.run(`winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); return 1;`);
   }
+});
+
+test('recording 1.46.1: a lost piece does not end it, a drive that is too slow ends it with what there is, and sound processing that did not load is tried again', async () => {
+  const L = `process.mainModule.require('./desktop/recording').LIMITS`, KEEP = `globalThis.recLimitsBefore`; await inMain(`(() => { ${KEEP} = {...${L}}; return 1; })()`);
+  await page.run(`await mxDevices(); const ai = mxInputs(); db.settings.mix = undefined; openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} mixCmd({op: 'add', deviceId: ai[0].deviceId, label: ai[0].label, set: {name: 'Desk'}}); ${W(1200)} return 1;`);
+  const st = await connect(u => u.includes('view=stream'));
+  try {
+    // one piece can't be read: the ones after it still arrive, and it still stops
+    const a = await page.run(`return await host.recStart();`); ok(a.ok, JSON.stringify(a)); await sleep(2500);
+    await st.run(`const real = Blob.prototype.arrayBuffer; let n = 0; Blob.prototype.arrayBuffer = function () { if (!n++) { Blob.prototype.arrayBuffer = real; return Promise.reject(new Error('lost')); } return real.call(this); }; return 1;`); await sleep(2500);
+    const one = (await page.run(`return await host.recState();`)).bytes; await sleep(2500); const two = await page.run(`const s = await host.recState(); await host.recStop(); ${W(1500)} return [s.bytes, (await host.recState()).on];`); ok(two[0] > one && !two[1], `it goes on after the lost piece: ${one} → ${two[0]}, and stops: ${!two[1]}`);
+    // what waits for the drive passes the limit
+    const b = await page.run(`return await host.recStart();`); ok(b.ok, JSON.stringify(b)); await sleep(2500); await inMain(`(() => { ${L}.queueBytes = -1; return 1; })()`); let s; for (let i = 0; i < 40; i++) { await sleep(250); s = await page.run(`return await host.recState();`); if (!s.on) break; }
+    ok(!s.on && /too slow/.test(s.last.why) && s.last.bytes > 10000, 'ended, and what there is was kept: ' + JSON.stringify(s));
+    // the processing's code doesn't load the first time: the sound goes on without it, and has it later
+    await st.run(`const T = window.setTimeout; window.setTimeout = (f, ms, ...x) => T(f, ms === 30000 ? 2500 : ms, ...x); window.__T = T; SND.wk = null; SND.wkOk = SND.wkBad = false; const w = SND.ctx.audioWorklet; w.addModule = () => { delete w.addModule; return Promise.reject(new Error('not now')); }; return 1;`);
+    await page.run(`const id = mixCfg().sources[0].id, set = (field, value) => mixCmd({op: 'set', id, field, value}); set('comp.th', -24); set('comp.ratio', 4); set('comp.on', true); return 1;`); await sleep(1200);
+    const lv = () => page.run(`return diag.meters.bus.stream.l;`), without = await lv(); let withIt = without; for (let i = 0; i < 30 && withIt > -18; i++) { await sleep(300); withIt = await lv(); } await st.run(`window.setTimeout = window.__T; return 1;`);
+    ok(without > -14, 'heard without the compressor: ' + without); ok(withIt < -18, 'and with it after another try: ' + withIt);
+  } finally { await inMain(`(() => { Object.assign(${L}, ${KEEP}); return 1; })()`); st.close(); await page.run(`(await host.recState()).on && await host.recStop(); winByName['sanctuary-stream'] && winByName['sanctuary-stream'].close(); db.settings.mix = undefined; save(); broadcast(); return 1;`); }
 });
 
 test('a picture in a layout, the standby picture when a camera in a layout stops, and recordings of a still scene at a fixed size', async () => {
@@ -2904,10 +2946,44 @@ test('big library 1.46: a touch of the sound mixer or the branding, or a song sh
       for (let i = 1; i <= 5; i++) mixCmd({op: 'master', field: 'gain', value: -i}); streamBrand(true); logSongUse(db.songs.at(-1)); logSongUse(db.songs.at(-1)); ${W(500)} out.touch = wrote.map(x => x[0]); out.max = Math.max(...wrote.map(x => x[1]));
       const raw = localStorage.getItem('sanctuary-db'), again = asideRead(JSON.parse(raw), raw); out.back = [again.settings.mix.master.gain, again.settings.sg.brand.on, (again.songUse.aside1499 || []).length, again.ccliLog.some(x => x.songId === 'aside1499')];
       const other = raw.slice(0, -1) + ' }'; out.other = asideRead(JSON.parse(other), other).settings.mix.master.gain; storedMark = libMark(raw);
-      wrote.length = 0; db.songs[0].title += ' '; save(); mixCmd({op: 'master', field: 'gain', value: -7}); ${W(500)} out.full = wrote.map(x => x[0]); out.kept = localStorage.getItem(ASIDE_KEY); out.stored = JSON.parse(localStorage.getItem('sanctuary-db')).settings.mix.master.gain;
+      wrote.length = 0; db.songs[0].title += ' '; save(); mixCmd({op: 'master', field: 'gain', value: -7}); ${W(500)} out.song = wrote.map(x => x[0]); wrote.length = 0; saveWhole(); out.full = wrote.map(x => x[0]); out.kept = localStorage.getItem(ASIDE_KEY); out.stored = JSON.parse(localStorage.getItem('sanctuary-db')).settings.mix.master.gain;
     } finally { Storage.prototype.setItem = set; db.songs = songs; songs[0].title = songs[0].title.trimEnd(); if (mix) db.settings.mix = mix; else delete db.settings.mix; if (sg) db.settings.sg = sg; else delete db.settings.sg; if (use) db.songUse = use; else delete db.songUse; db.ccliLog = log; save(); saveFlush(); broadcast(); } return out;`, 60000);
   ok(r.touch.length === 7 && r.touch.every(k => k === 'sanctuary-db-aside') && r.max < 40000, 'only the settings are written: ' + JSON.stringify([r.touch, r.max])); eq(r.back, [-5, true, 1, true], 'and come back at the next start');
   ok(r.other !== -5, 'settings kept beside one library are not used with another'); eq([r.full, r.kept, r.stored], [['sanctuary-db'], null, -7], 'storing the library takes them in');
+  eq(r.song, ['sanctuary-db-aside'], '1.46.1: nor does one changed song store all of it');
+});
+
+const BIGLIB = `const BL = {songs: db.songs, setItem: Storage.prototype.setItem, wrote: []};
+  BL.make = n => { db.songs = [...BL.songs, ...Array.from({length: n}, (_, i) => ({...structuredClone(BL.songs[0]), id: 'blib' + i, title: 'Big ' + i, text: 'Verse 1\\n' + 'words of a song '.repeat(60)}))]; save(); saveFlush(); saveWhole(); Storage.prototype.setItem = function(k, v){ if (String(k).startsWith('sanctuary-db')) BL.wrote.push([k, String(v).length]); return BL.setItem.call(this, k, v); }; };
+  BL.read = () => { const raw = localStorage.getItem('sanctuary-db'), keep = [storedMark, storedSnap, asideOn, asideP]; try { return asideRead(JSON.parse(raw), raw); } finally { [storedMark, storedSnap, asideOn, asideP] = keep; } };
+  BL.same = () => { const by = d => JSON.stringify(Object.keys(d).sort().map(k => [k, d[k]])); return by(BL.read()) === by(JSON.parse(JSON.stringify(db))); };
+  BL.end = () => { Storage.prototype.setItem = BL.setItem; db.songs = BL.songs; UNDO.past = []; UNDO.future = []; save(); saveFlush(); saveWhole(); };`;
+test('big library 1.46.1: publishing, layouts, songs, schedules, undo and redo store only what changed, and all of it comes back', async () => {
+  const r = await page.run(`${BIGLIB} const out = {}, step = async (name, f) => { BL.wrote.length = 0; await f(); ${W(400)} out[name] = [BL.wrote.map(x => x[0]).join(), Math.max(0, ...BL.wrote.map(x => x[1])), BL.same()]; };
+    try { await (PD_READY || pdLoadAll()); const p = await pdCreate(pdFromTemplate('points', {canvas: {w: 1920, h: 1080}, title: 'Big library deck'})), l = slAdd(slTemplate('t-classic-worship')); if (!anyScreenOpen()) { openScreens(); ${W(2000)} } BL.make(1500); const n = svc().items.length;
+      await step('publish', () => pdPublish(p.id, structuredClone(PD_PUB.get(p.id)))); await step('layout', () => { slEnsureDraft(l).elements[0].x = 77; slApply(l); }); await step('song', () => { db.songs[700].title = 'Corrected'; save(); });
+      UNDO.t = 0; await step('schedule', () => { svc().items.push({id: 'blit', type: 'header', title: 'New part'}); save(); }); await step('remove', () => { db.songs.splice(900, 2); db.songs.push({...structuredClone(BL.songs[0]), id: 'blnew'}); UNDO.t = 0; save(); });
+      out.count = db.songs.length; await step('undo', () => undoRedo(-1)); out.undone = db.songs.length; await step('undo2', () => undoRedo(-1)); out.items = svc().items.length - n; await step('redo', () => undoRedo(1)); await step('redo2', () => undoRedo(1)); out.redone = [db.songs.length, svc().items.length - n];
+      const held = UNDO.past.reduce((a, x) => a + x.own, 0); out.held = held < UNDO.cur.length * 1.5; out.exact = String(UNDO.cur) === JSON.stringify(db);
+      // the changes beside the library can't be written, then neither: said, nothing lost, and stored when it can be again
+      const real = Storage.prototype.setItem; Storage.prototype.setItem = function(k, v){ if (k === 'sanctuary-db-aside') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; await step('asideFull', () => { db.songs[5].title = 'Stored whole instead'; save(); }); out.err1 = SAVE_ERROR;
+      const before = localStorage.getItem('sanctuary-db'); Storage.prototype.setItem = function(k, v){ if (String(k).startsWith('sanctuary-db')) throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; db.songs[6].title = 'Not stored'; save(); saveFlush(); out.err2 = [/too big/.test(SAVE_ERROR), localStorage.getItem('sanctuary-db') === before]; Storage.prototype.setItem = real; document.querySelector('#modal').classList.remove('open'); save(); saveFlush(); out.err3 = [SAVE_ERROR, BL.same()];
+      // unsaved changes are not left out by a save that looked at a part only, once the library is stored whole
+      db.songs[7].title = 'Changed without a save'; savePart('mix'); saveWhole(); out.whole = [BL.read().songs[7].title, localStorage.getItem('sanctuary-db-aside')];
+      db.songs[8].title = 'x'; save(); saveFlush(); savedAt = 0; const open = anyScreenOpen(); out.tidyLive = open ? libTidy() : false; closeScreens(); ${W(1500)} out.tidy = [open, anyScreenOpen(), asideOn, libTidy(), asideOn, BL.same()];
+      db.screenLayouts = db.screenLayouts.filter(x => x !== l); svc().items = svc().items.filter(i => i.id !== 'blit'); await pdRemove(p.id);
+    } finally { BL.end(); openScreens(); ${W(1500)} } return out;`, 90000);
+  for (const k of ['publish', 'layout', 'song', 'schedule', 'remove', 'undo', 'undo2', 'redo', 'redo2']) { ok(/^sanctuary-db-aside(-\d+)?(,sanctuary-db-aside(-\d+)?)*$/.test(r[k][0]) && r[k][1] < 200000 && r[k][2], k + ': only the changes are stored, and they are complete: ' + JSON.stringify(r[k])); }
+  eq([r.undone - r.count, r.items, r.redone], [1, 0, [r.count, 1]], 'undo and redo'); eq([r.held, r.exact], [true, true], 'the undo steps share what did not change'); eq([r.asideFull[0], r.asideFull[2], r.err1], ['sanctuary-db', true, ''], 'the whole library instead'); eq([r.err2, r.err3], [[true, true], ['', true]], 'storage full');
+  eq(r.whole, ['Changed without a save', null], 'stored whole: everything'); eq([r.tidyLive, r.tidy], [false, [true, false, true, true, false, true]], 'put together when nothing is on, never during a service');
+});
+
+test('big library 1.46.1: the changes are there after a real restart of the console; the screens never read the library', async () => {
+  try { await page.run(`${BIGLIB} BL.make(1500); Storage.prototype.setItem = BL.setItem; localStorage.setItem('blkeep', JSON.stringify(BL.songs.length)); db.songs[1200].title = 'Corrected before the crash'; db.songs[1200].notes = 'PRIVATE-LIB-NOTE'; save(); saveFlush(); window.onpagehide = null; host.flushStorage(); ${W(800)} return 1;`, 60000);
+    await reloadMain(); const r = await page.run(`return [db.songs[1200].title, asideOn, DB_DAMAGED, (await host.rehearsalOpen) ? 1 : 0];`); eq(r.slice(0, 3), ['Corrected before the crash', true, ''], 'after a restart');
+    if (!(await page.run(`return anyScreenOpen();`))) await page.run(`openScreens(); ${W(2500)} return 1;`);
+    const out = await output(); try { eq(await out.run(`return [db.songs.length < 10, JSON.stringify(db).includes('PRIVATE-LIB-NOTE'), UNDO.cur === null];`), [true, false, true], 'the Output has no library'); } finally { out.close(); }
+  } finally { await page.run(`db.songs = db.songs.filter(s => !/^blib/.test(s.id)); UNDO.past = []; UNDO.future = []; save(); saveFlush(); saveWhole(); return 1;`); }
 });
 
 test('network cameras 1.46: pictures are decoded without waiting for the background thread, in the same colours', async () => {
@@ -3727,6 +3803,20 @@ test('livestream graphics 1.41: every tab of the window works, presets bring eve
   await page.run(`const x = document.querySelector('#modal.open [data-x]'); if (x) x.click(); live.sg = null; delete svc().ltCues; svc().items = svc().items.filter(i => i.id !== '${r.id}'); db.sgPresets = []; db.sgSpeakers = []; db.settings.sg = sgClean(null); clearAll(); save(); rememberLive(); broadcast(); return 1;`);
 });
 
+test('OBS Browser Source 1.46.1: a page that lost its connection comes back by itself, with the picture as it is then; a frozen one is noticed and never holds anything up', async () => {
+  const key = await page.run(`live.privacy = false; live.outputOff = false; db.settings.sg = sgClean(null); showMessage('Before the break', 0); return (await host.remoteInfo()).obsKey;`), OBS = `process.mainModule.require('./desktop/obs-server')`;
+  await inMain(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); globalThis.__obs = new BrowserWindow({ width: 640, height: 360, show: true, webPreferences: { sandbox: true, backgroundThrottling: false } }); globalThis.__obs.loadURL('http://127.0.0.1:${WEB}/obs?key=${key}'); return 1; })()`);
+  const ob = await connect(u => u.includes('/obs?key=')), words = () => ob.run(`return document.body ? document.body.innerText : '';`), until = async (f, ms = 15000) => { const end = Date.now() + ms; let v; while (!(v = await f()) && Date.now() < end) await sleep(200); return v; }, st = () => inMain(`${OBS}.status()`);
+  try { ok(await until(async () => (await words()).includes('Before the break')), 'the alert is on: ' + JSON.stringify([await words(), await st()])); ok(await until(async () => (await st()).clients.some(c => c.health === 'ok')), 'the page answers: ' + JSON.stringify(await st()));
+    // the server refuses for a while (SanctuaryCue restarting, too many overlays): EventSource alone would give up for good
+    await inMain(`(() => { const o = ${OBS}; globalThis.__add = o.addClient; o.addClient = () => false; o.endAll(false); return 1; })()`); await sleep(2500); await page.run(`showMessage('While it was away', 0); return 1;`); eq(await inMain(`${OBS}.count()`), 0, 'no connection'); ok((await words()).includes('Before the break'), 'the picture stays meanwhile');
+    await inMain(`(() => { ${OBS}.addClient = globalThis.__add; return 1; })()`); ok(await until(async () => (await words()).includes('While it was away')), 'back, with the picture as it is now: ' + await words());
+    // OBS freezes: the page's thread is held for 4 s while slides and alerts go on
+    const busy = ob.run(`const t = Date.now(); while (Date.now() - t < 4000) {} return 1;`, 20000); let most = 0, slowest = 0; for (let i = 0; i < 40; i++) { const t = Date.now(); await page.run(`showMessage('Quick ${i}', 0); return 1;`); slowest = Math.max(slowest, Date.now() - t); most = Math.max(most, ...(await st()).clients.map(c => c.bytes)); await sleep(50); }
+    await busy; ok(most < 4e6 && slowest < 1000, `bounded: ${most} bytes waited, the console took ${slowest} ms at most`); await page.run(`showMessage('After the freeze', 0); return 1;`); ok(await until(async () => (await words()).includes('After the freeze')), 'it goes on');
+    const d = await page.run(`const i = await host.remoteInfo(); return [i.obsStatus.count, JSON.stringify(i.obsStatus).includes(i.obsKey)];`); eq(d, [1, false], 'what the console is told, without the key'); const dg = await page.run(`const S = await diagSnapshot(); return S.find(s => s.title === 'Remote and security').rows?.find(r => r[0] === 'OBS Browser Source')?.[1] || JSON.stringify(S.find(s => s.title === 'Remote and security'));`); ok(/1 connected/.test(dg), 'Diagnostics says so: ' + dg); eq(ob.errors.filter(e => !/EventSource|Failed to load|503/.test(e)), [], 'no errors on the page');
+  } finally { ob.close(); await inMain(`(() => { if (globalThis.__add) ${OBS}.addClient = globalThis.__add; globalThis.__obs.destroy(); return 1; })()`); await page.run(`showMessage('', 0); return 1;`); }
+});
 test('full-service OBS page 1.41: pictures and videos reach the OBS Browser Source, only while they are live, never under privacy or with another key', async () => {
   const ids = await page.run(`await importStock(); live.cams = {}; live.privacy = false; live.outputOff = false; db.settings.sg = sgClean(null); const add = it => { const x = {id: uid(), ...it}; svc().items.push(x); return x.id; }, p = db.media.find(m => m.type === 'image'), v = db.media.find(m => m.type === 'video');
     const i = await host.remoteInfo(); return {p: p.id, v: v.id, pi: add({type: 'media', mediaId: p.id}), vi: add({type: 'media', mediaId: v.id}), key: i.obsKey, on: i.obs, api: i.apiKey};`);
@@ -3951,10 +4041,37 @@ test('accessibility 1.45: the ? in the sound mixer opens help about the mixer', 
 const EVERY_WINDOW = { help: 'openHelp()', displays: 'openDisplays()', manager: 'openDisplayManager()', settings: 'openSettings()', calendar: 'openCalendar()', 'new schedule': 'openNewSchedule()', plan: "openPlan('team')", 'Sunday check': 'openSundayCheck()', mixer: 'openMixer()', cameras: 'openCameras()', overlay: 'openStreamOverlay()', graphics: 'openStreamStudio()', 'OBS wizard': 'openObsWizard()', 'OBS scenes': 'openObsSetup()', backups: 'openBackups()', check: 'openPreflight()', remote: 'openRemote()', volunteer: "openVolunteer(); document.querySelectorAll('#modal details').forEach(d => d.open = true)", guides: 'openGuides()', guide: "guideOpen('obs')", accessibility: 'openAccess()', practise: 'openTraining()', notes: 'editNotes()', search: 'openQuickSearch()', 'song editor': 'editSong(db.songs[0].id)', studio: 'openStudio()', 'layout designer': 'openLayoutDesigner()', 'media chosen': "ui.tab = 'media'; renderAll(); mediaPick(db.media[0].id, true)", 'media file': 'mediaPreview(db.media[0].id)', 'media details': 'editMediaInfo(db.media[0].id)', 'media packs': 'openMediaPacks()', 'media check': 'openMediaCheck()', 'media tags': "mediaBulkTags([db.media[0].id])", 'recycle bin': "await mediaDelete([db.media[0].id], true); ui.mediaF = 'bin'; renderMedia()", 'library check': "undoRedo(-1); ui.mediaF = 'all'; openLibraryCheck()", 'songs chosen': "ui.tab = 'songs'; renderAll(); songPick(db.songs[0].id, true)" };
 test('accessibility 1.45: everything has a name, can be reached without a mouse and is readable (4.5:1), in the console and its windows', async () => {
   const bad = []; const look = async (n, js) => { const r = await page.run(`${AUDIT} const shut = () => { for (const s of ['#modal', '#qs', '#editor', '#studio', '#laydes', '#pdes']) document.querySelector(s)?.classList.remove('open'); }; ${js} ${W(350)} return audit();`, 30000); for (const k of ['noName', 'mouseOnly', 'lowContrast']) if (r[k].length) bad.push(`${n}: ${k}: ${r[k].slice(0, 6).join(' | ')}`); };
+  // 1.46.1: songs used on several days, so "(2×)" is looked at too (it used to show only when the tests ran past midnight)
+  await page.run(`window.auditUse = db.songUse; db.songUse = Object.fromEntries(db.songs.map(s => [s.id, ['2026-01-04', '2026-01-11']])); return 1;`);
+  await look('songs used twice', `shut(); ui.tab = 'songs'; renderAll(); if (!document.querySelector('#libMain').textContent.includes('(2×)')) throw Error('no (2×) in the list');`);
+  await page.run(`db.songUse = window.auditUse; delete window.auditUse; renderAll(); return 1;`);
   for (const t of ['songs', 'bible', 'media', 'pres', 'themes']) await look(t, `shut(); ui.tab = '${t}'; renderAll();`);
   for (const [n, js] of Object.entries(EVERY_WINDOW)) await look(n, `shut(); await ${js.includes(';') ? `(async () => { ${js}; })()` : js};`);
+  // 1.46.1: a saved layout whose picture shows no words is still named
+  await look('saved layouts', `shut(); window.auditLayout = slAdd(null, 'Without words').id; await openLayoutDesigner(); LD.tab = 'saved'; ldLeft();`); await page.run(`slRemove(window.auditLayout); delete window.auditLayout; ldLoad(''); return 1;`);
   const id = await pdrun(`const p = await pdCreate(H.deck('Audit', 'Words')); await openPresDesigner(p.id); return p.id;`); await look('presentation designer', ''); await pdrun(`await pdClose?.(); await pdRemove('${id}'); return 1;`).catch(() => 0);
   await look('simple screen', `shut(); ${VOLQ} volEnter(true); volMore(true);`); await look('emergency', `volMore(false); volEmergency(true);`); await look('high contrast', `volEmergency(false); a11ySet({contrast: 'high'});`); await page.run(`${volReset} for (const s of ['#pdes', '#laydes', '#studio', '#editor']) document.querySelector(s)?.classList.remove('open'); return 1;`); await page.run(`SONG_SEL.clear(); MEDIA_SEL.clear(); ui.tab = 'songs'; renderAll(); return 1;`); eq(bad, [], 'names, keyboard and contrast');
+});
+
+// 1.46.1: the room Windows leaves on real screens: resolution and Windows' own scaling (100–200%), less the taskbar and the
+// title bar. A few that are different enough; SC_ALL_SIZES=1 goes through all twenty-five.
+const SIZES = [1280, 720, 1366, 768, 1920, 1080, 2560, 1440, 3840, 2160].flatMap((w, i, a) => i % 2 ? [] : [100, 125, 150, 175, 200].map(z => [w, a[i + 1], z])).filter(([w, , z]) => process.env.SC_ALL_SIZES || ['1280@100', '1280@150', '1280@200', '1366@125', '1920@175', '2560@200', '3840@100'].includes(w + '@' + z));
+test('accessibility 1.46.1: on small screens and with Windows at 125–200% nothing is out of reach: the console, every window, the designers, the simple screen and the Production window', async () => {
+  const bad = [], shut = `for (const s of ['#modal', '#qs', '#editor', '#studio', '#laydes', '#pdes']) document.querySelector(s)?.classList.remove('open');`, look = async (n, js) => { const r = await page.run(`${REACH} ${js} ${W(120)} return reach();`, 30000); if (r.length) bad.push(`${n}: ${r.length}: ${[...new Set(r)].slice(0, 5).join(' | ')}`); };
+  const size = (p, [w, h, z]) => p.call('Emulation.setDeviceMetricsOverride', { width: Math.floor(w / z * 100), height: Math.floor((h - 48 * z / 100 - 31 * z / 100) / z * 100), deviceScaleFactor: z / 100, mobile: false });
+  await page.run(`const d = (await camDevices())[0]; db.cameras = ['Wide', 'Pulpit', 'Balcony', 'Piano'].map((name, i) => ({id: 'rc' + i, name, deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []})); live.prod = null; prodCmd({cmd: 'targets', targets: ['stream']}); prodCmd({cmd: 'cut', cam: 'rc0'}); openProduction(); ${W(2500)} return 1;`);
+  const pr = await connect(u => u.includes('view=prod')), id = await pdrun(`const p = await pdCreate(H.deck('Sizes', 'Words')); return p.id;`);
+  try { for (const S of SIZES) { const at = `${S[0]}×${S[1]} at ${S[2]}%`; await size(page, S); await size(pr, S);
+      for (const t of ['songs', 'bible', 'media', 'pres', 'themes']) await look(`${at}, ${t}`, `${shut} ui.tab = '${t}'; renderAll();`);
+      for (const [n, js] of Object.entries(EVERY_WINDOW)) await look(`${at}, ${n}`, `${shut} await (async () => { ${js}; })();`);
+      await look(`${at}, presentation designer`, `${shut} await openPresDesigner('${id}'); ${W(300)}`); await pdrun(`await pdClose?.(); return 1;`);
+      await look(`${at}, simple screen`, `${shut} SONG_SEL.clear(); MEDIA_SEL.clear(); ${VOLQ} volEnter(true); volMore(false);`); await page.run(`${volReset} return 1;`);
+      const p = await pr.run(`${REACH} ${W(400)} return reach();`, 30000); if (p.length) bad.push(`${at}, Production: ${p.length}: ${[...new Set(p)].slice(0, 5).join(' | ')}`); } }
+  finally { await page.call('Emulation.clearDeviceMetricsOverride'); await pr.call('Emulation.clearDeviceMetricsOverride'); pr.close();
+    await page.run(`${shut} winByName['sanctuary-prod'] && winByName['sanctuary-prod'].close(); live.prod = null; db.settings.prod = undefined; live.cams = {}; db.cameras = []; SONG_SEL.clear(); MEDIA_SEL.clear(); ui.tab = 'songs'; ${volReset} renderAll(); save(); broadcast(); return 1;`); await pdrun(`await pdRemove('${id}'); return 1;`).catch(() => 0); }
+  eq(bad, [], 'everything can be reached');
+  // the smallest size a window may have is never more than its display
+  const min = await inMain(`(() => { const {BrowserWindow, screen} = process.mainModule.require('electron'), w = BrowserWindow.getAllWindows().find(x => x.getTitle && x.webContents.getURL().endsWith('index.html')) , a = screen.getDisplayMatching(w.getBounds()).workArea, m = w.getMinimumSize(); return [m[0] <= a.width, m[1] <= a.height, m[0] > 0]; })()`); eq(min, [true, true, true], 'the console fits its display');
 });
 
 test('accessibility 1.46: with less motion (also when Windows has animations off) words still fit their boxes, at once', async () => {
@@ -4014,6 +4131,16 @@ test('media 1.46: the recycle bin: what uses a file is named, it goes on working
   } finally { await mlrun(`db.svcTemplates = db.svcTemplates.filter(t => t.id !== 'zzt'); db.settings.binDays = 30; await ML.clean(); return 1;`); }
 });
 
+test('media 1.46.1: a file restored, or used again, while the recycle bin is being emptied keeps its contents', async () => {
+  try { const r = await mlrun(`await ML.clean(); for (const id of ['zza', 'zzb', 'zzc']) await ML.put(id, 'red'); await mediaDelete(['zza', 'zzb', 'zzc'], true); const out = {}, del = idb.del.bind(idb); let n = 0;
+      idb.del = async (id, s) => { n++; if (id === 'zza') { out.half = mediaRestore(['zza']); mediaRestore(['zzb']); } await new Promise(r => setTimeout(r, 60)); return del(id, s); }; try { out.gone = await mediaPurge(['zza', 'zzb', 'zzc']); } finally { idb.del = del; }
+      out.left = [!!(await idb.get('zza')), !!(await idb.get('zzb')), !!mediaItem('zzb'), !!mediaItem('zza')]; out.n = n;
+      // the sweep: something changes between looking up what uses the files and deleting them
+      await ML.put('zzd', 'red'); await mediaDelete(['zzd'], true); for (const b of db.mediaBin) if (b.id === 'zzd') b.at = Date.now() - 40 * 864e5; db.settings.binDays = 30; save(); const look = window.mediaUseIndex, each = pdEachRecord; const get = pdDb.tx; let once = 0; pdDb.tx = async function(...a){ const v = await get.apply(this, a); if (!once++) { svc().items.push({id: 'zzi', type: 'media', mediaId: 'zzd'}); save(); } return v; };
+      try { out.swept = await mediaBinSweep(); } finally { pdDb.tx = get; } out.kept = [once > 0, !!(await idb.get('zzd'))]; svc().items = svc().items.filter(i => i.id !== 'zzi'); save(); return out;`, 60000);
+    eq([r.half, r.gone, r.n], [0, 2, 2], 'one being deleted is not restored half-way; one restored is not deleted'); eq(r.left, [false, true, true, false]); eq([r.swept, r.kept], [0, [true, true]], 'the library changed: looked up again next time, nothing deleted now');
+  } finally { await mlrun(`await ML.clean(); return 1;`); }
+});
 test('media 1.46: the check finds missing, damaged, double and unused files; the kept copy takes the place of the others, and designed presentations stay whole', async () => {
   try { const r = await pdrun(MLH + `await ML.clean(); const red = await ML.pic('red'); await ML.put('zzA', red, {name: 'First.png', added: 1}); await ML.put('zzB', new Blob([red], {type: 'image/png'}), {name: 'Copy.png', tags: ['keep'], added: 2}); await ML.put('zzC', new Blob([red], {type: 'image/png'}), {name: 'In a deck.png', added: 3}); await ML.put('zzBad', new Blob(['not a picture at all'], {type: 'image/png'})); await ML.put('zzNo', 'pink'); await idb.del('zzNo'); await idb.put('zzLost', await ML.pic('gold'));
     svc().items.push({id: 'zzi', type: 'song', songId: 'amazing', bgMediaId: 'zzB'}); db.themes[0].bg0 = db.themes[0].bg; db.themes[0].bg = {kind: 'image', mediaId: 'zzB'}; const dk = H.deck('Has the copy', 'x'); dk.slides[0].background = {kind: 'image', mediaId: 'zzC', fit: 'cover'}; const p = await pdCreate(dk); save(); const out = {}; await ML.show(); for (let i = 0; i < 400 && ['zzNo', 'zzBad'].some(x => { const c = document.querySelector('[data-id=' + x + ']'), ok = x === 'zzNo' ? !!c.querySelector('.miss') : c.querySelector('.vis').textContent.includes('shown'); if (!ok) c.scrollIntoView(); return !ok; }); i++) ${W(50)} out.card = [document.querySelector('[data-id=zzNo] .miss').innerText.split('\\n')[0], document.querySelector('[data-id=zzBad] .vis').textContent];
@@ -4065,6 +4192,23 @@ test('backups 1.46: earlier versions of a presentation and what is in the recycl
   const r = await pdrun(MLH + `await ML.clean(); const out = {}, a = await pdCreate(H.deck('Versions', 'one')); await pdPublish(a.id, H.deck('Versions', 'two')); await pdPublish(a.id, H.deck('Versions', 'three')); const {decks} = await pdBackupPayload(); out.vers = decks[a.id].vers.map(v => v.rev); out.text = H.words(decks[a.id].vers.at(-1)); const lib = JSON.parse(JSON.stringify(db)); await pdDb.tx('readwrite', s => { for (const x of [1, 2]) s.delete(a.id + ':v:' + x); }); out.lost = (await pdVersions(a.id)).length;
     const junk = structuredClone(decks); junk[a.id].vers.push({rev: 'x'}, null, 5); const res = await pdReplaceLibrary(migrate(lib), junk); out.problems = res.problems.length; out.back = (await pdVersions(a.id)).map(v => v.rev).sort(); out.now = H.words(PD_PUB.get(a.id)); await pdRemove(a.id); await H.clean(); return out;`, 60000);
   eq(r.vers, [2, 1], 'both earlier versions, the newest first'); ok(/one/.test(r.text), r.text); ok(r.lost < 3, 'gone from this computer'); eq([r.problems, r.back], [0, [1, 2, 3]], 'and back again, without the damaged ones'); ok(/three/.test(r.now), r.now);
+});
+
+test('backups 1.46.1: a real backup folder brings back everything 1.41 to 1.46 added: versions, drafts, their pictures, mixer and livestream presets, speakers, plans and tags', async () => {
+  const dir = BKDIR2;
+  const r = await pdrun(MLH + `await ML.clean(); const out = {}, kept = JSON.stringify(db), root = db.settings.backupRoot, real = window.confirm; window.confirm = () => true;
+    const a = await pdCreate(H.deck('Kept', 'one')); await pdPublish(a.id, H.deck('Kept', 'two')); await idb.put('bkdraftpic', await ML.pic('green')); const d = H.deck('Kept', 'a draft'); d.slides[0].elements.push({id: 'epicture', type: 'image', mediaId: 'bkdraftpic', x: 10, y: 10, w: 100, h: 60}); await pdSaveDraft(a.id, d);
+    await idb.put('bkmedia', await ML.pic('blue')); db.media.push({id: 'bkmedia', name: 'Sunset', type: 'image', tags: ['advent']});
+    await mxDevices(); db.settings.mix = undefined; mixCmd({op: 'add', deviceId: 'desk', label: 'Desk', set: {name: 'Desk'}}); mixPresetSave('Sunday'); streamPresetSave('Whole service'); db.sgSpeakers = sgCleanSpeakers([{id: 'sp1', name: 'Pat Lee', title: 'Pastor'}]);
+    const sv = {id: 'bkplan', name: 'Planned', items: [{id: 'bkit', type: 'text', title: 'Welcome', text: 'Hello'}], start: '10:30', plan: planClean({status: 'plan', team: [{id: 't1', role: 'Sound', name: 'Pat', ok: ''}], notes: {tech: 'Doors at ten'}, tasks: [{id: 'k1', t: 'Test the lights', done: true}]})}; db.services.push(sv); save();
+    const pick = async () => { const {decks} = await pdBackupPayload(), dk = decks[a.id]; return JSON.stringify([db.mixPresets, db.sgPresets, db.sgSpeakers, db.services.find(x => x.id === 'bkplan'), db.media.find(x => x.id === 'bkmedia'), dk, await Promise.all(['bkmedia', 'bkdraftpic'].map(async i => { const b = await idb.get(i); return b ? [b.type, b.size] : null; }))], (k, v) => k === 'at' && typeof v === 'number' ? undefined : v); };
+    const was = await pick(); db.settings.backupRoot = ${JSON.stringify(dir)}; await runBackup(true); const last = JSON.parse(localStorage.getItem(BK_LAST)); out.made = [last.ok, last.missing, last.health];
+    // all of it gone from this computer
+    await pdRemove(a.id); await H.clean(); db.media = db.media.filter(x => x.id !== 'bkmedia'); await idb.del('bkmedia'); await idb.del('bkdraftpic'); db.mixPresets = []; db.sgPresets = []; db.sgSpeakers = []; db.services = db.services.filter(x => x.id !== 'bkplan'); save();
+    out.gone = [await idb.get('bkmedia'), db.mixPresets.length].map(x => x || 0); const list = await host.backupList(${JSON.stringify(dir)}), f = list.find(x => /^library-/.test(x.name)); await restoreFrom(await host.backupRead(${JSON.stringify(dir)}, f.name)); ${W(500)}
+    const now = await pick(); out.same = now === was; if (!out.same) { const A = JSON.parse(was), B = JSON.parse(now); out.differs = A.map((x, i) => JSON.stringify(x) === JSON.stringify(B[i]) ? 0 : [i, JSON.stringify(x).slice(0, 300), JSON.stringify(B[i]).slice(0, 300)]).filter(Boolean); }
+    window.confirm = real; document.querySelector('#modal').classList.remove('open'); await pdRemove(a.id).catch(() => 0); await H.clean(); await pdReplaceLibrary(migrate(JSON.parse(kept)), {}).catch(() => 0); db.settings.backupRoot = root; save(); renderAll(); return out;`, 90000);
+  eq(r.made, [true, 0, 'healthy'], 'a good backup'); eq(r.gone, [0, 0], 'gone from this computer'); ok(r.same, 'all of it back as it was: ' + JSON.stringify(r.differs));
 });
 
 test('performance 1.46: video backgrounds make no players in the lists, addresses of files stay bounded but never one that is shown, and the Studio lets its pictures go', async () => {
@@ -4123,7 +4267,9 @@ test('closing the app saves a backup of the latest changes, and finishes a recor
 
 /* ---------- run ---------- */
 let pass = 0, fail = 0;
-for (const t of tests) {
+const [part, parts] = (process.env.E2E_SHARD || '1/1').split('/').map(Number), per = Math.ceil(tests.length / parts);
+if (part > 1 && !only.length) await page.run(`openScreens(); ${W(2500)} return 1;`);   // the parts before leave the Output open, and later tests use it
+for (const t of tests.slice((part - 1) * per, part * per)) {
   if (only.length && !only.some(o => t.name.toLowerCase().includes(o))) continue;
   const t0 = Date.now();
   try { await t.fn(); pass++; console.log(`  ✓ ${t.name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }

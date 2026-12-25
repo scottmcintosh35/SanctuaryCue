@@ -42,6 +42,10 @@ A setting that is off uses no processing at all.
 
 Privacy, *Stream black* and livestream screens can mute the **stream mix** only. The room and the headphones carry on.
 
+> **Sound that OBS takes itself is not covered.** A desk, microphone or camera added as an audio source in OBS never passes
+> through SanctuaryCue. Privacy, Privacy Lock and Stream black do not mute it. Mute it in OBS too (OBS can have a hotkey for
+> it), or let SanctuaryCue mix it and remove it from OBS. Try it once before a service: switch Privacy on and listen online.
+
 ## Presets
 
 **★ Save as…** keeps every level, setting and route under a name, for example *Sunday morning* and *Funeral*. They are part

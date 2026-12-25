@@ -28,7 +28,7 @@ function songLyrics(s){ let c = LYR.get(s); if (!c || c.text !== s.text) { c = {
 function usedCell(id){ const u = songUse(id); if (!u.count) return '<td class="muted" title="Not used yet">—</td>';
   const k = isoDay(new Date()) + '|' + u.last + '|' + u.count; let c = USED_CELL.get(k);
   if (!c) { if (USED_CELL.size > 5000) USED_CELL.clear();
-    c = `<td class="muted" title="Used ${u.count} time${u.count === 1 ? '' : 's'}, last on ${fmtDay(u.last, true)}">${esc(agoText(u.last))}${u.count > 1 ? ` <span style="opacity:.7">(${u.count}×)</span>` : ''}</td>`; USED_CELL.set(k, c); }
+    c = `<td class="muted" title="Used ${u.count} time${u.count === 1 ? '' : 's'}, last on ${fmtDay(u.last, true)}">${esc(agoText(u.last))}${u.count > 1 ? ` (${u.count}×)` : ''}</td>`; USED_CELL.set(k, c); }
   return c; }
 function songRow([s, sn]){ return `<tr draggable="true" data-newtype="song" data-newid="${s.id}" data-song="${s.id}" class="${ui.preview && ui.preview.songId === s.id ? 'sel' : ''} ${SONG_SEL.has(s.id) ? 'picked' : ''}">
       <td class="muted" style="white-space:nowrap"><input type="checkbox" data-sck="${s.id}" ${SONG_SEL.has(s.id) ? 'checked' : ''} title="Choose" aria-label="Choose “${esc(s.title)}”"> ${esc(s.number || '')}</td><td>${s.fav ? '★ ' : ''}${esc(s.title)}${(s.tags || []).map(t => ` <span class="tagchip">${esc(t)}</span>`).join('')}</td><td class="muted">${esc(sn || s.author)}</td><td class="muted">${esc(s.ccli)}</td>${usedCell(s.id)}

@@ -24,7 +24,10 @@ Mark each line, or write down why it was skipped. A skipped hardware check goes 
   listeners, camera pictures, remote response times and what is left over after closing, not real hardware.
 - [ ] Outputs stress (1.37): `npm run test:stress -- --minutes 60 --outputs 6`. The outputs' lines (stayed open, memory
   and elements steady, the console answers while an output is busy) say PASS.
-- [ ] Sound and livestream load (1.46): `--minutes 60 --outputs 6 --livestream`. Eight hours: `npm run test:endurance`.
+- [ ] Sound and livestream load (1.46): `--minutes 60 --outputs 6 --livestream`.
+- [ ] Endurance (1.46.1): `npm run test:endurance`, eight hours with everything (`--full`), on the final code and on a
+  computer that does nothing else. Compare the first with the last hour in the report.
+- [ ] Large libraries (1.46.1): `npm run test:library`: publishing and layouts take as long with 20,000 songs as with 1,000.
 - [ ] `npm run guides`: the PDFs in `docs/pdf` are made again when a guide or a screenshot changed.
 
 What the automated tests cover, so it isn't repeated by hand (and what they can't):

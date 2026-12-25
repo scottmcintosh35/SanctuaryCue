@@ -146,55 +146,105 @@ function migrate(d){
   return d;
 }
 let db, DB_DAMAGED = '';
-/* What changes all through a service (the sound mixer's levels, the livestream's branding and reference, which songs were
-   shown today) is stored on its own in a big library (1.46): writing several megabytes each time held up cameras and slides.
-   They belong to one stored library, known by its mark; storing the library again takes them in and clears them. */
-const ASIDE_KEY = 'sanctuary-db-aside', ASIDE = {mix: d => d.settings, sg: d => d.settings, songUse: d => d, ccliLog: d => d}; let asideNow = {}, storedMark = '';
-function libMark(j){ let h = 2166136261; for (let i = 0, step = Math.max(1, Math.floor(j.length / 65536)); i < j.length; i += step) h = Math.imul(h ^ j.charCodeAt(i), 16777619); return j.length + ':' + (h >>> 0); }
+/* How the library is stored. Whole, as JSON, in 'sanctuary-db'. In a big one (BIG_LIB characters) that is not done at every
+   change: it held up cameras, slides and the messages between windows (1.46: the mixer and branding; 1.46.1: everything).
+   What changed since the library was last stored whole is written beside it instead, in 'sanctuary-db-aside': one value,
+   so a crash leaves either all of a change or none of it. Once that is larger than ASIDE_PIECE it is closed as a numbered
+   piece ('sanctuary-db-aside-1', -2 …) and what changes from then on starts a new one, so a save after eight hours writes
+   no more than one after a minute. Each names the library it belongs to (storedMark) and how many pieces come before it, and
+   is used with nothing else. When the pieces grow large they are made one again (a layout changed fifty times is in them
+   fifty times). The library is stored whole again, and the changes with it cleared, when they grow large, when SanctuaryCue
+   closes, and when nothing is on (libTidy): so what an older version, or a copy of the file, finds is up to date. During a
+   service they may grow larger (ASIDE_LIVE): a library stored whole is sent to every open window, and in the 8-hour test
+   that held the console up for 0.75 s. */
+const ASIDE_KEY = 'sanctuary-db-aside', ASIDE_BAD = 'sanctuary-db-aside-unread', BIG_LIB = 1e6, ASIDE_MAX = 1.5e6, ASIDE_LIVE = 6e6, ASIDE_PIECE = 48e3;
+const ASIDE = {mix: d => d.settings, sg: d => d.settings, songUse: d => d, ccliLog: d => d};   // 1.46.0's form, read once after an update
+let storedMark = '', storedSnap = null, asideOn = false;   // storedSnap: the library as 'sanctuary-db' has it (a big one only)
+let asideP = {n: 0, chars: 0, snap: null};   // the closed pieces: how many, how long together, and the library with them taken in (null: storedSnap);
+                                             // next: when to see again whether they can be made one
+const somethingOn = () => (typeof anyScreenOpen === 'function' && anyScreenOpen()) || (typeof recNow !== 'undefined' && !!recNow.on);
+const asideKey = i => ASIDE_KEY + '-' + i;
+// from the last to the first, so what is left after a crash never has a gap
+function asideDrop(from = 1){ let n = from - 1; while (localStorage.getItem(asideKey(n + 1)) !== null) n++; for (; n >= from; n--) localStorage.removeItem(asideKey(n)); }
+const libMark = j => { let h = 2166136261, g = 5381; for (let i = 0; i < j.length; i++) { const c = j.charCodeAt(i); h = Math.imul(h ^ c, 16777619); g = Math.imul(g, 33) + c | 0; } return j.length + ':' + (h >>> 0) + ':' + (g >>> 0); };
+function libMark146(j){ let h = 2166136261; for (let i = 0, step = Math.max(1, Math.floor(j.length / 65536)); i < j.length; i += step) h = Math.imul(h ^ j.charCodeAt(i), 16777619); return j.length + ':' + (h >>> 0); }
 function asideRead(d, raw){
-  if (!d || !d.settings) return d; storedMark = libMark(raw);
-  try { const a = JSON.parse(localStorage.getItem(ASIDE_KEY) || 'null'); if (a && a.of === storedMark && a.set && typeof a.set === 'object') for (const k in ASIDE) if (Object.hasOwn(a.set, k)) asideNow[k] = ASIDE[k](d)[k] = a.set[k]; } catch {}
+  if (!d || !d.settings) return d; storedMark = ''; storedSnap = null; asideOn = false; asideP = {n: 0, chars: 0, snap: null}; const t = localStorage.getItem(ASIDE_KEY); if (raw.length < BIG_LIB && !t && localStorage.getItem(asideKey(1)) === null) return d;
+  storedMark = libMark(raw); storedSnap = lpSnap(d); const pieces = []; for (let i = 1, p; (p = localStorage.getItem(asideKey(i))) !== null; i++) pieces.push(p);
+  if (!t && !pieces.length) return d;
+  try { const a = t ? JSON.parse(t) : null, mine = a && typeof a === 'object' && a.v === 2 && a.of === storedMark && a.delta ? a : null;
+    if (mine && mine.all) asideDrop();   // stopped while the pieces were made one: this has all of them
+    else for (const p of pieces) { const x = JSON.parse(p); if (x.of !== storedMark || x.n !== asideP.n) { asideDrop(asideP.n + 1); break; }   // of another library
+      d = lpApply(d, x.delta); asideP.n++; asideP.chars += p.length; asideOn = true; }
+    if (asideP.n) asideP.snap = lpSnap(d, storedSnap);
+    if (mine) { const n = mine.n || 0; if (n > asideP.n) throw new Error('a piece of the changes is missing'); if (n === asideP.n) { d = lpApply(d, mine.delta); asideOn = true; } }   // fewer: it was closed as a piece just before a crash
+    else if (a && !asideP.n && a.of === libMark146(raw) && a.set && typeof a.set === 'object') { for (const k in ASIDE) if (Object.hasOwn(a.set, k)) ASIDE[k](d)[k] = a.set[k]; asideOn = true; } }
+  catch (e) { // can't happen to values that were written whole; kept, and said, rather than lost without a word
+    d = JSON.parse(raw); asideOn = false; asideP = {n: 0, chars: 0, snap: null}; try { localStorage.setItem(ASIDE_BAD, pieces.length ? JSON.stringify([...pieces, t]) : t); asideDrop(); } catch {} if (typeof host !== 'undefined' && host) host.log?.('error', 'the latest changes to the library could not be read: ' + (e && e.message || e)); }
   return d; }
-function asideWrite(ks){ if (!storedMark || SAVE_ERROR) return false; for (const k of ks) asideNow[k] = ASIDE[k](db)[k];
-  try { localStorage.setItem(ASIDE_KEY, JSON.stringify({of: storedMark, set: asideNow})); return true; } catch { return false; } }
+// The changes since the library was stored whole. False: they are too many, or can't be written; then the whole library is.
+function asideWrite(s){ if (!storedMark || !storedSnap || SAVE_ERROR) return false;
+  const most = Math.min(ASIDE_MAX, storedSnap.length / 3), put = (key, delta, all) => localStorage.setItem(key, `{"v":2,"of":${JSON.stringify(storedMark)},"n":${asideP.n}${all ? ',"all":1' : ''},"delta":${delta}}`);
+  let x = lpDelta(s, asideP.snap || storedSnap);
+  try {
+    if (asideP.chars + x.length > (somethingOn() && asideP.next || most)) { const all = asideP.n ? lpDelta(s, storedSnap) : x;
+      if (asideP.n && all.length <= most * .75) { x = all; asideP = {n: 0, chars: 0, snap: null}; put(ASIDE_KEY, x || '{"set":[],"gone":[]}', true); asideDrop(); }
+      else { const far = Math.min(ASIDE_LIVE, storedSnap.length); if (!somethingOn() || asideP.chars + x.length > far) return false; asideP.next = Math.min(far, (asideP.chars + x.length) * 1.5); } }
+    if (x.length > ASIDE_PIECE) { put(asideKey(asideP.n + 1), x); localStorage.removeItem(ASIDE_KEY); asideP = {n: asideP.n + 1, chars: asideP.chars + x.length, snap: s, next: asideP.next}; }
+    else if (x) put(ASIDE_KEY, x); else if (asideOn) localStorage.removeItem(ASIDE_KEY);
+    asideOn = !!x || asideP.n > 0; return true; }
+  catch { return false; } }   // the whole library is stored then, and clears them all
+// The screens, the Stream window, the foldback and the Production window get all they show from the console: they don't
+// read the library (1.46.1; each kept a copy of all of it, private notes too, and was sent every change to it).
+const HAS_LIB = typeof VIEW === 'undefined' || VIEW === 'control';
 // A stored library that can't be read is kept, as it was, under its own name before the app starts with a fresh one,
 // so nothing is lost by the next save (Settings tells the person, and the diagnostic log has the reason).
-{ const raw = localStorage.getItem('sanctuary-db');
+{ const raw = HAS_LIB ? localStorage.getItem('sanctuary-db') : null;
   try { db = migrate(asideRead(JSON.parse(raw), raw) || freshDB()); }
-  catch (err) { db = migrate(freshDB()); if (raw) { DB_DAMAGED = String(err && err.message || err);
+  catch (err) { db = migrate(freshDB()); storedMark = ''; storedSnap = null; asideOn = false; asideP = {n: 0, chars: 0, snap: null}; if (raw) { DB_DAMAGED = String(err && err.message || err);
     try { localStorage.setItem('sanctuary-db-damaged-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-'), raw); } catch {} } } }
-setTimeout(() => { if (UNDO.cur === null) UNDO.cur = JSON.stringify(db); });
-/* Undo / redo: a copy of the library is kept before each change (changes within a second count as one) */
+if (HAS_LIB) setTimeout(() => { if (UNDO.cur === null) UNDO.cur = lpSnap(db, storedSnap); });
+/* Undo / redo: a copy of the library is kept before each change (changes within a second count as one). The copies are
+   LpSnap (library-parts.js): what didn't change is shared between them; JSON.parse(copy) gives the library. */
 // The designed presentations' decks are not in it: publishing is not undone here (the designer's Earlier versions does
 // that), and undoing a restore brings their decks back too (1.39.2; presentations/store.js pdReplaceLibrary, undoRedo).
-const UNDO = {past: [], future: [], cur: null, t: 0, max: 40, busy: false};
+const UNDO = {past: [], future: [], cur: null, t: 0, max: 40, maxChars: 60e6, busy: false};
 function saveNoUndo(){ const a = UNDO.applying; UNDO.applying = true; try { save(); } finally { UNDO.applying = a; } }
-function savePart(...ks){ save.only = ks; try { save(); } finally { save.only = null; } }   // these parts (ASIDE) are all that changed
-function save(){ const j = JSON.stringify(db);
-  // a big library keeps fewer undo steps, so they don't fill the memory (at least 10 steps, up to 40)
-  const keep = Math.max(10, Math.min(UNDO.max, Math.floor(60e6 / Math.max(1, j.length))));
-  if (UNDO.cur !== null && j !== UNDO.cur && !UNDO.applying) { if (Date.now() - UNDO.t > 1000) UNDO.past.push(UNDO.cur); UNDO.future = []; UNDO.t = Date.now(); }
-  while (UNDO.past.length > keep) UNDO.past.shift();
-  UNDO.cur = j; renderUndoBtns(); saveWrite(j); pushRemote(); if (VIEW === 'control') localStorage.setItem('sanctuary-backup-dirty', '1');
+// Only these parts of the library changed (its top-level names; 'mix' and 'sg' are settings): the rest isn't looked at,
+// and it is stored at once.
+function savePart(...ks){ save.only = ks.map(k => k === 'mix' || k === 'sg' ? 'settings' : k); try { save(); } finally { save.only = null; } }
+function save(){ const s = lpSnap(db, UNDO.cur, save.only); if (save.only) save.unseen = true; else save.unseen = false;
+  if (UNDO.cur !== null && s !== UNDO.cur && !UNDO.applying) { if (Date.now() - UNDO.t > 1000) UNDO.past.push(UNDO.cur); UNDO.future = []; UNDO.t = Date.now(); }
+  // up to 40 steps; fewer when they hold a lot between them (whole libraries, after a restore), but at least 10
+  { let held = 0; for (const x of UNDO.past) held += x.own; while (UNDO.past.length > UNDO.max || (UNDO.past.length > 10 && held > UNDO.maxChars)) held -= UNDO.past.shift().own; }
+  UNDO.cur = s; renderUndoBtns(); saveWrite(s); pushRemote(); if (VIEW === 'control') localStorage.setItem('sanctuary-backup-dirty', '1');
   if (host && host.flushStorage) { clearTimeout(save._f); save._f = setTimeout(() => host.flushStorage(), 1500); } }   // write to disk soon, not whenever Chromium gets round to it
 
 /* Several saves in quick succession (typing, dragging) write to disk once. Anything waiting is written straight away when the window closes. */
-let SAVE_PENDING = null, SAVE_ERROR = '';
-function saveWrite(j){ if (j.length < 1e6) { SAVE_PENDING = null; storeLibrary(j); return; }
-  if (save.only && SAVE_PENDING === null && asideWrite(save.only)) return;
-  SAVE_PENDING = j; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
-function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const j = SAVE_PENDING; SAVE_PENDING = null; storeLibrary(j); }
+let SAVE_PENDING = null, SAVE_ERROR = '', savedAt = 0;
+function saveWrite(s){ savedAt = Date.now(); if (s.length < BIG_LIB) { SAVE_PENDING = null; storeWhole(s); return; }
+  if (save.only && SAVE_PENDING === null && asideWrite(s)) return;
+  SAVE_PENDING = s; clearTimeout(saveWrite._t); saveWrite._t = setTimeout(saveFlush, 250); }
+function saveFlush(){ clearTimeout(saveWrite._t); if (SAVE_PENDING === null) return; const s = SAVE_PENDING; SAVE_PENDING = null; if (s.length < BIG_LIB || !asideWrite(s)) storeWhole(s); }
+function storeWhole(s){ if (!storeLibrary(String(s))) return false; storedSnap = s.length < BIG_LIB ? null : s; return true; }
+// The library whole again, with the changes beside it taken in (a look at all of it first, if a save only looked at parts).
+function saveWhole(){ const waits = SAVE_PENDING !== null; clearTimeout(saveWrite._t); SAVE_PENDING = null;
+  if (save.unseen) { save.unseen = false; const s = lpSnap(db, UNDO.cur); if (s !== UNDO.cur) { UNDO.cur = s; return storeWhole(s); } }
+  return !(asideOn || waits) || storeWhole(UNDO.cur); }
+// ... when nothing is on: no screen open, nothing recorded, nothing changed for half a minute.
+function libTidy(){ if (!asideOn || !HAS_LIB || REHEARSAL || Date.now() - savedAt < 30000 || somethingOn() || document.querySelector('.modal.open')) return false; return saveWhole(); }
+if (HAS_LIB) setInterval(libTidy, 60000);
 // The one place the library is written. If it can't be (storage full), the stored library stays as it was (the
 // browser writes all of it or none), the operator is told once, and it is tried again in 30 s and at every change.
 function storeLibrary(j){
-  try { localStorage.setItem('sanctuary-db', j); storedMark = libMark(j); if (Object.keys(asideNow).length) { asideNow = {}; localStorage.removeItem(ASIDE_KEY); }
+  try { localStorage.setItem('sanctuary-db', j); storedMark = j.length < BIG_LIB ? '' : libMark(j); storedSnap = null; if (asideOn || asideP.n) { asideDrop(); localStorage.removeItem(ASIDE_KEY); asideOn = false; } asideP = {n: 0, chars: 0, snap: null};
     if (SAVE_ERROR) { SAVE_ERROR = ''; host?.log?.('info', 'library saved again'); if (VIEW === 'control') toast('Your library is being saved again'); }
     return true; }
   catch (e) { const first = !SAVE_ERROR;
     SAVE_ERROR = e && e.name === 'QuotaExceededError' ? `the library (${(j.length / 1048576).toFixed(1)} MB) is too big for SanctuaryCue's storage` : String(e && e.message || e);
     if (first) { host?.log?.('error', 'library could not be saved: ' + SAVE_ERROR);
       if (VIEW === 'control') modal('⚠ Changes are not being saved', `<p>SanctuaryCue could not save your library: ${esc(SAVE_ERROR)}.</p><p>What you see is still here until you close SanctuaryCue, and your last saved library is safe. <b>Make a backup now</b> (🛟 Backups → Back up now), then remove things you no longer need (old schedules, unused songs or presentations) and it will save again by itself.</p>`); }
-    clearTimeout(storeLibrary._t); storeLibrary._t = setTimeout(() => { if (SAVE_ERROR && SAVE_PENDING === null) storeLibrary(JSON.stringify(db)); }, 30000);
+    clearTimeout(storeLibrary._t); storeLibrary._t = setTimeout(() => { if (SAVE_ERROR && SAVE_PENDING === null) { saveNoUndo(); saveFlush(); } }, 30000);
     return false; }
 }
 window.addEventListener('pagehide', saveFlush); window.addEventListener('beforeunload', saveFlush);

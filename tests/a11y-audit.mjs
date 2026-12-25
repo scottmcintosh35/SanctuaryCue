@@ -14,3 +14,17 @@ export const AUDIT = `const audit = (root = document.body) => {
     let bg = [18, 20, 23, 1]; for (const l of layers.reverse()) bg = over(l, bg); let fg = rgb(cs.color); fg = over([fg[0], fg[1], fg[2], fg[3] * op], bg); const a = lum(fg), b = lum(bg), r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05), px = parseFloat(cs.fontSize), big = px >= 24 || px >= 18.6 && +cs.fontWeight >= 700;
     if (r < (big ? 3 : 4.5)) low.set(id(e) + ' ' + r.toFixed(1) + ' “' + n.data.trim().slice(0, 24) + '”', 1); }
   return {noName: [...new Set(noName)], mouseOnly: [...new Set(mouseOnly)], lowContrast: [...low.keys()]}; };`;
+
+// 1.46.1: what can't be reached with the window at its size now: a button, field or link that lies outside the window, or
+// is cut off by a part that does not scroll. Returns descriptions (empty: all well).
+export const REACH = `const reach = () => { const bad = [], W = innerWidth, H = innerHeight, sel = 'button,input:not([type=hidden]),select,textarea,a[href],[role=button],[role=slider]';
+  const open = ['#modal.open .card', '#qs.open .box', '#editor.open', '#studio.open', '#laydes.open', '#pdes.open'].map(s => document.querySelector(s)).filter(Boolean), top = document.querySelector('#modal.open .card') || open.at(-1) || document.body;
+  if (document.scrollingElement.scrollWidth > W + 1 || document.scrollingElement.scrollHeight > H + 1) bad.push('the page is larger than the window: ' + document.scrollingElement.scrollWidth + '×' + document.scrollingElement.scrollHeight);
+  if (top !== document.body) { const b = top.getBoundingClientRect(); if (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1) bad.push('the dialog: ' + [b.left, b.top, b.right, b.bottom].map(Math.round) + ' in ' + W + '×' + H); }
+  for (const e of top.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || e.closest('[inert],[aria-hidden=true]') || !e.checkVisibility()) continue; const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity === 0 && e.type !== 'checkbox' && e.type !== 'radio') continue;
+    const gone = (a, b, lo, hi) => Math.min(b, hi) - Math.max(a, lo) < Math.min(16, (b - a) / 2); let scx = false, scy = false, out = false; if (cs.position !== 'fixed') for (let p = e.parentElement; p && p !== document.documentElement; p = p.parentElement) { const s = getComputedStyle(p), b = p.getBoundingClientRect();
+      if (/auto|scroll/.test(s.overflowX) && p.scrollWidth > p.clientWidth) scx = true; if (/auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight) scy = true;
+      if (!scx && s.overflowX !== 'visible' && gone(r.left, r.right, b.left, b.right)) out = true; if (!scy && s.overflowY !== 'visible' && gone(r.top, r.bottom, b.top, b.bottom)) out = true; if (s.position === 'fixed') break; }
+    if (!scx && gone(r.left, r.right, 0, W) || !scy && gone(r.top, r.bottom, 0, H)) out = true;
+    if (out) bad.push((e.id ? '#' + e.id : e.className ? '.' + String(e.className).split(' ')[0] : e.tagName.toLowerCase()) + ' “' + (e.innerText || e.title || e.placeholder || e.name || '').trim().slice(0, 24) + '”'); }
+  return bad; };`;

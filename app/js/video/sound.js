@@ -22,6 +22,8 @@ function sndCtx(){
   navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(SND.dcT); SND.dcT = setTimeout(() => SND.mix && soundEngine(SND.mix, true), 400); });
   c.addEventListener('statechange', () => { if (c.state !== 'running' && c.state !== 'closed') setTimeout(() => c.resume().catch(() => {}), 500); });   // Windows took the sound device away for a moment
   SND.meterT = setInterval(sndMeters, 100);
+  // Windows' sound was away for longer than that one try (1.46.1): asked again until it runs
+  setInterval(() => { if (SND.mix && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {}); }, 3000);
   return c;
 }
 // Levels of both sides: the last 170 ms, so nothing between two readings is missed. One buffer serves all of them.
@@ -31,17 +33,22 @@ function sndLevel(t){ if (!t) return {p: -60, l: -60, r: -60, rms: -60}; const b
   const d = v => v > .001 ? Math.round(200 * Math.log10(v)) / 10 : -60; return {p: d(Math.max(pk[0], pk[1])), l: d(pk[0]), r: d(pk[1]), rms: d(Math.sqrt(sq)), clip: Math.max(pk[0], pk[1]) >= .9995}; }
 const sndUntap = t => { if (t) try { t.node.disconnect(t.sp); t.sp.disconnect(); } catch {} };
 // gate, compressor and limiter live in the audio thread; its code is loaded once, when the first of them is switched on
-const sndWorklet = () => SND.wk ||= (async () => { const u = URL.createObjectURL(new Blob([SC_WORKLET()], {type: 'text/javascript'})); try { await SND.ctx.audioWorklet.addModule(u); return true; } catch (e) { host && host.log && host.log('error', 'sound processing could not start: ' + e.message); return false; } finally { URL.revokeObjectURL(u); } })();
+const sndWorklet = () => SND.wk ||= (async () => { const u = URL.createObjectURL(new Blob([SC_WORKLET()], {type: 'text/javascript'})); try { await SND.ctx.audioWorklet.addModule(u); return true; } catch (e) { host && host.log && host.log('error', 'sound processing could not start: ' + e.message);
+  setTimeout(() => { SND.wk = null; SND.wkOk = SND.wkBad = false; if (SND.mix) soundEngine(SND.mix); }, 30000); return false; }   // 1.46.1: tried again; before, one failure lasted until the window was opened again
+  finally { URL.revokeObjectURL(u); } })();
 function sndNode(o, onGr){ const n = new AudioWorkletNode(SND.ctx, 'sc-node', {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: o}); n.port.onmessage = e => onGr(e.data); return n; }
 const sndStop = n => { if (n) try { n.port.postMessage({stop: true}); n.port.onmessage = null; n.disconnect(); } catch {} };
 
 /* --- devices --- */
+// 1.46.1: a driver that never answers (seen with USB devices taken out while they are being opened) counts as not
+// connected after 15 s and is tried again; if it does answer later, that sound is let go of.
+const sndSoon = (p, ms = 15000) => new Promise((ok, no) => { const t = setTimeout(() => { p.then(st => st.getTracks().forEach(x => x.stop()), () => {}); no(new Error('the device does not answer')); }, ms); p.then(st => { clearTimeout(t); ok(st); }, e => { clearTimeout(t); no(e); }); });
 async function sndCapture(dev, label, need){
   const k = {dev, label, need, state: 'opening', error: '', ch: 0, max: 0, moved: false}; SND.cap.set(dev, k);
   try {
     const devs = await navigator.mediaDevices.enumerateDevices(), d = mixFind(devs, dev, label); if (SND.cap.get(dev) !== k) return;
     k.moved = !!(d && d.deviceId !== dev);   // the same device in another USB socket has another number: found by its name
-    const st = await navigator.mediaDevices.getUserMedia({audio: {deviceId: {exact: d ? d.deviceId : dev}, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: need > 2 ? {ideal: need} : 2}, video: false});
+    const st = await sndSoon(navigator.mediaDevices.getUserMedia({audio: {deviceId: {exact: d ? d.deviceId : dev}, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: need > 2 ? {ideal: need} : 2}, video: false}));
     if (SND.cap.get(dev) !== k) { st.getTracks().forEach(t => t.stop()); return; }
     const c = sndCtx(), t = st.getAudioTracks()[0]; k.stream = st; k.node = c.createMediaStreamSource(st); k.ch = (t.getSettings && t.getSettings().channelCount) || 2; k.max = (t.getCapabilities && t.getCapabilities().channelCount && t.getCapabilities().channelCount.max) || k.ch; k.at = Date.now();
     if (k.ch > 2) k.node.channelInterpretation = 'discrete';
@@ -101,7 +108,7 @@ function soundEngine(mix, force){
   sndCtx();
   if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {});
   if (sndHas(mix) && !SND.wkOk) return void sndWorklet().then(ok => { SND.wkOk = true; SND.wkBad = !ok; soundEngine(SND.mix, force); });
-  if (SND.wkBad) { for (const s of mix.sources) s.gate.on = s.comp.on = false; mix.master.lim.on = mix.room.lim.on = false; }   // sound first: without the processing rather than not at all
+  if (SND.wkBad) { mix = structuredClone(mix); for (const s of mix.sources) s.gate.on = s.comp.on = false; mix.master.lim.on = mix.room.lim.on = false; }   // sound first: without the processing rather than not at all (in a copy: SND.mix keeps what was asked for, for the next try)
   // the outputs
   const solo = new Set(mix.solo.filter(id => mix.sources.some(s => s.id === id))), hear = !!mix.mon.sink && (solo.size > 0 || mix.mon.all);
   const room = sndBus('room', mix.room.on), mon = sndBus('mon', hear); SND.all = mon && mix.mon.all && !solo.size;
@@ -161,7 +168,7 @@ async function recBegin(){   // called by the main process
     const mime = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
     const mr = new MediaRecorder(new MediaStream([vt, ...SND.dest.stream.getAudioTracks()]), {mimeType: mime, videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000});
     let chain = Promise.resolve();   // pieces go to the file in order
-    mr.ondataavailable = e => { if (e.data.size) chain = chain.then(() => e.data.arrayBuffer()).then(b => host.recChunk(new Uint8Array(b))); };
+    mr.ondataavailable = e => { if (e.data.size) chain = chain.then(() => e.data.arrayBuffer()).then(b => host.recChunk(new Uint8Array(b))).catch(err => { host.log && host.log('warn', 'recording: a piece could not be handed over: ' + (err && err.message || err)); }); };   // (1.46.1: one lost piece doesn't lose the rest, nor keep the recording from ending)
     mr.onstop = () => chain.then(() => { host.recEnd(REC && REC.why || ''); vs.getTracks().forEach(t => t.stop()); vt.stop(); REC = null; });
     vs.getVideoTracks()[0].addEventListener('ended', () => recEnd('the picture stopped'));
     REC = {mr, mime, ext: mime.includes('matroska') ? 'mkv' : 'webm'};

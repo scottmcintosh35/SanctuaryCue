@@ -11,8 +11,11 @@ const A11Y_KEY = 'sanctuary-a11y', A11Y_SIZES = [100, 110, 125, 150];
 function a11yClean(x){ x = x && typeof x === 'object' ? x : {}; return {text: A11Y_SIZES.includes(+x.text) ? +x.text : 100, contrast: x.contrast === 'high' ? 'high' : 'normal', motion: x.motion === 'less' ? 'less' : 'system'}; }
 function a11yRead(){ try { return a11yClean(JSON.parse(localStorage.getItem(A11Y_KEY) || 'null')); } catch { return a11yClean(null); } }
 let A11Y = a11yClean(null);
-// how much larger the text really is: never so large that the window can't hold the controls (about 1000 × 560 is needed)
-const uiz = () => Math.max(1, Math.min(A11Y.text / 100, innerWidth / 1000, innerHeight / 560));
+// how much larger the text really is: never so large that the window can't hold the controls (about 1000 × 560 is needed).
+// 1.46.1: and smaller than 100% in a window that has less than that, which is what Windows' own scaling (125–200%) leaves
+// of a small screen: before, the controls at the right and the bottom were out of reach there
+// (the Production window needs more height: its monitors, buttons, cameras and sound are all in sight at once)
+const uiz = () => Math.max(.4, Math.min(A11Y.text / 100, innerWidth / 1000, innerHeight / (VIEW === 'prod' ? 660 : 560)));
 function a11yApply(){
   const r = document.documentElement; r.classList.toggle('hc', A11Y.contrast === 'high'); r.classList.toggle('lessmo', A11Y.motion === 'less' || matchMedia('(prefers-reduced-motion: reduce)').matches);
   r.style.setProperty('--uiz', String(+uiz().toFixed(3)));

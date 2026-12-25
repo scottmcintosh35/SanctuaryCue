@@ -41,7 +41,7 @@ function slRemove(id){
   db.screenLayouts = slDelete(slList(), id); save(); syncScreens(); broadcast(); return used;
 }
 // Apply to Live: the draft becomes what the screens show.
-function slApply(l){ if (!slPublish(l)) return false; save(); syncScreens(); broadcast(); return true; }
+function slApply(l){ if (!slPublish(l)) return false; savePart('screenLayouts', 'settings', 'outputs'); syncScreens(); broadcast(); return true; }
 
 /* --- files: export, import, backup and restore of layouts --- */
 async function slExport(ids){

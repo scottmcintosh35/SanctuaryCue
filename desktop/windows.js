@@ -342,7 +342,7 @@ function windowOptionsFor(frameName) {
   const base = { backgroundColor: '#000000', autoHideMenuBar: true, title: 'SanctuaryCue',
     icon: ICON, webPreferences: { ...webPreferences, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } };
   if (frameName === 'sanctuary-stream') return { ...base, width: 1280, height: 720, useContentSize: true };   // exactly 16:9 inside, so captures and recordings have no edges
-  if (frameName === 'sanctuary-prod') return { ...base, backgroundColor: '#15171c', width: 1440, height: 900, minWidth: 960, minHeight: 600 };
+  if (frameName === 'sanctuary-prod') return { ...base, backgroundColor: '#15171c', width: 1440, height: 900, ...minFor(ctx.mainWin, ...MIN.prod) };
   const target = ROLE[frameName] ? targetFor(ROLE[frameName]) : undefined;
   if (target) {
     const b = target.bounds;
@@ -363,14 +363,26 @@ function windowOptionsFor(frameName) {
   return { ...base, width: 960, height: 540 };
 }
 
+// 1.46.1: the smallest size a window may have, never more than its display has room for: a 1280×720 screen at 125% has
+// 1024×576 (less the taskbar), and a console held at 1100×650 there went over its edges
+function minFor(w, width, height) {
+  let a; try { a = (w ? screen.getDisplayMatching(w.getBounds()) : screen.getPrimaryDisplay()).workArea; } catch { return { minWidth: width, minHeight: height }; }
+  return { minWidth: Math.max(480, Math.min(width, a.width)), minHeight: Math.max(270, Math.min(height, a.height)) };
+}
+const MIN = { main: [1100, 650], prod: [960, 600], rehearsal: [1000, 600] };
+function keepMin(w, size) { const fit = () => { if (!alive(w)) return; const m = minFor(w, ...size), n = w.getMinimumSize(); if (n[0] !== m.minWidth || n[1] !== m.minHeight) w.setMinimumSize(m.minWidth, m.minHeight); };
+  const later = () => setTimeout(fit, 300); w.on('moved', fit); screen.on('display-metrics-changed', later); screen.on('display-removed', later); screen.on('display-added', later);
+  w.on('closed', () => { for (const e of ['display-metrics-changed', 'display-removed', 'display-added']) screen.off(e, later); }); fit(); }
+
 function createMain() {
   dm.init();
   const mainWin = ctx.mainWin = new BrowserWindow({
-    width: 1500, height: 920, minWidth: 1100, minHeight: 650,
+    width: 1500, height: 920, ...minFor(null, ...MIN.main),
     backgroundColor: '#121417', title: 'SanctuaryCue', autoHideMenuBar: true,
     icon: ICON, webPreferences
   });
   ctx.registerWindow(mainWin, 'main');
+  keepMin(mainWin, MIN.main);
   mainWin.maximize();
   mainWin.loadFile(path.join(ROOT, 'app', 'index.html'));
   // If the console page crashes, close the screens and reload it: the page offers to go back to the slide it was on.
@@ -402,7 +414,7 @@ function createMain() {
         w.once('ready-to-show', ready); w.webContents.once('did-finish-load', () => setTimeout(ready, 100)); setTimeout(ready, 3000); } }
     hookScreen(w, name, false);
     const rec = () => require('./recording');
-    if (frame === 'sanctuary-stream' || frame === 'sanctuary-prod') { const k = frame === 'sanctuary-stream' ? 'stream' : 'prod'; otherWins.set(k, w); w.on('closed', () => { if (otherWins.get(k) === w) otherWins.delete(k); }); }
+    if (frame === 'sanctuary-stream' || frame === 'sanctuary-prod') { const k = frame === 'sanctuary-stream' ? 'stream' : 'prod'; otherWins.set(k, w); w.on('closed', () => { if (otherWins.get(k) === w) otherWins.delete(k); }); if (k === 'prod') keepMin(w, MIN.prod); }
     if (frame === 'sanctuary-stream') { ctx.streamWin = w; w.on('closed', () => { if (ctx.streamWin === w) ctx.streamWin = null; rec().recClose('the Stream window was closed', 'stream'); }); }
     if (frame === 'sanctuary-output') { ctx.outputWin = w; w.on('closed', () => { if (ctx.outputWin === w) ctx.outputWin = null; rec().recClose('the Output was closed', 'output'); }); }
   });
@@ -442,9 +454,9 @@ function openRehearsal(svcId, training) {
   if (alive(rehearsalWin)) { if (rehearsalWin.isMinimized()) rehearsalWin.restore(); rehearsalWin.show(); rehearsalWin.focus(); return { ok: true, again: true }; }
   if (!alive(ctx.mainWin) || !/^[\w-]{1,64}$/.test(svcId)) return { error: 'not allowed' };
   const a = screen.getDisplayMatching(ctx.mainWin.getBounds()).workArea, width = Math.min(1500, a.width - 40), height = Math.min(920, a.height - 40);
-  const w = rehearsalWin = new BrowserWindow({ x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height, minWidth: 1000, minHeight: 600, backgroundColor: '#1d1526', title: training ? 'SanctuaryCue — Practice' : 'SanctuaryCue — Rehearsal', autoHideMenuBar: true, icon: ICON,
+  const w = rehearsalWin = new BrowserWindow({ x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height, ...minFor(ctx.mainWin, ...MIN.rehearsal), backgroundColor: '#1d1526', title: training ? 'SanctuaryCue — Practice' : 'SanctuaryCue — Rehearsal', autoHideMenuBar: true, icon: ICON,
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(ROOT, 'preload-rehearsal.js'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
-  ctx.registerWindow(w, 'rehearsal'); hookScreen(w, 'Rehearsal', true);
+  ctx.registerWindow(w, 'rehearsal'); hookScreen(w, 'Rehearsal', true); keepMin(w, MIN.rehearsal);
   w.on('closed', () => { if (rehearsalWin === w) rehearsalWin = null; });
   w.loadFile(path.join(ROOT, 'app', 'index.html'), { query: { view: 'rehearse', ...(training ? { training: '1' } : {}), svc: svcId } });
   return { ok: true };
