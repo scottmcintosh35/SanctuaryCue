@@ -75,7 +75,7 @@ function streamHealth(){
   const pic = !open ? {lvl: 'off', t: 'Stream window closed'} : !pOk ? {lvl: 'warn', t: 'Stream window: not answering yet'} : p.hidden ? {lvl: 'warn', t: 'Stream window is minimised: it may stop drawing'} : p.fps < 20 ? {lvl: 'bad', t: `Picture: only ${p.fps} frames a second`} : {lvl: 'ok', t: `Picture: ${p.fps} frames a second`};
   const srcs = mix ? mix.sources : [], err = m ? Object.entries(m.st || {}).filter(([, s]) => s !== 'ok' && s !== 'opening') : [];
   const snd = !srcs.length ? {lvl: 'off', t: 'No sound sources in SanctuaryCue’s mixer'} : !m ? {lvl: 'warn', t: 'Sound: open the Stream window (the sound is mixed there)'} : mix.muted ? {lvl: 'warn', t: 'Sound: muted by privacy, black or a livestream screen'} : err.length ? {lvl: 'bad', t: `Sound: ${err.length} source${err.length === 1 ? ' is' : 's are'} not working (${err[0][1]})`} : m.lv.master <= -59 && Object.values(m.s || {}).every(x => x.sil >= 5) ? {lvl: 'warn', t: 'Sound: nothing is coming in'} : m.lv.master > -1 ? {lvl: 'warn', t: 'Sound: too loud, it is clipping'} : {lvl: 'ok', t: `Sound: ${Math.round(m.lv.master)} dB`};
-  const o = OBSC.stream, ob = !obsCfg().on ? {lvl: 'off', t: 'OBS: not used'} : !OBSC.ok ? {lvl: 'bad', t: 'OBS: ' + (OBSC.err || 'not connected')} : !o || !o.on ? {lvl: 'warn', t: 'OBS: connected, not streaming'}
+  const o = OBSC.stream, ob = !obsCfg().on ? {lvl: 'off', t: 'OBS: not used'} : !OBSC.ok ? {lvl: 'bad', t: 'OBS: ' + (OBSC.err || 'not connected')} : !o || !o.on ? OBSC.alarm && !OBSC.alarm.seen ? {lvl: 'bad', t: `OBS: stopped streaming at ${obsAlarmTime(OBSC.alarm)}`} : {lvl: 'warn', t: 'OBS: connected, not streaming'}
     : o.wait ? {lvl: 'bad', t: 'OBS: lost the streaming service, trying again'} : o.lost > .05 || o.busy > .8 ? {lvl: 'bad', t: `OBS: the internet can’t keep up (${Math.round(o.lost * 100)} % of frames lost)`} : {lvl: 'ok', t: `OBS: streaming${o.kbps ? ` at ${(o.kbps / 1000).toFixed(1)} Mbit/s` : ''}`};
   return {pic, snd, obs: ob};
 }
@@ -88,6 +88,7 @@ async function streamReady(){
   if (page && info.obsClients) add('ok', `OBS shows SanctuaryCue’s Browser Source (${info.obsClients} connected).`); else if (page && !winOpen) add('bad', 'The OBS Browser Source is switched on, but nothing has it open. Is OBS running with the source in a scene?', {label: 'OBS setup…', run: openObsWizard});
   else if (!page && !winOpen) add('bad', 'Nothing is sending SanctuaryCue’s picture to the livestream: open the Stream window, or set up the OBS Browser Source.', {label: 'OBS setup…', run: openObsWizard});
   if (winOpen) add(h.pic.lvl === 'off' ? 'info' : h.pic.lvl, h.pic.t + '.');
+  { const t = prodNoBackup(); if (t) add('warn', t, {label: 'Production…', run: openProduction}); }
   if (h.snd.lvl !== 'off') add(h.snd.lvl, h.snd.t + '.', {label: 'Mixer…', run: () => openMixer()}); else add('info', 'The livestream’s sound is not mixed in SanctuaryCue. Check it in OBS.');
   for (const a of await audioChecks()) if (a.lvl !== 'info') add(a.lvl, a.text, a.lvl === 'ok' ? null : {label: 'Mixer…', run: () => openMixer()});
   if (obsCfg().on) { add(OBSC.ok ? (h.obs.lvl === 'warn' ? 'info' : h.obs.lvl) : 'bad', h.obs.t + '.', OBSC.ok ? null : {label: 'OBS setup…', run: openObsWizard});

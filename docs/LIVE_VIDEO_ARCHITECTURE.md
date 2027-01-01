@@ -98,7 +98,7 @@ live.cams.stream = { camId, frame, tr: {mode: 'cut' | 'mix' | 'dip' | '', ms}, f
 
 ## Scenes
 
-A scene (`scenes.js`) is a source (camera with framing, layout or picture), a transition and a lower third. Taken to Program, it can also set the screens the Program goes to (`targets`), the brand (`live.bug`), the ticker and stream privacy. Each of these can be left as it is.
+A scene (`scenes.js`) is a source (camera with framing, layout or picture), a transition and a lower third. The lower third goes where the Program goes (1.46.3): the livestream's own (`sltShow`) when that is only the Stream window, otherwise `ltShow`. Taken to Program, it can also set the screens the Program goes to (`targets`), the brand (`live.bug`), the ticker and stream privacy. Each of these can be left as it is.
 
 ## Pictures from Media as sources
 
@@ -108,10 +108,22 @@ A picture or looping video from Media is a source of its own, `media:<id>` (`med
 
 While a production screen is set, the control window keeps a tiny hidden picture of the Program camera, and of one that stopped. Every second it checks the feed (`camHealth`): no live track, or a muted track (no frames) for 3 seconds, counts as stopped. It then does what the church chose:
 - switch to the backup camera (or, without one, the slides without a camera);
+- show the slides without a camera, or a standby picture;
 - hold the last picture;
 - fade to black.
 
+When nothing takes the camera's place, `live.prod.lost` is set and the Stream window gets `cams.stream = {plain}`: the words over the standby screen's background, never over the key colour (1.46.3). With the full service on, it shows the room's picture. `prodNoBackup()` says so in *Ready?* before the service.
+
 The event is written to the log. When the stopped camera works again, the operator is told. Switching back is left to them, so the screens never jump by themselves.
+
+## Cameras that start slowly (1.46.3)
+
+- `box.ready()` resolves with the camera's first frame, at once if it can't be opened, and after `CAM_START_MS` (4 s) at the latest. The picture before stays on until then. The words in the same change wait `CAM_WORDS_MS` (1.2 s) at most.
+- The live state has `warm`: for each screen the Program goes to, the cameras on Preview. The screen runs them in a tiny hidden picture (`camWarm()` in `sources.js`) and lets go of them 3 seconds after they are no longer wanted. So each Program screen has the Preview camera open as well: one more decode per screen, and none when Preview and Program are the same.
+
+## After a crash (1.46.3)
+
+`rememberLive()` also keeps `live.cams`, the Preview and Program state and whether the Stream and Production windows were open (`recoverVideoNow`). `recoverVideo()` puts them back with the slide; cameras deleted since are left out.
 
 ## Digital framing (pan, tilt, zoom)
 

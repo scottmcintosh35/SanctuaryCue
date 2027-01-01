@@ -20,7 +20,11 @@ function sceneRecall(x, go){
   if (!go) return broadcast();
   const mode = s.tr || cfg.tr.mode;
   prodTake(mode === 'cut' ? {mode: 'cut', ms: 0} : {mode, ms: cfg.tr.ms || 800});
-  if (s.lt === 'hide') ltHide(); else if (s.lt && (s.lt.l1 || s.lt.l2)) ltShow(s.lt.l1, s.lt.l2, +s.ltSecs || 0);
+  // Its lower third goes where its picture goes (1.46.3): to the livestream alone when the Program goes only there. Otherwise to
+  // every screen, and a name of the livestream's own steps aside, or the stream would still show that one.
+  const onlyStream = prodCfg().targets.join() === 'stream';
+  if (s.lt === 'hide') { ltHide(); sltHide(); }
+  else if (s.lt && (s.lt.l1 || s.lt.l2)) { if (onlyStream) sltShow(s.lt.l1, s.lt.l2, +s.ltSecs || 0); else { sltHide(); ltShow(s.lt.l1, s.lt.l2, +s.ltSecs || 0); } }
   // overlays: the corner logo, the ticker and stream privacy, when the scene says so
   if (s.bug && !!live.bug !== (s.bug === 'on')) { live.bug = s.bug === 'on'; broadcast(); }
   if (s.ticker === 'on' && !live.ticker) tickerShow(); else if (s.ticker === 'off' && live.ticker) tickerHide();
@@ -43,6 +47,7 @@ function openScene(id){
     <div class="side-h">When it is taken to Program</div>
     <div class="grid3"><div><label>The Program goes to</label><select id="scTg"><option value="">The screens chosen now</option>${[['stream'], ['main'], ['main', 'stream'], ['alt', 'stream'], ['main', 'alt', 'stream']].map(t => `<option value="${t.join()}" ${(s.targets || []).join() === t.join() ? 'selected' : ''}>${t.map(k => CAM_SCREENS.find(x => x[0] === k)[1]).join(' + ')}</option>`).join('')}</select></div>
       ${[['scBug', 'bug', 'Brand (corner logo)'], ['scTk', 'ticker', 'Ticker'], ['scPv', 'privacy', 'Stream privacy']].map(([i, k, n]) => `<div><label>${n}</label><select id="${i}">${[['', 'Leave it as it is'], ['on', 'On'], ['off', 'Off']].map(([v, t]) => `<option value="${v}" ${(s[k] || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div>
+    <p class="muted">The lower third shows where the Program goes: on the livestream only, when that is just the Stream window; otherwise on every screen.</p>
     <p class="muted">In the Production window, click the scene to put it on Preview; double-click it (or ▶) to take it straight to Program.${old ? '' : ' Stream Deck: <i>camScene?n=1</i> or <i>camScene?n=Sermon&amp;go=1</i>.'}</p>
     ${old ? '<button class="sm" id="scDel">Delete scene</button>' : ''}`, mm => {
       s.name = $('#scName', mm).value.trim() || 'Scene'; s.src = $('#scSrc', mm).value; s.tr = $('#scTr', mm).value; s.ltSecs = +$('#scSecs', mm).value;

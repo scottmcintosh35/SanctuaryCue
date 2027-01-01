@@ -172,8 +172,12 @@ function createStage(hostEl, mediaURL, opts = {}){
       const bdur = S.bgTr ? (S.bgTr.mode === 'cut' ? 0 : +S.bgTr.ms || 0) : dur, bmode = S.bgTr ? S.bgTr.mode : S.trMode;   // camera switches have their own transition
       camNow = cam ? S.bg : null;
       const camSet = c => { const b = camNow; if (b && c && c.apply) c.apply(b); };
-      if (keys.bg !== bgKey) { keys.bg = bgKey; const el = S.clearBg ? null : await bgEl(S.bg);
-        if (keys.bg === bgKey) { camSet(el); swap(L('bg'), el, bdur, bmode); }
+      if (keys.bg !== bgKey) { keys.bg = bgKey;
+        const put = el => { if (keys.bg === bgKey && !dead) { camSet(el); swap(L('bg'), el, bdur, bmode); } };
+        // 1.46.3: a camera may take seconds to start and the picture before stays until then; the words, lower thirds and black in
+        // the same change wait for it no longer than CAM_WORDS_MS
+        if (cam) await Promise.race([bgEl(S.bg).then(put), new Promise(r => setTimeout(r, CAM_WORDS_MS))]);
+        else put(S.clearBg ? null : await bgEl(S.bg));
         if (gen !== renderGen) return; }   // the latest framing, also if it changed while the camera started
       else if (cam) camSet(L('bg').lastElementChild);
       if (vis) {   // its elements, drawn over the background with the slide's transition

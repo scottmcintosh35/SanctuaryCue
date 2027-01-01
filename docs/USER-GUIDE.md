@@ -256,9 +256,9 @@ Show a camera live behind the words on the Output, the Alternate output or the S
   - **FTB**, **Freeze** and **↶ Previous**, framing presets under each monitor, and a health line on every camera;
   - keys: 1–9, Space, Enter, B, F, P;
   - the Program goes to the screens you choose, usually just the Stream window;
-  - if the Program camera stops, SanctuaryCue switches to a backup camera, shows the slides, holds the last picture or fades to black, whichever you chose.
+  - if the Program camera stops, SanctuaryCue switches to a backup camera, shows the slides, holds the last picture or fades to black, whichever you chose. **Choose a backup camera:** without one, the livestream shows only the words, over the background of your *Standby* screen.
 - **▦ Layouts:** picture in picture, side by side, camera over the slides (the slide's words drawn in it), the slide beside the camera, or one camera twice (wide and close-up). Drag and resize boxes; set corners, border, shadow, crop and framing. Layouts go on screens like cameras.
-- **Scenes** in the Production window: a camera (framed) or a layout, a transition and a lower third under one name such as *Welcome*, *Worship* or *Sermon*. Click for Preview, double-click to take; Alt+1–9.
+- **Scenes** in the Production window: a camera (framed) or a layout, a transition and a lower third under one name such as *Welcome*, *Worship* or *Sermon*. Click for Preview, double-click to take; Alt+1–9. The lower third shows where the Program goes: on the livestream only, when that is just the Stream window; otherwise on every screen.
 - **🔒 Privacy** shows a privacy screen on the livestream only (and mutes its sound if you like); the room's screens carry on. Right-click to set the text and background.
 - **🔐 Lock** (next to Privacy) keeps privacy on: phones, Stream Deck / Companion, scenes and the Production window can't turn it off, only the main window, and the stream's sound is always muted. After a restart within 6 hours privacy comes back locked. Recordings of the Stream window record the privacy screen; recordings of the Output (the room) carry on, and while one does, the Live cameras box shows **⚠ Room recording continues: privacy does not cover it**.
 - **🔊 Stream sound** (Production window): the soundboard and camera mics, with level, mute, lip-sync delay, *With [camera]*, and meters. It's mixed in the Stream window and can be sent to another program through an audio output.
@@ -299,7 +299,7 @@ Click **📋 Plan** above the schedule: set the start time and a planned length 
 ## Run sheet, undo and crash recovery
 - **🖨 Run sheet** prints the current schedule (or saves it as a PDF): every item with its song order, slide timers, stop times and notes, plus the sermon notes on their own page if you want them.
 - **↶ / ↷** (Ctrl+Z / Ctrl+Y) undo and redo the last 40 changes, such as a schedule item removed by accident. Undoing a restored backup brings back your designed presentations too (until you close SanctuaryCue). Publishing a designed presentation isn't undone here: use **⋯ → Earlier versions** in the designer.
-- If SanctuaryCue crashes or the computer restarts during a service, it reopens and goes back to the slide it was showing (with the screens open) after 15 seconds, unless you click **Start fresh**.
+- If SanctuaryCue crashes or the computer restarts during a service, it reopens and goes back to the slide it was showing (with the screens, the Stream window and the cameras as they were) after 15 seconds, unless you click **Start fresh**.
 
 ## Closing the screens
 **▶ Screens** opens the Output (plus Alternate output and Foldback if switched on). While any of them is open the button reads **■ Close screens** and closes them all in one click.

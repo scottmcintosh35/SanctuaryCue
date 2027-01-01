@@ -221,8 +221,29 @@ function rememberLive(){
   clearTimeout(rememberLive._t); rememberLive._t = setTimeout(() => { try {
     localStorage.setItem(RECOVER_KEY, JSON.stringify({clean: false, t: Date.now(), svcId: svc().id, itemId: live.itemId, index: live.index, slideId: (live.slides[live.index] || {}).id || '',
       bg: live.bg, deckPrev: live.deckPrev, clearText: live.clearText, clearBg: live.clearBg, black: live.black, logo: live.logo, outputOff: live.outputOff,
-      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), privacy: !!live.privacy, privacyLock: !!live.privacyLock, sg: live.sg ? {black: live.sg.black, screen: live.sg.screen, screenAt: live.sg.screenAt} : null}));
+      notesOn: live.notesOn, notesPage: live.notesPage, stageMsg: live.stageMsg, ticker: live.ticker, screens: anyScreenOpen(), ...recoverVideoNow(), privacy: !!live.privacy, privacyLock: !!live.privacyLock, sg: live.sg ? {black: live.sg.black, screen: live.sg.screen, screenAt: live.sg.screenAt} : null}));
     if (host && host.flushStorage) host.flushStorage(); } catch {} }, 300);
+}
+/* 1.46.3: the cameras too, and whether the Stream and Production windows were open. Before, the words came back after a
+   crash but the livestream didn't: its window stayed closed and its camera was gone. */
+const winOpen = name => { const w = winByName[name]; return !!(w && !w.closed); };
+function recoverVideoNow(){ const P = live.prod;
+  return {cams: live.cams || null, prod: P ? {preview: P.preview, program: P.program, prev: P.prev, frames: P.frames, pvFrames: P.pvFrames, black: P.black, failed: P.failed, lost: !!P.lost} : null,
+    streamWin: winOpen('sanctuary-stream'), prodWin: winOpen('sanctuary-prod')}; }
+// what was on the cameras, in words: '' when there was nothing
+function recoverVideoText(r){
+  const c = r.cams || {}, on = CAM_SCREENS.filter(([k]) => c[k] && c[k].camId && srcById(c[k].camId)).map(([k, n]) => `${srcById(c[k].camId).name} on ${n}`);
+  return [...on, ...(r.streamWin ? ['the Stream window open'] : [])].join(', ');
+}
+// Cameras deleted since are left out; a picture held still or halfway through a mix starts as the live camera.
+function recoverVideo(r){
+  const ok = id => id && srcById(id) ? id : null, c = r.cams || {}; live.cams ||= {};
+  for (const [k] of CAM_SCREENS) { const x = c[k]; if (x && (x.black || x.lost || ok(x.camId))) live.cams[k] = {...x, tr: null, freeze: false, mix: null}; }
+  if (r.prod) { live.prod = null; const P = prodState(), q = r.prod;
+    Object.assign(P, {preview: ok(q.preview), program: ok(q.program), prev: ok(q.prev), failed: ok(q.failed), frames: q.frames || {}, pvFrames: q.pvFrames || {}, black: !!q.black, lost: !!q.lost}); }
+  if (r.streamWin && !winOpen('sanctuary-stream')) openWin('stream', 'sanctuary-stream', 'width=1280,height=720');
+  if (r.prodWin) openProduction();
+  broadcast(); renderCamBox(); renderStreamBox();
 }
 // only the console's own close is a clean close: a screen or the Stream window closing must not mark it so (1.35.2)
 if (VIEW === 'control') window.addEventListener('beforeunload', () => { try { const r = JSON.parse(localStorage.getItem(RECOVER_KEY) || 'null'); if (r) { r.clean = true; localStorage.setItem(RECOVER_KEY, JSON.stringify(r)); if (host && host.flushStorage) host.flushStorage(); } } catch {} });
@@ -242,21 +263,22 @@ function restorePrivacy(){
 }
 function offerRecovery(){
   const r = RECOVER_PREV, release = () => { window.recoverHeld = false; rememberLive(); };
-  if (!r || r.clean || Date.now() - r.t > 6 * 3600e3 || !r.itemId) return release();
-  const sv = db.services.find(x => x.id === r.svcId), it = sv && sv.items.find(i => i.id === r.itemId); if (!it) return release();
+  if (!r || r.clean || Date.now() - r.t > 6 * 3600e3) return release();
+  const sv = db.services.find(x => x.id === r.svcId), it = r.itemId && sv && sv.items.find(i => i.id === r.itemId), vid = recoverVideoText(r); if (!it && !vid) return release();
   let left = 15, tm = null;
-  const m = modal('SanctuaryCue closed unexpectedly', `<p>It was showing <b>${esc(itemTitle(it))}</b>, slide ${r.index + 1}, from “${esc(sv.name)}”${r.screens ? ', with the screens open' : ''}.</p>
+  const m = modal('SanctuaryCue closed unexpectedly', `<p>${it ? `It was showing <b>${esc(itemTitle(it))}</b>, slide ${r.index + 1}, from “${esc(sv.name)}”${r.screens ? ', with the screens open' : ''}.` : ''}${vid ? ` ${it ? 'Cameras and livestream' : 'It had'}: <b>${esc(vid)}</b>.` : ''}</p>
     <p>Going back to it in <b id="rcLeft">${left}</b> seconds…</p>`, () => { clearInterval(tm); resume(); }, 'Go back now');
   $('[data-x]', m).textContent = 'Start fresh';
   $('[data-x]', m).addEventListener('click', () => { clearInterval(tm); release(); });
   const resume = () => { release();
-    db.currentServiceId = sv.id; ui.selItemId = it.id; save(); renderAll();
+    if (it) { db.currentServiceId = sv.id; ui.selItemId = it.id; save(); renderAll(); }
     if (r.screens) openScreens();
+    recoverVideo(r);
     setTimeout(async () => {
       await (PD_READY || pdLoadAll()).catch(() => {});   // 1.39: visual presentations are loaded first
-      goLive(it.id, pdRecoverIndex(it, r));
+      if (it) goLive(it.id, pdRecoverIndex(it, r));
       Object.assign(live, {clearText: !!r.clearText, clearBg: !!r.clearBg, black: !!r.black, logo: !!r.logo, outputOff: !!r.outputOff, notesOn: !!r.notesOn, notesPage: r.notesPage || 0, stageMsg: r.stageMsg || '', ticker: r.ticker || null});
-      if (r.bg && r.bg.kind !== 'youtube') { live.bg = r.bg; live.deckPrev = r.deckPrev; }
+      if (it && r.bg && r.bg.kind !== 'youtube') { live.bg = r.bg; live.deckPrev = r.deckPrev; }
       broadcast(); renderService(); renderSlides(); toast('Back where you were'); }, r.screens ? 1500 : 100);
   };
   tm = setInterval(() => { left--; const e = $('#rcLeft'); if (e) e.textContent = left; if (left <= 0) { clearInterval(tm); $('#modal').classList.remove('open'); resume(); } }, 1000);

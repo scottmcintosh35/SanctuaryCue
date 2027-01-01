@@ -49,7 +49,7 @@ function livePayload(){
     aspect: docOf(it)?.aspect || sc.output.aspect, screens: sc, altTheme: sc.alt.themeId ? theme(sc.alt.themeId) : null, outs: outsPayload(),
     itemTitle: it ? itemTitle(it) : '', nextTitle: np ? itemTitle(findItem(np.itemId)) : '', songInfo: it && it.type === 'song' ? songInfoText(it) : '',
     logo: {show: live.logo, ...brand}, bug: {show: live.bug, ...brand},
-    stream: {full: db.settings.streamFull === true, key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), prod: prodPayload(), privacy: privacyPayload(), recSize: recSizeCfg(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null,
+    stream: {full: db.settings.streamFull === true, key: db.settings.streamKey || '#00b140', theme: theme(db.settings.streamThemeId || 'lower')}, altOwn: altPayload(), cams: camPayload(), warm: prodWarm(), prod: prodPayload(), privacy: privacyPayload(), recSize: recSizeCfg(), mix: mixPayload(), plan: planNow(), lt: live.lt ? {...live.lt, style: db.settings.ltStyle || {}} : null,
     sg: sgPayload(), pk: (live.itemId || '') + ':' + live.index, lays: slLivePayload()};   // 1.38: the published screen layouts the outputs use
 }
 /* --- 1.37.1: what every screen is sent, and what only the confidence monitors are sent ---
@@ -117,7 +117,7 @@ async function opMediaURL(id){ if (!id) return null; if (opMediaCache[id]) retur
 function onReceiverMsg(d){
   if (d.type === 'perf' || d.type === 'meters') return diagMsg(d);
   if (d.type === 'mixTest') return void (mxTestMix.done && d.blob && mxTestMix.done(d.blob));
-  if (d.type === 'hello') sendLive(livePayload(), true);
+  if (d.type === 'hello') { sendLive(livePayload(), true); rememberLive(); }   // (a screen opened: a crash brings it back)
   else if (d.type === 'need') idb.get(d.id).then(blob => send({type:'media', id:d.id, blob}));
   else if (d.type === 'ytInfo') onYtInfo(d.info || {});
   else if (d.type === 'notesPages') { live.notesPages = Math.max(1, +d.n || 1); if (live.notesPage > live.notesPages - 1) { live.notesPage = live.notesPages - 1; broadcast(); } else { renderNotesBox(); pushRemote(); } }

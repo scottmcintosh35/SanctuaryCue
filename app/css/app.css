@@ -171,6 +171,7 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .tagchip{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);font-size:12px;padding:2px 8px;margin:0 4px 4px 0}.tagchip button{padding:0 3px;border:0;background:none;color:var(--mut)}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
 #toast.show{opacity:1}
+#obsAlarm{position:fixed;top:52px;left:50%;transform:translateX(-50%);max-width:min(900px,94vw);display:flex;align-items:center;gap:12px;background:#7a1620;border:1px solid #ff7b7b;color:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 6px 24px #000a;z-index:59}#obsAlarm button{flex:none}
 .pin{font:700 44px ui-monospace,Consolas,monospace;letter-spacing:8px;color:var(--acc)}
 
 /* shared stage (output + previews) */
