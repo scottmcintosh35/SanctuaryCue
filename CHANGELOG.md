@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.47.0: Tabs at the top (not released yet)
+## 1.47.0: Tabs at the top (1 January 2027)
 
 **Changed**
 - **The buttons at the top are in four tabs:** **Schedule**, **Checks**, **Screens & Livestream** and **Tools**. Click one and a list
