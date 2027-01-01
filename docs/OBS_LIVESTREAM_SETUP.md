@@ -6,7 +6,7 @@ Everything here works without a subscription and without an account.
 ## 1. Connect OBS, step by step
 
 1. Open OBS. Choose **Tools → WebSocket Server Settings**, tick **Enable WebSocket server**, then **OK**.
-2. In SanctuaryCue click **Stream Overlay → 🧭 Connect OBS step by step…**
+2. In SanctuaryCue click **Screens & Livestream → 📡 Stream Overlay → 🧭 Connect OBS step by step…**
 
 ![The guide, choosing what OBS gets](screenshots/obs-guide.png)
 

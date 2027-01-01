@@ -7,18 +7,24 @@ const HELP = [
   <p>SanctuaryCue shows song lyrics, Bible verses, pictures, videos and announcements on the screens in your church while you control everything from this window.</p>
   <div class="tip">Setting up for the first time? <b>⚙ Settings → 🧭 Set up step by step…</b> looks at what is there and leads you through the rest. See <a href="#" data-help="guides">Set up step by step</a>.</div>
   <h4>Your first Sunday in five steps</h4><ol>
-   <li><b>Connect the projector or TV</b> as a second display, then click <b>🖥 Displays</b> to choose which screen shows the Output (Auto picks the next free display).</li>
+   <li><b>Connect the projector or TV</b> as a second display, then click <b>Screens &amp; Livestream → 🖥 Displays</b> at the top to choose which screen shows the Output (Auto picks the next free display).</li>
    <li><b>Build the schedule</b> (the order of service, top-left): drag songs, scriptures, media and presentations from the library at the bottom into it, or select one and click <b>＋</b>.</li>
    <li>Click <b>▶ Screens</b> to open the Output on the projector. Click it again (it then says <b>■ Close screens</b>) to close them.</li>
    <li><b>Double-click</b> a schedule item to put its first slide on the screens, then press ${K('→')} or ${K('Space')} to go to the next slide.</li>
    <li>Press ${K('Esc')} to clear everything, or ${K('B')} for a black screen.</li></ol>
-  <div class="tip">Before each service, click <b>✓ Check</b>: it lists anything missing (songs, pictures, videos, the projector) while there is still time to fix it. See <i>Before the service</i>.</div>
+  <div class="tip">Before each service, click <b>Checks → ✓ Check this schedule</b>: it lists anything missing (songs, pictures, videos, the projector) while there is still time to fix it. See <i>Before the service</i>.</div>
   <div class="tip">Tip: the big preview at the top right always shows exactly what the audience sees. <b>Output: ON/OFF</b> blanks every audience screen while you keep working.</div>
-  <div class="tip">Planning at home? Build the schedule on your own computer, click <b>💾 Save</b>, and open that file on the church computer. See <i>Planning at home, presenting at church</i>.</div>
-  <div class="tip">Coming from EasyWorship? <b>⇪ Import from EasyWorship…</b> (Songs or Presentations tab) copies your song library, and <b>📂 Open</b> opens EasyWorship schedules (.ewsx).</div>`],
- ['layout', 'The main window', `<h3>The main window</h3><ul>
-   <li><b>Schedule</b> (left): the items for this service in order. Switch schedules with the list at the top; <b>📅</b> shows them all by date, <b>＋ Schedule</b> starts a new one, <b>✎</b> renames it or changes its date and <b>🗑</b> deletes it. <b>💾 Save</b> and <b>📂 Open</b> move a schedule between computers.</li>
-   <li><b>🔍</b> (or ${K('Ctrl+K')}) finds anything: see <a href="#" data-help="find">Finding anything</a>.</li>
+  <div class="tip">Planning at home? Build the schedule on your own computer, click <b>Schedule → 💾 Save to a file</b>, and open that file on the church computer. See <i>Planning at home, presenting at church</i>.</div>
+  <div class="tip">Coming from EasyWorship? <b>⇪ Import from EasyWorship…</b> (Songs or Presentations tab) copies your song library, and <b>Schedule → 📂 Open a file</b> opens EasyWorship schedules (.ewsx).</div>`],
+ ['layout', 'The main window', `<h3>The main window</h3>
+  <h4>The tabs at the top</h4><p>Click a tab to open its list, then click what you need. ${K('Esc')}, or a click anywhere else, closes the list; the screens are not touched.</p><ul>
+   <li><b>Schedule</b>: ＋ New schedule, 📅 Calendar, ✎ Rename or change date, 💾 Save to a file, 📂 Open a file, 🖨 Run sheet, 🗑 Delete this schedule.</li>
+   <li><b>Checks</b>: ☀ Sunday check, ✓ Check this schedule. A red number on the tab is how many problems the check found.</li>
+   <li><b>Screens &amp; Livestream</b>: 🖥 Displays, ▦ Layouts, 📡 Stream Overlay (for OBS).</li>
+   <li><b>Tools</b>: 📱 Phone Remote, 📥 Import, 📤 Export, ⚙ Settings.</li>
+   <li>Always in view: the list of schedules, <b>🔍</b> (or ${K('Ctrl+K')}) to <a href="#" data-help="find">find anything</a>, <b>↶ ↷</b>, <b>▶ Screens</b> and <b>❓ Help</b>.</li></ul>
+  <h4>The parts of the window</h4><ul>
+   <li><b>Schedule</b> (left): the items for this service in order. Switch schedules with the list at the top.</li>
    <li><b>Slides</b> (middle): every slide of the selected item. Click a slide to put it live; the live slide is outlined in red.</li>
    <li><b>Live</b> (right): the preview of the screens, the clear buttons, Prev/Next, the audio player, <i>Next up</i>, alerts, the ticker, the stage message, sermon notes and the timer. You can move and hide these boxes.</li>
    <li><b>Library</b> (bottom): tabs for Songs, Scriptures, Media, Presentations and Themes. Drag the divider to make it taller or shorter.</li>
@@ -42,14 +48,14 @@ const HELP = [
    <li>Keep several schedules (Sunday morning, evening, youth…) and pick one from the list at the top. Give each a date and they sort into Upcoming and Past; see <a href="#" data-help="calendar">Schedules by date, templates and last week</a>.</li>
    <li><b>🖨 Run sheet</b> prints the schedule for the pastor, band and sound desk: every item with its song order (Verse 1 → Chorus…), slide timers, stop times and your notes. Tick <i>include the sermon notes</i> to add them on their own page. <b>Save as PDF…</b> makes a file you can email or text.</li>
    <li><b>↶ / ↷</b> at the top (or ${K('Ctrl+Z')} / ${K('Ctrl+Y')}) undo and redo changes: a removed schedule item, a deleted song, an edit. The last 40 changes can be undone. Publishing a designed presentation isn't one of them: use <i>⋯ → Earlier versions</i> in the designer.</li>
-   <li><b>💾 Save</b> saves the current schedule, with everything it uses, to a <i>.sancue</i> file; <b>📂 Open</b> opens one (or an EasyWorship <i>.ewsx</i> schedule).</li></ul>`],
+   <li><b>Schedule → 💾 Save to a file</b> saves the current schedule, with everything it uses, to a <i>.sancue</i> file; <b>📂 Open a file</b> opens one (or an EasyWorship <i>.ewsx</i> schedule).</li></ul>`],
  ['calendar', 'Schedules by date, templates and last week', `<h3>Schedules by date, templates and last week</h3><ul>
    <li><b>＋ Schedule</b> asks for a name and the <b>date of the service</b> (it suggests the next free Sunday), and what to <b>start with</b>: an empty schedule, a copy of the one that's open, a copy of <b>last week's service</b>, one of your <b>templates</b>, or a copy of any other schedule.</li>
    <li>A copy keeps the headers, songs (with their arrangements and keys), Scripture, media, notes and timings, so you only change what's different this week.</li>
-   <li>The list at the top groups schedules into <b>Upcoming</b>, <b>No date</b> and <b>Past</b>. <b>✎</b> renames a schedule or changes its date.</li>
+   <li>The list at the top groups schedules into <b>Upcoming</b>, <b>No date</b> and <b>Past</b>. <b>Schedule → ✎ Rename or change date</b> renames a schedule or changes its date.</li>
    <li><b>📅</b> opens the calendar: every service on its day. Click a day to open its schedule, or to plan a new one on that day. Below it are all upcoming and past services (the archive), each with <b>Open</b> and <b>Copy…</b>.</li>
    <li><b>Templates:</b> in 📅, <b>⭐ Save “…” as a template</b> keeps the schedule that's open, for example your usual order of service with its headers, countdown and welcome slide. New schedules then start from it. Rename or delete templates in 📅 too.</li></ul>
-  <div class="tip">Most churches save their usual Sunday once as a template, then each week click <b>＋ Schedule</b> → <b>Create</b> and swap in that week's songs and readings.</div>`],
+  <div class="tip">Most churches save their usual Sunday once as a template, then each week click <b>Schedule → ＋ New schedule</b> → <b>Create</b> and swap in that week's songs and readings.</div>`],
  ['find', 'Finding anything (Ctrl+K)', `<h3>Finding anything (${K('Ctrl+K')})</h3><ul>
    <li>Press ${K('Ctrl+K')}, or click <b>🔍</b> at the top, and type. One box searches song titles, hymn numbers, authors and <b>lyrics</b>, Bible references (<i>jn 3:16</i>), pictures and videos (and their tags), audio, YouTube videos, presentations, schedules and these help pages.</li>
    <li>${K('↑')} ${K('↓')} choose, ${K('Enter')} opens the result (a song or verse appears in the middle, ready to go live), and ${K('Ctrl+Enter')} or <b>＋</b> adds it to the end of the schedule. ${K('Esc')} closes the box.</li>
@@ -58,9 +64,9 @@ const HELP = [
   <p>You can build the service on your own computer and run it on the church computer. Install SanctuaryCue on both.</p>
   <h4>At home</h4><ol>
    <li>Build the schedule as usual: songs, scriptures, presentations, PowerPoints, pictures, videos, audio, countdowns, YouTube links.</li>
-   <li>Click <b>💾 Save</b> (next to the schedule list at the top) and save the <i>.sancue</i> file to a USB stick, OneDrive, Google Drive or Dropbox, or email it to yourself.</li></ol>
+   <li>Click <b>Schedule → 💾 Save to a file</b> at the top and save the <i>.sancue</i> file to a USB stick, OneDrive, Google Drive or Dropbox, or email it to yourself.</li></ol>
   <h4>At church</h4><ol>
-   <li>Click <b>📂 Open</b> and choose the file, drag the file onto the SanctuaryCue window, or just double-click it.</li>
+   <li>Click <b>Schedule → 📂 Open a file</b> and choose the file, drag the file onto the SanctuaryCue window, or just double-click it.</li>
    <li>The schedule appears and becomes the current one. Songs, presentations, themes, pictures, videos and audio it needs are added to the church computer's library.</li></ol>
   <ul><li>Songs and presentations already on the church computer are matched, so you don't get doubles. If you edited a song at home that came from the church computer, the church copy is updated to your version.</li>
    <li>If a schedule with the same name already exists, you are asked whether to replace it or keep both.</li>
@@ -74,11 +80,11 @@ const HELP = [
    <li><b>Cut / Fade</b> sets how slides change; songs can have their own transition in the editor.</li>
    <li><b>Output: ON/OFF</b> sends black to every audience screen; the foldback keeps working.</li></ul>`],
  ['check', 'Before the service: ✓ Check', `<h3>Before the service: ✓ Check</h3>
-  <p>Click <b>✓ Check</b> (top left, next to Run sheet) before people arrive. It looks over the whole schedule and the computer and lists anything to fix, so nothing goes wrong in front of the congregation.</p><ul>
+  <p>Click <b>Checks → ✓ Check this schedule</b> at the top before people arrive. It looks over the whole schedule and the computer and lists anything to fix, so nothing goes wrong in front of the congregation.</p><ul>
    <li><b style="color:#ff6b6b">✕ Problems to fix:</b> a song, picture, video, audio file or PowerPoint slide that is missing; a background that is missing; a display chosen in 🖥 Displays that isn't connected; no internet for a YouTube video, or a YouTube video that can't be played any more.</li>
    <li><b style="color:#e8a33d">! Things to look at:</b> a song with no words, a countdown to a time that has already passed, a font that isn't installed on this computer, more screens switched on than displays connected, a sound output that isn't plugged in, or a backup that failed or is over a week old.</li>
    <li>Click a line about a schedule item to jump to that item.</li>
-   <li>The check also runs by itself when SanctuaryCue starts, when you switch schedules and when you open the screens. If it finds a problem, <b>✓ Check</b> shows a red number.</li></ul>
+   <li>The check also runs by itself when SanctuaryCue starts, when you switch schedules and when you open the screens. If it finds a problem, the <b>Checks</b> tab shows a red number.</li></ul>
   <div class="tip">Scripture text is saved inside the schedule, so Bible verses always show, even on a computer without that Bible.</div>`],
  ['songs', 'Songs', `<h3>Songs</h3><ul>
    <li><b>＋ New song</b> opens the editor. Type or paste the lyrics; put a label such as <i>[Verse 1]</i>, <i>[Chorus]</i> or <i>Bridge</i> on its own line above each section, and leave a blank line between slides.</li>
@@ -149,7 +155,7 @@ const HELP = [
    <li>Songs you already have (same title and author, or same CCLI number) are left alone.</li></ol>
   <p>On a computer without EasyWorship, copy EasyWorship's <i>Databases\\Data</i> folder (in <i>C:\\Users\\Public\\Documents\\Softouch\\Easyworship\\Default\\v6.1</i>) from the old computer, then choose <b>Use a different folder…</b> and pick <i>Songs.db</i> in the copy.</p>
   <h4>Schedules</h4><ul>
-   <li>In EasyWorship, save the schedule (File → Save, an <i>.ewsx</i> file). In SanctuaryCue, click <b>📂 Open</b> or drag the file onto the window.</li>
+   <li>In EasyWorship, save the schedule (File → Save, an <i>.ewsx</i> file). In SanctuaryCue, click <b>Schedule → 📂 Open a file</b> or drag the file onto the window.</li>
    <li>Songs (in EasyWorship's order of verses and choruses), scriptures, presentations (with slide timers and looping), pictures, videos and audio come across.</li>
    <li>EasyWorship schedules don't contain the picture and video files themselves, only their names. SanctuaryCue finds them in EasyWorship's media folder, so open the schedule on a computer where EasyWorship has those files. Anything it can't find shows as a ⚠ line in the schedule.</li>
    <li>Themes, fonts and slide layouts don't come across; your SanctuaryCue themes are used. PowerPoint files inside EasyWorship schedules need importing as PowerPoint files.</li></ul>`],
@@ -174,7 +180,7 @@ const HELP = [
    <li><b>⇩ Export picture…</b> saves a PNG for the website, social media or the bulletin. The sizes include square posts and phone stories.</li></ul>
   <p>Check a QR code with your phone camera before Sunday.</p>`],
  ['sunday', 'Sunday check', `<h3>☀ Sunday check</h3>
-  <p>Click <b>☀ Sunday check</b> at the top when you arrive. It works through the setup step by step:</p><ul>
+  <p>Click <b>Checks → ☀ Sunday check</b> at the top when you arrive (in volunteer mode: <b>☀ Sunday check</b>). It works through the setup step by step:</p><ul>
    <li><b>Displays:</b> how many are connected. <b>Show numbers</b> puts a big number on each one.</li>
    <li><b>Open the screens:</b> opens the Output, and the Alternate output and foldbacks if they're switched on.</li>
    <li><b>Test slide:</b> shows a test slide on the screens. Walk to the back and check you can read it, then click <b>Yes</b> or <b>No</b>. Afterwards the screens go back to exactly what was showing.</li>
@@ -311,7 +317,7 @@ const HELP = [
    <li><b>The operator's monitor</b> (1.37.3). A private output with no display of its own opens as a window only on a display set for <i>The operator</i> (your own monitor is set for you the first time, if SanctuaryCue can be sure which it is). If that monitor is unplugged, Windows may make the projector the main display: private outputs are then <b>hidden</b>, never moved onto it, until your monitor is back. Without any display set for the operator they stay hidden; set your monitor's <b>May show</b> to <i>The operator</i>.</li>
    <li>Each output runs on its own: if one gets stuck it restarts by itself, and the main window keeps working.</li></ul>`],
  ['layouts', '▦ Screen layouts', `<h3>▦ Screen layouts (Layout Designer)</h3>
-  <p>Place the words, Scripture, pictures, videos, cameras, the clock, a countdown, a lower third, sermon notes and more anywhere on a screen, for each output. Open it with <b>▦ Layouts</b> in the header, <b>Themes → ▦ Screen layouts…</b>, or an output's <b>Layout</b> in the Display Manager.</p><ul>
+  <p>Place the words, Scripture, pictures, videos, cameras, the clock, a countdown, a lower third, sermon notes and more anywhere on a screen, for each output. Open it with <b>Screens &amp; Livestream → ▦ Layouts</b> at the top, <b>Themes → ▦ Screen layouts…</b>, or an output's <b>Layout</b> in the Display Manager.</p><ul>
    <li>Start from one of the 16 <b>Templates</b> or a blank layout. Add elements from the left, drag them on the canvas, set them exactly on the right; <b>Layers</b> orders, hides, locks and groups them.</li>
    <li>Your changes are a <b>draft</b>: the screens keep the last applied version until you click <b>✓ Apply to Live</b>, so you can edit during the service. <b>Versions</b> keeps the last five.</li>
    <li>Choose which output shows it in the Display Manager (<b>Layout</b>), or with <b>Used on</b> in the layout's properties. <b>Revert to standard</b> puts an output back to drawing itself.</li>
@@ -403,7 +409,7 @@ const HELP = [
   <p>Playing music files is under <a href="#" data-help="audio">Audio</a>; cameras and recording under <a href="#" data-help="cameras">Live cameras</a>.</p>`],
  ['obs', 'Livestream: OBS and the stream overlay', `<h3>Livestream: OBS and the stream overlay</h3>
   <h4>Lyrics in OBS, see-through (recommended)</h4><ol>
-   <li>Click <b>Stream Overlay</b> and tick <b>Give OBS a Browser Source</b>. Or let SanctuaryCue do all of this: <b>Stream Overlay → Connect OBS step by step…</b> finds OBS, connects, adds the source to a scene for you, and checks it.</li>
+   <li>Click <b>Screens &amp; Livestream → 📡 Stream Overlay</b> at the top and tick <b>Give OBS a Browser Source</b>. Or let SanctuaryCue do all of this: <b>Stream Overlay → Connect OBS step by step…</b> finds OBS, connects, adds the source to a scene for you, and checks it.</li>
    <li>In OBS: <b>Sources → ＋ → Browser</b>. Paste the address SanctuaryCue shows as the <b>URL</b> (<b>Copy</b> copies it), and set <b>Width 1920</b> and <b>Height 1080</b>.</li>
    <li>Put the browser source above your camera. The words appear over the picture with nothing to key out.</li></ol>
   <ul><li>The words use the <b>Stream overlay theme</b> in ⚙ Settings (the free <i>Lower Third</i> theme by default). Clear, black and Output OFF clear the overlay too.</li>
@@ -412,7 +418,7 @@ const HELP = [
    <li>With <b>Words and graphics</b> only those travel to OBS. With <b>Full service</b> the page shows everything the room sees, with pictures and videos (silent). Speaker and sermon notes never go to OBS. While <b>Privacy</b> is on, the full page shows the privacy screen, and no picture or video can be fetched.</li>
    <li>A camera SanctuaryCue puts on the livestream can't be opened inside OBS: the full page is then see-through over OBS's own camera.</li></ul>
   <h4>The whole service on the stream</h4><ol>
-   <li>Click <b>Stream Overlay</b> and choose <b>Full service</b>. SanctuaryCue remembers it.</li>
+   <li>Click <b>Screens &amp; Livestream → 📡 Stream Overlay</b> and choose <b>Full service</b>. SanctuaryCue remembers it.</li>
    <li>Click <b>Open the Stream window</b>, and capture that window in OBS (<b>Sources → ＋ → Window Capture</b>). There is no green to key out.</li></ol>
   <ul><li>It shows what the room sees: backgrounds, pictures, videos, designed slides, the logo, alerts and lower thirds. <b>Privacy</b> covers it, and Output OFF makes it black.</li>
    <li>Videos are silent in this window: take their sound from the computer or the soundboard.</li>
@@ -441,7 +447,7 @@ const HELP = [
    <li><b>Switch the OBS scene</b> (see <a href="#" data-help="obs">Livestream</a>).</li></ul>
   <p>Actions belong to the slide in <i>this schedule</i>, so the same song can behave differently next week. They come along when you copy the schedule or save it to a file. ✓ Check warns if an action's audio is missing.</p>`],
  ['remote', 'Phone remote', `<h3>Phone remote</h3><ul>
-   <li>Click <b>📱 Phone Remote</b> and turn it on. On a phone or tablet on the same Wi-Fi, open the address shown and enter the PIN.</li>
+   <li>Click <b>Tools → 📱 Phone Remote</b> at the top and turn it on. On a phone or tablet on the same Wi-Fi, open the address shown and enter the PIN.</li>
    <li>The remote shows the live and next slide and has Prev/Next, the clear buttons, alerts, the timer and every schedule item.</li>
    <li>The first time, Windows may ask about the firewall: allow <b>Private networks</b>.</li>
    <li>The PIN only opens the phone remote, and the phone remote can only do what its buttons do (it can't change cameras, privacy or recording). After 8 wrong PINs, that phone waits a minute.</li>
@@ -463,7 +469,7 @@ const HELP = [
    <li>A library that suddenly has far fewer songs and schedules (deleted by mistake, or one that couldn't be read when SanctuaryCue started) doesn't replace the day's good backup: that one is kept beside it, as <i>kept</i> in the list. While the library couldn't be read, automatic backups wait until you restore.</li>
    <li><b>Diagnostics</b> has a <i>Library</i> line: it says if anything in the library points at a song, picture, theme or camera that isn't there, how big the library is, and when the last backup was.</li>
    <li>If the library ever can't be saved (it has grown too big for SanctuaryCue's storage), a message says so straight away and the Sunday check shows it: make a backup, then remove old schedules or songs you don't need, and it saves again by itself.</li>
-   <li><b>Export</b> saves your songs, schedules, presentations, themes and settings to one file. <b>Import</b> that file on another computer to bring them back.</li>
+   <li><b>Tools → 📤 Export</b> saves your songs, schedules, presentations, themes and settings to one file. <b>Import</b> that file on another computer to bring them back.</li>
    <li>Pictures, videos, audio and Bibles aren't inside the export file; add them again on the new computer.</li>
    <li>To take <i>one schedule</i> to another computer, use <b>💾 Save</b> instead: that file does include the pictures, videos and audio the schedule uses.</li></ul>`],
  ['updates', 'Updates and the diagnostic log', `<h3>Updates and the diagnostic log</h3>

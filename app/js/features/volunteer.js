@@ -12,7 +12,7 @@ function volNo(k){ if (volMay(k)) return false; toast('Not available in voluntee
 // what is hidden without each permission. Functions and keys check volMay themselves: hiding is for the eyes.
 const VOL_ZONES = {screens: '#openOut,#outToggle', schedule: '#svcSel', check: '#sunBtn', setup: '#svcCal,#stMix,#stReady,#stSet,#camLay,#camProd,#camSetup,#snEdit,#stObs button', ...Object.fromEntries(['audio', 'alert', 'lt', 'ticker', 'stage', 'notes', 'timer', 'strm', 'cam'].map(k => [k, `#right [data-panel=${k}]`]))};
 function volZones(){ for (const [k, sel] of Object.entries(VOL_ZONES)) { const no = volOn() && !volMay(k); document.querySelectorAll(sel).forEach(e => e.classList.toggle('volno', no)); } }
-function volApply(){ const b = document.body.classList; b.toggle('vol', volOn()); volZones(); volLayout(volSimple()); renderService(); renderSlides(); }
+function volApply(){ const b = document.body.classList; b.toggle('vol', volOn()); hmPlace(volOn()); volZones(); volLayout(volSimple()); renderService(); renderSlides(); }
 function volEnter(quiet){ db.settings.volOn = true; save(); volApply(); if (!quiet) toast('Volunteer mode: only the controls for running the service. 🔒 at the top goes back to the full app.'); }
 async function volLeave(){
   const st = db.settings;

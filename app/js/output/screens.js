@@ -93,16 +93,10 @@ function buildControl(){
     <header>
       <h1>✝<span class="hl"> Sanctuary<span>Cue</span></span></h1>
       <select id="svcSel" title="Schedule"></select>
-      <button id="svcCal" class="sm" aria-label="Calendar" title="Calendar: all schedules by date, past services and templates">📅</button><button id="qsBtn" class="sm" aria-label="Find anything" title="Find anything: songs, hymn numbers, Bible verses, media, schedules (Ctrl+K)">🔍</button><button id="svcNew" class="sm" title="New schedule: empty, a copy of an earlier one, or from a template" aria-label="New schedule">＋<span class="hl hl2"> Schedule</span></button><button id="svcRen" class="sm" aria-label="Rename this schedule" title="Rename this schedule, or change its date">✎</button><button id="svcDel" class="sm" aria-label="Delete this schedule" title="Delete this schedule">🗑</button><button id="svcSave" class="sm" title="Save this schedule, with its songs, presentations and media, to one file you can open on another computer" aria-label="Save the schedule to a file">💾<span class="hl hl2"> Save</span></button><button id="svcOpen" class="sm" title="Open a schedule file: SanctuaryCue (.sancue) or EasyWorship (.ewsx)" aria-label="Open a schedule file">📂<span class="hl hl2"> Open</span></button><input type="file" id="svcFile" accept=".sancue,.ewsx,.ewp,.ewpx" hidden><button id="svcPrint" class="sm" title="Print the schedule, with notes, song orders and timings, for the pastor and team" aria-label="Run sheet">🖨<span class="hl hl2"> Run sheet</span></button><button id="svcCheck" class="sm" title="Pre-service check: missing songs, pictures, videos and audio, the screens, fonts, sound and backups" aria-label="Check">✓<span class="hl hl2"> Check</span></button><button id="undoB" class="sm" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redoB" class="sm" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>↷</button>
+      ${hmHTML()}<input type="file" id="svcFile" accept=".sancue,.ewsx,.ewp,.ewpx" hidden>
       <div class="grow"></div>
-      <button id="sunBtn" title="Sunday check: open the screens, show a test slide, play a test sound and check everything, step by step" aria-label="Sunday check">☀<span class="hl"> Sunday check</span></button>
+      <button id="qsBtn" aria-label="Find anything" title="Find anything: songs, hymn numbers, Bible verses, media, schedules (Ctrl+K)">🔍</button><button id="undoB" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redoB" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>↷</button>
       <button class="acc" id="openOut" title="Open the screens: Output, plus Alternate output and Foldback when they are switched on in Displays">▶ Screens</button>
-      <button id="displaysBtn" title="Choose which display gets Output, Alternate output and Foldback" aria-label="Displays">🖥<span class="hl"> Displays</span></button>
-      <button id="layoutsBtn" title="Layout Designer: design what each screen shows (words, Scripture, cameras, clock, notes…)" aria-label="Layouts">▦<span class="hl"> Layouts</span></button>
-      <button id="openStream" title="Lyrics for your livestream: a see-through OBS Browser Source or a green-screen window, and OBS scene switching" aria-label="Stream Overlay"><span class="ic">📡</span><span class="hl">Stream Overlay</span></button>
-      <button id="remoteBtn" title="Phone Remote: run the service from a phone or tablet" aria-label="Phone Remote">📱<span class="hl"> Phone Remote</span></button>
-      <button id="settingsBtn" title="Settings" aria-label="Settings">⚙<span class="hl"> Settings</span></button>
-      <button id="exportBtn" title="Export: a backup of the whole library, or songs to share" aria-label="Export"><span class="ic">📤</span><span class="hl">Export</span></button><button id="importBtn" title="Import songs, presentations, pictures, videos, audio or a backup" aria-label="Import"><span class="ic">📥</span><span class="hl">Import</span></button>
       <button id="updBtn" hidden></button>
       <button id="volExit" title="Volunteer mode: only the controls for running the service. Click to go back to the full app">🔒 Volunteer mode</button>
       <button id="volTrainB" title="Practise running a service, away from the screens">🎓<span class="hl"> Practise</span></button>
@@ -190,7 +184,7 @@ function buildControl(){
   cueStage = createStage($('#cueView'), opMediaURL);
 
   // header
-  $('#openOut').onclick = () => { if (anyScreenOpen()) return closeScreens(); openScreens(); setTimeout(() => preflightBadge(true), 1800); };
+  hmStart(); $('#openOut').onclick = () => { if (anyScreenOpen()) return closeScreens(); openScreens(); setTimeout(() => preflightBadge(true), 1800); };
   $('#displaysBtn').onclick = openDisplays;
   $('#layoutsBtn').onclick = () => openLayoutDesigner();
   syncScreens();
