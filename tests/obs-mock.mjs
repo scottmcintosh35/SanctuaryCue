@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 
 export function startMockObs(port, password = 'test-password', o = {}) {
   const scenes = ['Pre-service', 'Main', 'Video', ...(o.scenes || [])], switched = [], inputs = new Map(), items = new Map(scenes.map(s => [s, []])), asked = {};
-  let current = o.current || scenes[0], preview = '', studio = false, streaming = false, frames = 0, bytes = 0, mute = false;
+  let current = o.current || scenes[0], preview = '', studio = false, streaming = false, waiting = false, frames = 0, bytes = 0, mute = false;
   const b64 = s => crypto.createHash('sha256').update(s).digest('base64');
   const frame = str => { const p = Buffer.from(str), n = p.length;
     const h = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : Buffer.from([0x81, 127, 0, 0, 0, 0, n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255]);
@@ -22,7 +22,7 @@ export function startMockObs(port, password = 'test-password', o = {}) {
     SetCurrentPreviewScene: d => { if (!studio) throw no('Studio mode is not active.'); preview = has(d.sceneName); event('CurrentPreviewSceneChanged', { sceneName: preview }); },
     SetStudioModeEnabled: d => { studio = !!d.studioModeEnabled; preview = studio ? current : ''; event('StudioModeStateChanged', { studioModeEnabled: studio }); },
     TriggerStudioModeTransition: () => { if (!studio) throw no('Studio mode is not active.'); [current, preview] = [preview, current]; switched.push(current); event('CurrentProgramSceneChanged', { sceneName: current }); event('CurrentPreviewSceneChanged', { sceneName: preview }); },
-    GetStreamStatus: () => { if (streaming) { frames += 300; bytes += 3750000; } return { outputActive: streaming, outputReconnecting: false, outputDuration: frames * 16, outputCongestion: 0.1, outputBytes: bytes, outputSkippedFrames: 0, outputTotalFrames: frames }; },
+    GetStreamStatus: () => { if (streaming) { frames += 300; bytes += 3750000; } return { outputActive: streaming, outputReconnecting: waiting, outputDuration: frames * 16, outputCongestion: 0.1, outputBytes: bytes, outputSkippedFrames: 0, outputTotalFrames: frames }; },
     GetRecordStatus: () => ({ outputActive: false, outputPaused: false, outputDuration: 0, outputBytes: 0 }),
     GetStats: () => ({ cpuUsage: 5, memoryUsage: 300, availableDiskSpace: 200000, activeFps: 60, averageFrameRenderTime: 1, renderSkippedFrames: 0, renderTotalFrames: 1000, outputSkippedFrames: 0, outputTotalFrames: 0 }),
     GetVideoSettings: () => ({ baseWidth: 1920, baseHeight: 1080, outputWidth: 1280, outputHeight: 720, fpsNumerator: 30, fpsDenominator: 1 }),
@@ -66,7 +66,7 @@ export function startMockObs(port, password = 'test-password', o = {}) {
   return new Promise(res => srv.listen(port, '127.0.0.1', () => res({
     switched, current: () => current, preview: () => preview, studio: () => studio, inputs, items, asked,
     choose: s => { current = s; event('CurrentProgramSceneChanged', { sceneName: s }); },   // the operator clicks a scene in OBS itself
-    stream: on => { streaming = on; event('StreamStateChanged', { outputActive: on, outputState: on ? 'OBS_WEBSOCKET_OUTPUT_STARTED' : 'OBS_WEBSOCKET_OUTPUT_STOPPED' }); },
+    stream: (on, state = on ? 'STARTED' : 'STOPPED') => { streaming = on; waiting = state === 'RECONNECTING'; event('StreamStateChanged', { outputActive: on && !/^RECONN/.test(state), outputState: 'OBS_WEBSOCKET_OUTPUT_' + state }); },
     mute: on => { mute = on; }, clients: () => sockets.size,
     close: () => { for (const s of sockets) s.destroy(); srv.close(); }
   })));

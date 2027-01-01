@@ -11,6 +11,7 @@ const ctx = require('./context');
 const ipc = require('./ipc');
 const { log } = require('./log');
 const { findFfmpeg } = require('./ffmpeg');
+const { rtspTimeout } = require('./ffmpeg-options');
 const { getSecret, hasSecret, setSecret, redact } = require('./secrets');
 const procs = require('./procs');
 const { FrameSplitter } = require('./mjpeg');
@@ -34,15 +35,17 @@ function netcamUrl(id){
 }
 function netcamTell(n){ const msg = { id: n.id, state: n.state, error: n.error };
   for (const wc of [...n.subs, ctx.mainWin && ctx.mainWin.webContents].filter(Boolean)) if (!wc.isDestroyed()) wc.send('netcam-state', msg); }
-function netcamStart(n){
-  clearTimeout(n.retry); n.retry = null;
+function netcamStart(n, rtspOpt){   // rtspOpt: FFmpeg's answer to rtspTimeout, when it has been asked
+  clearTimeout(n.retry); n.retry = null; n.asking = null;
   const ff = findFfmpeg(), c = netcamCfg[n.id];
   if (!ff) { n.state = 'error'; n.error = 'needs FFmpeg (see the Cameras window)'; return netcamTell(n); }
   if (!c) { n.state = 'error'; n.error = 'unknown camera'; return netcamTell(n); }
   let url; try { url = netcamUrl(n.id); } catch { n.state = 'error'; n.error = 'the address is not valid'; return netcamTell(n); }
   const w = Math.max(160, Math.min(3840, +c.w || 1280)), h = Math.max(90, Math.min(2160, +c.h || 720)), fps = Math.max(5, Math.min(60, +c.fps || 30));
   const rtsp = /^rtsps?:/i.test(url);
-  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...(rtsp ? ['-rtsp_transport', c.transport === 'udp' ? 'udp' : 'tcp', '-timeout', '5000000'] : ['-rw_timeout', '5000000']),
+  if (rtsp && !rtspOpt) { const ask = n.asking = {}; n.state = 'connecting'; n.error = '';
+    return rtspTimeout(ff, opt => { if (n.asking !== ask) return; n.asking = null; if (n.subs.size) netcamStart(n, opt); else n.state = 'off'; }); }
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...(rtsp ? ['-rtsp_transport', c.transport === 'udp' ? 'udp' : 'tcp', rtspOpt, '5000000'] : ['-rw_timeout', '5000000']),
     '-fflags', 'nobuffer', '-flags', 'low_delay', '-threads', '2', '-i', url, '-an', '-filter_threads', '1', '-threads', '1',
     // two decoding threads and one picture-encoding thread: by default FFmpeg starts one encoder thread per core, which
     // took about 200 MB a camera on a 24-core PC; one thread takes about 45 MB and keeps up with 1080p at 30 fps
@@ -106,7 +109,7 @@ function netcamWatch(n) {
   log('warn', `network camera ${name}: ${n.stall}`);
   try { n.proc.kill(); } catch {}
 }
-function netcamStop(n){ clearTimeout(n.retry); n.retry = null; if (n.proc) { const p = n.proc; n.proc = null; try { p.kill(); } catch {} } n.state = 'off'; }
+function netcamStop(n){ clearTimeout(n.retry); n.retry = null; n.asking = null; if (n.proc) { const p = n.proc; n.proc = null; try { p.kill(); } catch {} } n.state = 'off'; }
 function netcamIdle(n){ clearTimeout(n.stopT); if (!n.subs.size) n.stopT = setTimeout(() => { if (!n.subs.size) { netcamStop(n); log('info', `network camera ${(netcamCfg[n.id] || {}).name || n.id}: stopped (not shown)`); } }, 5000); }
 function stopAll() { for (const n of netcams.values()) { n.subs.clear(); netcamStop(n); } }
 // For diagnostics
@@ -136,7 +139,7 @@ function register() {
   ipc.handle('netcam-pass', 'main', (_e, id, pass) => {
     if (typeof id !== 'string') return false;
     if (!setSecret(id, pass)) return false;
-    const n = netcams.get(id); if (n && (n.proc || n.retry)) { netcamStop(n); if (n.subs.size) netcamStart(n); }
+    const n = netcams.get(id); if (n && (n.proc || n.retry || n.asking)) { netcamStop(n); if (n.subs.size) netcamStart(n); }
     return true;
   }, false);
   ipc.handle('netcam-has-pass', 'main', (_e, id) => typeof id === 'string' && hasSecret(id), false);
@@ -152,7 +155,7 @@ function register() {
     }
     // asking again: a new round for this window, but pictures still on their way to it keep counting (frame-gate.js)
     if (on) { n.subs.add(wc); const g = n.out.get(wc); if (g) g.reset();
-      clearTimeout(n.stopT); if (!n.proc && !n.retry) netcamStart(n); else wc.send('netcam-state', { id, state: n.state, error: n.error }); }
+      clearTimeout(n.stopT); if (!n.proc && !n.retry && !n.asking) netcamStart(n); else wc.send('netcam-state', { id, state: n.state, error: n.error }); }
     // letting go: the gate is kept while pictures are still on their way to the window, so hiding and showing a camera
     // again can't be used to send more; it goes when the window reloads or closes (release), or with nothing on its way
     else { n.subs.delete(wc); const g = n.out.get(wc); if (g) { g.pending = null; if (!g.inFlight()) { keepTotals(n, g); n.out.delete(wc); } } netcamIdle(n); }

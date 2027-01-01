@@ -113,6 +113,9 @@ function screenBase(L, variant, oc){
   if (cv && !L.outputOff) {
     if (cv.black) S = stream ? {...S, bg: {kind: 'color', color: '#000000'}, clearBg: false, slide: null, lt: null, message: '', ticker: null, bgTr: cv.tr || null}
       : {...S, black: true};
+    // 1.46.3: the livestream's camera stopped and nothing took its place. Words over the standby screen's background, not
+    // over the key colour: a picture with a camera in it is captured as it is, so the green would go out to everyone
+    else if (cv.plain) S = stream ? {...S, bg: cv.plain, clearBg: false, bgTr: cv.tr || null} : S;
     else if ((cv.dev || cv.layout) && !S.black) {
       const one = x => x.layout ? {kind: 'layout', ...x.layout} : {kind: 'camera', ...x.dev, frame: x.frame};
       const bg = {...one(cv), freeze: !!cv.freeze, hold: !!cv.hold, mix: cv.mix && (cv.mix.dev || cv.mix.layout) ? {src: one(cv.mix), a: cv.mix.a} : undefined};
@@ -187,6 +190,7 @@ function runOutput(variant, outId = '', copy = false, firstLive = null){
     }
     ownNow = !!(custom ? oc && oc.own : alt && d.live.altOwn);
     const S = screenState(d.live, variant, oc);
+    if (!obs) camWarm(d.live.privacy && (stream || (oc && oc.kind === 'stream')) ? [] : (d.live.warm || {})[custom ? oc && oc.camera : variant]);   // 1.46.3: the next camera, already running
     followsLive = !ownNow && sameVideo(S.bg, d.live.bg);
     if (variant === 'stream') hintText(!!d.live.stream.full);
     if (variant === 'stream') soundEngine(d.live.mix || null);   // the stream's sound mix plays and records here

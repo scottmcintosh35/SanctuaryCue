@@ -5,6 +5,8 @@
    See docs/LIVE_VIDEO_ARCHITECTURE.md. --- */
 const CAM_RES = [['1280x720', '720p (1280 × 720)'], ['1920x1080', '1080p (1920 × 1080)'], ['3840x2160', '4K (3840 × 2160)']];
 const CAM_FPS = [24, 25, 30, 50, 60];
+const CAM_START_MS = 4000;   // how long a cut waits for a camera that is still starting
+const CAM_WORDS_MS = 1200;   // and how long the words that change with it do (output/stage.js)
 const camFeeds = new Map();   // key -> {key, stream, promise, error, since}
 const camKey = d => [d.deviceId || '', d.w || '', d.h || '', d.fps || ''].join('|');
 function camConstraints(d){
@@ -117,6 +119,16 @@ if (host && host.onNetcamFrame) {
   });
   host.onNetcamState(s => { netStates.set(s.id, s); camWake(); });
 }
+// Cameras a screen will need next (1.46.3): kept running in a tiny hidden picture, so a cut to one of them is immediate.
+// One no longer wanted is let go of a few seconds later, when the picture that took over has long been drawn.
+const camWarmed = new Map();   // camKey -> {el, drop}
+function camWarm(list){
+  const want = new Map((list || []).map(d => [camKey(d), d]));
+  for (const [k, d] of want) { const w = camWarmed.get(k); if (w) { clearTimeout(w.drop); w.drop = 0; continue; }
+    const el = camPicture(d, {label: false}); el.classList.add('camwarm'); el.style.cssText = 'position:fixed;left:-50px;top:0;width:16px;height:9px;opacity:0;pointer-events:none';
+    document.body.appendChild(el); camWarmed.set(k, {el, drop: 0}); }
+  for (const [k, w] of camWarmed) if (!want.has(k) && !w.drop) w.drop = setTimeout(() => { camWarmed.delete(k); w.el.remove(); w.el.letGo(); }, 3000);
+}
 // screens and previews redraw cameras that were waiting when something changes (a camera plugged in or back)
 const camWaiters = new Set();
 function camWake(){ for (const fn of [...camWaiters]) fn(); }
@@ -152,13 +164,14 @@ function camPicture(d, {frame, label = true, hold = false, onInfo} = {}){
   const note = document.createElement('div'); note.className = 'camnote';
   box.append(v, note);
   if (frame) v.style.transform = camFrameCss(frame);
-  let tries = 0, timer = 0, gone = false;
+  let tries = 0, timer = 0, gone = false, failed = false; const waiting = new Set(), answer = () => { for (const fn of [...waiting]) fn(); };
   const attach = async () => {
     clearTimeout(timer); if (gone) return;
     if (tries && !box.isConnected && box.camSeen) { attach.release(); return; }
     tries++;
     const s = await camFeed(d); if (gone) return;   // let go while the feed was opening
     const net = s && /^net:/.test(d.deviceId || '') ? camHealth(d) : null;   // a network camera's feed exists while it connects: say how it is doing
+    failed = !s || !!(net && net.state === 'off'); if (failed) answer();
     if (net && net.state !== 'live') { if (v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); } box.classList.add('off');
       note.textContent = label ? `📡 ${d.name || 'Camera'}: ${net.state === 'opening' ? 'connecting…' : net.error + ' · trying again…'}` : ''; onInfo && onInfo(null); }
     else if (s) { if (v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); } note.textContent = ''; box.classList.remove('off'); onInfo && onInfo(camInfo(s)); }
@@ -166,13 +179,17 @@ function camPicture(d, {frame, label = true, hold = false, onInfo} = {}){
       onInfo && onInfo(null); timer = setTimeout(attach, Math.min(10000, 2000 + tries * 1000)); }
   };
   attach.box = box; box.camMade = Date.now();
-  attach.release = () => { gone = true; clearTimeout(timer); camWaiters.delete(attach); v.pause(); v.srcObject = null; };
+  attach.release = () => { gone = true; clearTimeout(timer); camWaiters.delete(attach); v.pause(); v.srcObject = null; answer(); };
+  box.letGo = attach.release;
   camWaiters.add(attach); attach();
   box.setFrame = fr => { v.style.transform = camFrameCss(fr); };
   box.setFreeze = on => { if (on) v.pause(); else if (v.paused && v.srcObject) v.play().catch(() => {}); };
   box.video = v;
-  // resolves once the picture shows a frame (or after ms), so a cut never shows black while the camera starts
-  box.ready = (ms = 1200) => new Promise(r => { if (v.readyState >= 2) return r(); const t = setTimeout(r, ms); v.addEventListener('loadeddata', () => { clearTimeout(t); r(); }, {once: true}); });
+  // Resolves once the picture shows a frame, so a cut never shows black while the camera starts: the picture before stays
+  // until then. At once when the camera can't be opened, and after CAM_START_MS at the latest. (Until 1.46.2 it was 1.2 s,
+  // which many USB cameras need longer than.)
+  box.ready = (ms = CAM_START_MS) => new Promise(r => { if (v.readyState >= 2 || failed || gone) return r();
+    const done = () => { clearTimeout(t); waiting.delete(done); v.removeEventListener('loadeddata', done); r(); }, t = setTimeout(done, ms); waiting.add(done); v.addEventListener('loadeddata', done); });
   return box;
 }
 // The page is about to close (an output in its own process, 1.37): its cameras are stopped first and none opened again.

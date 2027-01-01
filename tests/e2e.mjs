@@ -3889,6 +3889,120 @@ test('OBS 1.41: scenes by kind of item, Preview and Take, status, and a lost or 
   } finally { obs.close(); await page.run(`db.settings.obs = obsClean({on: false}); localStorage.removeItem('sanctuary-obs-pw'); save(); obsConnect(); return 1;`); }
 });
 
+/* ---------- 1.46.3: a livestream that keeps going ---------- */
+const TWO_CAMS = `const d = (await camDevices())[0]; db.cameras = [{id: 'c1', name: 'Wide', deviceId: d.deviceId, devLabel: d.label, w: 1280, h: 720, fps: 30, presets: []}, {id: 'c2', name: 'Pulpit', deviceId: d.deviceId, devLabel: d.label, w: 640, h: 360, fps: 30, presets: []}];
+    live.prod = null; db.settings.prod = undefined; live.cams = {}; live.sg = null; live.privacy = false; db.settings.streamFull = false; prodCmd({cmd: 'targets', targets: ['stream']});`;
+const TWO_CAMS_OFF = `for (const w of ['sanctuary-stream', 'sanctuary-output', 'sanctuary-prod']) winByName[w] && winByName[w].close(); ltHide(); sltHide(); live.prod = null; db.settings.prod = undefined; live.cams = {}; live.sg = null; db.cameras = []; db.scenes = []; clearAll(); save(); broadcast(); return 1;`;
+const STOP_CAM = id => `window.realGUM ||= navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('gone', 'NotFoundError'); };   // unplugged: it can't be opened again
+      camFeeds.get(camKey(camDev(camById('${id}')))).stream.getVideoTracks().forEach(t => t.stop());`;
+const CAMS_BACK = `if (window.realGUM) navigator.mediaDevices.getUserMedia = window.realGUM; camWake();`;
+// the livestream's picture: its background colour (the newest), whether a camera is in it, and its words
+const STREAM_PIC = `const top = 'body > .host > .stage', bg = [...document.querySelectorAll(top + ' > .layer.bg > *')].at(-1), v = bg && bg.querySelector('video'), t = document.querySelector(top + ' > .layer.txt .slidetext');
+    return {color: bg ? getComputedStyle(bg).backgroundColor : '', cam: v ? v.videoWidth : 0, words: t ? t.innerText.split('\\n')[0] : ''};`;
+
+test('1.46.3: a Program camera that stops never leaves the livestream on the key colour; “Ready?” says so before', async () => {
+  await page.run(`${TWO_CAMS} goLive(svc().items.find(i => i.type === 'song').id, 0); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); prodCmd({cmd: 'cut', cam: 'c1'}); save(); ${W(3000)} return 1;`);
+  const stream = await connect(u => u.includes('view=stream')), GREEN = 'rgb(0, 177, 64)';
+  try {
+    eq((await stream.run(STREAM_PIC)).cam, 1280, 'camera 1 is on the livestream');
+    const ready = () => page.run(`return (await streamReady()).filter(x => /backup camera|standby picture/i.test(x.text)).map(x => [x.lvl, x.text.split('.')[0]]);`);
+    eq(await ready(), [['warn', 'No backup camera is chosen']], '“Ready?” warns that nothing would take over');
+    eq(await page.run(`prodCmd({cmd: 'settings', fallback: {mode: 'backup', backup: 'c2'}}); const a = prodNoBackup(); prodCmd({cmd: 'settings', fallback: {mode: 'backup', backup: 'c1'}}); const b = prodNoBackup(); prodCmd({cmd: 'settings', fallback: {mode: 'hold'}}); return [a, /is the one on Program/.test(b), prodNoBackup()];`), ['', true, ''], 'a backup chosen; the backup itself on Program; hold');
+    // each choice that ends without a camera: the words, over the standby screen's background
+    for (const [mode, toast] of [['backup', 'no backup camera is chosen'], ['words', 'showing the slides'], ['picture', 'showing the slides']]) {
+      await page.run(`prodCmd({cmd: 'settings', fallback: {mode: '${mode}', backup: '', media: ''}}); prodCmd({cmd: 'cut', cam: 'c1'}); ${W(2500)} ${STOP_CAM('c1')} ${W(5000)} return 1;`);
+      const p = await stream.run(STREAM_PIC), t = await page.run(`const r = [live.prod.program, live.prod.lost, document.querySelector('#toast').textContent]; ${CAMS_BACK} ${W(3500)} return r;`);
+      eq(t.slice(0, 2), [null, true], mode + ': no camera'); ok(t[2].includes(toast), mode + ': the message: ' + t[2]);
+      ok(p.color !== GREEN && p.color === 'rgb(16, 19, 26)' && p.cam === 0, mode + ': not the key colour: ' + JSON.stringify(p)); ok(/Amazing grace/.test(p.words), mode + ': the words stay: ' + p.words);
+    }
+    // it stays so while the black is switched on and off; Full service shows the room's picture; the operator's own choice of no camera is the key colour as before
+    await page.run(`prodCmd({cmd: 'black'}); prodCmd({cmd: 'black'}); ${W(1200)} return 1;`); ok((await stream.run(STREAM_PIC)).color !== GREEN, 'after black');
+    await page.run(`prodCmd({cmd: 'cut', cam: 'c2'}); ${W(2500)} return 1;`); eq((await stream.run(STREAM_PIC)).cam, 640, 'another camera is taken as usual');
+    await page.run(`setScreenCam('stream', null); ${W(1200)} return 1;`); eq((await stream.run(STREAM_PIC)).color, GREEN, 'no camera on purpose: words over the key colour, as before');
+  } finally { stream.close(); await page.run(`${CAMS_BACK} ${TWO_CAMS_OFF}`); }
+});
+
+test('1.46.3: after a crash the cameras, the Stream window and the Production window come back, also with no slide on', async () => {
+  const crash = async () => { await page.run(`${W(600)} Storage.prototype.setItem = () => {}; for (const w of ['sanctuary-stream', 'sanctuary-prod']) winByName[w] && winByName[w].close(); ${W(500)} return 1;`); await reloadMain(); };
+  const back = `const m = document.querySelector('#modal.open'); const text = m ? m.innerText : ''; const b = m && [...m.querySelectorAll('button')].find(x => /Go back now/.test(x.textContent)); if (b) b.click(); ${W(4000)}
+      return {text, item: !!live.itemId, cam: live.cams.stream && live.cams.stream.camId, pg: live.prod && live.prod.program, pv: live.prod && live.prod.preview, fr: live.prod && live.prod.frames.c1, open: [winOpen('sanctuary-stream'), winOpen('sanctuary-prod')]};`;
+  const want = { cam: 'c1', pg: 'c1', pv: 'c2', fr: { z: 2, x: 0, y: 0 } };
+  try {
+    await page.run(`${TWO_CAMS} openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); openProduction(); goLive(svc().items.find(i => i.type === 'song').id, 1); prodCmd({cmd: 'cut', cam: 'c1'}); prodCmd({cmd: 'preset', cam: 'c1', preset: 'full', on: 'pg'}); live.prod.frames.c1 = {z: 2, x: 0, y: 0}; prodApply(null); prodCmd({cmd: 'preview', cam: 'c2'}); save(); ${W(2500)} return 1;`);
+    await crash(); let r = await page.run(back, 30000);
+    ok(/Wide on .*Stream/.test(r.text) && /Stream window open/.test(r.text), 'the message says what was on: ' + r.text); delete r.text;
+    eq(r, { item: true, ...want, open: [true, true] }, 'slide, cameras and windows');
+    const stream = await connect(u => u.includes('view=stream')); eq((await stream.run(`${W(1500)} ${STREAM_PIC}`)).cam, 1280, 'and the camera’s picture is on the livestream'); stream.close();
+    // a livestream with a camera and no slide on
+    await page.run(`clearAll(); live.itemId = null; live.slides = []; live.index = 0; broadcast(); ${W(600)} return 1;`);
+    await crash(); r = await page.run(back, 30000); delete r.text; eq(r, { item: false, ...want, open: [true, true] }, 'with no slide on');
+    // a normal close: nothing is offered
+    await page.run(`for (const w of ['sanctuary-stream', 'sanctuary-prod']) winByName[w] && winByName[w].close(); ${W(500)} return 1;`); await reloadMain(); await sleep(1500);
+    eq(await page.run(`return [!!document.querySelector('#modal.open'), live.prod || null];`), [false, null], 'after a normal close nothing is offered');
+  } finally { await page.run(TWO_CAMS_OFF); }
+});
+
+test('1.46.3: a scene’s lower third goes where the Program goes: the livestream alone, or every screen', async () => {
+  await page.run(`${TWO_CAMS} db.scenes = [{id: 's1', name: 'Sermon', src: 'c1', tr: 'cut', lt: {l1: 'Pastor Sam', l2: 'Lead'}, ltSecs: 0}, {id: 's2', name: 'Both', src: 'c2', tr: 'cut', lt: {l1: 'Ana Cruz', l2: ''}, ltSecs: 0, targets: ['main', 'stream']}, {id: 's3', name: 'Off', src: 'c1', tr: 'cut', lt: 'hide', targets: ['stream']}];
+    save(); openWin('output', 'sanctuary-output', 'width=960,height=540'); openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); ${W(2500)} sltShow('Old name', '', 0); return 1;`);
+  const out = await output(), stream = await connect(u => u.includes('view=stream'));
+  const lt = async s => { const g = `${W(4000)} return [...document.querySelectorAll('body > .host > .stage > .layer.lt3 .ltbox')].map(b => b.innerText.split('\\n')[0]).join();`;   // (a window behind another draws slowly)
+    await page.run(`sceneRecall('${s}', true); return 1;`); return Promise.all([out.run(g), stream.run(g)]); };
+  try {
+    eq(await lt('Sermon'), ['', 'Pastor Sam'], 'Program on the livestream only: not in the room, and the older name on the stream is replaced');
+    eq(await lt('Both'), ['Ana Cruz', 'Ana Cruz'], 'Program on both: on both');
+    eq(await lt('Off'), ['', ''], 'a scene that hides it hides it everywhere');
+  } finally { out.close(); stream.close(); await page.run(TWO_CAMS_OFF); }
+});
+
+test('1.46.3: a cut never shows black while a slow camera starts, and the Preview camera is already running', async () => {
+  await page.run(`${TWO_CAMS} openWin('stream', 'sanctuary-stream', 'width=1280,height=720'); prodCmd({cmd: 'cut', cam: 'c1'}); save(); ${W(3000)} return 1;`);
+  const stream = await connect(u => u.includes('view=stream'));
+  try {
+    // cameras take 2.5 s to start in the Stream window; every picture drawn is watched: is the one on top without a frame?
+    await stream.run(`const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { await new Promise(r => setTimeout(r, 2500)); return g(c); };
+      window.T = {blank: 0, at: 0, t0: 0}; (function look(){ const p = document.querySelectorAll('body > .host > .stage > .layer.bg .campic'), v = p.length && p[p.length - 1].querySelector('video'); if (!v || v.readyState < 2) T.blank++; else if (v.videoWidth === T.want && !T.at) T.at = performance.now() - T.t0; requestAnimationFrame(look); })(); return 1;`);
+    const begin = w => stream.run(`Object.assign(T, {blank: 0, at: 0, t0: performance.now(), want: ${w}}); return 1;`), seen = () => stream.run(`return T;`);
+    await begin(640); await page.run(`prodCmd({cmd: 'cut', cam: 'c2'}); ${W(4500)} return 1;`); let t = await seen();
+    eq(t.blank, 0, 'straight to a camera that isn’t running: the camera before stays until the new one has a picture'); ok(t.at > 2000, 'then it changes: ' + Math.round(t.at) + ' ms');
+    // a slide that comes in the same change as a slow camera doesn't wait for it
+    await page.run(`db.cameras.push({...db.cameras[0], id: 'c4', name: 'Slow', w: 480, h: 270}); live.cams.stream = {camId: 'c4', frame: null, tr: {mode: 'cut', ms: 0}}; live.prod.program = 'c4'; goLive(svc().items.find(i => i.type === 'song').id, 0); ${W(1900)} return 1;`);
+    const w = await stream.run(`const c = document.querySelectorAll('body > .host > .stage > .layer.bg .campic'), t = document.querySelector('body > .host > .stage > .layer.txt .slidetext'); return [c[c.length - 1].querySelector('video').videoWidth, !!t && /Amazing grace/.test(t.innerText)];`);
+    eq(w, [640, true], 'the words are there while the camera is still starting, over the camera before'); await sleep(2500);
+    // (a third size: a camera not open yet) put on Preview first: it starts there, unseen, and the cut is immediate
+    await page.run(`db.cameras.push({...db.cameras[0], id: 'c3', name: 'Side', w: 320, h: 180}); prodCmd({cmd: 'preview', cam: 'c3'}); ${W(4500)} return 1;`);
+    eq(await stream.run(`return [document.querySelectorAll('.camwarm').length, document.querySelector('.camwarm video').videoWidth];`), [1, 320], 'the Preview camera runs unseen in the Stream window');
+    await begin(320); await page.run(`prodCmd({cmd: 'cut'}); ${W(1500)} return 1;`); t = await seen();
+    ok(t.blank === 0 && t.at > 0 && t.at < 700, 'and is there at once: ' + JSON.stringify(t));
+    // none of them pile up: nothing on Preview, nothing kept running
+    await page.run(`live.prod.preview = null; broadcast(); ${W(4000)} return 1;`); eq(await stream.run(`return [document.querySelectorAll('.camwarm').length, camWarmed.size];`), [0, 0], 'let go of');
+    // a camera that can't be opened doesn't hold the cut up
+    await stream.run(`navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('in use', 'NotReadableError'); }; return 1;`);
+    eq(await stream.run(`const p = camPicture({name: 'x', deviceId: 'none', devLabel: 'none', w: 111, h: 111, fps: 30}); const t = performance.now(); await p.ready(); const ms = performance.now() - t; p.letGo(); return ms < 1500;`), true, 'a missing camera answers at once');
+  } finally { stream.close(); await page.run(TWO_CAMS_OFF); }
+});
+
+test('1.46.3: OBS that stops streaming is said in a bar that stays, also with the Livestream box hidden', async () => {
+  const P = OBS_PORT + 7; let obs = await startMockObs(P);
+  const bar = () => page.run(`${W(500)} const b = document.querySelector('#obsAlarm'); return [b ? b.querySelector('b').textContent : '', streamHealth().obs.lvl];`);
+  try {
+    await page.run(`localStorage.setItem('sanctuary-obs-pw', 'test-password'); const c = panelCfg(); window.stHid = [...c.hidden]; if (!c.hidden.includes('strm')) c.hidden.push('strm'); applyPanels();
+      db.settings.obs = obsClean({on: true, url: 'ws://127.0.0.1:${P}'}); save(); obsConnect(); for (let i = 0; i < 40 && !OBSC.ok; i++) ${W(100)} ${W(600)} return 1;`);
+    eq(await bar(), ['', 'warn'], 'connected and not streaming yet: no warning');
+    obs.stream(true); eq(await bar(), ['', 'ok'], 'streaming');
+    obs.stream(false); const a = await bar(); eq(a, ['⚠ OBS stopped streaming', 'bad'], 'stopped: the bar');
+    await sleep(6000); eq(await bar(), a, 'it stays, longer than a message would');
+    eq(await page.run(`const r = document.querySelector('#obsAlarm').getBoundingClientRect(); return r.width > 200 && r.top >= 0 && r.bottom < 200 && document.elementFromPoint(r.left + 20, r.top + r.height / 2).closest('#obsAlarm') !== null;`), true, 'on top, in sight');
+    obs.stream(true); eq(await bar(), ['', 'ok'], 'streaming again: it goes by itself');
+    obs.stream(true, 'RECONNECTING'); eq(await bar(), ['⚠ OBS lost the streaming service and is trying again', 'bad'], 'the internet went');
+    obs.stream(true, 'RECONNECTED'); eq(await bar(), ['', 'ok'], 'and came back');
+    obs.stream(false); await bar(); await page.run(`document.querySelector('#obsAlarm button').click(); return 1;`); await sleep(5500); eq(await bar(), ['', 'warn'], 'closed by someone: it stays closed');
+    obs.stream(true); await bar(); obs.close(); await sleep(800); eq((await bar())[0], '⚠ OBS was streaming and is not connected any more', 'OBS itself gone');
+    obs = await startMockObs(P); await page.run(`for (let i = 0; i < 200 && !OBSC.ok; i++) ${W(100)} ${W(800)} return 1;`, 30000); eq((await bar())[0], '⚠ OBS stopped streaming', 'OBS is back, the stream isn’t');
+    await page.run(`db.settings.obs = obsClean({on: false}); save(); obsConnect(); return 1;`); eq((await bar())[0], '', 'OBS switched off in SanctuaryCue: nothing to warn about');
+  } finally { obs.close(); await page.run(`db.settings.obs = obsClean({on: false}); localStorage.removeItem('sanctuary-obs-pw'); panelCfg().hidden = window.stHid; applyPanels(); save(); obsConnect(); return 1;`); }
+});
+
 test('OBS 1.41: the setup guide finds OBS, connects, adds the Browser Source, sets scenes; wrong password and missing scenes are said; saved sets of scenes', async () => {
   const obs = await startMockObs(OBS_PORT, 'right-one', { scenes: ['Camera'] });
   try {

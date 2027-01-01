@@ -9,7 +9,7 @@ html.ctl{color-scheme:dark}.ctl [hidden]{display:none!important}
 .ctl #libMain tr:focus-visible,.ctl #svcList .it:focus-visible,.ctl [role=button]:focus-visible{outline-offset:-3px}
 .ctl .card:focus,.ctl .hsBody:focus{outline:none!important}
 /* larger text and buttons */
-.ctl #app,.ctl #modal .card,.ctl #helpSide,.ctl #toast,.ctl #editor,.ctl #studio,.ctl #pdes,.ctl #laydes,.ctl #qs .box,.ctl body.prod,.ctl #rhBar,.ctl #tcBar{zoom:var(--uiz)}
+.ctl #app,.ctl #modal .card,.ctl #helpSide,.ctl #toast,.ctl #obsAlarm,.ctl #editor,.ctl #studio,.ctl #pdes,.ctl #laydes,.ctl #qs .box,.ctl body.prod,.ctl #rhBar,.ctl #tcBar{zoom:var(--uiz)}
 .ctl #modal .card{max-height:calc(90vh / var(--uiz));max-width:calc(94vw / var(--uiz))}
 .ctl #modal .card.dmcard,.ctl #modal .card:has(.help){height:min(840px,calc(92vh / var(--uiz)))}
 .ctl body.prod{height:calc(100vh / var(--uiz))}.ctl #qs .box{max-height:calc(76vh / var(--uiz));max-width:calc(94vw / var(--uiz))}

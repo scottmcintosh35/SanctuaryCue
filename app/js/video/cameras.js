@@ -34,6 +34,7 @@ function camPayload(){
   const out = {};
   for (const [k] of CAM_SCREENS) { const r = live.cams && live.cams[k];
     if (r && r.black) { out[k] = {black: true, tr: r.tr || null}; continue; }
+    if (r && r.lost) { const s = sgCfg().screens.standby; out[k] = {plain: sgBg(s.mediaId, s.color), tr: r.tr || null}; continue; }   // 1.46.3: its camera stopped
     const s = r && srcOut(r.camId, r.frame); if (!s) continue;
     const m = r.mix && srcOut(r.mix.camId, r.mix.frame);
     out[k] = {...s, tr: r.tr || null, freeze: !!r.freeze, hold: !!r.hold, mix: m ? {...m, a: r.mix.a} : null}; }
@@ -45,7 +46,7 @@ function setScreenCam(k, camId, frame){
     const P = prodState(); camId = camId && srcById(camId) ? camId : null;
     if (camId !== P.program) { P.prev = P.program; P.program = camId; }
     if (camId && frame) P.frames[camId] = frame;
-    Object.assign(P, {black: false, mix: null, freeze: false}); return prodApply({mode: 'cut', ms: 0}); }
+    Object.assign(P, {black: false, mix: null, freeze: false, lost: false}); return prodApply({mode: 'cut', ms: 0}); }
   live.cams[k] = camId && srcById(camId) ? {camId, frame: frame || (live.cams[k]?.camId === camId ? live.cams[k].frame : null) || null} : null;
   broadcast(); renderCamBox();
 }

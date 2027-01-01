@@ -4,6 +4,25 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.46.3: The livestream keeps going (not released yet)
+
+**Fixed**
+- **A Program camera that stops no longer leaves the livestream green.** With no backup camera chosen (as in a new
+  installation), or with *Show the slides without a camera*, the Stream window fell back to the key colour. Now the words stay, over
+  the background of your **Standby** screen. **✓ Ready?** says beforehand when no backup camera or standby picture is chosen.
+- **After a crash the livestream comes back too:** the cameras, Preview and Program, and the Stream and Production windows. Before,
+  only the slide did. It also works when a camera was on and no slide.
+- **A cut waits for a slow camera** (up to 4 seconds instead of 1.2) with the picture before still on, so it no longer shows black. The
+  words don't wait with it. The camera on Preview is started ahead on the Program's screens, so taking it is immediate.
+- **RTSP cameras work with FFmpeg 4.** It has another name for one option, and no camera ever gave a picture.
+
+**Changed**
+- **OBS that stops streaming is said in a red bar** that stays until it streams again or you close it, also with the Livestream box
+  hidden. The same when OBS loses the streaming service, or closes while streaming.
+- **A scene's lower third goes where the Program goes:** on the livestream only, when that is just the Stream window; otherwise
+  on every screen. Before, it was always in the room too. To keep a name in the room, let the scene's Program go to the Output as well,
+  or show it from the Lower third box.
+
 ## 1.46.2: Recordings are MP4 (25 December 2026)
 
 **Changed**
