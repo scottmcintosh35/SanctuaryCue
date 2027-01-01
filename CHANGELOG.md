@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.46.3: The livestream keeps going (not released yet)
+## 1.46.3: The livestream keeps going (1 January 2027)
 
 **Fixed**
 - **A Program camera that stops no longer leaves the livestream green.** With no backup camera chosen (as in a new
