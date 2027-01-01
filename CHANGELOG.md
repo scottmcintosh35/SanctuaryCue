@@ -15,6 +15,8 @@ earlier releases are summarised at the end.
 - **A cut waits for a slow camera** (up to 4 seconds instead of 1.2) with the picture before still on, so it no longer shows black. The
   words don't wait with it. The camera on Preview is started ahead on the Program's screens, so taking it is immediate.
 - **RTSP cameras work with FFmpeg 4.** It has another name for one option, and no camera ever gave a picture.
+- **A recording that ends by itself** (a drive that is too slow, a full disk) is reported as the last one at once. While its file was
+  being closed, the one before it was given, without the reason.
 
 **Changed**
 - **OBS that stops streaming is said in a red bar** that stays until it streams again or you close it, also with the Livestream box

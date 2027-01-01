@@ -38,11 +38,13 @@ const recTell = () => ctx.toMain('rec-state', recState());
 function recClose(why, kind = 'stream'){
   const r = recs.get(kind); if (!r) return Promise.resolve(); recs.delete(kind);
   if (!recs.size) { clearInterval(monitor); monitor = null; }
+  // the last recording from now on, not only once its file is closed (a slow drive takes a while): until 1.46.2 the one before
+  // it was given meanwhile, without why this one ended
+  const last = lastRec = { file: path.basename(r.file), bytes: r.bytes, secs: Math.round((Date.now() - r.since) / 1000), why: why || '' };
   const p = new Promise(res => {
     let done = false;
     const fin = () => { if (done) return; done = true;
-      lastRec = { file: path.basename(r.file), bytes: r.bytes, secs: Math.round((Date.now() - r.since) / 1000), why: why || '' };
-      log('info', `recording saved: ${path.basename(r.file)} (${Math.round(r.bytes / MB)} MB, ${lastRec.secs} s)${why ? ' · ' + why : ''}`); recTell();
+      log('info', `recording saved: ${path.basename(r.file)} (${Math.round(r.bytes / MB)} MB, ${last.secs} s)${why ? ' · ' + why : ''}`); recTell();
       if (quitting && !/\.mp4$/i.test(r.file)) log('info', `recording kept as ${path.extname(r.file).slice(1).toUpperCase()} (SanctuaryCue was closing)`); else recToMp4(r.file);
       res(); };
     const whole = () => finishMp4(r.file).then(fin);
