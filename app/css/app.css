@@ -290,8 +290,8 @@ header.c2 .hl2{display:none}header.c3 h1 .hl{display:none}header.c3 #svcSel{max-
 /* 1.47: the tabs of the top bar and their lists (control/topbar.js). In volunteer mode (.nomenu) the buttons stand in the bar */
 header .hmt{background:none;border-color:transparent;padding:6px 12px}header .hmt i{font-style:normal;font-size:10px;color:var(--dim);margin-left:6px}header .hmt:hover{background:var(--panel2)}
 header .hmt:has(+.hmenu:popover-open){background:var(--panel2);border-color:var(--line);box-shadow:inset 0 -2px var(--acc)}header .hmt:has(+.hmenu:popover-open) i{color:var(--acc)}
-#hmChecks[data-n]::after{top:1px;right:1px}
-header.c1 .hmt{padding:6px 9px}header.c2 .hmt{padding:6px 7px}header.c3 .hmt{padding:6px 4px}header.c3 .hmt i{margin-left:3px}
+header #hmChecks[data-n]{padding-right:25px}#hmChecks[data-n]::after{top:50%;right:4px;transform:translateY(-50%)}
+header.c1 .hmt{padding:6px 9px}header.c2 .hmt{padding:6px 7px}header.c3 .hmt{padding:6px 4px}header.c3 .hmt i{margin-left:3px}header.c4 .hmt i{display:none}header.c4 #svcSel{max-width:130px}
 header.nomenu .hmt,header .hm{display:none}:where(header.nomenu) .hmi:not(:where(#sunBtn)){padding:2px 7px;font-size:12px}
 .hmenu{position:fixed;inset:auto;position-area:bottom span-right;position-try-fallbacks:flip-inline;margin:4px 0 0;min-width:270px;max-height:calc(100vh / var(--uiz,1) - 60px);overflow:auto;padding:6px;color:var(--text);background:var(--panel);border:1px solid #434a55;border-radius:10px;box-shadow:0 14px 40px #000c}
 .hmenu .hmi{display:grid;grid-template-columns:30px 1fr;align-items:center;width:100%;padding:7px 10px;border-color:transparent;background:none;text-align:left}.hmenu .hmi:hover,.hmenu .hmi:focus-visible{background:var(--panel2)}

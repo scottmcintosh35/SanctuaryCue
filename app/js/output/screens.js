@@ -362,7 +362,7 @@ function undoApply(dir, from, to, nd){
 function renderUndoBtns(){ const u = $('#undoB'), r = $('#redoB'); if (!u) return; u.disabled = !UNDO.past.length; r.disabled = !UNDO.future.length; }
 // the header's buttons drop their words a step at a time (kept as tooltips and screen-reader names), only as far as the
 // window needs: a long schedule name, the update button or Volunteer mode change what fits
-const HDR_STEPS = ['c1', 'c2', 'c3'];
+const HDR_STEPS = ['c1', 'c2', 'c3', 'c4'];
 function hdrFit(){
   const hd = $('header'); if (!hd) return;
   hd.classList.remove(...HDR_STEPS);
