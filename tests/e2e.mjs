@@ -4217,6 +4217,26 @@ test('1.47: the tabs of the top bar: each button is in its list and does what it
   await page.run(`clearAll(); return 1;`);
 });
 
+test('1.48: the left box of the library: dragged wider and narrower in every tab, remembered, kept through a small window, double-click puts it back; also with larger text', async () => {
+  const at = () => page.run(`const r = s => document.querySelector(s).getBoundingClientRect(), b = r('#libSide'), g = r('#splitL'), m = r('#libMain'); return {w: Math.round(b.width / uiz()), x: g.x + g.width / 2, y: g.y + 60, main: Math.round(m.width / uiz()), in: m.right <= r('#lib').right + 1, page: document.documentElement.scrollWidth <= innerWidth, kept: db.settings.libSideWidth ?? null};`);
+  const mouse = (type, x, y, n = 1) => page.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: n });
+  const drag = async dx => { const a = await at(); await mouse('mousePressed', a.x, a.y); await mouse('mouseMoved', a.x + dx / 2, a.y); await mouse('mouseMoved', a.x + dx, a.y); await mouse('mouseReleased', a.x + dx, a.y); await sleep(120); return at(); };
+  const was = await page.run(`const t = ui.tab; delete db.settings.libSideWidth; window.dispatchEvent(new Event('resize')); return t;`);
+  try {
+    await page.call('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    eq((await at()).w, 250, 'as it was before');
+    for (const tab of ['songs', 'bible', 'media', 'pres', 'themes']) { await page.run(`document.querySelector('#libTabs [data-tab=${tab}]').click(); ${W(150)} return 1;`); const a = await at(), b = await drag(40); ok(Math.abs(b.w - a.w - 40) <= 1 && b.in && b.page, `${tab}: 40 wider: ${JSON.stringify([a, b])}`); }
+    eq((await at()).w, 450, 'the same width in every tab');
+    eq(await page.run(`${W(600)} return [document.body.classList.contains('resizing'), document.querySelector('#splitL').classList.contains('drag'), JSON.parse(localStorage.getItem('sanctuary-db')).settings.libSideWidth];`), [false, false, 450], 'let go, and saved');
+    eq((await drag(900)).w, 600, 'no wider than 600'); eq((await drag(-900)).w, 160, 'no narrower than 160');
+    await drag(390); await page.call('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    const s = await at(); ok(s.w < 300 && s.main >= 300 && s.in && s.page, 'a small window: the list on the right keeps its room: ' + JSON.stringify(s)); eq(s.kept, 550, 'what was chosen is kept');
+    await page.call('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300); eq((await at()).w, 550, 'and is back in a large window');
+    await page.run(`a11ySet({text: 125}); ${W(300)} return 1;`); const z0 = await at(), z1 = await drag(-100); ok(Math.abs(z0.x - z1.x - 100) < 3 && z1.in, `with larger text it follows the mouse: ${z0.x - z1.x}`); await page.run(`a11ySet({text: 100}); ${W(300)} return 1;`);
+    const d = await at(); for (const n of [1, 2]) { await mouse('mousePressed', d.x, d.y, n); await mouse('mouseReleased', d.x, d.y, n); } await sleep(150); const e = await at(); eq([e.w, e.kept], [250, null], 'double-click: as it was');
+  } finally { await page.call('Emulation.clearDeviceMetricsOverride'); await page.run(`a11ySet({text: 100}); delete db.settings.libSideWidth; save(); ui.tab = ${lit(was)}; renderLeft(); window.dispatchEvent(new Event('resize')); return 1;`); }
+});
+
 // every window of the console, and how to open it
 test('accessibility 1.45: the ? in the sound mixer opens help about the mixer', async () => {
   const r = await page.run(`await openMixer(); ${W(300)} const title = document.querySelector('#mTitle').textContent, id = helpForTitle(title), t = HELP.find(x => x[0] === id); document.querySelector('#modal').classList.remove('open');

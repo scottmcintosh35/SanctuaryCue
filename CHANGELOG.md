@@ -4,6 +4,15 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.48.0: A wider list in the library (1 January 2027)
+
+**Added**
+- **The library's left box can be made wider or narrower** (song collections, Bibles, media folders): drag the line on its right
+  edge, for example to read the full names of your Bibles. Double-click the line to put it back. The width is remembered.
+
+**Help and guides**
+- What to do when SanctuaryCue's Browser Source is black in OBS: untick *Enable Browser Source Hardware Acceleration* in OBS.
+
 ## 1.47.0: Tabs at the top (1 January 2027)
 
 **Changed**

@@ -35,6 +35,7 @@ const HELP = [
    <li><b>Schedule pictures:</b> click <b>−</b> or <b>＋</b> next to <i>Drag items here</i> at the top of the Schedule, or hold ${K('Ctrl')} and turn the mouse wheel over the Schedule.</li>
    <li><b>Slide size:</b> use the <b>Slide size</b> bar at the bottom right of the slides in the middle (<b>−</b>, the slider, <b>＋</b>), or hold ${K('Ctrl')} and turn the mouse wheel over the slides. The words get bigger with the slides.</li>
    <li><b>Library height:</b> drag the line between the slides and the library at the bottom.</li>
+   <li><b>The library’s left box</b> (song collections, Bibles, media folders): drag the line on its right edge (it turns gold) to make it wider or narrower, for example to read the full names of your Bibles. Double-click the line to put it back.</li>
    <li><b>Move a box on the right:</b> drag it by the <b>⠿</b> in its top-left corner, up or down, and let go where you want it.</li>
    <li><b>Hide a box:</b> click the <b>×</b> in its top-right corner. Its keyboard shortcuts still work.</li>
    <li><b>Bring boxes back:</b> click <b>⚙ Arrange boxes</b> at the bottom of the right-hand column and tick the ones you want. <b>Reset</b> there shows them all again in the original order.</li></ul>`],
@@ -412,6 +413,7 @@ const HELP = [
    <li>Click <b>Screens &amp; Livestream → 📡 Stream Overlay</b> at the top and tick <b>Give OBS a Browser Source</b>. Or let SanctuaryCue do all of this: <b>Stream Overlay → Connect OBS step by step…</b> finds OBS, connects, adds the source to a scene for you, and checks it.</li>
    <li>In OBS: <b>Sources → ＋ → Browser</b>. Paste the address SanctuaryCue shows as the <b>URL</b> (<b>Copy</b> copies it), and set <b>Width 1920</b> and <b>Height 1080</b>.</li>
    <li>Put the browser source above your camera. The words appear over the picture with nothing to key out.</li></ol>
+  <p><b>Is the picture in OBS black or empty?</b> First check that something is live and Output is on. If it stays black, in OBS open <b>Settings → Advanced</b>, untick <b>Enable Browser Source Hardware Acceleration</b>, click <b>OK</b> and restart OBS. On some computers OBS can’t draw any browser source with it on.</p>
   <ul><li>The words use the <b>Stream overlay theme</b> in ⚙ Settings (the free <i>Lower Third</i> theme by default). Clear, black and Output OFF clear the overlay too.</li>
    <li>OBS on another computer works too: use the address with this computer's network number, and allow SanctuaryCue through the Windows firewall on <b>Private networks</b>.</li>
    <li>The address carries its own key (not the phone remote's PIN). <b>New key</b> in Stream Overlay makes a new address; paste it into OBS.</li>
