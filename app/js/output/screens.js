@@ -371,7 +371,7 @@ function hdrFit(){
 function hdrFitWatch(){
   const hd = $('header'); if (!hd || typeof ResizeObserver !== 'function') return;
   let q = 0; const later = () => { if (!q) q = requestAnimationFrame(() => { q = 0; hdrFit(); }); };
-  const ro = new ResizeObserver(later); ro.observe(hd); for (const e of hd.children) ro.observe(e);
+  const ro = new ResizeObserver(later); ro.observe(hd); for (const e of [...hd.children, ...hd.querySelectorAll('.hmi')]) ro.observe(e);   // (.hmi: in the bar itself in volunteer mode)
   hdrFit();
 }
 function renderHeader(){
