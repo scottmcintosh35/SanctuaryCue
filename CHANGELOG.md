@@ -4,7 +4,7 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
-## 1.48.0: A wider list in the library (not released yet)
+## 1.48.0: A wider list in the library (1 January 2027)
 
 **Added**
 - **The library's left box can be made wider or narrower** (song collections, Bibles, media folders): drag the line on its right
