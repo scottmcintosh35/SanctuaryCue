@@ -263,6 +263,10 @@ privacy boundaries are in [LAYOUT_DESIGNER_IMPLEMENTATION.md](LAYOUT_DESIGNER_IM
   it never makes a second one, so there is one renderer and one state.
 - `volunteer/training.js` runs in the rehearsal window (`training=1`), so `rehearsal/guard.js` isolates it. The coach only
   looks at the live state; an exercise is done when the state says so.
+- `control/topbar.js` (1.47): the four tabs of the top bar. `HM` lists the buttons; their ids and handlers (`screens.js`) are
+  the ones from before. The lists are popovers under their tab (CSS anchor). `hmKey` listens first on the window, so Esc with
+  a list open never clears the screens; a tab never keeps the focus after the mouse, so Space stays the next slide.
+  `hmPlace` puts the buttons in the bar itself for volunteer mode and rehearsals.
 - `control/access.js`: `A11Y` is in `localStorage` (`sanctuary-a11y`), per computer, never in the library. A
   `MutationObserver` gives names to controls and makes things with a click handler reachable (`data-ak`, one Tab stop in
   each list). `a11yKey` acts only while the focus ring shows, so Space after a click is still the next slide.

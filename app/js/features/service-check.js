@@ -101,9 +101,9 @@ async function preflight(full){
 }
 async function preflightBadge(tell){
   const b = $('#svcCheck'); if (!b) return;
-  const r = await preflight(false); if (r.bad) b.dataset.n = r.bad; else delete b.dataset.n;
+  const r = await preflight(false); hmBadge(r.bad);
   b.title = r.bad ? `Pre-service check: ${r.bad} problem${r.bad === 1 ? '' : 's'} to fix. Click to see ${r.bad === 1 ? 'it' : 'them'}.` : 'Pre-service check: missing songs, pictures, videos and audio, the screens, fonts, sound and backups';
-  if (tell && r.bad) toast(`The pre-service check found ${r.bad} problem${r.bad === 1 ? '' : 's'}: click ✓ Check to see ${r.bad === 1 ? 'it' : 'them'}`);
+  if (tell && r.bad) toast(`The pre-service check found ${r.bad} problem${r.bad === 1 ? '' : 's'}: click ${volOn() ? '✓ Check' : 'Checks → Check this schedule'} to see ${r.bad === 1 ? 'it' : 'them'}`);
   return r;
 }
 function openPreflight(){
@@ -120,7 +120,7 @@ function openPreflight(){
     body.querySelectorAll('[data-fixk]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (await replaceMediaFile(b.dataset.fixk, b.dataset.fixid)) run(); });
     body.querySelectorAll('[data-fixrun]').forEach(b => b.onclick = e => { e.stopPropagation(); m.classList.remove('open'); r.items[+b.dataset.fixrun].fix.run(); });
     $('#pfAgain', body).onclick = run;
-    const b = $('#svcCheck'); if (r.bad) b.dataset.n = r.bad; else delete b.dataset.n;
+    hmBadge(r.bad);
     host && host.log && host.log(r.bad ? 'warn' : 'info', `pre-service check: ${sum}` + (r.bad || r.warn ? ': ' + r.items.filter(x => x.lvl === 'bad' || x.lvl === 'warn').map(x => x.text).join(' | ') : ''));
   };
   run();

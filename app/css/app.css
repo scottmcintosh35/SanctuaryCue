@@ -153,7 +153,7 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .pf li+li{border-top:1px solid #ffffff0d}.pf li[data-it]{cursor:pointer}.pf li[data-it]:hover{background:#ffffff12}
 .pf .i{flex:none;width:18px;text-align:center;font-weight:700}.pf .bad .i{color:#ff6b6b}.pf .warn .i{color:#e8a33d}.pf .ok .i{color:#5fcf80}.pf .info .i{color:#8aa4c8}
 .pfsum{font-size:16px;font-weight:600;margin:2px 0 0}.pfsum.bad{color:#ff8a8a}.pfsum.warn{color:#f0b55a}.pfsum.ok{color:#6fdc8f}
-#svcCheck{position:relative}#svcCheck[data-n]::after{content:attr(data-n);position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#d64545;color:#fff;font:700 10px/16px 'Segoe UI',Arial,sans-serif;text-align:center}
+#svcCheck,#hmChecks{position:relative}#svcCheck[data-n]::after,#hmChecks[data-n]::after{content:attr(data-n);position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#d64545;color:#fff;font:700 10px/16px 'Segoe UI',Arial,sans-serif;text-align:center}
 #updBtn{background:#2f6db5;border-color:#2f6db5;color:#fff}
 #modal .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;width:min(820px,94vw);max-height:90vh;overflow:auto;padding:18px}
 #modal h2{margin:0 0 6px;font-size:18px}
@@ -287,6 +287,16 @@ header button{white-space:nowrap}header #svcSel{max-width:230px}
 header{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}header>*{flex-shrink:0}
 header .ic{display:none}header.c1 .ic{display:inline}header.c1 .hl:not(.hl2):not(h1 .hl){display:none}
 header.c2 .hl2{display:none}header.c3 h1 .hl{display:none}header.c3 #svcSel{max-width:150px}header.c3{gap:3px;padding:0 8px}
+/* 1.47: the tabs of the top bar and their lists (control/topbar.js). In volunteer mode (.nomenu) the buttons stand in the bar */
+header .hmt{background:none;border-color:transparent;padding:6px 12px}header .hmt i{font-style:normal;font-size:10px;color:var(--dim);margin-left:6px}header .hmt:hover{background:var(--panel2)}
+header .hmt:has(+.hmenu:popover-open){background:var(--panel2);border-color:var(--line);box-shadow:inset 0 -2px var(--acc)}header .hmt:has(+.hmenu:popover-open) i{color:var(--acc)}
+header #hmChecks[data-n]{padding-right:25px}#hmChecks[data-n]::after{top:50%;right:4px;transform:translateY(-50%)}
+header.c1 .hmt{padding:6px 9px}header.c2 .hmt{padding:6px 7px}header.c3 .hmt{padding:6px 4px}header.c3 .hmt i{margin-left:3px}header.c4 .hmt i{display:none}header.c4 #svcSel{max-width:130px}
+header.nomenu .hmt,header .hm{display:none}:where(header.nomenu) .hmi:not(:where(#sunBtn)){padding:2px 7px;font-size:12px}
+.hmenu{position:fixed;inset:auto;position-area:bottom span-right;position-try-fallbacks:flip-inline;margin:4px 0 0;min-width:270px;max-height:calc(100vh / var(--uiz,1) - 60px);overflow:auto;padding:6px;color:var(--text);background:var(--panel);border:1px solid #434a55;border-radius:10px;box-shadow:0 14px 40px #000c}
+.hmenu .hmi{display:grid;grid-template-columns:30px 1fr;align-items:center;width:100%;padding:7px 10px;border-color:transparent;background:none;text-align:left}.hmenu .hmi:hover,.hmenu .hmi:focus-visible{background:var(--panel2)}
+.hmenu .hmi .mi{font-size:16px}.hmenu .hmi .hl{display:none!important}.hmenu .hmi .hm{display:block}.hm b{display:block;font-weight:600}.hm small{display:block;font-size:12px;color:var(--dim)}
+.hmenu hr{border:0;border-top:1px solid var(--line);margin:5px 8px}.hmenu #svcCheck[data-n]::after{top:50%;right:10px;transform:translateY(-50%)}
 header button.closing{background:#6b2020;border-color:#d94848;color:#fff}
 .sdcur{flex:1;font-size:calc(6.4vh * var(--fs,1))}
 .sdnext{font-size:calc(5vh * var(--fs,1))}

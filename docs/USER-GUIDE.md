@@ -10,14 +10,14 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 
 ## Sunday setup
 1. Connect the projector or TV as an **extended** display (Win+P → Extend).
-2. **🖥 Displays** chooses where each screen goes: **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor for the platform and band). Each one can use Auto, a specific display, or a window. **Identify displays** shows a number on every monitor. **▶ Screens** opens them all. If a projector is unplugged or switched off during a service, its screen becomes a window on your monitor (instead of covering the main window); when it comes back, changes resolution, or the computer wakes from sleep, the screens go back to their displays by themselves and a message says what moved.
+2. **Screens & Livestream → 🖥 Displays** chooses where each screen goes: **Output** (projector), **Alternate output** (overflow room, lobby, side screens) and **Foldback** (confidence monitor for the platform and band). Each one can use Auto, a specific display, or a window. **Identify displays** shows a number on every monitor. **▶ Screens** opens them all. If a projector is unplugged or switched off during a service, its screen becomes a window on your monitor (instead of covering the main window); when it comes back, changes resolution, or the computer wakes from sleep, the screens go back to their displays by themselves and a message says what moved.
    - Alternate output can use its own theme, its own aspect ratio, and hide backgrounds, alerts, the logo or the timer. It can also show **its own item**: select it and click **➜ Alternate** (middle panel). It runs with the item's slide timer and loops; the purple **Alternate** bar under the Live preview has ◀ ▶ and **Copy the Output**.
    - **Foldback 2** is a second foldback with its own display, layout and options.
    - More screens than these four (a choir monitor, a livestream feed, the nursery, an overflow room, the lobby…), names for your displays, or one output on two projectors: **Display Manager…** in 🖥 Displays (see [Display Manager](#display-manager)).
    - Foldback layouts: current + next, current only (large), what the audience sees + next, or **My own layout**: **Design…** lets you drag and resize each part (current and next slide, clock, timer, stage message, sermon notes, audience view, key & tempo), or start from the Preacher, Band or Audience layouts. You can set the text size and turn the clock, timer, and song & section names on or off.
 3. Build the **Schedule** (left) by dragging items up from the library along the bottom: **Songs, Scriptures, Media, Presentations, Themes**. Drag the bar above the library to resize it.
    - **Output: ON / OFF** (top of the Live panel) switches the projector off: it shows black while you keep working, and the console preview dims. Alternate output goes black too; Foldback keeps running and shows an OUTPUT OFF badge.
-4. Before people arrive, click **✓ Check** (see [Before the service](#before-the-service-check)).
+4. Before people arrive, click **Checks → ✓ Check this schedule** (see [Before the service](#before-the-service-check)).
 5. Click a slide to send it live. With **Review before live** ticked, a click only *cues* the slide in the "Next up" preview. Press **Enter** or **Take live** to send it.
 
 | Key | Action |
@@ -32,6 +32,18 @@ Windows SmartScreen may warn because the app isn't code-signed. Click **More inf
 | B | Fade to black |
 | T | Start / pause the timer |
 | Ctrl+K | Find anything |
+
+## The tabs at the top
+Since 1.47 the buttons at the top are in four tabs. Click a tab, then what you need; **Esc** or a click elsewhere closes the list, without touching the screens.
+
+| Tab | What is in it |
+|---|---|
+| **Schedule** | ＋ New schedule · 📅 Calendar · ✎ Rename or change date · 💾 Save to a file · 📂 Open a file · 🖨 Run sheet · 🗑 Delete this schedule |
+| **Checks** | ☀ Sunday check · ✓ Check this schedule (a red number on the tab: problems it found) |
+| **Screens & Livestream** | 🖥 Displays · ▦ Layouts · 📡 Stream Overlay |
+| **Tools** | 📱 Phone Remote · 📥 Import · 📤 Export · ⚙ Settings |
+
+The list of schedules, 🔍, ↶ ↷, **▶ Screens** and **❓ Help** are always in view. Volunteer mode shows its few buttons side by side, without tabs.
 
 ## Display Manager
 **🖥 Displays → Display Manager…** shows three columns:
@@ -91,7 +103,7 @@ The **warnings** at the top say what needs a look: a display that isn't connecte
 
 A **screen layout** places what an output shows anywhere on its screen: the words, Scripture and its reference, pictures, videos, a live camera, the logo, a countdown, the clock, a lower third, shapes, announcements, a ticker, the current and next slide, sermon notes, stage messages, chords and a QR code. Each output can keep drawing itself as before (*Standard*), or show a layout of yours.
 
-**Opening it.** **▦ Layouts** in the header, **Themes → ▦ Screen layouts…**, or an output's **Layout** in the Display Manager (**Edit…**, **New…**). Opened from the Display Manager, the Display Manager comes back on the same output when you close the designer. It isn't available in volunteer mode.
+**Opening it.** **Screens & Livestream → ▦ Layouts** at the top, **Themes → ▦ Screen layouts…**, or an output's **Layout** in the Display Manager (**Edit…**, **New…**). Opened from the Display Manager, the Display Manager comes back on the same output when you close the designer. It isn't available in volunteer mode.
 
 **The designer.**
 - **Left:** *Elements* (click one to add it in the middle of the canvas), *Templates* (16 ready-made layouts to start from) and *Saved* (your layouts: open, duplicate, rename, delete, import and export). The search box filters all three.
@@ -144,7 +156,7 @@ A **screen layout** places what an output shows anywhere on its screen: the word
 
 ## Schedules by date, templates and last week
 - **＋ Schedule** asks for a name, the **date of the service** (it suggests the next free Sunday) and what to **start with**: an empty schedule, a copy of the one that's open, a copy of **last week's service**, one of your **templates**, or a copy of any other schedule. A copy keeps the headers, songs (with arrangements and keys), Scripture, media, notes and timings.
-- The list at the top groups schedules into **Upcoming**, **No date** and **Past**. **✎** renames a schedule or changes its date; **🗑** deletes it.
+- The list at the top groups schedules into **Upcoming**, **No date** and **Past**. In the **Schedule** tab, **✎** renames a schedule or changes its date; **🗑** deletes it.
 - **📅** opens the calendar. Click a day to open its schedule or plan a new one on that day. Below are all upcoming and past services (the archive), each with **Open** and **Copy…**.
 - **Templates:** in 📅, **⭐ Save "…" as a template** keeps the open schedule (your usual order of service) to start from each week.
 
@@ -226,7 +238,7 @@ Songs can hold chords in square brackets before the syllable (`Amazing [G]grace`
 **Media → 🎨 Studio: design a graphic…** opens a designer for welcome slides, announcements, sermon series graphics and QR codes. Start from a template (in your **★ Brand kit** colours and fonts), add text, shapes, pictures and QR codes, and **💾 Save to Media**. Saving again updates the picture everywhere it's used. **✦ Make a matching set…** makes Welcome, Announcements, Scripture, Prayer, Offering, Invitation and Closing pictures from one design, plus a lyrics background and a matching lyrics theme. They're all tagged in Media with the set's name. **⇩ Export picture…** saves a PNG for the website or social media.
 
 ## Sunday check
-Click **☀ Sunday check** at the top when you arrive. It counts the displays, opens the screens, shows a test slide to read from the back (then puts back what was showing), plays a test sound, runs ✓ Check, checks that the library is being saved and backed up, checks the phone remote, and shows when the service starts. **↻ Run again** repeats it after a fix.
+Click **Checks → ☀ Sunday check** at the top when you arrive. It counts the displays, opens the screens, shows a test slide to read from the back (then puts back what was showing), plays a test sound, runs ✓ Check, checks that the library is being saved and backed up, checks the phone remote, and shows when the service starts. **↻ Run again** repeats it after a fix.
 
 ## Volunteer mode (1.45)
 **⚙ Settings → 🔒 Volunteer mode…** switches to a screen for whoever runs the service, without the library, editing or settings. Click **🔒 Volunteer mode** at the top to go back; a PIN can be asked for.
@@ -305,7 +317,7 @@ Click **📋 Plan** above the schedule: set the start time and a planned length 
 **▶ Screens** opens the Output (plus Alternate output and Foldback if switched on). While any of them is open the button reads **■ Close screens** and closes them all in one click.
 
 ## Plan at home, present at church
-Build the schedule on any computer with SanctuaryCue, then click **💾 Save** (next to the schedule list). The `.sancue` file holds the schedule plus the songs, presentations, PowerPoint slides, themes, pictures, videos and audio it uses. At church, click **📂 Open**, drag the file onto the window, or double-click it. Songs and presentations already on that computer are matched instead of duplicated, and if a schedule with the same name exists you choose whether to replace it or keep both. YouTube items stay links (internet needed). If a picture in the file isn't the same as the one with its number on that computer, both are kept and the message says so. **Schedule files saved with 1.39.0 or 1.39.1 don't have their themes and YouTube entries: save them again with 1.39.2.**
+Build the schedule on any computer with SanctuaryCue, then click **Schedule → 💾 Save to a file**. The `.sancue` file holds the schedule plus the songs, presentations, PowerPoint slides, themes, pictures, videos and audio it uses. At church, click **Schedule → 📂 Open a file**, drag the file onto the window, or double-click it. Songs and presentations already on that computer are matched instead of duplicated, and if a schedule with the same name exists you choose whether to replace it or keep both. YouTube items stay links (internet needed). If a picture in the file isn't the same as the one with its number on that computer, both are kept and the message says so. **Schedule files saved with 1.39.0 or 1.39.1 don't have their themes and YouTube entries: save them again with 1.39.2.**
 
 ## EasyWorship
 - **Library:** **⇪ Import from EasyWorship…** (Songs or Presentations tab) reads EasyWorship 6/7/8's song and presentation databases on this PC, or from a copied `Databases\Data` folder, and adds what's new. EasyWorship isn't changed.
@@ -347,7 +359,7 @@ Media → **▶ YouTube**. Click **＋ Add a YouTube link** (or press Ctrl+V on 
 Point at a slide in the middle panel and click **⚡** to make it do things when it goes live: play / stop / fade out audio, clear the background, show the logo, fade to black, show an alert, switch the OBS scene, or go to the next item after N seconds. Actions belong to that slide in that schedule, and come along when you copy the schedule or save it to a file.
 
 ## Phone remote
-Click **📱 Phone Remote** and tick *Allow phones…*. On a phone on the same Wi-Fi, open the address shown and enter the PIN. From the phone you can use Prev/Next, clear/black/logo/brand, alerts and the timer, and jump to any slide in the schedule. The first time, Windows asks about the firewall: allow **Private networks** only. **Network** chooses where SanctuaryCue listens: every network, this computer only, or one network (pick the church's production network if the PC is also on guest Wi-Fi). Never forward its port to the internet. If Windows can't encrypt the PIN and keys on this account, a warning says so with how to fix it; **Strict security** (under Network) then keeps phones out until it can. If the remote settings can't be saved, Phone remote says so: a new PIN or key works now but would revert after a restart.
+Click **Tools → 📱 Phone Remote** and tick *Allow phones…*. On a phone on the same Wi-Fi, open the address shown and enter the PIN. From the phone you can use Prev/Next, clear/black/logo/brand, alerts and the timer, and jump to any slide in the schedule. The first time, Windows asks about the firewall: allow **Private networks** only. **Network** chooses where SanctuaryCue listens: every network, this computer only, or one network (pick the church's production network if the PC is also on guest Wi-Fi). Never forward its port to the internet. If Windows can't encrypt the PIN and keys on this account, a warning says so with how to fix it; **Strict security** (under Network) then keeps phones out until it can. If the remote settings can't be saved, Phone remote says so: a new PIN or key works now but would revert after a restart.
 
 
 **Stream Deck / Companion:** in **📱 Phone Remote**, tick *Allow control links*. SanctuaryCue lists a web address for each command (next, prev, nextItem, item?n=3, clear, clearText, black, logo, output, msg?text=…&secs=…, hideMsg, timer, audioPlay?name=…, audioFade, audioStop, state). In Bitfocus Companion, add a *Generic HTTP* connection and give each Stream Deck button a **POST** action with one of them. The addresses carry their own key, separate from the phone's PIN; better still, leave `key=…` off and send it as a header, `Authorization: Bearer <key>` (the window shows the line to copy). Camera, privacy and recording commands need permission (*Control links may also change*). *Also accept GET* keeps buttons from before 1.35.1 working; it is on after an update and off on new installs.
@@ -380,13 +392,13 @@ Design slides of your own on the **Presentations** tab: **＋ New designed prese
 - **Themes** set the font, layout and background (gradients, images or video loops). Click a theme to apply it to the selected schedule item; ★ makes it the default. Edit themes there or in Settings, including the Scripture reference's position and style and the text box colour.
 
 ## Before the service: ✓ Check
-**✓ Check** (next to Run sheet) looks over the schedule and the computer and lists what to fix:
+**Checks → ✓ Check this schedule** looks over the schedule and the computer and lists what to fix:
 - **✕ problems:** a missing song, picture, video, audio file, PowerPoint slide or background; a display chosen in 🖥 Displays or the Display Manager that isn't connected, or identical displays SanctuaryCue needs you to confirm; no internet for a YouTube video, or a YouTube video that can no longer play.
 - **! things to look at:** a song with no words, a countdown to a time that has passed, a font that isn't installed, more screens switched on than displays, a sound output that isn't plugged in, a failed or week-old backup.
 
 - **1.43:** every picture, video and sound is opened, so a file this computer can't play is found; OBS and its scenes; cameras that aren't there; room on the disk, memory and the graphics chip; someone on the team who can't come.
 
-Click a line to jump to that schedule item. The check also runs by itself at start-up, when you switch schedules and when you open the screens; a red number on **✓ Check** means it found something.
+Click a line to jump to that schedule item. The check also runs by itself at start-up, when you switch schedules and when you open the screens; a red number on the **Checks** tab means it found something.
 
 ## Updates and the diagnostic log
 - The installed app looks for a new version on GitHub at start-up and every few hours, and downloads it in the background. A blue **⬆ Update to …** button then appears. The update **installs the next time you close SanctuaryCue**: nothing restarts during a service. Click the button and **Restart and install** to install it now.

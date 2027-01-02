@@ -4,6 +4,17 @@ What changed in each SanctuaryCue release. Release notes with downloads are on
 [GitHub Releases](https://github.com/scottmcintosh35/SanctuaryCue/releases); this file starts with 1.35.2, and the
 earlier releases are summarised at the end.
 
+## 1.47.0: Tabs at the top (1 January 2027)
+
+**Changed**
+- **The buttons at the top are in four tabs:** **Schedule**, **Checks**, **Screens & Livestream** and **Tools**. Click one and a list
+  opens with the name of each button and what it is for; before, most of them were only a small sign. Every button does what
+  it did. The list of schedules, 🔍, ↶ ↷, **▶ Screens**, **❓ Help** and the update button stay in view.
+- **Esc** closes an open list and nothing else: it does not clear the screens then. With the keyboard, **↓** opens a tab and goes
+  through its list. After a click with the mouse, Space and the arrows still move the slides.
+- The red number of the pre-service check is also on the **Checks** tab.
+- Volunteer mode keeps its few buttons side by side, as before.
+
 ## 1.46.3: The livestream keeps going (1 January 2027)
 
 **Fixed**
