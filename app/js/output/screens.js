@@ -174,7 +174,7 @@ function buildControl(){
       <section id="lib">
         <div id="libTabs"><button data-tab="songs">Songs</button><button data-tab="bible">Scriptures</button><button data-tab="media">Media</button><button data-tab="pres">Presentations</button><button data-tab="themes">Themes</button>
           <div class="grow"></div><span class="muted" id="libCount"></span></div>
-        <div id="libBody"><div id="libSide"></div><div id="libMain"></div></div>
+        <div id="libBody"><div id="libSide"></div><div id="splitL" title="Drag to make the list on the left wider or narrower. Double-click: back to normal"></div><div id="libMain"></div></div>
       </section>
     </main>
   </div>
@@ -236,7 +236,15 @@ function buildControl(){
   $('#szRange').oninput = e => setSlideW(+e.target.value, true); $('#szRange').onchange = () => save();
   $('#szDown').onclick = () => setSlideW((db.settings.slideSize || 210) - 30); $('#szUp').onclick = () => setSlideW((db.settings.slideSize || 210) + 30);
   $('#slides').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setSlideW((db.settings.slideSize || 210) + (e.deltaY < 0 ? 20 : -20)); }, {passive: false});
-  window.addEventListener('resize', () => setLeftW(db.settings.leftWidth || 320));
+  // 1.48: the width of the library's left box (collections, Bibles, folders). A small window only borrows from it: the width chosen is kept
+  const libSideW = () => { const w = Math.max(160, Math.min(600, window.innerWidth / uiz() - 400 - 320, +db.settings.libSideWidth || 250)); mainEl.style.setProperty('--libsw', w + 'px'); return w; };
+  libSideW();
+  $('#splitL').onmousedown = e => { if (e.button) return; e.preventDefault(); const x0 = e.clientX, w0 = libSideW(); $('#splitL').classList.add('drag'); document.body.classList.add('resizing');
+    const mv = ev => { db.settings.libSideWidth = Math.round(Math.max(160, Math.min(600, w0 + (ev.clientX - x0) / uiz()))); db.settings.libSideWidth = Math.round(libSideW()); };
+    const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); $('#splitL').classList.remove('drag'); document.body.classList.remove('resizing'); save(); };
+    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); };
+  $('#splitL').ondblclick = () => { delete db.settings.libSideWidth; libSideW(); save(); };
+  window.addEventListener('resize', () => { setLeftW(db.settings.leftWidth || 320); libSideW(); });
   $('#split').onmousedown = e => { e.preventDefault(); const y0 = e.clientY, h0 = db.settings.libHeight || 340;
     const mv = ev => { const h = Math.max(160, Math.min(window.innerHeight / uiz() - 260, h0 - (ev.clientY - y0) / uiz())); db.settings.libHeight = h; mainEl.style.setProperty('--libh', h + 'px'); };
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); save(); };

@@ -24,6 +24,9 @@ Then start streaming in OBS as usual. SanctuaryCue does not start or stop the st
 **Stream Overlay → Give OBS a Browser Source**, then in OBS **Sources → ＋ → Browser**: paste the address, width 1920,
 height 1080. Put it above the camera.
 
+Is it black, though something is live? In OBS, untick **Settings → Advanced → Enable Browser Source Hardware Acceleration**
+and restart OBS.
+
 ## 2. Words only, or the full service?
 
 | | Words and graphics | Full service |
@@ -82,6 +85,7 @@ If OBS closes or hangs, SanctuaryCue says so, keeps trying, and switches to the 
 | *Wrong OBS password* | Copy it again from **Show Connect Info**. |
 | *OBS has no scene called …* | A scene was renamed in OBS. Choose it again under *Set up OBS scene switching…*. |
 | The Browser source is empty | Is something live, and Output on? In OBS, right-click the source → **Refresh**. |
+| The Browser source stays black or empty, though something is live | In OBS: **Settings → Advanced**, untick **Enable Browser Source Hardware Acceleration**, click **OK** and restart OBS. On some computers OBS can't draw any Browser source with it on. |
 | It worked until *New key* was clicked | Run the guide again: **Add it to OBS for me** puts in the new address. |
 | *The internet can't keep up* | Lower the bitrate in OBS (Settings → Output). |
 

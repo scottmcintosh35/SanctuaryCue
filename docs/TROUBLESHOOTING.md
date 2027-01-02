@@ -47,6 +47,7 @@ More: [Professional audio management](AUDIO_MANAGEMENT.md).
 | The livestream is black, the room is not | **Stream black** is on | Livestream box → **■ Stream black** again |
 | "Technical difficulties" or another screen stays online | it stays until you end it | Livestream box → **Back to the service** |
 | A name shows on the stream but not in the room (or the other way round) | the livestream has its own lower third | Livestream box → *Speaker* for the stream, *Lower third* for the room |
+| The Browser Source in OBS is black or empty, though something is live and Output is on | on some computers OBS can't draw a browser source with its hardware acceleration on | in OBS: **Settings → Advanced**, untick **Enable Browser Source Hardware Acceleration**, click **OK** and restart OBS |
 | The Browser Source in OBS stood still, then came back | OBS or the network stopped for a while. SanctuaryCue lets go of a connection that doesn't answer for 15 seconds, so it can't slow down the room | nothing: it connects again by itself. If it happens often, look at OBS's *Stats* and the network |
 | "… is not shown in OBS’s Browser Source" | the picture or video is over 4 GB, or the disk has too little room (1 GB always stays free) | free some space, or use a smaller video. The words are still shown |
 | Sound goes on under Privacy or Stream black | OBS takes the desk or a microphone itself, not through SanctuaryCue's mixer | mute it in OBS |
